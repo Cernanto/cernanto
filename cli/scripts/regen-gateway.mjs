@@ -7,8 +7,8 @@
 // gateway implements, and `cli/src/gateway/` is what the pinned
 // type engine makes of it (types, one function per operation, the
 // fetch client). The output is committed; `gateway-regen.test.ts`
-// refuses a checkout whose generated files differ from a fresh
-// generation.
+// refuses a checkout whose generated files differ from freshly
+// generated ones.
 //
 //   node cli/scripts/regen-gateway.mjs        regenerate in place
 //   node cli/scripts/regen-gateway.mjs <dir>  generate into <dir>
@@ -72,9 +72,9 @@ export async function regenerateGateway(outDir = OUTPUT) {
   return outDir;
 }
 
-const invoked =
+const asProgram =
   process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
-if (invoked) {
+if (asProgram) {
   const target = process.argv[2] === undefined ? OUTPUT : resolve(process.argv[2]);
   const out = await regenerateGateway(target);
   const files = [...walk(out)].filter((p) => p.endsWith('.ts')).length;

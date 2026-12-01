@@ -5,6 +5,7 @@ import { Check } from 'lucide-react';
 import { Fragment } from 'react';
 import type { ReactNode } from 'react';
 
+import { AgentLink, withAgents } from './agent-links.js';
 import { cx } from './ui.js';
 
 // A Markdown text drawn as a reader of Markdown expects it: headings,
@@ -82,6 +83,9 @@ interface Reading {
   text: string;
   /** The addresses the text defines by a name, for the links that go by one. */
   named: Map<string, string>;
+  /** The plane's agents, where the text is one that names them: an id
+   * that is exactly one of them is the way to it. */
+  agents: ReadonlySet<string> | undefined;
 }
 
 /** A link's name as two links are held to be the same by. */
@@ -125,15 +129,32 @@ function Linked({
 function span(reading: Reading, node: Node, from: number, to: number): ReactNode[] {
   const { text } = reading;
   const out: ReactNode[] = [];
+  // The words between two marked spans, an agent's id among them as the way to it.
+  const words = (start: number, end: number): void => {
+    const plain = text.slice(start, end);
+    if (reading.agents === undefined) {
+      out.push(plain);
+      return;
+    }
+    withAgents(plain, reading.agents).forEach((part, index) => {
+      out.push(
+        typeof part === 'string' ? (
+          part
+        ) : (
+          <Fragment key={`${String(start)}.${String(index)}`}>{part}</Fragment>
+        ),
+      );
+    });
+  };
   let at = from;
   for (const child of kids(node)) {
     if (child.to <= from || child.from >= to) continue;
-    if (child.from > at) out.push(text.slice(at, child.from));
+    if (child.from > at) words(at, child.from);
     at = Math.max(at, child.to);
     if (MARKS.has(child.name)) continue;
     out.push(<Fragment key={child.from}>{inline(reading, child)}</Fragment>);
   }
-  if (to > at) out.push(text.slice(at, to));
+  if (to > at) words(at, to);
   return out;
 }
 
@@ -160,21 +181,24 @@ function inline(reading: Reading, node: Node): ReactNode {
           ? text.slice(node.from, node.to)
           : text.slice(first.to, last.from);
       const code = /^ .* $/s.test(inner) && inner.trim() !== '' ? inner.slice(1, -1) : inner;
-      return (
+      const drawn = (
         <code className="mono rounded-sm bg-sunken px-1 py-0.5 text-[12.5px]">
           {code.replace(/\n/g, ' ')}
         </code>
       );
+      return reading.agents?.has(code) === true ? <AgentLink id={code}>{drawn}</AgentLink> : drawn;
     }
     case 'Link':
     case 'Image': {
       const marks = node.getChildren('LinkMark');
       const open = marks[0];
       const close = marks[1];
+      // A link's own words lead where the link leads, and nowhere else.
+      const within: Reading = { ...reading, agents: undefined };
       const label =
         open === undefined
-          ? whole()
-          : span(reading, node, open.to, close === undefined ? node.to : close.from);
+          ? span(within, node, node.from, node.to)
+          : span(within, node, open.to, close === undefined ? node.to : close.from);
       const url = node.getChild('URL');
       const byName = node.getChild('LinkLabel');
       const address =
@@ -400,9 +424,12 @@ function blocks(reading: Reading, node: Node, tight: boolean): ReactNode[] {
  * file of its own beside the editor's, asked for when it is first shown. */
 export default function MarkdownView({
   text,
+  agents,
   className,
 }: {
   text: string;
+  /** The plane's agents, for a text that names them by their ids. */
+  agents?: ReadonlySet<string> | undefined;
   className?: string;
 }): ReactNode {
   const top = markdownLanguage.parser.parse(text).topNode;
@@ -425,7 +452,7 @@ export default function MarkdownView({
         className,
       )}
     >
-      {blocks({ text, named }, top, false)}
+      {blocks({ text, named, agents }, top, false)}
     </div>
   );
 }

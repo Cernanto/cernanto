@@ -32,7 +32,7 @@
 // copy that is not that one refuses it, so a stale address, a replaced
 // copy or a port another copy took reaches nothing, and the caller
 // reads the directory again. The server is the process's, not its
-// image's: closed before a pause, opened anew at the resume on
+// snapshot's: closed before a pause, opened anew at the resume on
 // whatever port is free.
 
 import { createServer } from 'node:http';
@@ -128,7 +128,7 @@ export interface CallMessage {
 
 /** What a post answers: acked (the request is taken, its ack durable,
  * with the response beside it when one stands; a response is recorded
- * by the caller), refused in words (the callee serves no such handler:
+ * by the caller), refused in words (the called agent serves no such function:
  * the request's outcome), or not acked (busy, draining, stale, no lane),
  * with the pause the sender is asked to wait. A busy copy that kept the
  * post for room, for as long as its sender said it waits, says so

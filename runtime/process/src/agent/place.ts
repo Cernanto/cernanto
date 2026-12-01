@@ -24,7 +24,7 @@ import { pathToFileURL } from 'node:url';
 import { z } from 'zod';
 
 /** The plane's place as the kernel is handed it: a `file:` url to the
- * root of the files substrate, the laptop's and a single server's store
+ * root of the files store, the laptop's and a single server's store
  * until the machine file names a cloud store. */
 export function placeOfRoot(root: string): string {
   return pathToFileURL(root).href;
@@ -50,14 +50,14 @@ export const SYSTEM_RELEASES = '/opt/cernanto/';
 export interface MachineFacts {
   /** The host's name, its key on the plane. */
   id: string;
-  /** The plane's place: a `file:` url to the root the files substrate
+  /** The plane's place: a `file:` url to the root the files store
    * works under, or the `dynamodb:` url of the cloud stores. */
-  substrate: string;
-  /** Where the plane's data lives: the generations' folders, the
+  store: string;
+  /** Where the plane's data lives: the versions' folders, the
    * closure store, the copies' folders. */
   root: string;
   /** Where the release's host job keeps what is its own: its folder,
-   * its closure store, the plane's secrets, the images it makes and
+   * its closure store, the plane's secrets, the snapshots it makes and
    * takes. A server's is root's alone, the root a folder inside it;
    * elsewhere, where nothing runs as root, the root itself. */
   home: string;
@@ -81,11 +81,11 @@ export interface MachineFacts {
  * store), beside the host's private address, written by the installer,
  * root's and readable by every process. The reader takes the keys it
  * knows and passes over the rest. A server without the file runs the
- * files substrate under the system's root. */
+ * files store under the system's root. */
 export const SYSTEM_MACHINE_FILE = '/etc/cernanto/machine.json';
 
 const machineFile = z.object({
-  substrate: z.string().min(1).optional(),
+  store: z.string().min(1).optional(),
   address: z.string().min(1).optional(),
 });
 
@@ -114,7 +114,7 @@ function systemMachine(): z.infer<typeof machineFile> | undefined {
 
 const proofsFile = z.strictObject({
   id: z.string().min(1),
-  substrate: z.string().min(1).optional(),
+  store: z.string().min(1).optional(),
   root: z.string().min(1).optional(),
   address: z.string().min(1).optional(),
   settings: z.record(z.string(), z.unknown()).optional(),
@@ -179,7 +179,7 @@ function placed(release: string): { name: () => string; rest: Omit<MachineFacts,
   if (named === undefined || named === '') {
     // A server's machine file names the plane's place and the host's
     // address; a laptop has none, and a server without one runs the
-    // files substrate under the system's root.
+    // files store under the system's root.
     const server = release.startsWith(SYSTEM_RELEASES);
     const machine = server ? systemMachine() : undefined;
     const root = rootOfRelease(release);
@@ -188,7 +188,7 @@ function placed(release: string): { name: () => string; rest: Omit<MachineFacts,
       // host job trusts is kept there: its name is the system's word.
       name: () => (server ? hostname() : keptHostName(root)),
       rest: {
-        substrate: machine?.substrate ?? placeOfRoot(root),
+        store: machine?.store ?? placeOfRoot(root),
         root,
         home: homeOfRelease(release),
         ...(machine?.address === undefined ? {} : { address: machine.address }),
@@ -219,7 +219,7 @@ function placed(release: string): { name: () => string; rest: Omit<MachineFacts,
   return {
     name: () => id,
     rest: {
-      substrate: read.data.substrate ?? placeOfRoot(root),
+      store: read.data.store ?? placeOfRoot(root),
       root,
       home: read.data.root ?? homeOfRelease(release),
       ...(read.data.address === undefined ? {} : { address: read.data.address }),
@@ -243,7 +243,7 @@ export function machineFacts(release: string): MachineFacts {
  * about the store asks, which comes before a plane is made and leaves
  * the root as it found it, since a new plane takes an empty folder. */
 export function placeOfRelease(release: string): string {
-  return placed(release).rest.substrate;
+  return placed(release).rest.store;
 }
 
 /** The proofs' switch as a child's environment carries it: the one
@@ -253,28 +253,28 @@ export function proofsEnvironment(): Record<string, string> {
   return named === undefined || named === '' ? {} : { [PROOFS_MACHINE_ENV]: named };
 }
 
-/** A generation's name, the controller's spelling: the agent's id as a
- * slug and the generation's id.
- * @example generationName('cernanto/packages', 19990); // 'cernanto-packages-s19990'
+/** A version's name, the controller's spelling: the agent's id as a
+ * slug and the version's id.
+ * @example versionName('cernanto/packages', 19990); // 'cernanto-packages-s19990'
  */
-export function generationName(agentId: string, port: number): string {
+export function versionName(agentId: string, port: number): string {
   const slug = agentId.toLowerCase().replaceAll(/[^a-z0-9-]/g, '-');
   return `${slug}-s${String(port)}`;
 }
 
-/** The folder a generation's copies boot from. */
-export function generationFolder(root: string, agentId: string, port: number): string {
-  return join(root, 'generations', generationName(agentId, port));
+/** The folder a version's copies boot from. */
+export function versionFolder(root: string, agentId: string, port: number): string {
+  return join(root, 'versions', versionName(agentId, port));
 }
 
-/** The file a copy's error stream goes to, under the generation
+/** The file a copy's error stream goes to, under the version
  * folder's control folder: the first copy's is the plain file, a later
  * copy's carries its number. */
 export function errorFileOf(copy: number): string {
   return join('control', copy === 0 ? 'stderr' : `stderr-c${String(copy)}`);
 }
 
-/** The path, under a generation's folder, of one of a copy's words in
+/** The path, under a version's folder, of one of a copy's words in
  * the control folder (`prepared`, `address`): the first copy's is the
  * plain file, a later copy's carries its number, as its error file. */
 export function wordFileOf(copy: number, name: string): string {

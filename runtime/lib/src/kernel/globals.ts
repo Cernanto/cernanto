@@ -4,7 +4,7 @@
 // The transparent globals: the agent's own timers, clock reads and
 // random draws are journaled, so a replay waits a timer's remainder,
 // reads the moment it read live and draws the value it drew, and the
-// coder writes the TypeScript it knows. Everything else is real: a
+// coding assistant writes the TypeScript it knows. Everything else is real: a
 // library's timers and draws (the world's, told apart by the caller's
 // file), intervals, request deadlines, durations, and every call
 // outside an execution or inside a job's live body or a lane's action.
@@ -63,8 +63,8 @@ function askedByTheAgent(
   if (!own) return undefined;
   // The code site names the soft lane of its timers and draws: the
   // file by its place in the agent's own folder, so the same code laid
-  // in another generation's folder, or under another plane's root,
-  // names them the same, and a generation that takes a log over finds
+  // in another version's folder, or under another plane's root,
+  // names them the same, and a version that takes a log over finds
   // the records its code asks for. A body taken under an earlier shape
   // wrote the file's whole path, and is read as it was written.
   const named = shape >= SITES_BY_PLACE_SHAPE ? placeOf(path) : path;
@@ -193,7 +193,7 @@ function patchedNow(): number {
 }
 
 // The traps are the frames the whose-call check skips, so they are
-// named functions and not arrows inside the handler.
+// named functions and not arrows inside the proxy handler.
 function dateConstruct(target: DateConstructor, args: unknown[], newTarget: unknown): object {
   const fill = args.length === 0 ? [moment(dateConstruct)] : args;
   return Reflect.construct(target, fill, newTarget as new (...a: unknown[]) => object) as object;
@@ -320,7 +320,7 @@ function patchedSetTimeout(
     if (currentExecution() === undefined || askedByTheRuntime(patchedSetTimeout))
       return realSetTimeout(callback, ms, ...args);
     // A library's timer set inside a call (an SDK's backoff under a
-    // handler): noted with its due moment for the idle report, forgotten
+    // function): noted with its due moment for the idle report, forgotten
     // when it fires or is cleared; the report is told, so the idle file
     // says what the books say now and not at the last call.
     const timer: object = realSetTimeout(
@@ -365,11 +365,11 @@ function patchedSetTimeout(
       // A body ended by its recorded answer (a replay reaching a timer
       // the life that answered never fired) runs no further: its
       // callback never fires, so the memory stands as that life left
-      // it, and the attempt's end has let its invoker go already.
+      // it, and the attempt's end has let its caller go already.
       if (endedByRecordedAnswer(error)) return;
       // The wait failed: the attempt ended (a cancel, a drain, a
       // divergence), or its record could not be written (another
-      // process fenced the journal, the substrate away). A failure the
+      // process fenced the journal, the store away). A failure the
       // callback form cannot surface ends the attempt with it, as a
       // call's would; the callback then runs so the body settles into
       // the ended attempt, as above.
@@ -393,7 +393,7 @@ function patchedClearTimeout(handle: unknown): void {
   realClearTimeout(handle as Parameters<typeof realClearTimeout>[0]);
 }
 
-// The coder's world offers the global setTimeout and no timers
+// The coding assistant's world offers the global setTimeout and no timers
 // module (the doctrine): the two globals are the patch, and a library's
 // timers are the world's by the frames rule.
 function installTimers(): void {
@@ -403,18 +403,18 @@ function installTimers(): void {
 
 // --- The randomness ------------------------------------------------
 
-// The coder's world draws on the global crypto and Math.random (the
+// The coding assistant's world draws on the global crypto and Math.random (the
 // doctrine; node:crypto is its deterministic subset there), and a
 // library's draws are the world's by the frames rule: three patches.
 // What a draw takes live comes from the kernel's keyed generator
-// (entropy.ts), fresh in every life of an image, never from OpenSSL's
-// state alone, which an image carries: a library's request tokens (the
+// (entropy.ts), fresh in every life of a snapshot, never from OpenSSL's
+// state alone, which a snapshot carries: a library's request tokens (the
 // store's idempotency tokens among them) would repeat across two
 // lives and be refused as tokens used before.
 const realGetRandomValues = crypto.getRandomValues.bind(crypto);
 
 /** Fills a typed array as the global crypto would, the values mixed
- * with the kernel's keyed bytes so no two lives of an image share
+ * with the kernel's keyed bytes so no two lives of a snapshot share
  * them. */
 function freshValues<T extends ArrayBufferView>(array: T): T {
   realGetRandomValues(array as never);
@@ -427,7 +427,7 @@ function freshValues<T extends ArrayBufferView>(array: T): T {
 // The library road of Math.random is a generator of the kernel's own
 // (xoshiro128**), seeded from the system's bytes at every boot and
 // every resume: V8's own generator keeps its state in process memory,
-// which an image carries, so two lives of one image would draw alike.
+// which a snapshot carries, so two lives of one snapshot would draw alike.
 // The agent's own draws are journaled and replay by design.
 const seed = new Uint32Array(4);
 let seeded = false;

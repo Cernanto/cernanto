@@ -10,7 +10,7 @@ import type {
   AuthListResult,
   CallResponse,
   CallSummary,
-  HarnessView,
+  AssistantView,
   HistoryEntry,
   LsResult,
   TokenSummary,
@@ -54,13 +54,13 @@ export const keys = {
   calls: (agentId: string | undefined, limit: number) => ['calls', agentId ?? '', limit] as const,
   call: (callId: string, details: boolean, utc: boolean) => ['call', callId, details, utc] as const,
   callStory: (callId: string, status: string) => ['call-story', callId, status] as const,
-  harness: ['harness'] as const,
+  assistant: ['assistant'] as const,
   tokens: ['tokens'] as const,
   packageFile: (digest: string, name: string) => ['package-file', digest, name] as const,
   config: (place: string) => ['config', place] as const,
 };
 
-/** Every agent of the fleet, as `cernanto ls` lists it. */
+/** Every agent of the plane, as `cernanto ls` lists it. */
 export function useLs(): UseQueryResult<LsResult> {
   return useQuery({
     queryKey: keys.ls,
@@ -80,7 +80,7 @@ export function useLsOf(agentId: string): UseQueryResult<LsResult> {
   });
 }
 
-/** The fleet's agents as shipped, its generations and its judgments. */
+/** The plane's agents as shipped, its versions and its judgments. */
 export function useAgents(): UseQueryResult<AgentsResult> {
   return useQuery({
     queryKey: keys.agents,
@@ -98,7 +98,7 @@ export function useAuth(): UseQueryResult<AuthListResult> {
   });
 }
 
-/** Which package ran when, newest first: the fleet's, or one agent's. */
+/** Which package ran when, newest first: the plane's, or one agent's. */
 export function useHistory(agentId?: string): UseQueryResult<HistoryEntry[]> {
   return useQuery({
     queryKey: keys.history(agentId),
@@ -259,11 +259,11 @@ export async function readCall(
 }
 
 /** The plane's coding assistant, or none connected. */
-export function useHarness(): UseQueryResult<HarnessView | null> {
+export function useAssistant(): UseQueryResult<AssistantView | null> {
   return useQuery({
-    queryKey: keys.harness,
+    queryKey: keys.assistant,
     queryFn: async () =>
-      unwrap(await gateway.harnessView({ client: plane }), 'the coding assistant').harness,
+      unwrap(await gateway.assistantView({ client: plane }), 'the coding assistant').assistant,
     staleTime: 60_000,
   });
 }
@@ -328,8 +328,8 @@ export function useAskListing(): () => void {
 
 /** Asks again for what a call changes, after the reader sent or
  * cancelled one: the listing, the calls and what waits for a person.
- * The fleet as shipped stays as it was read: the one call that ships
- * something, a module's first call by itself, asks the fleet again on
+ * The plane's agents as shipped stay as they were read: the one call that ships
+ * something, a module's first call by itself, asks the plane's agents again on
  * its own (`useAskAgain`), where it is sent. */
 export function useAskAfterCall(): () => void {
   const client = useQueryClient();
@@ -340,7 +340,7 @@ export function useAskAfterCall(): () => void {
   }, [client]);
 }
 
-/** Asks the plane again for what the screens show of the fleet: after
+/** Asks the plane again for what the screens show of the plane: after
  * an action of the reader's own, and at the reader's word. */
 export function useAskAgain(): () => void {
   const client = useQueryClient();

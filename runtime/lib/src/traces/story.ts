@@ -4,26 +4,26 @@
 // The story: what the traces keep, they keep by the story, one call in
 // one request. A call's id is a name a caller's key or a call asked anew
 // rides again, and several linked calls share one request, so a story's
-// id is one string: the call's handle (`<service>:<generation>:<call>`)
+// id is one string: the call's handle (`<service>:<version>:<call>`)
 // with the request's own part after one more colon, and a linked call's
 // its host's story with the link's mark after it
 // (`~<attempt>:<ordinal>`), as its call id is its host's with that mark.
-// A service name, a generation and a call id never carry a colon, so the
+// A service name, a version and a call id never carry a colon, so the
 // story's id is cut back to the call's id exactly. A call that rides no
 // request (a process's boot call) is its own story. The language keeps
 // the call's id as it is.
 
 /** The story of a request: the handle of its call at the destination
- * the caller chose (`<service>:<generation>:<call>`, the shape of a
+ * the caller chose (`<service>:<version>:<call>`, the shape of a
  * call's handle), the request's own part after it. */
 export function storyOf(
-  destination: { service: string; generation: string },
+  destination: { service: string; version: string },
   request: string,
 ): string {
   const at = request.lastIndexOf(':');
   const callId = at === -1 ? request : request.slice(0, at);
   const own = at === -1 ? '' : request.slice(at + 1);
-  return `${destination.service}:${destination.generation}:${callId}:${own}`;
+  return `${destination.service}:${destination.version}:${callId}:${own}`;
 }
 
 /** The story of a linked call: its host's story and the link's mark. */

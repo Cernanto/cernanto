@@ -2,7 +2,7 @@
 
 Uses:
 
-- connectors/email
+- interfaces/email
 - cernanto/config
 - cernanto/llm
 

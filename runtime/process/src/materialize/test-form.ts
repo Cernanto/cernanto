@@ -11,8 +11,8 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 import {
-  handlersOf,
-  secretHandlersOf,
+  functionsOf,
+  secretFunctionsOf,
   wireParametersOf,
   wireShapesOfSurface,
 } from './declarations.js';
@@ -94,9 +94,9 @@ export async function applyTestForm(input: ApplyTestFormInput): Promise<AppliedT
       facts.type === 'interface'
         ? staticMockBind(
             id,
-            handlersOf(surface),
+            functionsOf(surface),
             file,
-            secretHandlersOf(surface),
+            secretFunctionsOf(surface),
             wireShapesOfSurface(surface),
             wireParametersOf(surface),
           )

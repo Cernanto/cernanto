@@ -29,7 +29,7 @@ import {
   withoutEntry,
 } from '../../../model/files.js';
 import type { FileStanding, WaitingFile } from '../../../model/files.js';
-import type { Fleet } from '../../../model/fleet.js';
+import type { PlaneAgents } from '../../../model/plane-agents.js';
 import { composing } from '../../../model/keys.js';
 import { weightWord } from '../../../model/package.js';
 import {
@@ -141,7 +141,7 @@ function Entries({
   onChange,
   onAdd,
   kinds,
-  fleet,
+  planeAgents,
   self,
   only,
   takes,
@@ -155,7 +155,7 @@ function Entries({
    * chosen, once the registry said what it is. */
   onAdd: (entry: string) => void;
   kinds: GrantKind[];
-  fleet: Fleet;
+  planeAgents: PlaneAgents;
   self: string;
   only?: (agentId: string, type: string) => boolean;
   takes?: string;
@@ -214,7 +214,7 @@ function Entries({
               key={entry}
               entry={entry}
               // Following an entry leaves the page and loses nothing: a draft is kept.
-              lead={entryLead(entry, (id) => fleet.byId.has(id))}
+              lead={entryLead(entry, (id) => planeAgents.byId.has(id))}
               // A file has no page to lead to: its chip opens it.
               onOpen={
                 standing === undefined
@@ -240,7 +240,7 @@ function Entries({
           <GrantField
             kinds={kinds}
             entries={entries}
-            fleet={fleet}
+            planeAgents={planeAgents}
             self={self}
             label={label}
             {...(only === undefined ? {} : { only })}
@@ -274,7 +274,9 @@ const NO_FILES: WaitingFile[] = [];
 function Absent({ ids, drafts }: { ids: string[]; drafts: ReadonlySet<string> }): ReactNode {
   const registry = useRegistry(ids.length > 0);
   if (ids.length === 0) return null;
-  const published = new Map((registry.data?.packages ?? []).map((row) => [row.name, row.latest]));
+  const published = new Map(
+    (registry.data?.packages ?? []).map((entry) => [entry.name, entry.latest]),
+  );
   return (
     <ul className="mt-1.5 flex flex-col gap-0.5 text-xs text-ink-muted">
       {ids.map((id) => {
@@ -378,7 +380,7 @@ export function SourceEditor({
   held,
   deployed,
   installed,
-  fleet,
+  planeAgents,
   onChange,
   onRename,
   onDiscard,
@@ -395,7 +397,7 @@ export function SourceEditor({
   deployed: { text: string; digest: string } | undefined;
   /** The registry's package the agent was installed from, where it was. */
   installed?: { version?: string | undefined; publisher?: string | undefined } | undefined;
-  fleet: Fleet;
+  planeAgents: PlaneAgents;
   /** Takes the source as it was changed, and with it the files that
    * wait for the deploy where the change is of them; without, they
    * stay as they are. */
@@ -434,7 +436,7 @@ export function SourceEditor({
   );
   const text = draft.text;
   const labels = useMemo(() => scanSource(text), [text]);
-  const agentText = useMemo(() => sectionText(text, 'spec'), [text]);
+  const agentText = useMemo(() => sectionText(text, 'source'), [text]);
   const testsText = useMemo(() => sectionText(text, 'tests'), [text]);
   const type = typeOf(labels);
   const isNew = deployed === undefined;
@@ -461,9 +463,9 @@ export function SourceEditor({
   const twin = had !== undefined && draftHeld(drafts, had) ? had : undefined;
   // A new agent's draft whose id an agent already stands under, by any
   // reading of the plane this window holds: it is not deployed as new.
-  const taken = isNew && fleet.occupied(draft.id);
+  const taken = isNew && planeAgents.occupied(draft.id);
   const refusal = idRefusal(id, {
-    agent: (held) => (held === draft.id ? collides || taken : fleet.occupied(held)),
+    agent: (held) => (held === draft.id ? collides || taken : planeAgents.occupied(held)),
     draft: (held) => held !== draft.id && draftHeld(drafts, held),
   });
   const idTrouble = refusal === undefined ? undefined : ID_TROUBLE[refusal];
@@ -744,7 +746,7 @@ export function SourceEditor({
     entries
       .filter((entry) => partyKind(entry) === 'agent')
       .map((entry) => parsePackageRef(entry)?.name ?? entry)
-      .filter((agentId) => agentId !== draft.id && !fleet.byId.has(agentId));
+      .filter((agentId) => agentId !== draft.id && !planeAgents.byId.has(agentId));
   // The id typed becomes the draft's when its field is left, or at Enter.
   // The move is answered a moment later; until then, and after a move
   // that was refused, the field shows an id that is not the draft's, and
@@ -915,16 +917,16 @@ export function SourceEditor({
             <Row name="Uses">
               <Entries
                 entries={labels.head.uses}
-                kinds={['agent', 'registry', 'npm', 'mcp', 'openapi', 'file']}
-                fleet={fleet}
+                kinds={['agent', 'registry', 'mcp', 'openapi', 'npm', 'file']}
+                planeAgents={planeAgents}
                 self={draft.id}
                 label="Add what it works with"
-                files={filesOf('spec', 'Uses')}
+                files={filesOf('source', 'Uses')}
                 onChange={(entries) => {
-                  write('spec', 'Uses', entries);
+                  write('source', 'Uses', entries);
                 }}
                 onAdd={(entry) => {
-                  addEntry('spec', 'Uses', entry);
+                  addEntry('source', 'Uses', entry);
                 }}
               />
               <Absent ids={absent(labels.head.uses)} drafts={draftIds} />
@@ -933,17 +935,17 @@ export function SourceEditor({
               <Entries
                 entries={labels.head.implements}
                 kinds={['agent', 'registry', 'openapi']}
-                fleet={fleet}
+                planeAgents={planeAgents}
                 self={draft.id}
                 only={(_id, kind) => kind === 'interface'}
                 takes="an interface"
                 label="Add an interface or an OpenAPI document"
-                files={filesOf('spec', 'Implements')}
+                files={filesOf('source', 'Implements')}
                 onChange={(entries) => {
-                  write('spec', 'Implements', entries);
+                  write('source', 'Implements', entries);
                 }}
                 onAdd={(entry) => {
-                  addEntry('spec', 'Implements', entry);
+                  addEntry('source', 'Implements', entry);
                 }}
               />
               <Absent ids={absent(labels.head.implements)} drafts={draftIds} />
@@ -956,7 +958,7 @@ export function SourceEditor({
                 // A text that is being written from nothing is given room to be.
                 rows={isNew ? 8 : 4}
                 onChange={(written) => {
-                  onChange(setSectionText(text, 'spec', written));
+                  onChange(setSectionText(text, 'source', written));
                 }}
               />
             </div>
@@ -976,8 +978,8 @@ export function SourceEditor({
                 <Row name="Uses">
                   <Entries
                     entries={labels.tests?.uses ?? []}
-                    kinds={['agent', 'registry', 'npm', 'mcp', 'openapi', 'file']}
-                    fleet={fleet}
+                    kinds={['agent', 'registry', 'mcp', 'openapi', 'npm', 'file']}
+                    planeAgents={planeAgents}
                     self={draft.id}
                     label="Add a tool only the tests use"
                     files={filesOf('tests', 'Uses')}
@@ -994,7 +996,7 @@ export function SourceEditor({
                   <Entries
                     entries={labels.tests?.mocks ?? []}
                     kinds={['agent']}
-                    fleet={fleet}
+                    planeAgents={planeAgents}
                     self={draft.id}
                     only={(agentId) => headUses.includes(agentId)}
                     takes="an agent this source uses"
@@ -1032,7 +1034,7 @@ export function SourceEditor({
                     aria-label="Copyright"
                     onChange={(event) => {
                       write(
-                        'spec',
+                        'source',
                         'Copyright',
                         event.target.value === '' ? [] : [event.target.value],
                       );
@@ -1046,7 +1048,7 @@ export function SourceEditor({
                     list="spdx-licenses"
                     onChange={(event) => {
                       write(
-                        'spec',
+                        'source',
                         'License',
                         event.target.value === '' ? [] : [event.target.value],
                       );

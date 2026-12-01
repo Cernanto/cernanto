@@ -20,7 +20,7 @@ whole key matches the agent path rule of the plane, lowercase words
 joined by hyphens and segments joined by slashes,
 `^[a-z0-9]+(?:-[a-z0-9]+)*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)*$`, with at
 least two segments: `cernanto/trace/retention-minutes`,
-`cernanto/harness/codex/api-key`, `workflows/helpdesk/bot/channel`,
+`cernanto/assistant/codex/api-key`, `workflows/helpdesk/bot/channel`,
 `connectors/jira/tests/project`. A key is split at its last slash into
 its place and its name. A key that is not of this shape (one segment
 alone, a dot, an uppercase letter, an empty segment) is refused in
@@ -51,7 +51,7 @@ every ask.
 One record per setting: THE SETTING at a key is the record
 `config/setting/<the key>`
 (`config/setting/cernanto/trace/retention-minutes`,
-`config/setting/cernanto/harness/codex/api-key`), its string the
+`config/setting/cernanto/assistant/codex/api-key`), its string the
 value's JSON text, written through this agent alone. A record that does
 not exist is a setting that does not stand; one whose string is not
 JSON fails the ask naming the record. Write a record by compare-and-set
@@ -65,8 +65,8 @@ or null when none stands.
 THE SETTINGS OF A PLACE are the records one listing of the prefix
 `config/setting/<the place>/` answers whose key carries one more
 segment and no other, the name: a key with a further slash
-(`config/setting/cernanto/harness/codex/api-key` under
-`config/setting/cernanto/harness/`) is a deeper place's and is left
+(`config/setting/cernanto/assistant/codex/api-key` under
+`config/setting/cernanto/assistant/`) is a deeper place's and is left
 out. EVERY PLACE'S SETTINGS are one listing of `config/setting/`, each
 key split at its last slash into its place and its name. Every place
 that has a setting is in that mapping whatever word its id is, an agent
@@ -74,7 +74,7 @@ named `constructor` like any other: an id is a key of the mapping, and
 never a word the mapping carries of its own.
 
 THE STARTER'S SETTINGS. A plane started with a machine file of its own
-may name settings before any agent serves, and the block lays them in
+may name settings before any agent serves, and `cernanto-agent` lays them in
 every copy's mark. Before every ask is answered, read the mark, the
 file `materialized.json` in this copy's working folder, with the file
 system's own read, and take the `settings` entry of its `machine`
@@ -138,7 +138,7 @@ plain words naming the agent's road:
   a place, THE SETTINGS OF A PLACE as one mapping from names to values,
   its `default` among them, empty when nothing stands. Without one,
   EVERY PLACE'S SETTINGS, as a mapping from each place that has a
-  setting to its mapping: the map of the fleet.
+  setting to its mapping: the map of the whole plane.
 
 ## The runtime's seam
 

@@ -19,10 +19,11 @@ import {
   MenuSub,
   Sheet,
 } from '../../components/ui.js';
+import { VibeMark } from '../../components/vibe-mark.js';
 import * as gateway from '../../gateway/sdk.gen.js';
 import { idParts } from '../../model/agent.js';
-import type { Fleet, FleetAgent } from '../../model/fleet.js';
-import { packageOf, SOURCE, useGenerations } from '../../model/package.js';
+import type { PlaneAgents, PlaneAgent } from '../../model/plane-agents.js';
+import { packageOf, SOURCE, useVersions } from '../../model/package.js';
 import { isPlayground, planeWhere } from '../../model/plane.js';
 import { startCompile, useCompiles, useKeptCompile } from '../../state/compiles.js';
 import type { CompileKind, CompileSwitches } from '../../state/compiles.js';
@@ -30,6 +31,7 @@ import { usePlane } from '../../state/plane.js';
 import { useFavorites } from '../../state/prefs.js';
 import { copyText, saveFile } from '../../state/save.js';
 import { gatherUploads } from '../../state/uploads.js';
+import { openVibeOn } from '../../state/vibe.js';
 import { DEPLOY_WAYS } from './source/ways.js';
 
 /** The dialog that removes an agent. What cannot be undone is said in
@@ -43,7 +45,7 @@ function DeleteDialog({
   onOpenChange,
   stay = false,
 }: {
-  agent: FleetAgent;
+  agent: PlaneAgent;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** Whether the reader stays where they are once the agent is removed:
@@ -57,16 +59,16 @@ function DeleteDialog({
   const [typed, setTyped] = useState('');
   const [busy, setBusy] = useState(false);
   const [trouble, setTrouble] = useState<string | undefined>(undefined);
-  const [dependents, setDependents] = useState<string[]>([]);
+  const [consumers, setConsumers] = useState<string[]>([]);
   const pressedAt = useStanding(open);
 
   /** Closes the window, by whatever road it is left, and forgets what
-   * was typed and what the plane last said of the agent's dependents:
+   * was typed and what the plane last said of the agent's consumers:
    * the next opening asks afresh, and forces nothing on an old word. */
   const close = (): void => {
     setTyped('');
     setTrouble(undefined);
-    setDependents([]);
+    setConsumers([]);
     onOpenChange(false);
   };
 
@@ -96,11 +98,11 @@ function DeleteDialog({
       })
       .catch((error: unknown) => {
         // An answer to a dialog the reader left writes nothing into one
-        // they opened after it: neither the dependents it lists, which
+        // they opened after it: neither the consumers it lists, which
         // would offer the forced removal on an old word, nor its words.
         if (!still()) return;
-        if (error instanceof PlaneError && error.dependents.length > 0) {
-          setDependents(error.dependents);
+        if (error instanceof PlaneError && error.consumers.length > 0) {
+          setConsumers(error.consumers);
         }
         setTrouble(wordsOf(error));
       })
@@ -121,22 +123,22 @@ function DeleteDialog({
       title={`Delete ${agent.id}?`}
       description={
         agent.standaloneOf === undefined
-          ? `On ${where}. A delete removes everything of an agent: its generations, its copies, its settings and its accounts. It cannot be undone.`
+          ? `On ${where}. A delete removes everything of an agent: its versions, its copies, its settings and its accounts. It cannot be undone.`
           : `On ${where}. This is ${agent.standaloneOf} running by itself. A delete ends it and removes what it holds: its memory and the records of the calls made there. The next call of ${agent.standaloneOf} by itself starts it again, empty. It cannot be undone.`
       }
       width={480}
     >
       <div className="flex flex-col gap-3">
-        {agent.row?.package === undefined && agent.standaloneOf === undefined && (
+        {agent.entry?.package === undefined && agent.standaloneOf === undefined && (
           <p className="text-[13px] text-ink-secondary">
             If its source lives nowhere else, export it first: the agent's menu has "Export source".
           </p>
         )}
-        {dependents.length > 0 && (
+        {consumers.length > 0 && (
           <div className="rounded-md border border-bad/60 p-3 text-[13px]">
             <div className="font-semibold text-ink">Deployed agents depend on it:</div>
             <ul className="mono mt-1 text-xs text-ink-secondary">
-              {dependents.map((id) => (
+              {consumers.map((id) => (
                 <li key={id}>{id}</li>
               ))}
             </ul>
@@ -159,7 +161,7 @@ function DeleteDialog({
             />
           </label>
         )}
-        {trouble !== undefined && dependents.length === 0 && <ErrorLine>{trouble}</ErrorLine>}
+        {trouble !== undefined && consumers.length === 0 && <ErrorLine>{trouble}</ErrorLine>}
         <div className="flex justify-end gap-2">
           <Button look="quiet" onClick={close}>
             Keep it
@@ -168,10 +170,10 @@ function DeleteDialog({
             look="danger"
             disabled={busy || !named}
             onClick={() => {
-              remove(dependents.length > 0);
+              remove(consumers.length > 0);
             }}
           >
-            {dependents.length > 0 ? 'Delete it all the same' : 'Delete the agent'}
+            {consumers.length > 0 ? 'Delete it all the same' : 'Delete the agent'}
           </Button>
         </div>
       </div>
@@ -183,18 +185,18 @@ function DeleteDialog({
  * and nothing else. */
 export function AgentMenu({
   agent,
-  fleet,
+  planeAgents,
 }: {
-  agent: FleetAgent;
-  fleet: Pick<Fleet, 'agents'>;
+  agent: PlaneAgent;
+  planeAgents: Pick<PlaneAgents, 'agents'>;
 }): ReactNode {
   const navigate = useNavigate();
   const askAgain = useAskAgain();
-  const generations = useGenerations(agent.id);
+  const versions = useVersions(agent.id);
   const [favorites, toggleFavorite] = useFavorites();
   const [deleting, setDeleting] = useState(false);
   const [said, setSaid] = useState<{ ok: boolean; words: string } | undefined>(undefined);
-  const digest = packageOf(agent, generations);
+  const digest = packageOf(agent, versions);
   const type = agent.ls.type;
   const stem = idParts(agent.id).name;
   // A module runs by itself from its first call that names no agent,
@@ -202,7 +204,7 @@ export function AgentMenu({
   // menu reaches that delete while the standalone agent stands.
   const runsAlone =
     type === 'module' && !agent.pair
-      ? fleet.agents.find((other) => other.standaloneOf === agent.id)
+      ? planeAgents.agents.find((other) => other.standaloneOf === agent.id)
       : undefined;
   const [endingAlone, setEndingAlone] = useState(false);
   // A module started by itself is an agent with no source and no program
@@ -288,7 +290,7 @@ export function AgentMenu({
             An installed package is the registry's to land again; deployed
             from its source it would stop being that. A module started by
             itself has no source of its own: its module is what is deployed. */}
-        {agent.row?.package === undefined && !alone && (
+        {agent.entry?.package === undefined && !alone && (
           <MenuSub
             word="Deploy again"
             hint="The source it runs, with nothing changed"
@@ -315,6 +317,14 @@ export function AgentMenu({
             ))}
           </MenuSub>
         )}
+        <MenuItem
+          icon={<VibeMark size={15} />}
+          onSelect={() => {
+            openVibeOn({ agent: agent.id });
+          }}
+        >
+          Ask the coding assistant
+        </MenuItem>
         <MenuLine />
         <MenuItem
           hint={<span className="mono text-[11px]">cernanto trace {agent.id} -f</span>}

@@ -13,8 +13,8 @@
 import { freshUUID } from './entropy.js';
 import { encodeJson } from './json.js';
 import { storyOf } from '../traces/story.js';
-import { isLogType } from './substrate.js';
-import type { LogRow, LogType } from './substrate.js';
+import { isLogType } from './store.js';
+import type { LogRow, LogType } from './store.js';
 
 /** How often an unacked record is sent again while any stands. */
 export const RESEND_EVERY_MS = 10_000;
@@ -39,7 +39,7 @@ export const CLOSED_KEPT_FOR_MS = 60_000;
  * the first send and kept by every resend. */
 export interface Destination {
   service: string;
-  generation: string;
+  version: string;
   copy: number;
   /** The life the copy runs under, when its record names one: the copy
    * takes a request for its own life alone. */
@@ -48,7 +48,7 @@ export interface Destination {
 
 /** The name of a copy's log: its inbox name. */
 export function logNameOf(destination: Destination): string {
-  return `${destination.service}/${destination.generation}/${String(destination.copy)}`;
+  return `${destination.service}/${destination.version}/${String(destination.copy)}`;
 }
 
 /** The copy a log's name spells, when it spells one. */
@@ -56,21 +56,16 @@ export function destinationOfLog(log: string): Destination | undefined {
   const parts = log.split('/');
   if (parts.length < 3) return undefined;
   const copy = Number(parts[parts.length - 1]);
-  const generation = parts[parts.length - 2];
+  const version = parts[parts.length - 2];
   const service = parts.slice(0, -2).join('/');
-  if (
-    !Number.isSafeInteger(copy) ||
-    generation === undefined ||
-    generation === '' ||
-    service === ''
-  )
+  if (!Number.isSafeInteger(copy) || version === undefined || version === '' || service === '')
     return undefined;
-  return { service, generation, copy };
+  return { service, version, copy };
 }
 
-/** The logs of one generation's copies, by prefix. */
-export function generationLogsPrefix(service: string, generation: string): string {
-  return `${service}/${generation}/`;
+/** The logs of one version's copies, by prefix. */
+export function versionLogsPrefix(service: string, version: string): string {
+  return `${service}/${version}/`;
 }
 
 /** The logs of every copy of a service, by prefix. */
@@ -114,6 +109,11 @@ export interface RecordedError {
   /** The version that held the call is replaced: a replay of a program
    * ends the body at this record, as it was ended live. */
   replaced?: true;
+  /** The kind the code is handed, where the record's own kind is final:
+   * an answer of the road, which stands in the log and reads to the
+   * code as the road said it. Written in the caller's journal alone,
+   * never on the wire. */
+  said?: string;
 }
 
 /** What a call came to: its result, or the failure it ended in. */
@@ -157,7 +157,7 @@ export interface RequestSent {
    * agent on that host alone takes it, so the resend and the sibling
    * road stay on that host and reach no other host's copy. */
   host?: string;
-  handler: string;
+  function: string;
   args?: unknown;
   replyTo?: string;
   caller?: CallerIdentity;
@@ -169,13 +169,13 @@ export interface RequestSent {
   r?: number;
 }
 
-/** `request ack`, the callee's: the request as it arrived, the caller's
+/** `request ack`, the called agent's: the request as it arrived, the caller's
  * inbox in `from` (empty for one nobody waits for). It is the take: the
  * body runs under it, and a replay runs it again from here. */
 export interface RequestAck {
   request: string;
   from: string;
-  handler: string;
+  function: string;
   args?: unknown;
   replyTo?: string;
   caller?: CallerIdentity;
@@ -195,7 +195,7 @@ export interface RequestAck {
   at: number;
 }
 
-/** `response sent`, the callee's: the body's terminal record, with the
+/** `response sent`, the called agent's: the body's terminal record, with the
  * caller's inbox the response is posted to (absent for a request nobody
  * waits for, which is posted to nobody). */
 export interface ResponseSent {
@@ -206,7 +206,7 @@ export interface ResponseSent {
 }
 
 /** What a publish, a request nobody waits for, came to: a copy took it
- * (the callee's ack), or none did, with the failure that ended it. */
+ * (the called agent's ack), or none did, with the failure that ended it. */
 export type Acceptance = { accepted: true } | { accepted: false; error: RecordedError };
 
 /** `response ack`, the caller's: the completion of the recorded
@@ -272,7 +272,7 @@ export interface CheckpointStarted {
 /** `checkpoint done`: the archive's name, absent for a logical mark. */
 interface CheckpointDone {
   at: number;
-  image?: string;
+  snapshot?: string;
   /** The mark this done completes, by its position: a done written
    * after a newer mark landed names the older mark and completes
    * nothing newer. A done that names none completes the newest mark. */
@@ -327,8 +327,8 @@ export function entryOf(row: LogRow): Entry {
   return { seq: row.seq, type: row.type, data } as Entry;
 }
 
-/** Whether an outcome only says "again": no result of the call, the
- * command's attempt unwinds and the next attempt asks anew. */
+/** Whether an outcome only says "again": no result of the call. The
+ * command that holds the request asks again where it stands. */
 export function saysAgain(outcome: ResponseAck['outcome']): boolean {
   const failed = failureIn(outcome);
   return (
@@ -357,7 +357,7 @@ export interface Taken {
   response: ResponseSent | undefined;
   responseSeq: number | undefined;
   /** The ack came from the mark's open state: its history before the
-   * mark is the image's. */
+   * mark is the snapshot's. */
   fromMark: boolean;
 }
 
@@ -381,7 +381,7 @@ export interface LogState {
   done: boolean;
   /** The recovery boundary: the newest mark whose done stands, below
    * which the rows are gone or going. A mark without a done (a pause
-   * whose image never came) is an orphan: the rows below it stand, and
+   * whose snapshot never came) is an orphan: the rows below it stand, and
    * they are read, so nothing of theirs is taken for lost. */
   boundary: { seq: number; data: CheckpointStarted } | undefined;
   /** Every mark the log holds, by its position, for the done that
@@ -689,26 +689,26 @@ export function openOf(state: LogState, acked: Heard, now: number): OpenState {
 
 /** How a fresh process meets each request its log took and never
  * answered: run again from its records (the ack and its pairs are in
- * the tail), continued by the image when the record names one, or lost
- * with the image when its history lay in the image alone. */
+ * the tail), continued by the snapshot when the record names one, or lost
+ * with the snapshot when its history lay in the snapshot alone. */
 export type Recovery = 'run' | 'continued' | 'lost';
 
-export function recoveryOf(taken: Taken, imageHeld: boolean): Recovery {
+export function recoveryOf(taken: Taken, snapshotHeld: boolean): Recovery {
   if (taken.response !== undefined) return 'continued';
   if (!taken.fromMark) return 'run';
-  return imageHeld ? 'continued' : 'lost';
+  return snapshotHeld ? 'continued' : 'lost';
 }
 
-/** The words a request gets when its history lay in an image that is
+/** The words a request gets when its history lay in a snapshot that is
  * gone. */
-export function lostImageWords(service: string, handler: string, request: string): string {
-  return `the history of ${service}/${handler} ${callIdOfRequest(request)} is continued by an image that is gone: the call is lost`;
+export function lostSnapshotWords(service: string, functionName: string, request: string): string {
+  return `the history of ${service}/${functionName} ${callIdOfRequest(request)} is continued by a snapshot that is gone: the call is lost`;
 }
 
 /** The words a job's call gets when the process running it died
  * mid-body. */
-export function deadJobWords(agentId: string, handler: string, request: string): string {
-  return `the process running "${handler}" of ${agentId} ended before it answered (call ${callIdOfRequest(request)}); a job's call is not run again`;
+export function deadJobWords(agentId: string, functionName: string, request: string): string {
+  return `the process running "${functionName}" of ${agentId} ended before it answered (call ${callIdOfRequest(request)}); a job's call is not run again`;
 }
 
 /** The words a call that waited on a replaced version's memory is

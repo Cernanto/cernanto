@@ -7,7 +7,7 @@ judgment each, with no text extraction in between. The policy is code
 picture that is no receipt is asked again. The picture is a value in the judgment's context, the mail
 attachment as the inbox handed it, and the model sees the photo.
 
-The spec is `../expense-desk.cern.md`; `receipts/coffee.png` beside
+The source is `../expense-desk.cern.md`; `receipts/coffee.png` beside
 this README is the receipt the walkthrough sends.
 
 ```
@@ -78,19 +78,19 @@ them into the sandbox's expenses mailbox.
 
 ## Make it yours
 
-Change the policy sentence in the spec (the amount, a limit on the
+Change the policy sentence in the source (the amount, a limit on the
 receipt's age, a category rule) and `cernanto deploy
 examples/workflows/expense-desk` amends the desk; the readings stay one
 judgment per field. Ask for more off
 the receipt (the VAT, the payment method, the items) by naming them in
-the spec and in the answer: each is one more judgment over the same
+the source and in the answer: each is one more judgment over the same
 picture. A scanned receipt as a PDF rides the same way: the judgment
 sees the pages.
 
 ## The real form
 
-The mailbox is a setting, `connectors/email/default`, as the invoice desk's
+The mailbox is a setting, `interfaces/email/default`, as the invoice desk's
 README shows: connect a Gmail account under the name `expenses`
-(`connectors/google/gmail`) and set the provider; the claimants mail
+(`examples/connections/google/gmail`) and set the provider; the claimants mail
 their receipts, and every reply goes out from the account. Nothing in
-the spec changes.
+the source changes.

@@ -34,7 +34,7 @@ export interface CopyToStop {
 }
 
 /** What the stop asks of the machine and of the plane: the process
- * adapter and the records in the block, a play of them in a proof. */
+ * adapter and the records in `cernanto-agent`, a play of them in a proof. */
 export interface CopiesStop<Copy extends CopyToStop> {
   /** A read of now. */
   read(): Promise<Sample>;

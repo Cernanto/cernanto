@@ -4,7 +4,7 @@
 // A declared answer: an agent that implements an openapi document
 // answers one of the document's error statuses by throwing an Error
 // carrying that `status` (and the declared `body`, when any). The
-// substrate carries a failure as a message alone, so the answer rides
+// store carries a failure as a message alone, so the answer rides
 // the message's tail as one marked line, and every reader of a failure
 // takes it back off: the caller sees the words the code threw, with
 // `status` and `body` beside them, and the gateway answers the status the

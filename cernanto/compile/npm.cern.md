@@ -15,7 +15,7 @@ Install the npm packages a compile workspace's `package.json` names,
 at the versions its lock pins, and read what the compile needs to know
 about them: make every granted package type-checkable where it can
 be, answer the version each package was installed at for the
-compile's pins, and answer the entry declaration a coder's import
+compile's pins, and answer the entry declaration a coding assistant's import
 resolves to, with the map of the declaration files it reaches, for
 the code prompt. Everything runs inside one workspace directory and
 answers data. Declarations are read with the TypeScript compiler's
@@ -58,7 +58,7 @@ fails costs the round trips alone); after a successful install the
 workspace's lock is copied to a temporary sibling of the memo (a name
 no other compile running beside this one can pick) and renamed over
 the memo, so a reader always sees a whole memo (a failure of that copy
-leaves the install as it succeeded). The lock ships in the artifact as
+leaves the install as it succeeded). The lock ships in the package as
 `npm-shrinkwrap.json`, so every environment reproduces the exact tree.
 
 A LOCK GIVEN with the install (`lockPath`: the lock a package carries,
@@ -125,7 +125,7 @@ package is not installed).
 
 ## The entry declaration
 
-The declaration a coder's import of a package lands on
+The declaration a coding assistant's import of a package lands on
 (`entryDeclaration`) is resolved from `<workspace>/src/__entry_probe.ts`
 with the same options and the ESNext import mode (the workspace is an
 ES module project, so the import takes a package's `import`

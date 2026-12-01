@@ -4,7 +4,7 @@
 // What the runtime does on the machine it runs on, the same call on
 // every system: the processes, a program run by its name, the choice
 // of a child's environment, links, the toolbox and the monotonic clock
-// its own waits are counted on. For the process package (the block,
+// its own waits are counted on. For the process package (`cernanto-agent`,
 // the launcher and the materialize), and it names what that package
 // uses and nothing else: a proof reads a module of the kernel by its
 // own file.
@@ -22,6 +22,6 @@ export { CHILD_ENVIRONMENT_NAMES, childEnvironment, setUnder } from './kernel/ch
 export { linkFile, linkFolder } from './kernel/links.js';
 export { makeToolbox } from './kernel/toolbox.js';
 export { wallElapsedMs } from './kernel/clock.js';
-// The block's words about the machine, as the seam says them.
-export { BLOCK_WORDS } from './kernel/seam.js';
+// `cernanto-agent`'s words about the machine, as the seam says them.
+export { MACHINE_WORDS } from './kernel/seam.js';
 export type { EndAnswer, ToolboxAnswer } from './kernel/seam.js';

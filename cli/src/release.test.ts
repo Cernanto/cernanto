@@ -99,7 +99,7 @@ function fakeRuntime(prefix: string, version: string, named?: PlatformReleaseBod
   // The runner, whose presence says a release folder laid over this
   // runtime stands.
   mkdirSync(join(runtimePackage, 'dist', 'agent'), { recursive: true });
-  writeFileSync(join(runtimePackage, 'dist', 'agent', 'bin.js'), '// the block\n');
+  writeFileSync(join(runtimePackage, 'dist', 'agent', 'bin.js'), '// cernanto-agent\n');
   copyFileSync(
     join(tree, 'runtime', 'process', 'dist', 'release-view.js'),
     join(runtimePackage, 'dist', 'release-view.js'),
@@ -216,7 +216,7 @@ test('the view links every part of the tree layout into the runtime install and 
 test('a server installed from npm pulls its platform and lays its release folder with one program, which run again pulls nothing', async () => {
   const home = mkdtempSync(join(tmpdir(), 'cern-release-'));
   const prefix = join(home, 'prefix');
-  const spec = 'Answers the plane.\n';
+  const source = 'Answers the plane.\n';
   const contract = 'export declare function go(): Promise<void>;\n';
   const bytes = stampCernPackage(
     writeCernPackage({
@@ -224,12 +224,12 @@ test('a server installed from npm pulls its platform and lays its release folder
         name: 'cernanto/gateway',
         version: '0.0.0',
         type: 'task',
-        spec,
+        source,
         contract,
-        handlers: ['go'],
+        functions: ['go'],
         provenance: {},
       }),
-      spec,
+      source,
       contract,
       code: { 'index.ts': 'export async function go(): Promise<void> {}\n' },
     }),

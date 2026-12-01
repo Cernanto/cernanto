@@ -7,7 +7,7 @@ import type { ReactNode } from 'react';
 import { wordsOf } from '../../../api/plane.js';
 import { useAuth } from '../../../api/queries.js';
 import { FoldHead } from '../../../components/fold-head.js';
-import type { Fleet, FleetAgent } from '../../../model/fleet.js';
+import type { PlaneAgents, PlaneAgent } from '../../../model/plane-agents.js';
 import { usePref } from '../../../state/prefs.js';
 import { Accounts } from './auth.js';
 import { ConfigPart, useSettings } from './config.js';
@@ -17,7 +17,7 @@ import { TracesPart } from './traces.js';
 // cli's verbs name them. CONFIG holds what is set for the agent and for
 // its tests, each name with its value, AUTH its accounts and the
 // logins that wait, and TRACES what its traces stand at. They are a tab
-// and no part of the side panel because each needs the width: a value
+// and no part of the agent's info because each needs the width: a value
 // may be a folder, a bucket or an address, read whole and typed whole,
 // and an agent may keep an account for each of ten mailboxes. Each part
 // folds under its head, so a long one never stands between the reader
@@ -34,7 +34,13 @@ const NO_FOLDS: Folds = {};
 const partId = (part: PartName): string => `settings-${part}`;
 
 /** An agent's Settings tab: its Config, its Auth and its Traces. */
-export function SettingsTab({ agent, fleet }: { agent: FleetAgent; fleet: Fleet }): ReactNode {
+export function SettingsTab({
+  agent,
+  planeAgents,
+}: {
+  agent: PlaneAgent;
+  planeAgents: PlaneAgents;
+}): ReactNode {
   const navigate = useNavigate();
   const [folds, setFolds] = usePref<Folds>('agent.settings.folds', NO_FOLDS);
   const contract = agent.ls.type === 'interface';
@@ -45,8 +51,8 @@ export function SettingsTab({ agent, fleet }: { agent: FleetAgent; fleet: Fleet 
   const tests = useSettings(`${agent.id}/tests`, !contract);
   const auth = useAuth();
   const accounts = (auth.data?.accounts ?? []).filter((account) => account.agent === agent.id);
-  const implementors = fleet.agents
-    .filter((other) => other.row?.implements?.some((entry) => entry.id === agent.id) === true)
+  const implementors = planeAgents.agents
+    .filter((other) => other.entry?.implements?.some((entry) => entry.id === agent.id) === true)
     .map((other) => other.id);
   // How many things are set, once both places were read.
   const set =

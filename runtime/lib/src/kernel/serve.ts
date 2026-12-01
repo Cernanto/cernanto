@@ -13,8 +13,8 @@
 // the caller and posted again by the resend until acked. A process that
 // comes back meets every request its log took and never answered by its
 // type: a task's and a worker's body runs again from its records, a
-// job's ends in the dead-job words, a request whose history lay in an
-// image that is gone in the lost-image words, and a service's, met at a
+// job's ends in the dead-job words, a request whose history lay in a
+// snapshot that is gone in the lost-snapshot words, and a service's, met at a
 // takeover of a dead sibling's log alone, in the replaced words, since
 // the memory it ran in is gone with the sibling. A pointer in a dead log
 // (a request a live sibling took as its own, program.ts) is met by
@@ -32,10 +32,10 @@ import {
 } from '../language/errors.js';
 import { countTotals } from '../traces/trace.js';
 import { runUnrecorded, traceCounter } from './execution.js';
-import { openHandlerRecords, runUnderExecution } from './handler-run.js';
-import type { HandlerRecords } from './handler-run.js';
+import { openFunctionRecords, runUnderExecution } from './function-run.js';
+import type { FunctionRecords } from './function-run.js';
 import { stateOver, storyOfRun } from './stories.js';
-import { isSecretHandler } from '../language/core.js';
+import { isSecretFunction } from '../language/core.js';
 import { callHandle, repeatsAttempt } from './connection.js';
 import { CallLifetime, retireProcess, sleepMs } from './lifetime.js';
 import { wallElapsedMs, wallNowMs } from './clock.js';
@@ -47,7 +47,7 @@ import {
   callIdOfRequest,
   deadJobWords,
   logNameOf,
-  lostImageWords,
+  lostSnapshotWords,
   recoveryOf,
   replacedOutcome,
   storyOfLog,
@@ -62,11 +62,18 @@ import {
   STEP_MAX_ATTEMPTS,
   processFacts,
 } from './facts.js';
-import { failureRecord, backoffMs, noteRoom, ServedUnit, callParentField } from './units.js';
+import {
+  failureRecord,
+  backoffMs,
+  noteRoom,
+  ServedUnit,
+  callParentField,
+  writableOutcome,
+} from './units.js';
 import type { PostedCall } from './units.js';
 import type { CallMessage, HandedMessage, PostAnswer } from './call-server.js';
 import type { CallContext } from './execution.js';
-import type { HandlerFn } from '../language/handler-types.js';
+import type { AgentFunction } from '../language/function-types.js';
 import type { Backend } from './durable-backend.js';
 import { takeOverLog } from './resume.js';
 import { kernelSay } from '../traces/observe.js';
@@ -77,24 +84,24 @@ const MAX_ATTEMPTS = STEP_MAX_ATTEMPTS;
 const debug = debuglog('cernanto-serve');
 
 /** The words a call is refused in when it names what this agent does
- * not serve: a handler it has not, or an interface it is bound through
+ * not serve: a function it has not, or an interface it is bound through
  * that the agent does not implement at the contract the caller binds;
  * nothing when it is served. */
 export function refusalOf(
   agentId: string,
-  handlers: Readonly<Record<string, unknown>>,
-  request: Pick<CallEnvelope, 'handler' | 'bound'>,
+  functions: Readonly<Record<string, unknown>>,
+  request: Pick<CallEnvelope, 'function' | 'bound'>,
 ): string | undefined {
-  if (handlers[request.handler] === undefined)
-    return `agent "${agentId}" has no handler "${request.handler}"`;
+  if (functions[request.function] === undefined)
+    return `agent "${agentId}" has no function "${request.function}"`;
   const { bound } = request;
   const stamps = processFacts().implements;
   if (bound === undefined || stamps === undefined) return undefined;
   const stamp = stamps.find((entry) => entry.id === bound.interface);
   if (stamp === undefined)
     return `agent "${agentId}" does not implement ${bound.interface}: a binding through ${bound.interface} reaches its implementors alone`;
-  if (bound.sha !== '' && stamp.contractSha !== bound.sha)
-    return `agent "${agentId}" implements ${bound.interface} at its contract ${stamp.contractSha.slice(0, 12)}, not at ${bound.sha.slice(0, 12)}, the one its caller binds: a deploy recompiles the agent behind`;
+  if (bound.sha !== '' && stamp.contractHash !== bound.sha)
+    return `agent "${agentId}" implements ${bound.interface} at its contract ${stamp.contractHash.slice(0, 12)}, not at ${bound.sha.slice(0, 12)}, the one its caller binds: a deploy recompiles the agent behind`;
   return undefined;
 }
 
@@ -104,7 +111,7 @@ export function ackOf(envelope: CallEnvelope): RequestAck {
   return {
     request: envelope.request,
     from: envelope.replyTo ?? '',
-    handler: envelope.handler,
+    function: envelope.function,
     args: envelope.args,
     ...(envelope.replyTo === undefined ? {} : { replyTo: envelope.replyTo }),
     ...(envelope.caller === undefined ? {} : { caller: envelope.caller }),
@@ -161,10 +168,10 @@ export async function serveRequest(
     posted.confirm(ackFrom(known));
     return;
   }
-  // New work alone is held to the contract this generation serves: a
-  // request a log knows is answered from it whatever the handler is
+  // New work alone is held to the contract this version serves: a
+  // request a log knows is answered from it whatever the function is
   // here now.
-  const refused = refusalOf(unit.agentId, unit.handlers, envelope);
+  const refused = refusalOf(unit.agentId, unit.functions, envelope);
   if (refused !== undefined) {
     posted.refuse({ kind: 'contract-violation', message: refused });
     return;
@@ -183,7 +190,7 @@ export async function serveRequest(
       // sender is never declined and pins nowhere else, and the process
       // leaves for the log to be read again by the next life.
       kernelSay(
-        `${unit.service}/${envelope.handler} ${envelope.callId}: ${failureForRecord(error).error}; the process leaves\n`,
+        `${unit.service}/${envelope.function} ${envelope.callId}: ${failureForRecord(error).error}; the process leaves\n`,
       );
       posted.giveBack(1000);
       retireProcess(failureForRecord(error).error);
@@ -192,7 +199,7 @@ export async function serveRequest(
     unit.starting.delete(ack.request);
     noteRoom();
     kernelSay(
-      `${unit.service}/${envelope.handler} ${envelope.callId} was not taken: ${failureForRecord(error).error}\n`,
+      `${unit.service}/${envelope.function} ${envelope.callId} was not taken: ${failureForRecord(error).error}\n`,
     );
     posted.giveBack(1000);
     return;
@@ -253,49 +260,60 @@ export function meetTaken(unit: ServedUnit, journal: Journal, taken: Taken): voi
   }
   if (unit.definition.kind === 'job') {
     void answerInPlace(unit, journal, ack, {
-      error: { kind: 'terminal', message: deadJobWords(unit.agentId, ack.handler, ack.request) },
+      error: { kind: 'terminal', message: deadJobWords(unit.agentId, ack.function, ack.request) },
     });
     return;
   }
-  // A task's or a worker's request whose history lay in an image: the
-  // record names the image no more (a log is taken over by nobody while
+  // A task's or a worker's request whose history lay in a snapshot: the
+  // record names the snapshot no more (a log is taken over by nobody while
   // it does), so the history went with it.
   if (recoveryOf(taken, false) === 'lost') {
     void answerInPlace(unit, journal, ack, {
-      error: { kind: 'terminal', message: lostImageWords(unit.service, ack.handler, ack.request) },
+      error: {
+        kind: 'terminal',
+        message: lostSnapshotWords(unit.service, ack.function, ack.request),
+      },
     });
     return;
   }
   drive(unit, journal, ack, ack.args);
 }
 
-/** The requests being answered in place now: a second answer asked
- * while the first's record is on its way is the first's. */
-const answeringInPlace = new Set<string>();
+/** The requests being answered in place now, each with its write on
+ * its way: a second answer asked meanwhile waits for the first's. */
+const answeringInPlace = new Map<string, Promise<void>>();
 
 /** Answers a request in place of its body, in words: once, however
- * often asked while its record is on its way or stands. */
+ * often asked. WHAT A CALLER MAY BE TOLD IS WHAT THE LOG HOLDS: the
+ * outcome the log holds once the write is over is answered, whoever
+ * wrote it, and nothing when no answer stands there, so nobody is told
+ * an answer that was not written. */
 export async function answerInPlace(
   unit: ServedUnit,
   journal: Journal,
   ack: RequestAck,
   outcome: Outcome,
-): Promise<void> {
-  if (answeringInPlace.has(ack.request) || journal.takenOf(ack.request)?.response !== undefined)
-    return;
-  answeringInPlace.add(ack.request);
-  kernelSay(
-    `${unit.service}/${ack.handler} ${callIdOfRequest(ack.request)}: ${'error' in outcome ? outcome.error.message : 'answered'}\n`,
-  );
-  try {
-    await answer(unit, journal, ack, outcome);
-  } catch (error) {
+): Promise<Outcome | undefined> {
+  const held = (): Outcome | undefined => journal.takenOf(ack.request)?.response?.outcome;
+  let writing = answeringInPlace.get(ack.request);
+  if (writing === undefined) {
+    if (held() !== undefined) return held();
     kernelSay(
-      `${unit.service}/${ack.handler} ${callIdOfRequest(ack.request)}: the answer could not be recorded: ${failureForRecord(error).error}\n`,
+      `${unit.service}/${ack.function} ${callIdOfRequest(ack.request)}: ${'error' in outcome ? outcome.error.message : 'answered'}\n`,
     );
-  } finally {
-    answeringInPlace.delete(ack.request);
+    writing = answer(unit, journal, ack, outcome)
+      .catch((error: unknown) => {
+        kernelSay(
+          `${unit.service}/${ack.function} ${callIdOfRequest(ack.request)}: the answer could not be recorded: ${failureForRecord(error).error}\n`,
+        );
+      })
+      .finally(() => {
+        answeringInPlace.delete(ack.request);
+      });
+    answeringInPlace.set(ack.request, writing);
   }
+  await writing;
+  return held();
 }
 
 /** The body's answer: the response record first, then the post; the
@@ -358,23 +376,23 @@ function drive(unit: ServedUnit, journal: Journal, ack: RequestAck, args: unknow
   const drain = holdDrain();
   void (async () => {
     try {
-      const fn = unit.handlers[ack.handler];
+      const fn = unit.functions[ack.function];
       let outcome: Outcome | 'cut';
       if (fn === undefined) {
         outcome = {
           error: {
             kind: 'contract-violation',
-            message: `agent "${unit.agentId}" has no handler "${ack.handler}"`,
+            message: `agent "${unit.agentId}" has no function "${ack.function}"`,
           },
         };
       } else {
-        outcome = await runInvocation(unit, journal, fn, ack, args, lifetime);
+        outcome = await runCall(unit, journal, fn, ack, args, lifetime);
       }
       if (outcome === 'cut') return;
-      await answer(unit, journal, ack, outcome);
+      await answer(unit, journal, ack, writableOutcome(outcome, `${unit.service}/${ack.function}`));
     } catch (error) {
       kernelSay(
-        `${unit.service}/${ack.handler} ${callIdOfRequest(request)}: ${failureForRecord(error).stack ?? failureForRecord(error).error}\n`,
+        `${unit.service}/${ack.function} ${callIdOfRequest(request)}: ${failureForRecord(error).stack ?? failureForRecord(error).error}\n`,
       );
     } finally {
       drain();
@@ -385,17 +403,17 @@ function drive(unit: ServedUnit, journal: Journal, ack: RequestAck, args: unknow
 }
 
 /** Runs the attempts of one body until it answers or fails terminally;
- * `cut` when the drain ended a worker's run, which the generation's
+ * `cut` when the drain ended a worker's run, which the version's
  * next process goes on with. */
-async function runInvocation(
+async function runCall(
   unit: ServedUnit,
   journal: Journal,
-  fn: HandlerFn,
+  fn: AgentFunction,
   ack: RequestAck,
   args: unknown,
   lifetime: CallLifetime,
 ): Promise<Outcome | 'cut'> {
-  const { request, handler } = ack;
+  const { request, function: functionName } = ack;
   const scope = journal.scope(request, ack.at);
   // The story the request is in the traces: its call's handle at the
   // destination its caller chose, which the log it lies in names.
@@ -407,7 +425,7 @@ async function runInvocation(
     await scope.nextAttempt(owner.signal, (error) => {
       owner.abandon(error);
     });
-    await admitWhenFree(handler);
+    await admitWhenFree(functionName);
     // The attempt's place among the slots: its waits for another
     // agent's answer give the slot back for as long as they last.
     const slot = callSlot();
@@ -430,18 +448,20 @@ async function runInvocation(
       const fenced = error instanceof CernantoError && error.details?.['fenced'] === true;
       if (scope.diverged !== undefined) {
         kernelSay(
-          `${unit.service}/${handler} ${callIdOfRequest(request)}: ${scope.diverged.message}\n`,
+          `${unit.service}/${functionName} ${callIdOfRequest(request)}: ${scope.diverged.message}\n`,
         );
         outcome = { error: failureRecord(scope.diverged) };
       } else if (fenced) {
-        kernelSay(`${unit.service}/${handler} ${callIdOfRequest(request)}: ${error.message}\n`);
+        kernelSay(
+          `${unit.service}/${functionName} ${callIdOfRequest(request)}: ${error.message}\n`,
+        );
         outcome = 'cut';
       } else if (unit.cancelled.has(request)) {
         unit.cancelled.delete(request);
         outcome = {
           error: {
             kind: 'terminal',
-            message: `the call ${callIdOfRequest(request)} of ${unit.service}/${handler} was cancelled`,
+            message: `the call ${callIdOfRequest(request)} of ${unit.service}/${functionName} was cancelled`,
             cancelled: true,
           },
         };
@@ -453,7 +473,7 @@ async function runInvocation(
         outcome = {
           error: {
             kind: 'terminal',
-            message: `${unit.service}/${handler} ${callIdOfRequest(request)} failed ${String(attempt)} attempts; the last: ${errorWords(error)}`,
+            message: `${unit.service}/${functionName} ${callIdOfRequest(request)} failed ${String(attempt)} attempts; the last: ${errorWords(error)}`,
             ...(isSecretFailure(error) ? { secret: true as const } : {}),
           },
         };
@@ -472,27 +492,27 @@ async function runInvocation(
     if (outcome !== 'retry') return outcome;
     const wait = backoffMs(attempt);
     kernelSay(
-      `${unit.service}/${handler} ${callIdOfRequest(request)} attempt ${String(attempt)} failed: ${retryWords}; retrying in ${String(wait)}ms\n`,
+      `${unit.service}/${functionName} ${callIdOfRequest(request)} attempt ${String(attempt)} failed: ${retryWords}; retrying in ${String(wait)}ms\n`,
     );
     await sleepMs(wait);
   }
 }
 
-/** One attempt of a handler: the per-call wrapper's own sequence over
+/** One attempt of a function: the per-call wrapper's own sequence over
  * the body's lane. A task's or a worker's body is journaled command by
  * command; a job's whole live body runs outside the log. */
 async function runAttempt(
   unit: ServedUnit,
   journal: ReturnType<ReturnType<Journal['scope']>['lane']>,
-  fn: HandlerFn,
+  fn: AgentFunction,
   ack: RequestAck,
   input: unknown,
   lifetime: CallLifetime,
   run: { storyId: string; runOf: () => string; slot: CallSlot },
 ): Promise<unknown> {
-  const { handler } = ack;
-  const callId = callHandle(unit.service, callIdOfRequest(ack.request), unit.generation);
-  const secret = isSecretHandler(fn);
+  const { function: functionName } = ack;
+  const callId = callHandle(unit.service, callIdOfRequest(ack.request), unit.version);
+  const secret = isSecretFunction(fn);
   const callerAgentId = callerAgentOf(ack);
   const parentCallId = parentCallOf(ack);
   const parentStoryId = ack.caller?.story;
@@ -523,14 +543,14 @@ async function runAttempt(
     owner: CallLifetime,
     ownContext: CallContext,
     backend: Backend,
-  ): Promise<{ output: unknown; records: HandlerRecords; durationMs: number }> => {
+  ): Promise<{ output: unknown; records: FunctionRecords; durationMs: number }> => {
     const trace = traceCounter();
-    const records = openHandlerRecords(
+    const records = openFunctionRecords(
       {
         agentId: unit.agentId,
         callId,
         attemptId: ownContext.attemptId,
-        handler,
+        function: functionName,
         input,
         credentials: ack.credentials,
         ...lineage,
@@ -554,7 +574,7 @@ async function runAttempt(
       throw failure;
     }
   };
-  const ended = (done: { output: unknown; records: HandlerRecords; durationMs: number }): void => {
+  const ended = (done: { output: unknown; records: FunctionRecords; durationMs: number }): void => {
     if (recorded) done.records.ended(done.output, done.durationMs);
   };
   const body = async (): Promise<unknown> => {
@@ -564,6 +584,9 @@ async function runAttempt(
         context,
         signal: lifetime.signal,
         slot: run.slot,
+        end: (error) => {
+          lifetime.abandon(error instanceof Error ? error : new Error(String(error)));
+        },
       });
       const done = await attempt(lifetime, context, backend);
       ended(done);

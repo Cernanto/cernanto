@@ -61,17 +61,17 @@ $ cernanto call examples/workflows/helpdesk ask question="Who approves an expens
 
 ## Make it yours
 
-The helpdesk is the task's spec, its folder (`docs/`, the bot's spec
+The helpdesk is the task's source, its folder (`docs/`, the bot's source
 `bot.cern.md` with its package under `.cern/`, this README) and the
 task's package under `examples/workflows/.cern/`. They are yours to change
 where they are: edit, deploy, and the compile amends what the change
 touches.
 
 - **The data.** Your handbook goes under `docs/`, markdown pages; deploy,
-  and the specs do not change.
+  and the sources do not change.
 - **The settings.** The channel the bot follows is `examples/workflows/helpdesk/bot/channel`,
   the leads' channel `examples/workflows/helpdesk/bot/leads-channel`, the chat provider
-  `connectors/chat/default`; the bot reads them when it starts, so
+  `interfaces/chat/default`; the bot reads them when it starts, so
   `cernanto deploy examples/workflows/helpdesk/bot` after a change runs it again.
 - **The policy.** The task's sentences. Keep the answers short, and
   deploy the task alone: the bot is unchanged and its next question
@@ -97,30 +97,30 @@ $ cernanto call examples/workflows/helpdesk ask question="How do I book leave?"
 <!-- lab exercise -->
 
 ```
-$ curl -s -X POST "http://127.0.0.1:7434/v1/agents/examples%2Fworkflows%2Fhelpdesk/invoke/ask" \
+$ curl -s -X POST "http://127.0.0.1:7434/v1/agents/examples%2Fworkflows%2Fhelpdesk/call/ask" \
     -H 'content-type: application/json' -d '{"args":{"question":"Who approves an expense above five thousand euros?"}}'
 {"result":{"answered":true,"answer":"Dana Swope, the finance lead.","page":"expenses.md"},"callId":"examples_workflows_helpdesk:20027:c-..."}
 ```
 
 Replace `docs/` with your own handbook and deploy; nothing in the
-specs changes.
+sources changes.
 
 A project of your own starts from the same files, in a workspace of
 your own outside this repository, keeping the `examples/workflows/` path.
 `cernanto registry get examples/workflows/helpdesk` and `cernanto registry
 get examples/workflows/helpdesk/bot`, run in that folder, bring them. The
 id is the path, so it deploys the same agents your
-plane already runs; a second desk beside it is the spec under another
+plane already runs; a second desk beside it is the source under another
 name (the file and, for its `file:` grants, its folder), a fresh compile
 under the new id, and `cernanto delete <id>` retires the old one.
 
 ## The real form
 
-The bot follows whatever provider `connectors/chat/default` names, so Slack is
+The bot follows whatever provider `interfaces/chat/default` names, so Slack is
 three settings and a restart, with no recompile:
 
 ```
-$ cernanto config connectors/chat default=connectors/slack
+$ cernanto config interfaces/chat default=examples/connections/slack
 $ cernanto config examples/workflows/helpdesk/bot channel=C0123ABCDEF
 $ cernanto config examples/workflows/helpdesk/bot leads-channel=C0456GHIJKL
 $ cernanto deploy examples/workflows/helpdesk/bot
@@ -129,17 +129,17 @@ $ cernanto trace examples/workflows/helpdesk/bot -f
 
 The channel ids are Slack's (`C…`, from a channel's details), and the
 app must be invited to both. The bot's first wait parks on the Slack
-connector's ask for its account, the bot token and the signing secret
+example's ask for its account, the bot token and the signing secret
 of a Slack app the ask tells you how to create; log it in from another
 terminal and the wait goes on:
 
 ```
-$ cernanto auth login connectors/slack
+$ cernanto auth login examples/connections/slack
 ```
 
 Ask in the channel with `@<the app's name>` and the answer arrives
 under your message, from the handbook under `docs/`. The app's steps
-are in `connectors/slack/README.md`.
+are in `examples/connections/slack/README.md`.
 
 The chat router (`../chat-router/README.md`) does the bot's job and
 more: it answers through the helpdesk, sends refunds to the refund

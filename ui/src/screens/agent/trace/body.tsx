@@ -41,7 +41,7 @@ export function Marked({ text }: { text: string }): ReactNode {
 // as text and never as markup: a value may come from the outside world.
 
 /** One line of a value, as the view wrote it. */
-interface Row {
+interface ValueLine {
   /** How far in the line stands, in letters. */
   indent: number;
   bullet: boolean;
@@ -52,7 +52,7 @@ interface Row {
 /** A label of the view: a few words, a capital or a digit first, then a colon. */
 const LABEL = /^([A-Z0-9][^:.!?]{0,47}):(?:\s+(.*))?$/;
 
-function rowOf(line: string): Row {
+function valueLineOf(line: string): ValueLine {
   const lead = /^ */.exec(line)?.[0].length ?? 0;
   let rest = line.slice(lead);
   let indent = lead;
@@ -135,30 +135,30 @@ export function Lines({
   muted?: boolean;
   clipped?: boolean;
 }): ReactNode {
-  const rows = lines.map(rowOf);
+  const valueLines = lines.map(valueLineOf);
   return (
     <div className={cx('flex min-w-0 flex-col', muted ? 'text-ink-muted' : 'text-ink')}>
-      {rows.map((row, index) => (
+      {valueLines.map((one, index) => (
         <div
           key={index}
           className="flex min-w-0 items-baseline gap-x-2"
-          style={{ paddingLeft: `${String((row.indent - (row.bullet ? 2 : 0)) * 0.5)}em` }}
+          style={{ paddingLeft: `${String((one.indent - (one.bullet ? 2 : 0)) * 0.5)}em` }}
         >
-          {row.bullet && <span className="shrink-0 text-ink-muted">•</span>}
-          {row.label !== undefined && (
+          {one.bullet && <span className="shrink-0 text-ink-muted">•</span>}
+          {one.label !== undefined && (
             <span className="shrink-0 text-ink-muted">
-              <Marked text={row.label} />
+              <Marked text={one.label} />
             </span>
           )}
-          {row.value !== '' && row.value !== '|' && (
+          {one.value !== '' && one.value !== '|' && (
             <span
               className={cx(
                 'min-w-0',
                 clipped ? 'truncate' : 'break-words whitespace-pre-wrap',
-                exact(row.value) && 'mono',
+                exact(one.value) && 'mono',
               )}
             >
-              <WithAddresses text={row.value} />
+              <WithAddresses text={one.value} />
             </span>
           )}
         </div>

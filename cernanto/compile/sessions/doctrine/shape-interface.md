@@ -92,4 +92,4 @@ several functions take is declared once and shared; a rule is stated
 on the one declaration it governs and is not repeated on each function
 that uses it; a function's own documentation adds only what is its
 own, what it answers, which outcomes are normal answers and which are
-errors, and one example. A coder reads the whole contract in a minute.
+errors, and one example. A coding assistant reads the whole contract in a minute.

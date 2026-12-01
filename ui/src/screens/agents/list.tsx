@@ -37,15 +37,16 @@ import {
 } from '../../components/ui.js';
 import { dotOf, idParts } from '../../model/agent.js';
 import { activeWord, costWord } from '../../model/figures.js';
-import { isActive } from '../../model/fleet.js';
-import type { Fleet, FleetAgent } from '../../model/fleet.js';
+import { isActive } from '../../model/plane-agents.js';
+import type { PlaneAgents, PlaneAgent } from '../../model/plane-agents.js';
 import { composing } from '../../model/keys.js';
 import { listMoment } from '../../model/time.js';
-import { stepAt, stepRows, useCompiles } from '../../state/compiles.js';
+import { stepAt, stepLines, useCompiles } from '../../state/compiles.js';
 import type { CompileRun } from '../../state/compiles.js';
 import { useDrafts } from '../../state/drafts.js';
 import type { Draft } from '../../state/drafts.js';
 import { useClock, useFavorites, usePref } from '../../state/prefs.js';
+import { useListBeside } from '../../state/vibe.js';
 import { AddMenu } from './add.js';
 import { FirstSteps } from './first-steps.js';
 
@@ -58,7 +59,7 @@ interface Part {
   key: string;
   title: string;
   hint?: string;
-  agents: FleetAgent[];
+  agents: PlaneAgent[];
   /** Folded until the reader opens it. */
   foldedAtFirst?: boolean;
 }
@@ -69,7 +70,7 @@ interface Part {
 function compileWords(run: CompileRun | undefined): ReactNode {
   if (run === undefined) return undefined;
   if (run.endedAt === undefined) {
-    const step = stepAt(stepRows(run.steps));
+    const step = stepAt(stepLines(run.steps));
     return (
       <span className="flex items-center gap-1 text-ink-secondary">
         <span className="ring text-[10px]" />
@@ -91,21 +92,21 @@ function compileWords(run: CompileRun | undefined): ReactNode {
 }
 
 /** The line under an agent's name, in the listing's own figures. */
-function EntryLine({ agent, run }: { agent: FleetAgent; run: CompileRun | undefined }): ReactNode {
-  const row = agent.ls;
-  const parts: ReactNode[] = [<TypeWord key="type" type={row.type} />];
+function EntryLine({ agent, run }: { agent: PlaneAgent; run: CompileRun | undefined }): ReactNode {
+  const line = agent.ls;
+  const parts: ReactNode[] = [<TypeWord key="type" type={line.type} />];
   const compile = compileWords(run);
   if (compile !== undefined) parts.push(<span key="compile">{compile}</span>);
-  if (row.status !== 'Ready') {
+  if (line.status !== 'Ready') {
     parts.push(
-      <span key="status" className={cx(row.status === 'Failed' && 'font-semibold text-bad')}>
-        {row.status}
+      <span key="status" className={cx(line.status === 'Failed' && 'font-semibold text-bad')}>
+        {line.status}
       </span>,
     );
   }
-  if (row.copies > 1) parts.push(`${String(row.copies)} copies`);
-  const incoming = row.incomingActive ?? 0;
-  const outgoing = row.outgoingActive ?? 0;
+  if (line.copies > 1) parts.push(`${String(line.copies)} copies`);
+  const incoming = line.incomingActive ?? 0;
+  const outgoing = line.outgoingActive ?? 0;
   if (incoming > 0 || outgoing > 0) {
     parts.push(
       <span key="active" className="figures flex items-center gap-2 text-ink-secondary">
@@ -114,21 +115,21 @@ function EntryLine({ agent, run }: { agent: FleetAgent; run: CompileRun | undefi
             className="flex items-center gap-0.5"
             title="Calls in that it holds now and has not answered"
           >
-            <CornerDownRight size={11} aria-label="Active in" /> {activeWord(row, incoming)}
+            <CornerDownRight size={11} aria-label="Active in" /> {activeWord(line, incoming)}
           </span>
         )}
         {outgoing > 0 && (
           <span className="flex items-center gap-0.5" title="Calls it made and still waits on">
-            <CornerUpLeft size={11} aria-label="Active out" /> {activeWord(row, outgoing)}
+            <CornerUpLeft size={11} aria-label="Active out" /> {activeWord(line, outgoing)}
           </span>
         )}
       </span>,
     );
   }
-  if ((row.costUsd ?? 0) > 0)
+  if ((line.costUsd ?? 0) > 0)
     parts.push(
       <span key="cost" className="figures">
-        {costWord(row.costUsd ?? 0)}
+        {costWord(line.costUsd ?? 0)}
       </span>,
     );
   return (
@@ -143,9 +144,14 @@ function EntryLine({ agent, run }: { agent: FleetAgent; run: CompileRun | undefi
   );
 }
 
+/** How tall an entry of the list is: its three lines, and the same for
+ * an entry that has two. */
+const ENTRY_HEIGHT = 'h-[76px]';
+
 /** One agent of the list: its picture with the dot of its state, its
- * id, the moment of its last call, a line of what is going on, and a
- * count of what waits for a person. */
+ * id, the moment of its last call, what its package says it does on a
+ * line of its own, a line of what is going on, and a count of what
+ * waits for a person. */
 function Entry({
   agent,
   chosen,
@@ -157,7 +163,7 @@ function Entry({
   draft,
   run,
 }: {
-  agent: FleetAgent;
+  agent: PlaneAgent;
   chosen: boolean;
   search: AgentsSearch;
   /** The text the list is filtered by, marked where it matched. */
@@ -175,10 +181,12 @@ function Entry({
   const ground = chosen ? 'var(--ui-chosen)' : 'var(--surface)';
   const waiting = agent.asks.length;
   const bold = waiting > 0 || agent.ls.status === 'Failed';
+  const described = agent.entry?.description;
   return (
     <div
       className={cx(
-        'group relative flex h-[60px] items-center',
+        'group relative flex items-center',
+        ENTRY_HEIGHT,
         chosen ? 'bg-chosen' : 'hover:bg-hover',
       )}
       style={chosen ? undefined : ({ '--surface-entry': ground } as React.CSSProperties)}
@@ -220,6 +228,11 @@ function Entry({
               </Moment>
             )}
           </span>
+          {described !== undefined && (
+            <span className="truncate text-xs text-ink-secondary" title={described}>
+              {described}
+            </span>
+          )}
           <span className="flex items-center gap-2">
             <span className="min-w-0 flex-1">
               <EntryLine agent={agent} run={run} />
@@ -271,7 +284,8 @@ function DraftEntry({
       search={search}
       aria-current={chosen ? 'page' : undefined}
       className={cx(
-        'flex h-[60px] items-center gap-3 pr-3 pl-4 focus-visible:outline-offset-[-2px]',
+        'flex items-center gap-3 pr-3 pl-4 focus-visible:outline-offset-[-2px]',
+        ENTRY_HEIGHT,
         chosen ? 'bg-chosen' : 'hover:bg-hover',
       )}
     >
@@ -323,13 +337,13 @@ function useHeldOrder(ids: string[], held: boolean): string[] {
 }
 
 /** The parts of the list, in the order of what is going on. */
-function partsByActivity(fleet: Fleet, favorites: string[]): Part[] {
-  const sampledAt = fleet.sampledAt ?? new Date().toISOString();
+function partsByActivity(planeAgents: PlaneAgents, favorites: string[]): Part[] {
+  const sampledAt = planeAgents.sampledAt ?? new Date().toISOString();
   const pinned = new Set(favorites);
-  const own = fleet.agents.filter(
+  const own = planeAgents.agents.filter(
     (agent) => !agent.platform && !agent.pair && !pinned.has(agent.id),
   );
-  const byId = (a: FleetAgent, b: FleetAgent): number => a.id.localeCompare(b.id);
+  const byId = (a: PlaneAgent, b: PlaneAgent): number => a.id.localeCompare(b.id);
   const active = own.filter((agent) => isActive(agent, sampledAt)).sort(byId);
   const earlier = own
     .filter((agent) => !isActive(agent, sampledAt))
@@ -346,8 +360,8 @@ function partsByActivity(fleet: Fleet, favorites: string[]): Part[] {
       key: 'favorites',
       title: 'Favorites',
       agents: favorites
-        .map((id) => fleet.byId.get(id))
-        .filter((agent): agent is FleetAgent => agent !== undefined),
+        .map((id) => planeAgents.byId.get(id))
+        .filter((agent): agent is PlaneAgent => agent !== undefined),
     },
     { key: 'active', title: 'Active', hint: 'A call in the last minute, by id', agents: active },
     {
@@ -360,16 +374,16 @@ function partsByActivity(fleet: Fleet, favorites: string[]): Part[] {
       key: 'platform',
       title: 'Platform',
       hint: "The platform's own agents",
-      agents: fleet.agents.filter((agent) => agent.platform || agent.pair).sort(byId),
+      agents: planeAgents.agents.filter((agent) => agent.platform || agent.pair).sort(byId),
       foldedAtFirst: true,
     },
   ];
 }
 
 /** The parts of the list as the workspace's tree: a heading a folder. */
-function partsByFolder(fleet: Fleet): Part[] {
-  const folders = new Map<string, FleetAgent[]>();
-  for (const agent of fleet.agents) {
+function partsByFolder(planeAgents: PlaneAgents): Part[] {
+  const folders = new Map<string, PlaneAgent[]>();
+  for (const agent of planeAgents.agents) {
     const folder = idParts(agent.id).folder.replace(/\/$/, '') || '(no folder)';
     const held = folders.get(folder) ?? [];
     held.push(agent);
@@ -394,23 +408,24 @@ const NO_FOLDS: Record<string, boolean> = {};
 /** The agent list: the head with its buttons, the filters with their
  * counts, and the agents in parts that fold. */
 export function AgentList({
-  fleet,
+  planeAgents,
   chosen,
 }: {
-  fleet: Fleet;
+  planeAgents: PlaneAgents;
   chosen: string | undefined;
 }): ReactNode {
   const search = route.useSearch();
   const navigate = useNavigate();
   const askAgain = useAskAgain();
   const [favorites, toggleFavorite] = useFavorites();
+  const beside = useListBeside();
   const [order, setOrder] = usePref<Order>('list.order', 'activity');
   const [folds, setFolds] = usePref<Record<string, boolean>>('list.folds', NO_FOLDS);
   const [searching, setSearching] = useState(search.q !== undefined);
   const [held, setHeld] = useState(false);
   const fieldRef = useRef<HTMLInputElement>(null);
   const text = search.q ?? '';
-  const sampledAt = fleet.sampledAt ?? '';
+  const sampledAt = planeAgents.sampledAt ?? '';
 
   const setSearch = (next: Patch<AgentsSearch>): void => {
     void navigate({ to: '.', search: (previous) => patched(previous, next), replace: true });
@@ -441,25 +456,25 @@ export function AgentList({
   const unborn = useMemo(
     () =>
       Object.values(drafts)
-        .filter((draft) => !fleet.byId.has(draft.id))
+        .filter((draft) => !planeAgents.byId.has(draft.id))
         .sort((a, b) => a.id.localeCompare(b.id)),
-    [drafts, fleet.byId],
+    [drafts, planeAgents.byId],
   );
   const own = useMemo(
-    () => fleet.agents.filter((agent) => !agent.platform && !agent.pair),
-    [fleet.agents],
+    () => planeAgents.agents.filter((agent) => !agent.platform && !agent.pair),
+    [planeAgents.agents],
   );
   const counts: Record<ListFilter, number> = useMemo(
     () => ({
       active: own.filter((agent) => isActive(agent, sampledAt)).length,
       failed: own.filter((agent) => agent.ls.status === 'Failed').length,
-      waiting: fleet.agents.filter((agent) => agent.asks.length > 0).length,
+      waiting: planeAgents.agents.filter((agent) => agent.asks.length > 0).length,
       drafts: Object.keys(drafts).length,
     }),
-    [own, fleet.agents, sampledAt, drafts],
+    [own, planeAgents.agents, sampledAt, drafts],
   );
 
-  const keep = (agent: FleetAgent): boolean => {
+  const keep = (agent: PlaneAgent): boolean => {
     if (text !== '' && !agent.id.toLowerCase().includes(text.toLowerCase())) return false;
     if (search.filter === 'active') return isActive(agent, sampledAt);
     if (search.filter === 'failed') return agent.ls.status === 'Failed';
@@ -475,12 +490,14 @@ export function AgentList({
   const narrowed = text !== '' || search.filter !== undefined;
   // A plane that holds nothing of the reader's, deployed or drafted, and no failed reading.
   const newcomer =
-    !fleet.loading &&
-    (fleet.error === null || fleet.error === undefined) &&
+    !planeAgents.loading &&
+    (planeAgents.error === null || planeAgents.error === undefined) &&
     own.length === 0 &&
     unborn.length === 0 &&
     !narrowed;
-  const parts = (order === 'folder' ? partsByFolder(fleet) : partsByActivity(fleet, favorites))
+  const parts = (
+    order === 'folder' ? partsByFolder(planeAgents) : partsByActivity(planeAgents, favorites)
+  )
     .map((part) => ({ ...part, agents: part.agents.filter(keep) }))
     .filter((part) => part.agents.length > 0);
   const flat = parts.flatMap((part) => part.agents.map((agent) => agent.id));
@@ -536,7 +553,7 @@ export function AgentList({
         >
           <Search size={16} />
         </IconButton>
-        <AddMenu fleet={fleet} />
+        <AddMenu planeAgents={planeAgents} />
       </div>
 
       {searching && (
@@ -562,7 +579,7 @@ export function AgentList({
             }}
           />
           <span className="figures absolute top-1.5 right-11 text-xs text-ink-muted">
-            {remaining} of {fleet.agents.length}
+            {remaining} of {planeAgents.agents.length}
           </span>
           <button
             type="button"
@@ -601,9 +618,9 @@ export function AgentList({
           ))}
       </div>
 
-      {fleet.error !== null && fleet.error !== undefined && (
+      {planeAgents.error !== null && planeAgents.error !== undefined && (
         <div className="shrink-0 border-y bg-sunken px-4 py-2 text-xs text-bad">
-          The plane does not answer ({wordsOf(fleet.error)}).{' '}
+          The plane does not answer ({wordsOf(planeAgents.error)}).{' '}
           <button type="button" className="underline" onClick={askAgain}>
             Ask again
           </button>
@@ -619,24 +636,24 @@ export function AgentList({
           setHeld(false);
         }}
       >
-        {fleet.loading && <Quiet>Asking the plane…</Quiet>}
-        {!fleet.loading && parts.length === 0 && shownUnborn.length === 0 && (
+        {planeAgents.loading && <Quiet>Asking the plane…</Quiet>}
+        {!planeAgents.loading && parts.length === 0 && shownUnborn.length === 0 && (
           <Quiet>{narrowed ? 'No agent matches.' : 'This plane holds no agent yet.'}</Quiet>
         )}
         {/* On a narrow window the list is the whole screen, so a newcomer's first steps stand
             in it; on a wide one they stand beside it, where an agent would. */}
-        {newcomer && (
-          <div className="p-3 md:hidden">
+        {newcomer && !beside && (
+          <div className="p-3">
             <FirstSteps />
           </div>
         )}
         {shownUnborn.length > 0 && (
-          <section aria-label={fleet.read ? 'Not deployed yet' : 'Drafts'}>
+          <section aria-label={planeAgents.read ? 'Not deployed yet' : 'Drafts'}>
             <div className="flex h-8 items-center gap-1 pr-4 pl-3 text-xs font-semibold text-ink-muted">
               <ChevronDown size={14} />
               {/* Where the listing was not read, a draft is not known to be undeployed. */}
               <span className="min-w-0 flex-1 truncate">
-                {fleet.read ? 'Not deployed yet' : 'Drafts'}
+                {planeAgents.read ? 'Not deployed yet' : 'Drafts'}
               </span>
               <span className="figures font-normal">{shownUnborn.length}</span>
             </div>
@@ -647,7 +664,7 @@ export function AgentList({
                 chosen={draft.id === chosen}
                 search={search}
                 run={compiles.get(draft.id)}
-                known={fleet.read}
+                known={planeAgents.read}
               />
             ))}
           </section>

@@ -6,9 +6,9 @@ import { basename, dirname, join, relative, resolve } from 'node:path';
 
 import {
   CernantoError,
-  SPEC_SUFFIX,
+  SOURCE_SUFFIX,
   readCernPackage,
-  specFileNameOf,
+  sourceFileNameOf,
 } from '@cernanto/package-format';
 
 import type {
@@ -16,7 +16,7 @@ import type {
   CompileStepRecord,
   CompileRequest,
   PlaneCompileResponse,
-  FleetAgentRowWire,
+  ShipEntryWire,
   TraceRecord,
 } from '../gateway/types.gen.js';
 import type { LandingAnswer } from './landing.js';
@@ -32,19 +32,19 @@ import {
   workspaceFolders,
 } from './landing.js';
 
-// The compiler's road: the specs upload through the plane's gateway, the
+// The compiler's road: the sources upload through the plane's gateway, the
 // plane's compiler converges them, the compile's narration is read off
 // its document as it goes, and the packages the compile answered land
-// beside their specs when the compile finishes. The compiler and its
+// beside their sources when the compile finishes. The compiler and its
 // sessions run on the plane.
 
-/** An upload larger than this is almost certainly not a spec
- * workspace; refuse before the wire does. Specs are small; the room
- * is for the files specs grant (`file:`), which ride the same upload. */
+/** An upload larger than this is almost certainly not a source
+ * workspace; refuse before the wire does. Sources are small; the room
+ * is for the files sources grant (`file:`), which ride the same upload. */
 const MAX_UPLOAD_BYTES = 64 * 1024 * 1024;
 
 /** Packs the workspace for upload: every regular file of the
- * workspace's folders, relative path to base64. Specs and the files
+ * workspace's folders, relative path to base64. Sources and the files
  * they grant ride; anything vendored (node_modules, dot-caches) and a
  * workspace nested below this one do not. */
 /** The contracts a JSON map file hands, agent id to the path of a
@@ -107,7 +107,7 @@ export function packWorkspace(agentsRoot: string): Record<string, string> {
       if (total > MAX_UPLOAD_BYTES) {
         throw new CernantoError({
           kind: 'terminal',
-          message: `the workspace under ${agentsRoot} exceeds ${String(MAX_UPLOAD_BYTES / (1024 * 1024))}MB; a spec workspace holds specs and the files they grant, not the compiler's output: ${rootTaken(agentsRoot)}`,
+          message: `the workspace under ${agentsRoot} exceeds ${String(MAX_UPLOAD_BYTES / (1024 * 1024))}MB; a workspace holds sources and the files they grant, not the compiler's output: ${rootTaken(agentsRoot)}`,
         });
       }
       files[relative(agentsRoot, path).split('\\').join('/')] = readOf(agentsRoot, path, () =>
@@ -128,16 +128,16 @@ export interface PlaneCompileOptions {
   /** Run the live tier inside the compile: the plane deploys each
    * verified agent and runs its tester against its own gateway. */
   verify?: boolean;
-  /** The whole road: the plane ships the compiled rows inside itself and
+  /** The whole road: the plane ships the compiled entries inside itself and
    * the run answers once they converged; off, the compile stops at the
    * packages. */
   deploy?: boolean;
   /** Skip the compatibility judgment and the anchor: the session
-   * writes a new contract from the spec, and the dependents whose
+   * writes a new contract from the source, and the consumers whose
    * pinned contract breaks recompile in the same run. */
   newContract?: boolean;
-  /** Compile again from the spec: the previous compile, the package beside
-   * the spec and the resume seed ignored. */
+  /** Compile again from the source: the previous compile, the package beside
+   * the source and the resume seed ignored. */
   recompile?: boolean;
   /** Dry run: stop after the change step of every target and answer the
    * plans alone. */
@@ -153,7 +153,7 @@ export interface PlaneCompileOptions {
   /** A line the compile has to say beside its progress: an orphan
    * package, a package that did not verify. */
   onLine?: (line: string) => void;
-  /** Called for every package written back beside its spec. */
+  /** Called for every package written back beside its source. */
   onPackageWritten?: (written: { agentId: string; path: string; digest: string }) => void;
   agentsRoot?: string;
   /** The compile's own id, the identity its progress records carry and
@@ -172,7 +172,7 @@ export interface PlaneCompileOptions {
   /** Polling cadence for the narration; tests speed it up. */
   pollMs?: number;
   /** How long a read the gateway cannot answer is asked again for (two
-   * minutes): the gateway rolling under its own ship, a substrate
+   * minutes): the gateway rolling under its own ship, a store
    * hiccup. A compile the compiler has not taken yet is waited for
    * without this limit. */
   patienceMs?: number;
@@ -187,7 +187,7 @@ export interface CompileClient {
   /** Compiles the targets and stops at the packages; the run to follow. */
   compile(request: CompileRequest): Promise<{ callId: string }>;
   /** The whole road: the plane compiles, verifies when asked and ships
-   * the rows inside itself; the run to follow. */
+   * the entries inside itself; the run to follow. */
   deploy(request: CompileRequest): Promise<{ callId: string }>;
   /** A compile's narration and outcome off its document; `take` on an
    * ended compile removes the document as it is answered. */
@@ -218,7 +218,7 @@ export interface CompileClient {
   packagePut(digest: string, bytes: Buffer): Promise<void>;
   /** Reads a package back by its digest. */
   packageGet(digest: string): Promise<Buffer>;
-  /** Lands packages the plane holds into the fleet: one target, or
+  /** Lands packages the plane holds as its agents: one target, or
    * several as one landing. */
   land(body: {
     target?: string;
@@ -226,30 +226,30 @@ export interface CompileClient {
     noDeps?: boolean;
     installed?: boolean;
   }): Promise<LandingAnswer>;
-  /** The fleet's rows, with their verified stamps. */
-  rows?(): Promise<FleetAgentRowWire[]>;
+  /** The plane's entries, with their verified stamps. */
+  entries?(): Promise<ShipEntryWire[]>;
   /** Ends a call by its id: what stops a compile nobody waits for. */
   cancel?(callId: string): Promise<unknown>;
 }
 
-/** A target must be a spec under the workspace root before anything is
- * uploaded: `<id>.cern.md`. A typo or a renamed spec fails here, at
+/** A target must be a source under the workspace root before anything is
+ * uploaded: `<id>.cern.md`. A typo or a renamed source fails here, at
  * once, instead of as a compile that produced nothing. */
 export function assertTargetsExist(agentsRoot: string, targets: string[]): void {
   for (const target of targets) {
     const dir = dirname(target);
-    const name = specFileNameOf(basename(target));
+    const name = sourceFileNameOf(basename(target));
     const candidate = dir === '.' ? name : join(dir, name);
     if (existsSync(join(agentsRoot, candidate))) continue;
     throw new CernantoError({
       kind: 'terminal',
-      message: `no spec for "${target}" under ${agentsRoot} (looked for ${target}${SPEC_SUFFIX})`,
+      message: `no source for "${target}" under ${agentsRoot} (looked for ${target}${SOURCE_SUFFIX})`,
     });
   }
 }
 
 /** Asks again for as long as the patience lasts when the gateway cannot
- * answer (the gateway rolling under its own ship, a substrate
+ * answer (the gateway rolling under its own ship, a store
  * hiccup); the last refusal is the error past it. A refusal `final`
  * says the plane will not take back is the error at once. */
 async function withPatience<T>(
@@ -270,10 +270,10 @@ async function withPatience<T>(
 }
 
 /**
- * Compiles targets the one-surface way: the specs upload through the
+ * Compiles targets the one-surface way: the sources upload through the
  * gateway, the plane's compiler converges them, the compile's narration is
  * read off its document while it runs, and the packages the compile
- * answered land beside their specs when the compile finishes. Every
+ * answered land beside their sources when the compile finishes. Every
  * step reaches the caller once (deduplicated on attempt and sequence).
  */
 export async function planeCompile(
@@ -285,13 +285,13 @@ export async function planeCompile(
   assertTargetsExist(agentsRoot, targets);
   const compileId = options.compileId ?? `compile-${randomBytes(8).toString('hex')}`;
   // The tree's own packages ride by digest: the plane seeds each
-  // agent's compile from its package ahead of the fleet's row and
+  // agent's compile from its package ahead of the plane's entry and
   // answers it current when nothing moved. Only bytes the store lacks
   // are uploaded.
   const tree = treePackages(agentsRoot);
   for (const orphan of tree.orphans) {
     options.onLine?.(
-      `orphan package ${orphan}: no spec beside it; remove it or restore the spec\n`,
+      `orphan package ${orphan}: no source beside it; remove it or restore the source\n`,
     );
   }
   const packages: Record<string, string> = {};
@@ -320,7 +320,7 @@ export async function planeCompile(
   const pollMs = options.pollMs ?? 1000;
   const patienceMs = options.patienceMs ?? 120_000;
   // The verb is the operation: `deploy` ships inside the plane and the
-  // run answers once the rows converged, `compile` stops at the
+  // run answers once the entries converged, `compile` stops at the
   // packages.
   const started =
     options.deploy === true ? await client.deploy(request) : await client.compile(request);
@@ -328,7 +328,7 @@ export async function planeCompile(
   // The narration: the compile writes its steps into its document as it
   // goes, and a light read of that document, repeated, is the deploy's
   // whole follow. A read the gateway cannot answer for a moment (the
-  // gateway rolling under its own ship, a substrate hiccup) is asked
+  // gateway rolling under its own ship, a store hiccup) is asked
   // again for as long as the patience lasts. The compile is stored on
   // the plane from the gateway's answer on, and every read names the call
   // that answer named: until the compiler brings the compile to its
@@ -341,7 +341,7 @@ export async function planeCompile(
   const gone = (error: unknown): boolean =>
     !taking.taken && error instanceof Error && error.message.includes(`no compile "${compileId}"`);
   //
-  // The write-back: a package the compile answered lands beside its spec,
+  // The write-back: a package the compile answered lands beside its source,
   // unless the tree already holds those bytes. Written whole under a
   // temporary name and renamed into place, so a killed deploy leaves the
   // tree's package whole; verified against the digest named before it
@@ -356,16 +356,16 @@ export async function planeCompile(
   // pair is gone, so the plane may have let it go by the compile's end.
   const roundPackages = new Map<string, { digest: string; bytes: Buffer }>();
   const keepRoundPackage = async (agentId: string, pair: string): Promise<void> => {
-    if (options.dryRun === true || client.rows === undefined) return;
+    if (options.dryRun === true || client.entries === undefined) return;
     const ids = pair.split(/\s+/).filter((id) => id.startsWith(`${agentId}-`));
     if (ids.length === 0) return;
     try {
-      const rows = await client.rows();
-      const row = rows.find((candidate) => ids.includes(candidate.agentId));
-      if (row === undefined) return;
-      const bytes = await client.packageGet(row.artifact);
-      if (sha256Of(bytes) === row.artifact) {
-        roundPackages.set(agentId, { digest: row.artifact, bytes });
+      const entries = await client.entries();
+      const entry = entries.find((candidate) => ids.includes(candidate.agentId));
+      if (entry === undefined) return;
+      const bytes = await client.packageGet(entry.digest);
+      if (sha256Of(bytes) === entry.digest) {
+        roundPackages.set(agentId, { digest: entry.digest, bytes });
       }
     } catch {
       // The package is asked of the plane again when the agent ends.
@@ -377,7 +377,7 @@ export async function planeCompile(
     final?: (error: unknown) => boolean,
   ): Promise<void> => {
     // A dry run answers the plans alone and writes nothing: neither the
-    // package an agent's end step names nor the row a deploy shipped.
+    // package an agent's end step names nor the entry a deploy shipped.
     if (options.dryRun === true) return;
     if (tree.packages[agentId]?.digest === named || kept.get(agentId) === named) return;
     const target = treePackagePath(agentsRoot, agentId);
@@ -416,7 +416,7 @@ export async function planeCompile(
   // As each agent ends: the agent's end step names its stamped package,
   // stored the moment the agent ended, so a compile cancelled or killed
   // later keeps what finished before it; a step without one (an older
-  // compiler, a worker, an interface) falls back to the row a deploy
+  // compiler, a worker, an interface) falls back to the entry a deploy
   // already shipped. The final answer writes whatever this missed.
   const keepAsLanded = async (agentId: string, stamped: string | undefined): Promise<void> => {
     try {
@@ -424,10 +424,10 @@ export async function planeCompile(
         await writeBack(agentId, stamped);
         return;
       }
-      if (options.deploy !== true || client.rows === undefined) return;
-      const rows = await client.rows();
-      const row = rows.find((candidate) => candidate.agentId === agentId);
-      if (row !== undefined) await writeBack(agentId, row.artifact);
+      if (options.deploy !== true || client.entries === undefined) return;
+      const entries = await client.entries();
+      const entry = entries.find((candidate) => candidate.agentId === agentId);
+      if (entry !== undefined) await writeBack(agentId, entry.digest);
     } catch (error) {
       options.onLine?.(
         `the package of ${agentId} is kept when the compile ends: ${error instanceof Error ? error.message : String(error)}\n`,
@@ -499,7 +499,7 @@ export async function planeCompile(
   }
   const response = progress.answer;
   // Every package the answer names that is not kept yet. An agent left
-  // waiting for a person shipped nothing, so no row names its package:
+  // waiting for a person shipped nothing, so no entry names its package:
   // when the plane holds it no more and this watch did not take it in
   // its round, the tree keeps what it had and the line says so.
   const gonePackage = (error: unknown): boolean =>

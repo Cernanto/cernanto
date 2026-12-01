@@ -15,13 +15,13 @@ export const MCP_URL_PATTERN =
 // literal, and the runtime executes the binding as a journaled step in
 // the calling agent's own worker. The binding is the whole wire of this
 // lane. The bearer, when the server wants one, comes from the plane's
-// custody (the agent's account for the server), resolved by the rule
+// the auth agent (the agent's account for the server), resolved by the rule
 // below on both sides (the compile's listing and the runtime's call).
 
 /** One tool as published by a remote MCP server. The annotations are
  * the server's own behavioral hints (read-only, destructive,
- * idempotent, open-world): untrusted per the MCP spec, so they ride
- * into the generated docs for the coder to weigh, as hints alone. */
+ * idempotent, open-world): untrusted per the MCP specification, so they ride
+ * into the generated docs for the coding assistant to weigh, as hints alone. */
 interface McpTool {
   name: string;
   title?: string;
@@ -101,7 +101,7 @@ export function mcpSchemaHashOf(tools: readonly McpTool[]): string {
 export interface LocalMcpLane {
   command: string;
   module: string;
-  schemaHash?: string;
+  listingHash?: string;
 }
 
 /** One tool of a granted MCP server, embedded verbatim in the

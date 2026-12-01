@@ -109,7 +109,7 @@ export function CallHead({
         type="button"
         onClick={onChoose}
         className="flex min-w-0 shrink-0 items-center gap-2 rounded-sm text-left hover:text-ink"
-        title={`${spoken(call.handler)}, from ${partyWord(call.caller ?? PLANE, own)} · ${call.callId}`}
+        title={`${spoken(call.function)}, from ${partyWord(call.caller ?? PLANE, own)} · ${call.callId}`}
       >
         {mark !== '' && (
           <>
@@ -188,24 +188,24 @@ function ThinLine({
 }
 
 /** One line of a stack that lies in an agent's own code, as a way to
- * that line of the package's file, in the generation that ran it. The
- * address names that generation whether or not the agent runs it now:
- * the line is that generation's, and the address is opened again after
+ * that line of the package's file, in the version that ran it. The
+ * address names that version whether or not the agent runs it now:
+ * the line is that version's, and the address is opened again after
  * the agent has gone on to the next. */
 function OwnLine({ line, frame }: { line: string; frame: OwnFrame }): ReactNode {
   const shipped = useAgents();
-  const generation = shipped.data?.generations.find((entry) => entry.port === frame.port);
-  const pack = usePackage(generation?.package);
-  // The line stays text where the generation that ran it is no longer
+  const version = shipped.data?.versions.find((entry) => entry.port === frame.port);
+  const pack = usePackage(version?.digest);
+  // The line stays text where the version that ran it is no longer
   // listed, and where the file is the plane's own beside the package's.
-  if (generation === undefined || pack.manifest?.record?.[frame.file] === undefined) return line;
+  if (version === undefined || pack.manifest?.record?.[frame.file] === undefined) return line;
   return (
     <Link
       to="/agents/$"
-      params={{ _splat: generation.agentId }}
-      search={frameAddress(frame, generation.gen)}
+      params={{ _splat: version.agentId }}
+      search={frameAddress(frame, version.version)}
       className="text-accent-text underline decoration-1 underline-offset-2 hover:decoration-2"
-      title={`Open ${frame.file} at line ${String(frame.line)}, in the generation that ran this call`}
+      title={`Open ${frame.file} at line ${String(frame.line)}, in the version that ran this call`}
       onClick={(event) => {
         event.stopPropagation();
       }}
@@ -337,8 +337,8 @@ export interface MessageActions {
 /**
  * One message of a conversation, drawn as a chat draws one, under its
  * speaker's picture and one small line, ON THE SIDE OF WHO SPEAKS: the
- * agent whose screen this is on the left, on its own tone with a thin
- * edge of the ink, and whoever talks with it on the right, an operator,
+ * agent whose screen this is on the right, on its own tone with a thin
+ * edge of the ink, and whoever talks with it on the left, an operator,
  * an agent that calls it and an agent that answers it. An operator is
  * drawn one way wherever the call was sent from, and is named "You"
  * where this browser sent it.
@@ -402,7 +402,8 @@ export function MessageRow({
       className={cx(
         // A message is as wide as what it says, to a width a line of it can still be read at.
         'group/bubble relative max-w-[min(100%,960px)] min-w-0 rounded-lg px-3 py-2 text-[14px] leading-[1.45]',
-        right ? 'bg-message' : 'border-l-2 border-ink-muted bg-message-own/55',
+        // The edge of the agent's own message stands at its outer side.
+        right ? 'border-r-2 border-ink-muted bg-message-own/55' : 'bg-message',
         failed && 'ring-1 ring-bad/60',
         lit && 'lit',
         found && 'found-here',
@@ -514,8 +515,8 @@ export function MessageRow({
   );
 
   // The agent whose screen this is carries no picture and no name on its
-  // own messages: the screen's head says whose talk it is, as a chat's
-  // head names the one contact of a talk of two.
+  // own messages: the screen's head says whose talk it is, as a chat
+  // puts neither on the messages of the one whose chat it is.
   const named = message.author !== open;
   // Another agent's picture and name lead to its own screen.
   const leads = named && partyKind(message.author) === 'agent';
@@ -587,7 +588,7 @@ export function MessageRow({
                 className="rounded-sm bg-chosen px-1 text-[11px] text-ink-secondary"
                 title={called.callId}
               >
-                {spoken(called.handler)}{' '}
+                {spoken(called.function)}{' '}
                 <span className="mono text-[10px]">{callMark(called.callId)}</span>
               </span>
             )}

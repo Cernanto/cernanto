@@ -17,7 +17,7 @@ import {
 import type { RegistryClient } from './registry.js';
 
 // The release the cli runs. A release is a directory in the tree's
-// layout: the block, the process package's tools and the packer each
+// layout: `cernanto-agent`, the process package's tools and the packer each
 // join a release root and one constant path (the process package's
 // release-layout). Compiled in the tree, the cli sits at cli/dist and
 // the tree is the release. Installed from npm, the cli is the thin

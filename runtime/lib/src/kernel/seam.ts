@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
 
-// THE SEAM: everything the runtime knows of the platform, on one page.
-// The platform's agents are compiled from their own pages and move by
+// THE SEAM: everything the runtime knows of the platform, in one file.
+// The platform's agents are compiled from their own sources and move by
 // their own deploys; the runtime is written by hand and moves with a
 // release. So what the runtime depends on of an agent is said here
 // once, with its types: the agents it reaches by name, each function it
@@ -22,18 +22,18 @@
 /** The controller: told of a need, of a copy ready and of a copy gone. */
 export const CONTROLLER_AGENT = 'cernanto/controller';
 /** The host job: the one agent of a release that keeps a root
- * launcher's privileges, asked for a copy's start and its image, rung
- * by the block and told the host's stop. */
+ * launcher's privileges, asked for a copy's start and its snapshot, rung
+ * by `cernanto-agent` and told the host's stop. */
 export const HOST_AGENT = 'cernanto/host';
 /** The configuration: asked which implementor an interface defaults to. */
 export const CONFIG_AGENT = 'cernanto/config';
-/** The warehouse: asked for a package the release does not carry. */
+/** The packages agent: asked for a package the release does not carry. */
 export const PACKAGES_AGENT = 'cernanto/packages';
-/** The safe: the custody agent a lane module asks for its credentials. */
-export const CUSTODY_AGENT = 'cernanto/auth';
+/** The auth agent: the auth agent a lane module asks for its credentials. */
+export const AUTH_AGENT = 'cernanto/auth';
 
-/** The port the host job's generation boots on: the one entry of the
- * release's bring-up set the block itself reads. */
+/** The port the host job's version boots on: the one entry of the
+ * release's bring-up set `cernanto-agent` itself reads. */
 export const HOST_PORT = 19995;
 
 // --- The functions ----------------------------------------------------
@@ -45,7 +45,7 @@ export const HOST_PORT = 19995;
  * the entry carries the two types for the type-check and the census. */
 export interface SeamFunction<Sends, Reads> {
   readonly agentId: string;
-  readonly handler: string;
+  readonly function: string;
   /** The contract marks the function's values secret, so the call
    * keeps its arguments and its answer out of the traces. */
   readonly secret?: true;
@@ -62,12 +62,12 @@ export type ReadsOf<Entry> = Entry extends { readonly types?: { readonly reads: 
   ? Reads
   : never;
 
-function plain<Sends, Reads>(agentId: string, handler: string): SeamFunction<Sends, Reads> {
-  return { agentId, handler };
+function plain<Sends, Reads>(agentId: string, functionName: string): SeamFunction<Sends, Reads> {
+  return { agentId, function: functionName };
 }
 
-function secret<Sends, Reads>(agentId: string, handler: string): SeamFunction<Sends, Reads> {
-  return { agentId, handler, secret: true };
+function secret<Sends, Reads>(agentId: string, functionName: string): SeamFunction<Sends, Reads> {
+  return { agentId, function: functionName, secret: true };
 }
 
 /** A copy as the controller and the host job are told of it. */
@@ -78,16 +78,16 @@ export interface CopyNamed {
   host: string;
 }
 
-/** A copy's image as the host job names it, in its answer to a dump and
+/** A copy's snapshot as the host job names it, in its answer to a snapshot and
  * on the copy's record: the archive's name and the position each of
  * the copy's logs stood at when it was taken. */
-export interface ImageNamed {
-  image: string;
+export interface SnapshotNamed {
+  snapshot: string;
   journals: { subject: string; position: number }[];
 }
 
-/** One credential field the operator fills, as the safe is asked it. */
-export interface SafeField {
+/** One credential field the operator fills, as the auth agent is asked it. */
+export interface AuthField {
   name: string;
   label: string;
   secret?: boolean;
@@ -106,9 +106,9 @@ export const SEAM = {
   host: {
     /** A copy that serves asks its host's host job to look at its record. */
     start: plain<{ port: number; copy: number }, unknown>(HOST_AGENT, 'start'),
-    /** A copy asks for its own image once its journal passed its bound. */
-    dump: plain<{ port: number; copy: number }, ImageNamed>(HOST_AGENT, 'dump'),
-    /** The block rings the host job's one run for the life of the host. */
+    /** A copy asks for its own snapshot once its journal passed its bound. */
+    snapshot: plain<{ port: number; copy: number }, SnapshotNamed>(HOST_AGENT, 'snapshot'),
+    /** `cernanto-agent` rings the host job's one run for the life of the host. */
     serve: plain<Record<string, never>, { ended: string }>(HOST_AGENT, 'serve'),
     /** The host's stop, with the grace its copies are given; answers
      * whether a serve took it, which a host job whose serve does not
@@ -136,19 +136,19 @@ export const SEAM = {
       'packageEntry',
     ),
   },
-  safe: {
+  auth: {
     login: secret<
       {
         provider: string;
         instructions: string;
-        fields: SafeField[];
+        fields: AuthField[];
         helpUrl: string;
         settings?: { name?: string; scopes?: string[]; refused?: string };
       },
       { fields: Record<string, string>; scopes: string[] }
-    >(CUSTODY_AGENT, 'login'),
+    >(AUTH_AGENT, 'login'),
     pin: plain<{ provider: string; name?: string }, { state: string; redirectUrl: string }>(
-      CUSTODY_AGENT,
+      AUTH_AGENT,
       'pin',
     ),
     authorize: secret<
@@ -160,21 +160,21 @@ export const SEAM = {
         settings?: { state?: string; codeVerifier?: string };
       },
       { code: string; codeVerifier?: string }
-    >(CUSTODY_AGENT, 'authorize'),
-    read: secret<{ name: string }, { value: string | null }>(CUSTODY_AGENT, 'read'),
+    >(AUTH_AGENT, 'authorize'),
+    read: secret<{ name: string }, { value: string | null }>(AUTH_AGENT, 'read'),
     store: secret<
       { provider: string; kind: string; value: string; name?: string },
       { ok: boolean }
-    >(CUSTODY_AGENT, 'store'),
+    >(AUTH_AGENT, 'store'),
     saveState: secret<{ name: string; state: unknown; grantedScopes?: string[] }, { ok: boolean }>(
-      CUSTODY_AGENT,
+      AUTH_AGENT,
       'saveState',
     ),
     state: secret<{ name: string; requiredScopes?: string[] }, { state: unknown; stale: boolean }>(
-      CUSTODY_AGENT,
+      AUTH_AGENT,
       'state',
     ),
-    accepted: plain<{ name: string }, { ok: boolean }>(CUSTODY_AGENT, 'accepted'),
+    accepted: plain<{ name: string }, { ok: boolean }>(AUTH_AGENT, 'accepted'),
   },
 } as const;
 
@@ -199,36 +199,36 @@ export const STORE_IMPLEMENTORS: Readonly<
 
 // --- The records of other owners ---------------------------------------
 
-/** The fleet, the controller's record: the rows the materialize reads
+/** The agents record, the controller's: the entries the materialize reads
  * a deployed dependency's facts off. */
-export const FLEET_RECORD = 'controller/fleet';
+export const AGENTS_RECORD = 'controller/agents';
 
-/** One row of the fleet, as the materialize reads it: what the fleet
- * says of a deployed agent. An interface's row carries its contract as
- * text (the contract is its whole artifact); any row may name the
+/** One entry of the agents record, as the materialize reads it: what the agents record
+ * says of a deployed agent. An interface's entry carries its contract as
+ * text (the contract is its whole package); any entry may name the
  * package it came from. */
-export interface FleetRow {
+export interface AgentEntry {
   agentId: string;
-  artifact?: string | undefined;
+  digest?: string | undefined;
   type?: 'service' | 'task' | 'job' | 'module' | 'worker' | 'interface' | undefined;
-  handlers?: string[] | undefined;
-  /** The contract text the row carries: an interface's whole artifact. */
+  functions?: string[] | undefined;
+  /** The contract text the entry carries: an interface's whole package. */
   contract?: string | undefined;
   /** The earlier contracts this one is compatible with, as the compile
-   * judged them and the landing wrote them on the row. */
+   * judged them and the landing wrote them on the entry. */
   contractCompatibleWith?: string[] | undefined;
 }
 
-/** The fleet's record as the materialize reads it. */
-export interface FleetDocument {
-  agents?: FleetRow[];
+/** The agents record as the materialize reads it. */
+export interface AgentsRecord {
+  agents?: AgentEntry[];
 }
 
-/** The orders, the controller's records: one per generation under its
+/** The orders, the controller's records: one per version under its
  * port. */
-export const ORDERS_PREFIX = 'generations/';
+export const ORDERS_PREFIX = 'versions/';
 
-/** A generation's order as the kernel reads it: the agent it launches
+/** A version's order as the kernel reads it: the agent it launches
  * and the life it launches it under, and whether it was retired. */
 export interface OrderRecord {
   launch?: { agentId?: unknown; life?: unknown };
@@ -239,11 +239,11 @@ export interface OrderRecord {
  * of it holds it: the value's JSON text. */
 export const TRACE_RETENTION_RECORD = 'config/setting/cernanto/trace/retention-minutes';
 
-/** A copy's record, `copies/<generation>/<copy>`, in the fields the
+/** A copy's record, `copies/<version>/<copy>`, in the fields the
  * platform's agents write on it and the kernel reads: the controller's
  * (the host it placed the copy on and the epoch of that tenure, the
  * launch, the words `draining` and `park`, the host found gone) and the
- * host job's (the stop word, the image). The runtime writes the rest of
+ * host job's (the stop word, the snapshot). The runtime writes the rest of
  * the record itself, the launcher the process it started and the copy's
  * own kernel its entry; `kernel/copy-record.ts` reads the whole. */
 export interface CopyRecord {
@@ -254,7 +254,7 @@ export interface CopyRecord {
   epoch?: number;
   /** What the record launches: the agent, and the life it runs under. */
   launch?: { agentId?: string; life?: string };
-  /** The word that the copy drains: a newer generation serves, or its
+  /** The word that the copy drains: a newer version serves, or its
    * host leaves. */
   draining?: true;
   /** The word that the copy parks. */
@@ -264,29 +264,29 @@ export interface CopyRecord {
   /** The stop word: the attempt it stops, when it names one, and the
    * moment it was said. */
   stop?: { attempt?: string; at?: number };
-  /** The copy's image, when the host job took one. */
-  image?: ImageNamed;
+  /** The copy's snapshot, when the host job took one. */
+  snapshot?: SnapshotNamed;
 }
 
 // --- The kernel's own words --------------------------------------------
 
 /** The runtime's own function on every task and job: the agent's newest
- * generation takes over the calls a retired generation still held when
+ * version takes over the calls a retired version still held when
  * its copies died. No exported function can carry the name. The
  * controller asks it. */
-export const HAND_ON_HANDLER = '#handOn';
+export const HAND_ON_FUNCTION = '#handOn';
 
-/** What a hand-on asks: the generation whose logs are taken over, by
+/** What a hand-on asks: the version whose logs are taken over, by
  * its port, every copy's, or with `owner` (`copy-<n>`) the one dead
- * copy's of the taker's own generation. Nothing when the arguments name
- * no generation. Read here once, for the copy that takes the hand-on
+ * copy's of the taker's own version. Nothing when the arguments name
+ * no version. Read here once, for the copy that takes the hand-on
  * and for whoever chooses that copy, which is never one it hands on. */
-export function handOnAsked(args: unknown): { generation: string; copy?: number } | undefined {
-  const asked = args as { generation?: unknown; owner?: unknown } | null | undefined;
-  const named = asked?.generation;
-  const generation =
+export function handOnAsked(args: unknown): { version: string; copy?: number } | undefined {
+  const asked = args as { version?: unknown; owner?: unknown } | null | undefined;
+  const named = asked?.version;
+  const version =
     typeof named === 'string' ? named : typeof named === 'number' ? String(named) : undefined;
-  if (generation === undefined) return undefined;
+  if (version === undefined) return undefined;
   const owner = asked?.owner;
   const copy =
     typeof owner === 'string' && owner.startsWith('copy-')
@@ -294,7 +294,7 @@ export function handOnAsked(args: unknown): { generation: string; copy?: number 
       : typeof owner === 'number'
         ? owner
         : undefined;
-  return copy === undefined ? { generation } : { generation, copy };
+  return copy === undefined ? { version } : { version, copy };
 }
 
 /** The runtime's own function on every agent that answers the life an
@@ -303,13 +303,13 @@ export function handOnAsked(args: unknown): { generation: string; copy?: number 
  * owns the record, the files and the keys. The controller asks it of
  * the host job at an agent's admission, the host job of itself at a
  * plane's birth. */
-export const LIFE_HANDLER = '#life';
+export const LIFE_FUNCTION = '#life';
 
 /** The runtime's own function on every agent that ends a life: the
  * name's record stops naming it and everything kept under it is
  * removed, `{agentId, life}` answered `{done}` (false asks again
  * later). The controller asks it. */
-export const END_LIFE_HANDLER = '#endLife';
+export const END_LIFE_FUNCTION = '#endLife';
 
 /** The roads of a copy's call server the platform comes by, beside the
  * two the copies speak to each other on: the three words the host job
@@ -323,16 +323,16 @@ export const COPY_ROADS = {
   workload: '/workload',
 } as const;
 
-/** The block's words about the machine it runs on, which the
- * platform's pages say to the runtime as commands, `<node> <the block>
- * <word> ...`: each answers one JSON document on its standard output
+/** `cernanto-agent`'s words about the machine it runs on, which the
+ * platform's sources say to the runtime as commands, `<node>
+ * <cernanto-agent> <word> ...`: each answers one JSON document on its standard output
  * and exits 0, or fails with its words on its standard error, the last
  * line the reason. The host job says the measure and the end; a
- * coder's harness says the toolbox. A pid never comes alone: the
+ * coding assistant's agent says the toolbox. A pid never comes alone: the
  * start and the boot's identity a record has of it come with it, and
- * the block checks all three against a read of its own before it
+ * `cernanto-agent` checks all three against a read of its own before it
  * looks under the pid or signals anything. */
-export const BLOCK_WORDS = {
+export const MACHINE_WORDS = {
   /** What a read says of recorded processes: handed a `MeasureAsk` on
    * the standard input, answers a `MeasureAnswer`. */
   measure: '--measure',
@@ -349,12 +349,12 @@ export const BLOCK_WORDS = {
    * alone. The cleaning before a copy is started again, where the
    * record may name a process another host started. */
   leftOnly: '--left-only',
-  /** A coder's toolbox, made and kept current: `--toolbox <folder>
+  /** A coding assistant's toolbox, made and kept current: `--toolbox <folder>
    * <program> ...`; answers a `ToolboxAnswer`. */
   toolbox: '--toolbox',
 } as const;
 
-/** What the block's read says of a recorded process: `same`, a process
+/** What `cernanto-agent`'s read says of a recorded process: `same`, a process
  * is at the pid and it is the record's by its start and its boot;
  * `another`, a process is at the pid and it is not the record's;
  * `gone`, no process is at the pid; `unknown`, a process is there and
@@ -389,7 +389,7 @@ export interface MeasureAnswer {
  * that were signalled, and the ones that are left: those that would
  * not go, and those no read vouches for while the system says a
  * process is there, the process itself among them when the answer is
- * `unknown`. An end is whole when nothing is left, and the block's
+ * `unknown`. An end is whole when nothing is left, and `cernanto-agent`'s
  * word fails otherwise. */
 export interface EndAnswer {
   answer: ProcessAnswer;
@@ -397,7 +397,7 @@ export interface EndAnswer {
   left: number[];
 }
 
-/** What a toolbox answers: the `PATH` value a vendor's shell is
+/** What a toolbox answers: the `PATH` value a coding assistant's shell is
  * handed, the programs of the list the toolbox holds, and the
  * toolbox's own shell where it is a root of its own and holds one. */
 export interface ToolboxAnswer {

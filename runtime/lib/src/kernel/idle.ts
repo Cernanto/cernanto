@@ -2,15 +2,15 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 // The idle report: what the kernel's books say of the copy, for the
-// host job that parks it. Every call a copy serves is a handler the
-// kernel started and has not seen return, and a handler is in one of
+// host job that parks it. Every call a copy serves is a function the
+// kernel started and has not seen return, and a function is in one of
 // two states the kernel tells apart: running (computing, or waiting on
 // the agent's own memory, or on a lane operation to the world), or
 // parked on a journaled wait (the response of a request to another
 // agent, a timer with its due moment in the log). Idle is: every
-// handler in flight is parked on a journaled wait, no lane operation is
+// function in flight is parked on a journaled wait, no lane operation is
 // open, and no wait is due within the hold. The report is written into
-// the copy's idle file, `work/agent/idle.json` under the generation's
+// the copy's idle file, `work/agent/idle.json` under the version's
 // folder, where the host job reads it (`idle-c<n>.json` for the copy
 // numbered n above zero), on every change of the books, coalesced to a
 // few writes a second; beside it the log's count of records since the
@@ -37,8 +37,8 @@ import { journalAppendBytes, journalAppends } from './journal.js';
 import { dueWaitMoments } from './lifetime.js';
 import type { ServedUnit } from './units.js';
 import {
-  JOURNAL_IMAGE_AFTER_ENTRIES,
-  JOURNAL_IMAGE_FORCED_AT_ENTRIES,
+  JOURNAL_SNAPSHOT_AFTER_ENTRIES,
+  JOURNAL_SNAPSHOT_FORCED_AT_ENTRIES,
   processFacts,
 } from './facts.js';
 
@@ -46,10 +46,10 @@ import {
 export interface IdleReport {
   /** Whether the copy may be parked now. */
   idle: boolean;
-  /** The handlers running, the lane operations open and the library
+  /** The functions running, the lane operations open and the library
    * timers due within the hold: what keeps the copy up. */
   pendingWork: number;
-  /** The journaled waits the handlers in flight are parked on. */
+  /** The journaled waits the functions in flight are parked on. */
   journaledWaits: number;
   /** The earliest wall moment a journaled wait is due at, or null. */
   nextDue: number | null;
@@ -60,18 +60,18 @@ export interface IdleReport {
   cpu: { userMs: number; systemMs: number };
   cpuMillicores: number;
   rssMi: number;
-  /** The handlers in flight. */
+  /** The functions in flight. */
   inFlight: number;
   /** The records since the last mark. */
   journalSince: number;
   /** The bytes appended since the last mark. */
   journalBytesSince: number;
   /** Whether the log passed the bound since the last mark: the copy
-   * asks for its image once it is idle. */
-  imageDue: boolean;
+   * asks for its snapshot once it is idle. */
+  snapshotDue: boolean;
   /** Whether the log passed the upper bound: the copy asks for its
-   * image whatever it is doing. */
-  imageForced: boolean;
+   * snapshot whatever it is doing. */
+  snapshotForced: boolean;
   at: number;
 }
 
@@ -172,13 +172,13 @@ export function idleReport(unit: ServedUnit): IdleReport {
     inFlight,
     journalSince: since,
     journalBytesSince: journalBytesSince(),
-    imageDue: since >= JOURNAL_IMAGE_AFTER_ENTRIES,
-    imageForced: largestJournalSince(unit) >= JOURNAL_IMAGE_FORCED_AT_ENTRIES,
+    snapshotDue: since >= JOURNAL_SNAPSHOT_AFTER_ENTRIES,
+    snapshotForced: largestJournalSince(unit) >= JOURNAL_SNAPSHOT_FORCED_AT_ENTRIES,
     at: now,
   };
 }
 
-/** Writes the report into the generation's agent folder (`work/agent`
+/** Writes the report into the version's agent folder (`work/agent`
  * under the working folder) on every change of the books, coalesced,
  * and at every look of a copy at work; answers what ends the writing.
  * The folder is the materialize's and is never made here. A process
@@ -203,7 +203,7 @@ export function installIdleFile(
       writeFileSync(staged, `${JSON.stringify(idleReport(unit))}\n`);
       renameSync(staged, file);
     } catch {
-      // The folder is gone with the generation.
+      // The folder is gone with the version.
     }
   };
   // A change of the books starts the looks; each look tells the rate
@@ -216,7 +216,7 @@ export function installIdleFile(
     look = setTimeout(() => {
       look = undefined;
       if (ended) return;
-      // A process brought back from an image counts its processor time
+      // A process brought back from a snapshot counts its processor time
       // from zero again, and a stretch in which no time passed is none
       // to divide by: neither is a rate.
       const elapsedMs = elapsed() - from.at;

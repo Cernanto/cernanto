@@ -9,7 +9,7 @@ import { useAskAgain } from '../../../api/queries.js';
 import { AgentName, cx, ErrorLine, Tip } from '../../../components/ui.js';
 import * as gateway from '../../../gateway/sdk.gen.js';
 import type { Traces } from '../../../gateway/types.gen.js';
-import type { FleetAgent } from '../../../model/fleet.js';
+import type { PlaneAgent } from '../../../model/plane-agents.js';
 import { TRACES_MEANS, TRACES_WORDS, tracesChoices, tracesSaid } from '../../../model/traces.js';
 import type { TracesSaid } from '../../../model/traces.js';
 
@@ -23,7 +23,7 @@ import type { TracesSaid } from '../../../model/traces.js';
  * An agent's Traces: the choice that stands, the others a press away,
  * and what the plane answered the last write.
  */
-export function TracesPart({ agent }: { agent: FleetAgent }): ReactNode {
+export function TracesPart({ agent }: { agent: PlaneAgent }): ReactNode {
   const askAgain = useAskAgain();
   const [busy, setBusy] = useState(false);
   const [trouble, setTrouble] = useState<string | undefined>(undefined);

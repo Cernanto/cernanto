@@ -50,11 +50,11 @@ export function leftOutOn(store: StoreKind): string[] {
 export function processFit(): Readonly<Record<string, string>> {
   const facts = processFacts();
   const store: StoreKind =
-    facts.substrate === 'dynamodb-s3'
+    facts.store === 'dynamodb-s3'
       ? 'dynamodb'
-      : facts.substrate === 'files-sqlite'
+      : facts.store === 'files-sqlite'
         ? 'files'
-        : storeKindOfPlace(facts.substrateUrl);
+        : storeKindOfPlace(facts.storeUrl);
   return planeFit(store);
 }
 

@@ -30,11 +30,11 @@ nothing outlive the call: a return or a cancellation ends the call and
 the runtime stops every command it started, so the code needs no
 signal of its own, and no child is handed on as a background process.
 A long operation publishes its progress through a dependency while
-the handler keeps running. A job subscribes to no other agent's events: a durable agent owns a
+the function keeps running. A job subscribes to no other agent's events: a durable agent owns a
 wait on a caller's behalf and calls the job.
 
 The contract rules are the platform language's (The contract, below):
-every async function `src/index.ts` exports is a handler other agents
+every async function `src/index.ts` exports is a function other agents
 may call, and a synchronous export is a plain helper, never an
 operation.
 

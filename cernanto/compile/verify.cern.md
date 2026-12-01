@@ -7,48 +7,48 @@ Uses:
 - cernanto/auth
 
 Reach into the plane for the compile while it verifies an agent live:
-ship the fleet rows through the controller, read the fleet back from
+ship the agents' entries through the controller, read the plane's agents back from
 it, run the deployed tester under the patience clock, and phrase what
 every one of these answers. Every reach is a call of a granted agent's
 function.
 
 ## The plane's reads
 
-THE FLEET VIEW is what the controller answers for the fleet: its rows
+THE AGENTS VIEW is what the controller answers for the plane: its entries
 exactly as shipped (each with the plane's own `running` beside), its
-generations (each with its agent id, its number `gen`, the digest of
+versions (each with its agent id, its number `version`, the digest of
 the package it runs, its status and, when it carries one, its
 composition) and its conditions (each with its type, its status, and a
 reason and a message when the view names them). A call that fails, or
 an answer that is not the view's shape, reads as no view at all (the
 plane blinks during rolls; the caller asks again).
 
-- `fleetState`: nothing (null) when there is no view; else `newest`:
-  for each agent, its generation of the highest `gen` with that
-  generation's `status` and `package`; `artifacts`: each row's
-  `artifact` by agent id, over the rows that carry one;
-  `compositions`: the composition of each agent's newest generation,
+- `planeState`: nothing (null) when there is no view; else `newest`:
+  for each agent, its version of the highest `version` with that
+  version's `status` and its `digest`; `digests`: each entry's
+  `digest` by agent id, over the entries that carry one;
+  `compositions`: the composition of each agent's newest version,
   over the agents whose newest carries one; `conditions`: the view's,
   each as `{type, status, reason, message}` with an empty text where
   the view names no reason or no message, or an empty list.
-- `deployedRows`: an empty list when there is no view; else each row
-  as `agentId`, `artifact` (an empty text when the row carries none),
-  `testerArtifact` when present, `uses` (the row's strings; an empty
-  list when absent), and `type`, `contract`, `specSha`,
+- `deployedEntries`: an empty list when there is no view; else each entry
+  as `agentId`, `digest` (an empty text when the entry carries none),
+  `testerDigest` when present, `uses` (the entry's strings; an empty
+  list when absent), and `type`, `contract`, `sourceHash`,
   `usesContracts`, `implements`, `contractCompatibleWith` each when
-  present and as the row carries them, `verified` (the `at` of the
-  row's stamp, a string) when the row carries one: a compile reads it
+  present and as the entry carries them, `verified` (the `at` of the
+  entry's stamp, a string) when the entry carries one: a compile reads it
   to know whether the previous compile passed its live tests, and
-  `package` (the row's `{digest, version?, publisher?}`, the digest a
-  string) when the row carries one: an installed row names the package
+  `package` (the entry's `{digest, version?, publisher?}`, the digest a
+  string) when the entry carries one: an installed agent's entry names the package
   it came from.
 - `runningContract`: the contract the agent given runs with, read off
-  the fleet view: nothing (null) when the view has no row for the
-  agent or its row carries no `contract` text, and nothing too when
+  the agents view: nothing (null) when the view has no entry for the
+  agent or its entry carries no `contract` text, and nothing too when
   the controller refuses the read with exactly `no agent "<agentId>"`
-  (the agent id spelled as asked); else `contract` and the row's
-  `specSha` when present. A view of another shape fails with `the
-  controller answered an unexpected fleet view: <the answer as JSON,
+  (the agent id spelled as asked); else `contract` and the entry's
+  `sourceHash` when present. A view of another shape fails with `the
+  controller answered an unexpected agents view: <the answer as JSON,
   its first 300 characters>`, and any other failure is the failure
   itself: an agent the caller cannot read is told apart from one that
   was never deployed.
@@ -63,44 +63,44 @@ plane blinks during rolls; the caller asks again).
 
 ## The ship
 
-`shipRows` ships the rows through the controller with protocol 0, the
-op `fleet.ship` and the rows verbatim; the controller's refusal is the
+`shipEntries` ships the entries through the controller with protocol 0, the
+op `agents.ship` and the entries verbatim; the controller's refusal is the
 failure itself, in its words.
 
 `awaitActive` takes `agents` and `seconds`, `agents` each `{id,
-artifact}` (the digest the agent's row shipped), and waits for the
-shipped agents to serve: the fleet view read every two seconds until,
-for each agent, the newest generation's `package` is the artifact and
-its status is `active`, at most the seconds given. A generation of the
-artifact is the one the ship caused; the newest generation before the
+digest}` (the digest the agent's entry shipped), and waits for the
+shipped agents to serve: the agents view read every two seconds until,
+for each agent, the newest version's `digest` is that digest and
+its status is `active`, at most the seconds given. A version of the
+package shipped is the one the ship caused; the newest version before the
 plane's pass has planned it is the older one, which is active and is
-not what is waited for. An agent whose row is a module or an interface
-has no generation and counts as served at once; a worker's generation
-of the artifact counts when it is `active` or `finished`. It answers
+not what is waited for. An agent whose entry is a module or an interface
+has no version and counts as served at once; a worker's version
+of the package shipped counts when it is `active` or `finished`. It answers
 `{active, pending}`: the ids that served in time, and, for each of the
-others, `{id, words}`, the words `<id> (no new generation)` when the
-view has no generation of the artifact and `<id> (generation <gen>
+others, `{id, words}`, the words `<id> (no new version)` when the
+view has no version of the package shipped and `<id> (version <version>
 <status>)` otherwise. It answers in every case: a deploy whose plane
 is slow is told so, and goes on.
 
 ## The words of a pair that never came up
 
 `notActivatedWords` takes the pair's waits (each `{agentId, before}`,
-`before` the agent's newest generation number before the ship, 0 when
-it had none), the fleet's state read then (or null when the plane
+`before` the agent's newest version number before the ship, 0 when
+it had none), the plane's state read then (or null when the plane
 gave none) and the timeout in milliseconds, and phrases a ship whose
-generations did not come up, read when a tester's run ran out of its
-patience: the waiting rows are, for each wait, `<id> (no new
-generation)` when the state has no generation for it above `before`,
-nothing when that newer generation is `active`, and `<id> (generation
-<gen> <status>)` otherwise; the head is `the plane did not activate
-<the waiting rows joined by ", "> within <the timeout in minutes,
+versions did not come up, read when a tester's run ran out of its
+patience: the waiting agents are, for each wait, `<id> (no new
+version)` when the state has no version for it above `before`,
+nothing when that newer version is `active`, and `<id> (version
+<version> <status>)` otherwise; the head is `the plane did not activate
+<the waiting agents joined by ", "> within <the timeout in minutes,
 rounded> minutes`; with no state the text is `<head>: the plane did
 not answer`; else the faults are the messages (or the types, for a
 condition without a message) of the conditions whose status is
 `False` and whose type is not `AgentsVerified`, and the text is
 `<head>: <the faults joined by "; ">` when there are any, else
-`<head>: the fleet names no fault; a module the row composes may
+`<head>: the plane names no fault; a module the agent composes may
 still be compiling (a compile that has not ended: deploy that module
 again)`.
 
@@ -124,16 +124,16 @@ message.
 ## The tester run
 
 `awaitPair` takes `testerId`, `testOf` and `seconds` and waits for a
-round's rows to serve: the fleet view read every two seconds until the
-tester's newest generation is active and, unless the test form is a
-module (a module's form composes into its tester and has no generation
-of its own), the form's newest generation is active, at most the
-seconds given; served answers, else it fails with `<row> has no active
-generation after <seconds>s` for the first row still without one (the
-tester's looked at first), followed by the fleet's conditions whose
-message names that row, one message per line (a pin the composition
-refuses names itself here; a backend that did not start the process
-names itself in the generation's own words).
+round's pair to serve: the agents view read every two seconds until the
+tester's newest version is active and, unless the test form is a
+module (a module's form composes into its tester and has no version
+of its own), the form's newest version is active, at most the
+seconds given; served answers, else it fails with `<agent> has no active
+version after <seconds>s` for the first agent still without one (the
+tester's looked at first), followed by the plane's conditions whose
+message names that agent, one message per line (a pin the composition
+refuses names itself here; an execution module that did not start the process
+names itself in the version's own words).
 
 `runTester` runs a round's tester, given the tester's id and its
 `testOf`, the moment asks count from, the pair's waits (each
@@ -142,7 +142,7 @@ optionally its budgets and words together (`runMs`, `askMs`,
 `runWords`, `askWords`; `the run took too long` and `the operator took
 too long` when absent): it calls the tester's `run` with the
 language's own function for calling an agent named at run time (the
-os module's `invoke`, the arguments `{}`) the moment it is asked,
+os module's `call`, the arguments `{}`) the moment it is asked,
 whether or not the tester serves yet (a call waits for its service and
 is taken the moment the service serves), races that one call against
 the patience clock (its budgets and words the ones given, the asks
@@ -165,9 +165,9 @@ its output is `the tester could not run: <the error's message>`, the
 clock's own words being the message when the clock cut it (`the
 tester could not run: the run took too long`, `the tester could not
 run: the operator took too long`), followed, when the clock cut the
-run and the fleet's state read then shows a row of the pair that has
-not come up (no generation newer than its wait's `before`, or a
-newest generation that is not active), by a line of its own carrying
+run and the plane's state read then shows an agent of the pair that has
+not come up (no version newer than its wait's `before`, or a
+newest version that is not active), by a line of its own carrying
 the not-activated words over the pair's waits, that state and the
 budget that ran out (a pair that never came up says why); a state the plane
 cannot give adds nothing, and the prefix stands in every case. An
@@ -209,19 +209,19 @@ pending when the call settles is left to its own end while the result
 returns at once; on either
 timeout the clock ends the wait with its words, and the pair's removal
 that follows ends whatever the run was still doing. `removePair`
-removes a round's two rows from the fleet through the controller's
+removes a round's two agents from the plane through the controller's
 agent removal, without force: the tester first, then the test form; a
 refusal or a failure is the failure itself, in the controller's words,
-and a removal the controller held back (it answers the rows that use
+and a removal the controller held back (it answers the agents that use
 the agent in place of a removal) fails with `agent "<id>" was not
-removed: <those rows joined by ", "> use it`.
+removed: <those agents joined by ", "> use it`.
 
 ## Tests
 
 Nothing here reaches a real plane: the controller and auth are faked
-by their contracts in the test's world (a fleet view the test holds
+by their contracts in the test's world (an agents view the test holds
 and changes, a running contract, a ship that records its
-rows, an agent removal that records its ids, the asks of an agent's
+entries, an agent removal that records its ids, the asks of an agent's
 accounts the test opens). The tester's call is the language's own: in the test's
 world, which has no plane, a call to an id nothing serves is refused
 in words, and runTester lets that refusal through with its

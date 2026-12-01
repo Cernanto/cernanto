@@ -3,20 +3,21 @@
 import { PACKAGE_FORMAT, PACKAGE_TARGET, sha256Hex } from './package.js';
 import type { PackageManifest, PackageManifestDraft } from './package.js';
 import type { AgentType } from './package.js';
+import { parseSourceLabels } from './source-labels.js';
 
-// Composing a format 4 manifest from a compile's facts: what the author
-// wrote on the spec, what the compile chose, what it measured and who ran
+// Composing a format 6 manifest from a compile's facts: what the author
+// wrote on the source, what the compile chose, what it measured and who ran
 // it. The record and the content digest are the writer's.
 
 export interface ComposeInput {
   name: string;
   version: string;
   type: AgentType;
-  /** The spec as compiled, verbatim. */
-  spec: string;
+  /** The source as compiled, verbatim. */
+  source: string;
   /** The exported surface; absent for a worker. */
   contract?: string;
-  handlers?: string[];
+  functions?: string[];
   uses?: PackageManifest['uses'];
   implements?: PackageManifest['implements'];
   contractCompatibleWith?: string[];
@@ -32,50 +33,84 @@ export interface ComposeInput {
   provenance: PackageManifest['provenance'];
 }
 
-const LABEL_LINE = /^(Uses|Implements|Copyright|License|Implementation|Type)\s*:/i;
+/** The longest a description is. */
+const DESCRIPTION_MOST = 240;
+
+/** The marks that close a sentence behind its end. */
+const CLOSING_MARKS = '"\')]`';
+
+/** Where a paragraph's first sentence ends: behind the first `.`, `!`
+ * or `?`, with the closing marks right behind it, that white space or
+ * the paragraph's end follows and that leaves no quotation and no code
+ * span open; the paragraph's own end when it has none. */
+function firstSentenceEnd(paragraph: string): number {
+  let quotes = 0;
+  let ticks = 0;
+  for (let at = 0; at < paragraph.length; at += 1) {
+    const mark = paragraph.charAt(at);
+    if (mark === '"') quotes += 1;
+    else if (mark === '`') ticks += 1;
+    if (mark !== '.' && mark !== '!' && mark !== '?') continue;
+    let end = at + 1;
+    let quotesThere = quotes;
+    let ticksThere = ticks;
+    while (end < paragraph.length && CLOSING_MARKS.includes(paragraph.charAt(end))) {
+      if (paragraph.charAt(end) === '"') quotesThere += 1;
+      else if (paragraph.charAt(end) === '`') ticksThere += 1;
+      end += 1;
+    }
+    if (end < paragraph.length && !/\s/.test(paragraph.charAt(end))) continue;
+    if (quotesThere % 2 === 0 && ticksThere % 2 === 0) return end;
+  }
+  return paragraph.length;
+}
 
 /**
- * One line for a registry card, read off the spec: its title (the
- * first heading) and the first sentence of its prose. Display only.
+ * What an agent does, in one sentence, read off its source the way a
+ * compile reads it into the package's manifest: the first sentence of
+ * the first paragraph under the title, the labels left out. A sentence
+ * that quotes another ends after its quotation; one longer than 240
+ * characters is cut at a whole word and ends `...`. The title is no
+ * part of it: a list shows the description beside the agent's id.
+ *
+ * @param source - The source file's text.
+ * @returns The description, or undefined for a source with no paragraph.
+ * @example
+ * describeSource('# Mailer\n\nUses: npm:nodemailer\n\nSends mail. Retries twice.\n');
+ * // => 'Sends mail.'
  */
-export function describeSpec(spec: string): string | undefined {
-  const lines = spec.split(/\r?\n/);
-  let title: string | undefined;
-  const prose: string[] = [];
-  let inGrantList = false;
-  for (const raw of lines) {
-    const line = raw.trim();
-    if (line === '') {
-      if (prose.length > 0) break;
-      inGrantList = false;
-      continue;
+export function describeSource(source: string): string | undefined {
+  const lines = parseSourceLabels(source).head.prose.split('\n');
+  let start = 0;
+  for (let index = 0; index < lines.length; index += 1) {
+    if (/^#{1,6}\s+/.test(lines[index] ?? '')) {
+      start = index + 1;
+      break;
     }
-    if (line.startsWith('#')) {
-      if (title === undefined) title = line.replace(/^#+\s*/, '').trim();
-      else if (prose.length > 0) break;
-      continue;
-    }
-    if (LABEL_LINE.test(line)) {
-      inGrantList = /:\s*$/.test(line);
-      continue;
-    }
-    if (inGrantList && /^[-*]\s/.test(line)) continue;
-    inGrantList = false;
-    prose.push(line);
   }
-  const paragraph = prose.join(' ');
-  const sentenceEnd = paragraph.search(/[.!?](\s|$)/);
-  const sentence = sentenceEnd === -1 ? paragraph : paragraph.slice(0, sentenceEnd + 1);
-  const parts = [title, sentence.trim()].filter((part) => part !== undefined && part !== '');
-  if (parts.length === 0) return undefined;
-  const text = parts.join(parts.length === 2 && !/[.!?]$/.test(title ?? '') ? '. ' : ' ');
-  return text.length > 240 ? `${text.slice(0, 239).trimEnd()}...` : text;
+  const paragraph: string[] = [];
+  for (let index = start; index < lines.length; index += 1) {
+    const line = (lines[index] ?? '').trim();
+    if (line === '' || line.startsWith('#')) {
+      if (paragraph.length > 0) break;
+      continue;
+    }
+    paragraph.push(line);
+  }
+  const text = paragraph.join(' ');
+  const sentence = text.slice(0, firstSentenceEnd(text));
+  if (sentence === '') return undefined;
+  if (sentence.length <= DESCRIPTION_MOST) return sentence;
+  const head = sentence.slice(0, DESCRIPTION_MOST - 2);
+  const space = head.lastIndexOf(' ');
+  const kept = space > 0 ? head.slice(0, space) : head.slice(0, DESCRIPTION_MOST - 3);
+  return `${kept.replace(/[\s,;:]+$/, '')}...`;
 }
 
 /** Composes the manifest a compile writes, before the writer adds the
  * record and the content digest. */
 export function composePackageManifest(input: ComposeInput): PackageManifestDraft {
-  const description = describeSpec(input.spec);
+  const description = describeSource(input.source);
   const implementsSorted =
     input.implements === undefined || input.implements.length === 0
       ? undefined
@@ -92,12 +127,12 @@ export function composePackageManifest(input: ComposeInput): PackageManifestDraf
       ? {}
       : { copyright: [...input.copyright] }),
     ...(input.publisher === undefined ? {} : { publisher: input.publisher }),
-    specSha: sha256Hex(input.spec),
+    sourceHash: sha256Hex(input.source),
     ...(input.contract === undefined ? {} : { contractHash: sha256Hex(input.contract) }),
     ...(input.contractCompatibleWith === undefined || input.contractCompatibleWith.length === 0
       ? {}
       : { contractCompatibleWith: [...input.contractCompatibleWith] }),
-    handlers: [...(input.handlers ?? [])],
+    functions: [...(input.functions ?? [])],
     uses: Object.fromEntries(
       Object.entries(input.uses ?? {}).sort(([a], [b]) => a.localeCompare(b)),
     ),

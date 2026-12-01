@@ -12,7 +12,7 @@ import {
   readPackageFile,
   useAgents,
   useAuth,
-  useHarness,
+  useAssistant,
   useTokens,
 } from '../api/queries.js';
 import { AssistantWord } from '../components/assistant.js';
@@ -29,7 +29,9 @@ import {
   Tag,
 } from '../components/ui.js';
 import * as gateway from '../gateway/sdk.gen.js';
-import { useFleet } from '../model/fleet.js';
+import { credentialFor, credentialsOf } from '../model/assistant.js';
+import type { Assistant, Credential } from '../model/assistant.js';
+import { usePlaneAgents } from '../model/plane-agents.js';
 import { packageOf, SOURCE } from '../model/package.js';
 import { isPlayground, ownMachine, planeLabel, planeWhere } from '../model/plane.js';
 import { factMoment, tableMoment } from '../model/time.js';
@@ -100,7 +102,7 @@ function Line({
 }
 
 /** Which plane this is: its address, the kind the reader chose for it
- * and their own name for it, and the fleet's own judgments. */
+ * and their own name for it, and the plane's own judgments. */
 function ThisPlane(): ReactNode {
   const [standing] = usePlane();
   const shipped = useAgents();
@@ -192,26 +194,26 @@ function You(): ReactNode {
 /** The coding assistant that compiles on this plane, and how it is credentialed. */
 function Assistant(): ReactNode {
   const client = useQueryClient();
-  const harness = useHarness();
-  const [vendor, setVendor] = useState<'claude-code' | 'codex' | undefined>(undefined);
-  const [mode, setMode] = useState<'plan' | 'api-key' | 'bedrock' | undefined>(undefined);
+  const planeAssistant = useAssistant();
+  const [assistant, setAssistant] = useState<Assistant | undefined>(undefined);
+  const [mode, setMode] = useState<Credential | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [trouble, setTrouble] = useState<string | undefined>(undefined);
-  const current = harness.data;
-  const chosenVendor = vendor ?? (current?.vendor === 'codex' ? 'codex' : 'claude-code');
-  const chosenMode =
-    mode ?? (current?.mode === 'api-key' || current?.mode === 'bedrock' ? current.mode : 'plan');
+  const current = planeAssistant.data;
+  const chosenAssistant = assistant ?? (current?.assistant === 'codex' ? 'codex' : 'claude-code');
+  const offered = credentialsOf(chosenAssistant);
+  const chosenMode = credentialFor(chosenAssistant, mode ?? current?.mode);
   const changed =
     current === null ||
     current === undefined ||
-    chosenVendor !== current.vendor ||
+    chosenAssistant !== current.assistant ||
     chosenMode !== current.mode;
   return (
     <Part
       title="Coding assistant"
       words="The coding assistant writes an agent's code and tests from its source at every compile."
     >
-      {harness.isError && <ErrorLine>{wordsOf(harness.error)}</ErrorLine>}
+      {planeAssistant.isError && <ErrorLine>{wordsOf(planeAssistant.error)}</ErrorLine>}
       <Line name="Compiles with">
         {current === undefined ? (
           '…'
@@ -219,8 +221,8 @@ function Assistant(): ReactNode {
           'None is connected'
         ) : (
           <>
-            <AssistantWord harness={current.vendor} />
-            {` · ${current.mode} · ${current.source}`}
+            <AssistantWord assistant={current.assistant} />
+            {` · ${current.mode} · ${current.origin}`}
           </>
         )}
       </Line>
@@ -230,14 +232,14 @@ function Assistant(): ReactNode {
             <Button
               key={option}
               small
-              look={chosenVendor === option ? 'plain' : 'quiet'}
-              aria-pressed={chosenVendor === option}
-              className={chosenVendor === option ? 'border-ink' : ''}
+              look={chosenAssistant === option ? 'plain' : 'quiet'}
+              aria-pressed={chosenAssistant === option}
+              className={chosenAssistant === option ? 'border-ink' : ''}
               onClick={() => {
-                setVendor(option);
+                setAssistant(option);
               }}
             >
-              <AssistantWord harness={option} />
+              <AssistantWord assistant={option} />
             </Button>
           ))}
         </span>
@@ -250,20 +252,22 @@ function Assistant(): ReactNode {
               ['api-key', 'An API key'],
               ['bedrock', 'Bedrock'],
             ] as const
-          ).map(([option, word]) => (
-            <Button
-              key={option}
-              small
-              look={chosenMode === option ? 'plain' : 'quiet'}
-              aria-pressed={chosenMode === option}
-              className={chosenMode === option ? 'border-ink' : ''}
-              onClick={() => {
-                setMode(option);
-              }}
-            >
-              {word}
-            </Button>
-          ))}
+          )
+            .filter(([option]) => offered.includes(option))
+            .map(([option, word]) => (
+              <Button
+                key={option}
+                small
+                look={chosenMode === option ? 'plain' : 'quiet'}
+                aria-pressed={chosenMode === option}
+                className={chosenMode === option ? 'border-ink' : ''}
+                onClick={() => {
+                  setMode(option);
+                }}
+              >
+                {word}
+              </Button>
+            ))}
         </span>
       </Line>
       <div className="mt-3 flex items-center gap-3">
@@ -274,12 +278,15 @@ function Assistant(): ReactNode {
             setBusy(true);
             setTrouble(undefined);
             void gateway
-              .harnessSet({ client: plane, body: { vendor: chosenVendor, mode: chosenMode } })
+              .assistantSet({
+                client: plane,
+                body: { assistant: chosenAssistant, mode: chosenMode },
+              })
               .then((result) => {
                 unwrap(result, 'the coding assistant');
-                setVendor(undefined);
+                setAssistant(undefined);
                 setMode(undefined);
-                return client.invalidateQueries({ queryKey: keys.harness });
+                return client.invalidateQueries({ queryKey: keys.assistant });
               })
               .catch((error: unknown) => {
                 setTrouble(wordsOf(error));
@@ -487,7 +494,7 @@ function AllSettings(): ReactNode {
     },
     staleTime: 15_000,
   });
-  const fleet = useFleet();
+  const planeAgents = usePlaneAgents();
   return (
     <Part
       title="All config"
@@ -498,8 +505,8 @@ function AllSettings(): ReactNode {
         <p className="text-[13px] text-ink-muted">Nothing is set on this plane.</p>
       )}
       {(places.data ?? []).map(({ place, names }) => {
-        const agentId = fleet.byId.has(place) ? place : place.replace(/\/tests$/, '');
-        const known = fleet.byId.has(agentId);
+        const agentId = planeAgents.byId.has(place) ? place : place.replace(/\/tests$/, '');
+        const known = planeAgents.byId.has(agentId);
         const inner = (
           <>
             <Avatar agentId={agentId} size={22} ground="var(--ground)" />
@@ -574,11 +581,11 @@ function AllAccounts(): ReactNode {
 /** One archive of every source the plane runs, each at the path its id
  * names: a workspace ready for git. */
 function ExportAll(): ReactNode {
-  const fleet = useFleet();
+  const planeAgents = usePlaneAgents();
   const shipped = useAgents();
   const [state, setState] = useState<{ done: number; of: number } | undefined>(undefined);
   const [trouble, setTrouble] = useState<string | undefined>(undefined);
-  const own = fleet.agents.filter((agent) => !agent.platform && !agent.pair);
+  const own = planeAgents.agents.filter((agent) => !agent.platform && !agent.pair);
   return (
     <Part
       title="Export"
@@ -599,9 +606,9 @@ function ExportAll(): ReactNode {
                 id: agent.id,
                 digest: packageOf(
                   agent,
-                  (shipped.data?.generations ?? [])
+                  (shipped.data?.versions ?? [])
                     .filter((entry) => entry.agentId === agent.id)
-                    .sort((a, b) => b.gen - a.gen),
+                    .sort((a, b) => b.version - a.version),
                 ),
               }));
               const unnamed = packages.filter((entry) => entry.digest === undefined);
@@ -738,7 +745,7 @@ function OtherPlanes(): ReactNode {
 
 /** What this is, and where to read more. */
 function About(): ReactNode {
-  const fleet = useFleet();
+  const planeAgents = usePlaneAgents();
   const [clock] = useClock();
   const guides: [string, string][] = [
     ['Writing agents', 'https://cernanto.com/docs/writing-agents'],
@@ -748,12 +755,12 @@ function About(): ReactNode {
   return (
     <Part title="About" words="A console for the plane, served by the plane's own gateway.">
       <Line name="Agents">
-        {fleet.agents.filter((agent) => !agent.platform).length} of yours,{' '}
-        {fleet.agents.filter((agent) => agent.platform).length} of the platform's own
+        {planeAgents.agents.filter((agent) => !agent.platform).length} of yours,{' '}
+        {planeAgents.agents.filter((agent) => agent.platform).length} of the platform's own
       </Line>
-      {fleet.usageSince !== undefined && (
+      {planeAgents.usageSince !== undefined && (
         <Line name="Counting since">
-          <Moment at={fleet.usageSince}>{tableMoment(fleet.usageSince, clock)}</Moment>
+          <Moment at={planeAgents.usageSince}>{tableMoment(planeAgents.usageSince, clock)}</Moment>
         </Line>
       )}
       <Line name="The API">

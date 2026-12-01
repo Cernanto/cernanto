@@ -317,9 +317,8 @@ export function ConversationView({
     }
     if (message.kind !== 'ask' && message.kind !== 'reply') return undefined;
     const target = message.kind === 'ask' ? message.to : message.author;
-    const handler = 'handler' in record ? record.handler : undefined;
-    if (target === undefined || handler === undefined || partyKind(target) !== 'agent')
-      return undefined;
+    const fn = 'function' in record ? record.function : undefined;
+    if (target === undefined || fn === undefined || partyKind(target) !== 'agent') return undefined;
     return () => {
       // The plane is asked first; a reader who went elsewhere before it
       // answered, or who turned to the send box under the conversation,
@@ -339,7 +338,7 @@ export function ConversationView({
           const child = childAsked(conversation, message, answer.children);
           if (child === undefined) {
             const listed = answer.children.some(
-              (entry) => entry.agentId === target && entry.handler === handler,
+              (entry) => entry.agentId === target && entry.function === fn,
             );
             setTrouble(
               listed

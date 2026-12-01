@@ -12,12 +12,13 @@ import * as gateway from '../../../gateway/sdk.gen.js';
 import { callable, dotOf } from '../../../model/agent.js';
 import { functionCards } from '../../../model/contract.js';
 import { withHeardEnd } from '../../../model/conversation.js';
-import { BY_ITSELF, moduleCalled, runsInside, standaloneOf } from '../../../model/fleet.js';
-import type { Fleet, FleetAgent } from '../../../model/fleet.js';
+import { BY_ITSELF, moduleCalled, runsInside, standaloneOf } from '../../../model/plane-agents.js';
+import type { PlaneAgents, PlaneAgent } from '../../../model/plane-agents.js';
 import { useAgentConversation } from '../../../state/live.js';
 import { useClock, usePref } from '../../../state/prefs.js';
 import { useOwnCalls } from '../../../state/sent.js';
 import { sha256Hex } from '../../../state/sha256.js';
+import { AskVibe } from '../../vibe/ask.js';
 import { useSettings } from '../settings/config.js';
 import { TracesOffLine } from '../settings/traces.js';
 import { CallMenu } from './callmenu.js';
@@ -28,11 +29,11 @@ import type { Loaded } from './sendbox.js';
 import { useSends } from './sends.js';
 
 /** The agents an agent runs in, or is implemented by, each a way in. */
-function Others({ ids, fleet }: { ids: string[]; fleet: Fleet }): ReactNode {
+function Others({ ids, planeAgents }: { ids: string[]; planeAgents: PlaneAgents }): ReactNode {
   return (
     <ul className="mx-auto mt-4 flex w-full max-w-md flex-col gap-1">
       {ids.map((id) => {
-        const other = fleet.byId.get(id);
+        const other = planeAgents.byId.get(id);
         return (
           <li key={id}>
             <Link
@@ -125,7 +126,7 @@ function WorkerFoot({ agentId }: { agentId: string }): ReactNode {
  * inside. */
 export function TraceTab({
   agent,
-  fleet,
+  planeAgents,
   arriveAt,
   loaded,
   onLoad,
@@ -135,15 +136,15 @@ export function TraceTab({
   find,
   onFind,
 }: {
-  agent: FleetAgent;
-  fleet: Fleet;
+  agent: PlaneAgent;
+  planeAgents: PlaneAgents;
   arriveAt?: string | undefined;
   /** What the reader asked the box to hold: a function they came to
    * call, or a call with what it was asked. */
   loaded?: Loaded | undefined;
   /** Asks the box to hold a call of this conversation, with what it was
    * asked once that is read. */
-  onLoad: (handler: string, read: () => Promise<unknown>) => Promise<void>;
+  onLoad: (fn: string, read: () => Promise<unknown>) => Promise<void>;
   /** Hears that the box took what it was asked to hold. */
   onLoaded: () => void;
   /** Hears that the reader touched the box, by a key or a press inside it. */
@@ -158,15 +159,15 @@ export function TraceTab({
   const [clock] = useClock();
   const utc = clock === 'utc';
   const [ownCalls, addOwn] = useOwnCalls();
-  const row = agent.ls;
+  const line = agent.ls;
   // An agent whose traces stand at debug stores its debug lines to be
   // read: the conversation asks for them and shows them, with no switch
   // of its own.
-  const debug = row.traces === 'debug';
+  const debug = line.traces === 'debug';
   const followed = useAgentConversation(agent.id, {
     utc,
     debug,
-    copies: `${String(row.copies)}|${row.ready}|${row.status}`,
+    copies: `${String(line.copies)}|${line.ready}|${line.status}`,
   });
   // A module's function is called where the module runs: by itself,
   // the first of its places and always one, or inside one of the agents
@@ -175,14 +176,14 @@ export function TraceTab({
   // where that implementor is a module, the call runs where that module
   // runs.
   const shipped = useAgents();
-  const isModule = row.type === 'module';
-  const isInterface = row.type === 'interface';
+  const isModule = line.type === 'module';
+  const isInterface = line.type === 'interface';
   const settings = useSettings(agent.id, isInterface);
   const bound = settings.data?.['default'];
-  const runs = moduleCalled(agent, typeof bound === 'string' ? bound : undefined, fleet);
+  const runs = moduleCalled(agent, typeof bound === 'string' ? bound : undefined, planeAgents);
   const runsIn = useMemo(
-    () => (runs === undefined ? [] : runsInside(runs, fleet, shipped.data?.generations ?? [])),
-    [runs, fleet, shipped.data],
+    () => (runs === undefined ? [] : runsInside(runs, planeAgents, shipped.data?.versions ?? [])),
+    [runs, planeAgents, shipped.data],
   );
   // Where a call runs is what the box shows: by itself while the reader
   // left the box alone, and from their first key or press in it the
@@ -194,31 +195,31 @@ export function TraceTab({
   const chosenIn = leftIn === undefined ? (pickedIn ?? runsIn[0]) : undefined;
   // A module's box always has where to send: by itself, which the plane
   // starts at the call when the module is not started.
-  const sendable = callable(row.type) || isModule;
-  // The functions the box calls are read from the agent's own row, as
-  // the fleet was read last: one reading of the plane, so the box
-  // follows what the fleet's next read brings, the agent deployed again
+  const sendable = callable(line.type) || isModule;
+  // The functions the box calls are read from the agent's own entry, as
+  // the plane was read last: one reading of the plane, so the box
+  // follows what the plane's next read brings, the agent deployed again
   // under another contract among it. What is typed in the box stays
   // with the contract it was typed against and is sent under it, and
   // the plane refuses a contract the agent has no more.
-  const contract = agent.row?.contract;
-  // The row's list as one text, so that the cards are read again when
-  // it changes and not at every read of the fleet.
-  const served = agent.row?.handlers.join('\n');
+  const contract = agent.entry?.contract;
+  // The entry's list as one text, so that the cards are read again when
+  // it changes and not at every read of the plane.
+  const served = agent.entry?.functions.join('\n');
   const cards = useMemo(() => {
     if (contract === undefined || !sendable) return [];
-    // A row that lists no function, an interface's, is read by its
+    // An entry that lists no function, an interface's, is read by its
     // contract alone.
     return functionCards(
       contract,
       served === undefined || served === '' ? undefined : served.split('\n'),
     );
   }, [contract, served, sendable]);
-  const contractSha = useMemo(
+  const contractHash = useMemo(
     () => (contract === undefined ? undefined : sha256Hex(new TextEncoder().encode(contract))),
     [contract],
   );
-  const askFleet = useAskAgain();
+  const askPlaneAgents = useAskAgain();
   const { send, extras, heard } = useSends(agent.id, {
     utc,
     debug,
@@ -226,12 +227,12 @@ export function TraceTab({
     feed: followed.feed,
     own: addOwn,
     inside: chosenIn,
-    // By itself, where the fleet shows no standalone agent of the
+    // By itself, where the plane shows no standalone agent of the
     // module, the call is the one that starts it.
     startsAlone:
-      runs !== undefined && chosenIn === BY_ITSELF && standaloneOf(runs, fleet) === undefined,
+      runs !== undefined && chosenIn === BY_ITSELF && standaloneOf(runs, planeAgents) === undefined,
     answeredBy: isInterface && typeof bound === 'string' ? bound : undefined,
-    askFleet,
+    askPlaneAgents,
   });
 
   // A call that began or ended in the conversation is news of the list
@@ -285,13 +286,13 @@ export function TraceTab({
     ) : undefined;
 
   const foot =
-    row.type === 'worker' ? (
+    line.type === 'worker' ? (
       <WorkerFoot agentId={agent.id} />
     ) : cards.length > 0 ? (
       <SendBox
         agentId={agent.id}
-        kind={row.type}
-        contractSha={contractSha}
+        kind={line.type}
+        contractHash={contractHash}
         cards={cards}
         onSend={send}
         inside={
@@ -317,9 +318,9 @@ export function TraceTab({
 
   // An interface has neither copies nor records of its own: its tab
   // lists the agents that implement it, each a way in.
-  if (row.type === 'interface') {
-    const implementors = fleet.agents
-      .filter((other) => other.row?.implements?.some((entry) => entry.id === agent.id) === true)
+  if (line.type === 'interface') {
+    const implementors = planeAgents.agents
+      .filter((other) => other.entry?.implements?.some((entry) => entry.id === agent.id) === true)
       .map((other) => other.id);
     return (
       <div className="flex min-h-0 flex-1 flex-col">
@@ -331,7 +332,7 @@ export function TraceTab({
               : typeof bound === 'string'
                 ? `A call made of it is answered by ${bound}, the implementor the plane binds to it. The agents that implement it:`
                 : 'The plane binds no implementor to it yet, so a call made of it is refused: choose one under Settings. The agents that implement it:'}
-            <Others ids={implementors} fleet={fleet} />
+            <Others ids={implementors} planeAgents={planeAgents} />
           </Quiet>
         </div>
         {extras.length > 0 && (
@@ -346,11 +347,11 @@ export function TraceTab({
     );
   }
 
-  const linkedInto = fleet.agents
+  const linkedInto = planeAgents.agents
     .filter(
       (other) =>
-        other.row?.links?.includes(agent.id) === true ||
-        other.row?.uses.includes(agent.id) === true,
+        other.entry?.links?.includes(agent.id) === true ||
+        other.entry?.uses.includes(agent.id) === true,
     )
     .filter((other) => !other.pair)
     .map((other) => other.id);
@@ -369,17 +370,23 @@ export function TraceTab({
         boxUntouched={boxUntouched}
         debug={debug}
         callActions={(call) => (
-          <CallMenu call={call} debug={debug} {...(cards.length > 0 ? { onLoad } : {})} />
+          <>
+            {/* A call that failed offers the coding assistant, with the call as what is asked about. */}
+            {call.status === 'error' && (
+              <AskVibe about={{ agent: call.agentId, call: call.callId }} />
+            )}
+            <CallMenu call={call} debug={debug} {...(cards.length > 0 ? { onLoad } : {})} />
+          </>
         )}
         empty={
-          row.traces === 'off' ? (
+          line.traces === 'off' ? (
             <Quiet>
               <TracesOffLine agentId={agent.id} />
             </Quiet>
-          ) : row.type === 'module' ? (
+          ) : line.type === 'module' ? (
             <Quiet>
               A module runs inside the agents that use it, and nothing of it is recorded here yet.
-              <Others ids={linkedInto} fleet={fleet} />
+              <Others ids={linkedInto} planeAgents={planeAgents} />
             </Quiet>
           ) : (
             <Quiet>

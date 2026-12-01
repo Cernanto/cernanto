@@ -21,11 +21,11 @@ export function loginCommandFor(input: { url: string; token: string }): string {
 export function tokenRows(
   tokens: { name: string; createdAt: string; lastUsedAt?: string; revokedAt?: string }[],
 ): string[][] {
-  return tokens.map((row) => [
-    row.name,
-    row.revokedAt === undefined ? 'live' : `revoked ${row.revokedAt}`,
-    row.createdAt,
-    row.lastUsedAt ?? 'never',
+  return tokens.map((token) => [
+    token.name,
+    token.revokedAt === undefined ? 'live' : `revoked ${token.revokedAt}`,
+    token.createdAt,
+    token.lastUsedAt ?? 'never',
   ]);
 }
 

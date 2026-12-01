@@ -46,7 +46,7 @@ export interface Workload {
   modules: Record<string, ActiveCalls>;
 }
 
-/** The function the block rings on the host job for the life of the
+/** The function `cernanto-agent` rings on the host job for the life of the
  * host. */
 const HOST_RUN = 'serve';
 
@@ -56,7 +56,7 @@ const HOST_RUN = 'serve';
  * ends in its own sixteen hex digits), and on the host job its
  * `serve`. */
 function isOwnRun(ack: RequestAck, hostJob: boolean): boolean {
-  return ack.request.endsWith(':run') || (hostJob && ack.handler === HOST_RUN);
+  return ack.request.endsWith(':run') || (hostJob && ack.function === HOST_RUN);
 }
 
 /** The calls in a log holds: every request acked there and not

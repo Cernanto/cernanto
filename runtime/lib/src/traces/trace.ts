@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
 import { getCallContext, unrecordedActive } from '../kernel/execution.js';
-import type { FactKind } from '../kernel/substrate.js';
+import type { FactKind } from '../kernel/store.js';
 
 import { z } from 'zod';
 
@@ -9,7 +9,7 @@ import { z } from 'zod';
 // emit through it, so every call, step, and evaluation of a running
 // agent leaves a record. A record is keyed by its story (one call in
 // one request, `callId` carrying the story's id), its attempt, a
-// sequence number that restarts with the handler, its kind and its run
+// sequence number that restarts with the function, its kind and its run
 // (one execution of the body by one process), so no two emissions share
 // a key and every run writes its own versions; the reader shows one.
 // The sink gives each record its place, a count of its process that
@@ -28,15 +28,15 @@ const traceBaseFields = {
   place: z.number().int().nonnegative().optional(),
 };
 
-/** One handler call: what came in, what went out. The parent
- * call id links the callee back to its caller, so projections render
+/** One function call: what came in, what went out. The parent
+ * call id links the called agent back to its caller, so projections render
  * the call tree the way the follow-agent jump needs it. */
-const handlerTraceSchema = z.object({
+const functionTraceSchema = z.object({
   ...traceBaseFields,
-  kind: z.literal('handler'),
-  handler: z.string().min(1),
+  kind: z.literal('function'),
+  function: z.string().min(1),
   // Optional deliberately (zod v4 requires the key for a bare unknown):
-  // a no-input handler's record crosses JSON without the key. Same for
+  // a no-input function's record crosses JSON without the key. Same for
   // args and payload below.
   input: z.unknown().optional(),
   output: z.unknown().optional(),
@@ -44,7 +44,7 @@ const handlerTraceSchema = z.object({
   stack: z.string().optional(),
   parentCallId: z.string().optional(),
   /** Who called: the caller's agent id as the transport carried it,
-   * so a callee's conversation can name where it came from. */
+   * so a called agent's conversation can name where it came from. */
   callerAgentId: z.string().optional(),
   durationMs: z.number().nonnegative(),
 });
@@ -57,7 +57,7 @@ const agentCallTraceSchema = z.object({
   ...traceBaseFields,
   kind: z.literal('agent-call'),
   target: z.string().min(1),
-  handler: z.string().min(1),
+  function: z.string().min(1),
   args: z.unknown().optional(),
   result: z.unknown().optional(),
   error: z.string().optional(),
@@ -91,32 +91,32 @@ const sleepTraceSchema = z.object({
   durationMs: z.number().nonnegative(),
 });
 
-/** The start of a handler, a call, or a step: written the moment it
+/** The start of a function, a call, or a step: written the moment it
  * begins, so the chat knows when a message was sent as well as when it
  * was answered, and a call parked in flight is visible. The end record
- * (`handler`, `agent-call`, `step`) reuses this record's sequence
+ * (`function`, `agent-call`, `step`) reuses this record's sequence
  * number: the pair shares a key prefix, the first write keeps the true
  * start across replays, and concurrent completions in a replayed
  * attempt land on one end. */
 const beginTraceSchema = z.object({
   ...traceBaseFields,
   kind: z.literal('begin'),
-  of: z.enum(['handler', 'call', 'step']),
-  /** The handler starting (of handler), or the callee's handler (of call). */
-  handler: z.string().optional(),
-  /** The callee agent id (of call). */
+  of: z.enum(['function', 'call', 'step']),
+  /** The function starting (of function), or the called agent's function (of call). */
+  function: z.string().optional(),
+  /** The called agent's id (of call). */
   target: z.string().optional(),
   linked: z.boolean().optional(),
   /** The step's label (of step). */
   label: z.string().optional(),
-  /** What came in (of handler) or went out (of call). */
+  /** What came in (of function) or went out (of call). */
   input: z.unknown().optional(),
   args: z.unknown().optional(),
   parentCallId: z.string().optional(),
   callerAgentId: z.string().optional(),
 });
 
-/** One console line a handler printed while running. */
+/** One console line a function printed while running. */
 const logTraceSchema = z.object({
   ...traceBaseFields,
   kind: z.literal('log'),
@@ -127,7 +127,7 @@ const logTraceSchema = z.object({
 });
 
 export const traceRecordSchema = z.discriminatedUnion('kind', [
-  handlerTraceSchema,
+  functionTraceSchema,
   agentCallTraceSchema,
   stepTraceSchema,
   sleepTraceSchema,

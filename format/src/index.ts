@@ -7,6 +7,9 @@ export { bearerHeaders } from './auth-header.js';
 export * from './version.js';
 export * from './package.js';
 export * from './registry.js';
+export * from './mcp-registry.js';
+export * from './openapi-directory.js';
+export * from './npm-search.js';
 export * from './platform-release.js';
 export { writeTar } from './tar.js';
 export type { TarEntry } from './tar.js';
@@ -20,8 +23,8 @@ export {
   writeCernPackage,
 } from './package-file.js';
 export type { CernPackage, PackageContent } from './package-file.js';
-export { composePackageManifest, describeSpec } from './compose.js';
-export { parseSpecLabels } from './spec-labels.js';
+export { composePackageManifest, describeSource } from './compose.js';
+export { parseSourceLabels } from './source-labels.js';
 export {
   docSections,
   functionParameters,
@@ -38,7 +41,7 @@ export type {
   Declared,
   DeclaredAlias,
   DeclaredInterface,
-  HandlerView,
+  FunctionView,
   ParameterReading,
   ParameterView,
   ParsedContract,

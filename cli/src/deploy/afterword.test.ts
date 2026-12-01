@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import type { FleetAgentRowWire } from '../gateway/types.gen.js';
+import type { ShipEntryWire } from '../gateway/types.gen.js';
 
 import { afterShip, formatReport, workerNextStep, writtenLines } from './afterword.js';
 import type { ShipPlane } from './afterword.js';
@@ -11,7 +11,7 @@ import { responseOf } from './plane.fixture.js';
 // The tables render this machine's time; the proof reads them in utc.
 process.env['TZ'] = 'UTC';
 
-test("formatReport is the afterword: each failed agent with its detail; the spec issues are the summary's; nothing on green", () => {
+test("formatReport is the afterword: each failed agent with its detail; the source issues are the summary's; nothing on green", () => {
   const report = {
     status: 'failed',
     issues: [{ code: 'CE104', agentId: 'ops/other', message: 'a worker is never a target' }],
@@ -39,10 +39,10 @@ test("formatReport is the afterword: each failed agent with its detail; the spec
 });
 
 function planeOf(overrides?: {
-  fleet?: { agentId: string; uses?: string[]; running?: number; suspended?: number }[];
-  generations?: {
+  agents?: { agentId: string; uses?: string[]; running?: number; suspended?: number }[];
+  versions?: {
     agentId?: string;
-    gen: number;
+    version: number;
     status: string;
     package?: string;
     inFlight: number;
@@ -52,30 +52,30 @@ function planeOf(overrides?: {
 } {
   return {
     plane: {
-      rows: () =>
+      entries: () =>
         Promise.resolve(
-          (overrides?.fleet ?? []).map((row) => ({
-            artifact: 'sha256:x',
-            handlers: [],
+          (overrides?.agents ?? []).map((agent) => ({
+            digest: 'sha256:x',
+            functions: [],
             uses: [],
             running: 0,
-            ...row,
+            ...agent,
           })),
         ),
-      ...(overrides?.generations === undefined
+      ...(overrides?.versions === undefined
         ? {}
-        : { generations: () => Promise.resolve(overrides.generations ?? []) }),
+        : { versions: () => Promise.resolve(overrides.versions ?? []) }),
     },
   };
 }
 
 test("afterShip reports each agent's package as the plane shipped it", async () => {
   const { plane } = planeOf({
-    fleet: [{ agentId: 'ops/greeter' }],
-    generations: [
+    agents: [{ agentId: 'ops/greeter' }],
+    versions: [
       {
         agentId: 'ops/greeter',
-        gen: 1,
+        version: 1,
         status: 'active',
         package: 'localhost:5000/cernanto/agents@sha256:abc',
         inFlight: 0,
@@ -92,13 +92,13 @@ test("afterShip reports each agent's package as the plane shipped it", async () 
 
 test('a deployed worker says the plane starts it and how to follow, stop and start it; a service does not', async () => {
   // A worker ran nothing in its compile: the deploy says the plane
-  // starts it once its generation serves, and names the trace that
+  // starts it once its version serves, and names the trace that
   // follows it and the stop/start that are the operator's hands on it.
   const { plane } = planeOf({
-    fleet: [{ agentId: 'news/monitor' }, { agentId: 'ops/greeter' }],
-    generations: [
-      { agentId: 'news/monitor', gen: 1, status: 'active', package: 'img:m1', inFlight: 0 },
-      { agentId: 'ops/greeter', gen: 1, status: 'active', package: 'img:g1', inFlight: 0 },
+    agents: [{ agentId: 'news/monitor' }, { agentId: 'ops/greeter' }],
+    versions: [
+      { agentId: 'news/monitor', version: 1, status: 'active', package: 'pkg:m1', inFlight: 0 },
+      { agentId: 'ops/greeter', version: 1, status: 'active', package: 'pkg:g1', inFlight: 0 },
     ],
   });
   const lines: string[] = [];
@@ -109,18 +109,18 @@ test('a deployed worker says the plane starts it and how to follow, stop and sta
         { agentId: 'news/monitor', status: 'compiled', attempts: 1, triageCount: 0, costUsd: 0 },
         { agentId: 'ops/greeter', status: 'compiled', attempts: 1, triageCount: 0, costUsd: 0 },
       ],
-      rows: [
+      entries: [
         {
           agentId: 'news/monitor',
-          artifact: 'sha256:m',
+          digest: 'sha256:m',
           type: 'worker',
-          handlers: ['run'],
+          functions: ['run'],
           uses: [],
         },
         {
           agentId: 'ops/greeter',
-          artifact: 'sha256:g',
-          handlers: ['greet'],
+          digest: 'sha256:g',
+          functions: ['greet'],
           uses: [],
         },
       ],
@@ -137,9 +137,9 @@ test('a deployed worker says the plane starts it and how to follow, stop and sta
 
 test('a followed worker deploy keeps the next-step block off: the live follow takes over', async () => {
   const { plane } = planeOf({
-    fleet: [{ agentId: 'news/monitor' }],
-    generations: [
-      { agentId: 'news/monitor', gen: 1, status: 'active', package: 'img:m1', inFlight: 0 },
+    agents: [{ agentId: 'news/monitor' }],
+    versions: [
+      { agentId: 'news/monitor', version: 1, status: 'active', package: 'pkg:m1', inFlight: 0 },
     ],
   });
   const lines: string[] = [];
@@ -149,12 +149,12 @@ test('a followed worker deploy keeps the next-step block off: the live follow ta
       agents: [
         { agentId: 'news/monitor', status: 'compiled', attempts: 1, triageCount: 0, costUsd: 0 },
       ],
-      rows: [
+      entries: [
         {
           agentId: 'news/monitor',
-          artifact: 'sha256:m',
+          digest: 'sha256:m',
           type: 'worker',
-          handlers: ['run'],
+          functions: ['run'],
           uses: [],
         },
       ],
@@ -190,11 +190,11 @@ test('a deployed service ends on its card with the call to paste', async () => {
           costUsd: 0,
         },
       ],
-      rows: [
+      entries: [
         {
           agentId: 'ops/ticket-counter',
-          artifact: 'sha256:t',
-          handlers: ['nextNumber'],
+          digest: 'sha256:t',
+          functions: ['nextNumber'],
           uses: [],
           contract,
           verified: { at: '2026-08-21T10:00:00Z' },
@@ -203,9 +203,15 @@ test('a deployed service ends on its card with the call to paste', async () => {
     });
   const planeSetup = (): ReturnType<typeof planeOf> =>
     planeOf({
-      fleet: [{ agentId: 'ops/ticket-counter' }],
-      generations: [
-        { agentId: 'ops/ticket-counter', gen: 1, status: 'active', package: 'img:t1', inFlight: 0 },
+      agents: [{ agentId: 'ops/ticket-counter' }],
+      versions: [
+        {
+          agentId: 'ops/ticket-counter',
+          version: 1,
+          status: 'active',
+          package: 'pkg:t1',
+          inFlight: 0,
+        },
       ],
     });
   const lines: string[] = [];
@@ -237,13 +243,19 @@ test('a deployed service ends on its card with the call to paste', async () => {
 });
 
 test('an agent that takes deliveries ends on its call line like any other', async () => {
-  // A webhook consumer's row carries its contract, so the deploy asks
-  // the plane nothing and prints the card off the fleet.
+  // A webhook consumer's entry carries its contract, so the deploy asks
+  // the plane nothing and prints the card off the plane.
   const asked: string[] = [];
   const base = planeOf({
-    fleet: [{ agentId: 'ops/sms-responder' }],
-    generations: [
-      { agentId: 'ops/sms-responder', gen: 1, status: 'active', package: 'img:s1', inFlight: 0 },
+    agents: [{ agentId: 'ops/sms-responder' }],
+    versions: [
+      {
+        agentId: 'ops/sms-responder',
+        version: 1,
+        status: 'active',
+        package: 'pkg:s1',
+        inFlight: 0,
+      },
     ],
   });
   const plane: ShipPlane = {
@@ -264,11 +276,11 @@ test('an agent that takes deliveries ends on its call line like any other', asyn
           costUsd: 0,
         },
       ],
-      rows: [
+      entries: [
         {
           agentId: 'ops/sms-responder',
-          artifact: 'sha256:s',
-          handlers: ['handleDelivery'],
+          digest: 'sha256:s',
+          functions: ['handleDelivery'],
           uses: ['cernanto/webhook'],
           contract:
             '/** Answers a text. */\nexport declare function handleDelivery(delivery: { body: string }): Promise<void>;\n',
@@ -282,7 +294,7 @@ test('an agent that takes deliveries ends on its call line like any other', asyn
     lines.at(-1) ?? '',
     /call it: cernanto call ops\/sms-responder handleDelivery body=\.\.\.\n/,
   );
-  // A plane that cannot describe prints the same card off the fleet.
+  // A plane that cannot describe prints the same card off the plane.
   const silent: ShipPlane[] = [
     { ...base.plane, describe: () => Promise.reject(new Error('no')) },
     base.plane,
@@ -295,11 +307,11 @@ test('an agent that takes deliveries ends on its call line like any other', asyn
   }
 });
 
-test('an agent that landed as it was ends as a compiled one does, read as the fleet holds it', async () => {
+test('an agent that landed as it was ends as a compiled one does, read as the plane holds it', async () => {
   // A landing answers ids alone, so a landed agent is read off the
-  // fleet, its contract off the plane's description when the fleet
+  // plane, its contract off the plane's description when its entry
   // carries none; the lines are the ones a compiled agent ends on. An id
-  // the fleet does not hold ends on nothing.
+  // the plane does not hold ends on nothing.
   const contract = [
     '/**',
     ' * Hands out the next queue number.',
@@ -311,35 +323,35 @@ test('an agent that landed as it was ends as a compiled one does, read as the fl
   ].join('\n');
   const asked: string[] = [];
   const plane: ShipPlane = {
-    rows: () =>
+    entries: () =>
       Promise.resolve([
         {
           agentId: 'ops/ticket-counter',
-          artifact: 'sha256:t',
-          handlers: ['nextNumber'],
+          digest: 'sha256:t',
+          functions: ['nextNumber'],
           uses: ['lib/format'],
           verified: { at: '2026-08-21T10:00:00Z' },
         },
         {
           agentId: 'news/monitor',
-          artifact: 'sha256:m',
+          digest: 'sha256:m',
           type: 'worker',
-          handlers: ['run'],
+          functions: ['run'],
           uses: [],
         },
         {
           agentId: 'lib/format',
-          artifact: 'sha256:f',
+          digest: 'sha256:f',
           type: 'module',
-          handlers: ['format'],
+          functions: ['format'],
           uses: [],
         },
-      ] as FleetAgentRowWire[]),
-    generations: () =>
+      ] as ShipEntryWire[]),
+    versions: () =>
       Promise.resolve([
         {
           agentId: 'ops/ticket-counter',
-          gen: 3,
+          version: 3,
           status: 'active',
           composition: { 'lib/format': 'sha256:f' },
         },
@@ -371,7 +383,7 @@ test('an agent that landed as it was ends as a compiled one does, read as the fl
   const lines: string[] = [];
   const outcome = await afterShip(
     plane,
-    { agents: [], rows: [], landed },
+    { agents: [], entries: [], landed },
     { write: (line) => lines.push(line) },
   );
   assert.deepEqual(outcome, { shipped: 4, linkedOnly: 0 });
@@ -389,7 +401,7 @@ test('an agent that landed as it was ends as a compiled one does, read as the fl
   const quiet: string[] = [];
   await afterShip(
     plane,
-    { agents: [], rows: [], landed },
+    { agents: [], entries: [], landed },
     { write: (line) => quiet.push(line), card: false },
   );
   assert.deepEqual(quiet, [
@@ -402,7 +414,7 @@ test('an agent that landed as it was ends as a compiled one does, read as the fl
   const followed: string[] = [];
   await afterShip(
     plane,
-    { agents: [], rows: [], landed },
+    { agents: [], entries: [], landed },
     { write: (line) => followed.push(line), follow: true },
   );
   assert.deepEqual(followed, [
@@ -418,7 +430,7 @@ test('an agent that landed as it was ends as a compiled one does, read as the fl
     {
       ...responseOf({
         agents: [],
-        rows: [{ agentId: 'ops/ticket-counter', artifact: 'sha256:new', handlers: [], uses: [] }],
+        entries: [{ agentId: 'ops/ticket-counter', digest: 'sha256:new', functions: [], uses: [] }],
       }),
       landed: ['ops/ticket-counter'],
     },
@@ -427,20 +439,20 @@ test('an agent that landed as it was ends as a compiled one does, read as the fl
   assert.deepEqual(both, ['deployed ops/ticket-counter: sha256:new\n']);
 });
 
-test('a landed card reads its contract from the plane, and a plane that cannot describe leaves the card to the fleet', async () => {
+test('a landed card reads its contract from the plane, and a plane that cannot describe leaves the card to the listing', async () => {
   const contract =
     '/** Answers a text. */\nexport declare function handleDelivery(delivery: { body: string }): Promise<void>;\n';
-  const row = {
+  const entry = {
     agentId: 'ops/sms-responder',
-    artifact: 'sha256:s',
-    handlers: ['handleDelivery'],
+    digest: 'sha256:s',
+    functions: ['handleDelivery'],
     uses: ['cernanto/webhook'],
   };
-  const landing = { agents: [], rows: [], landed: ['ops/sms-responder'] };
+  const landing = { agents: [], entries: [], landed: ['ops/sms-responder'] };
   const lines: string[] = [];
   await afterShip(
     {
-      rows: () => Promise.resolve([row]),
+      entries: () => Promise.resolve([entry]),
       describe: () => Promise.resolve({ contract }),
     },
     landing,
@@ -452,26 +464,26 @@ test('a landed card reads its contract from the plane, and a plane that cannot d
     lines[1] ?? '',
     /call it: cernanto call ops\/sms-responder handleDelivery body=\.\.\.\n/,
   );
-  // A describe that fails leaves the card to the contract the fleet
+  // A describe that fails leaves the card to the contract the plane's agents
   // carries; with none there, the agent ends on its deployed line.
-  const refusing = (rows: FleetAgentRowWire[]): ShipPlane => ({
-    rows: () => Promise.resolve(rows),
+  const refusing = (entries: ShipEntryWire[]): ShipPlane => ({
+    entries: () => Promise.resolve(entries),
     describe: () => Promise.reject(new Error('no')),
   });
   const carried: string[] = [];
-  await afterShip(refusing([{ ...row, contract }]), landing, {
+  await afterShip(refusing([{ ...entry, contract }]), landing, {
     write: (line) => carried.push(line),
   });
   assert.equal(carried.length, 2);
   assert.match(carried[1] ?? '', /call it: cernanto call ops\/sms-responder handleDelivery /);
   const bare: string[] = [];
-  await afterShip(refusing([row]), landing, { write: (line) => bare.push(line) });
+  await afterShip(refusing([entry]), landing, { write: (line) => bare.push(line) });
   assert.deepEqual(bare, ['deployed ops/sms-responder: sha256:s\n']);
 });
 
-test('afterShip reports modules as linked, never as shipped rows', async () => {
+test('afterShip reports modules as linked, never as shipped agents', async () => {
   const { plane } = planeOf({
-    generations: [{ gen: 1, status: 'active', inFlight: 0 }],
+    versions: [{ version: 1, status: 'active', inFlight: 0 }],
   });
   const lines: string[] = [];
   const outcome = await afterShip(
@@ -480,7 +492,7 @@ test('afterShip reports modules as linked, never as shipped rows', async () => {
       agents: [
         { agentId: 'lib/format', status: 'compiled', attempts: 1, triageCount: 0, costUsd: 0 },
       ],
-      rows: [],
+      entries: [],
     }),
     { write: (line) => lines.push(line) },
   );
@@ -490,7 +502,7 @@ test('afterShip reports modules as linked, never as shipped rows', async () => {
 
 test('afterShip says of an agent whose tests wait for a person that it is not deployed, never that it is a module', async () => {
   const { plane } = planeOf({
-    generations: [{ gen: 1, status: 'active', inFlight: 0 }],
+    versions: [{ version: 1, status: 'active', inFlight: 0 }],
   });
   const lines: string[] = [];
   const outcome = await afterShip(
@@ -507,7 +519,7 @@ test('afterShip says of an agent whose tests wait for a person that it is not de
           costUsd: 0,
         },
       ],
-      rows: [],
+      entries: [],
     }),
     { write: (line) => lines.push(line) },
   );
@@ -519,16 +531,16 @@ test('afterShip says of an agent whose tests wait for a person that it is not de
 
 test('a module deploy names its carriers off the compositions, hops away included, and waits for them', async () => {
   // Bottom is composed into report and top two hops up, through
-  // middle, a module with no generation of its own: nothing with a
-  // generation names bottom directly, so the carriers come from the
+  // middle, a module with no version of its own: nothing with a
+  // version names bottom directly, so the carriers come from the
   // plane's compositions, and the deploy waits until each newest
-  // generation composes the new digest (the tester of middle is a
+  // version composes the new digest (the tester of middle is a
   // carrier too, kept off the printed line as every tester is).
   const base = planeOf({
-    fleet: [{ agentId: 'chain/report' }, { agentId: 'chain/top' }],
-    generations: [
-      { agentId: 'chain/report', gen: 1, status: 'active', inFlight: 0 },
-      { agentId: 'chain/top', gen: 2, status: 'active', inFlight: 0 },
+    agents: [{ agentId: 'chain/report' }, { agentId: 'chain/top' }],
+    versions: [
+      { agentId: 'chain/report', version: 1, status: 'active', inFlight: 0 },
+      { agentId: 'chain/top', version: 2, status: 'active', inFlight: 0 },
     ],
   });
   let polls = 0;
@@ -538,22 +550,22 @@ test('a module deploy names its carriers off the compositions, hops away include
   });
   const plane: ShipPlane = {
     ...base.plane,
-    rows: () =>
+    entries: () =>
       Promise.resolve([
-        { agentId: 'chain/bottom', type: 'module', artifact: 'sha256:old', uses: [] },
-        { agentId: 'chain/middle', type: 'module', artifact: 'sha256:mid', uses: ['chain/bottom'] },
-        { agentId: 'chain/report', type: 'worker', artifact: 'sha256:rep', uses: ['chain/middle'] },
-        { agentId: 'chain/top', artifact: 'sha256:top', uses: ['chain/middle'] },
-      ] as FleetAgentRowWire[]),
-    generations: () => {
+        { agentId: 'chain/bottom', type: 'module', digest: 'sha256:old', uses: [] },
+        { agentId: 'chain/middle', type: 'module', digest: 'sha256:mid', uses: ['chain/bottom'] },
+        { agentId: 'chain/report', type: 'worker', digest: 'sha256:rep', uses: ['chain/middle'] },
+        { agentId: 'chain/top', digest: 'sha256:top', uses: ['chain/middle'] },
+      ] as ShipEntryWire[]),
+    versions: () => {
       polls += 1;
       const digest = polls > 1 ? 'sha256:new' : 'sha256:old';
       return Promise.resolve([
-        { agentId: 'chain/report', gen: 1, status: 'active', composition: composition(digest) },
-        { agentId: 'chain/top', gen: 2, status: 'active', composition: composition(digest) },
+        { agentId: 'chain/report', version: 1, status: 'active', composition: composition(digest) },
+        { agentId: 'chain/top', version: 2, status: 'active', composition: composition(digest) },
         {
           agentId: 'chain/top',
-          gen: 1,
+          version: 1,
           status: 'retired',
           composition: composition('sha256:older'),
         },
@@ -564,12 +576,12 @@ test('a module deploy names its carriers off the compositions, hops away include
   await afterShip(
     plane,
     responseOf({
-      rows: [
+      entries: [
         {
           agentId: 'chain/bottom',
           type: 'module',
-          artifact: 'sha256:new',
-          handlers: ['foundingDate'],
+          digest: 'sha256:new',
+          functions: ['foundingDate'],
           uses: [],
         },
       ],
@@ -583,27 +595,27 @@ test('a module deploy names its carriers off the compositions, hops away include
   assert.ok(polls >= 2);
 });
 
-test('a first deploy names the carriers shipped beside the modules, reached through the module rows', async () => {
-  // A first deploy onto an empty fleet: bottom, middle and report ship
+test("a first deploy names the carriers shipped beside the modules, reached through the modules' entries", async () => {
+  // A first deploy onto an empty plane: bottom, middle and report ship
   // in one request. Report reaches bottom through middle (a module
-  // row's own uses), so both module lines name it once its generation
+  // entry's own uses), so both module lines name it once its version
   // composes them, as "composed into".
   const base = planeOf({
-    fleet: [],
-    generations: [{ agentId: 'chain/report', gen: 1, status: 'active', inFlight: 0 }],
+    agents: [],
+    versions: [{ agentId: 'chain/report', version: 1, status: 'active', inFlight: 0 }],
   });
   let polls = 0;
   const plane: ShipPlane = {
     ...base.plane,
-    rows: () => Promise.resolve([]),
-    generations: () => {
+    entries: () => Promise.resolve([]),
+    versions: () => {
       polls += 1;
       return Promise.resolve(
         polls > 1
           ? [
               {
                 agentId: 'chain/report',
-                gen: 1,
+                version: 1,
                 status: 'active',
                 composition: { 'chain/bottom': 'sha256:b', 'chain/middle': 'sha256:m' },
               },
@@ -616,26 +628,26 @@ test('a first deploy names the carriers shipped beside the modules, reached thro
   await afterShip(
     plane,
     responseOf({
-      rows: [
+      entries: [
         {
           agentId: 'chain/bottom',
           type: 'module',
-          artifact: 'sha256:b',
-          handlers: ['foundingDate'],
+          digest: 'sha256:b',
+          functions: ['foundingDate'],
           uses: [],
         },
         {
           agentId: 'chain/middle',
           type: 'module',
-          artifact: 'sha256:m',
-          handlers: ['compareFoundings'],
+          digest: 'sha256:m',
+          functions: ['compareFoundings'],
           uses: ['chain/bottom'],
         },
         {
           agentId: 'chain/report',
           type: 'worker',
-          artifact: 'sha256:r',
-          handlers: ['run'],
+          digest: 'sha256:r',
+          functions: ['run'],
           uses: ['chain/middle'],
         },
       ],
@@ -654,18 +666,18 @@ test('a first deploy names the carriers shipped beside the modules, reached thro
 
 test('a missing dependency warns after the ship', async () => {
   const { plane } = planeOf({
-    fleet: [{ agentId: 'ops/greeter' }],
-    generations: [{ gen: 1, status: 'active', inFlight: 0 }],
+    agents: [{ agentId: 'ops/greeter' }],
+    versions: [{ version: 1, status: 'active', inFlight: 0 }],
   });
   const lines: string[] = [];
   await afterShip(
     plane,
     responseOf({
-      rows: [
+      entries: [
         {
           agentId: 'ops/greeter',
-          artifact: 'sha256:abc',
-          handlers: ['greet'],
+          digest: 'sha256:abc',
+          functions: ['greet'],
           uses: ['ops/ledger'],
         },
       ],
@@ -680,13 +692,13 @@ test('a missing dependency warns after the ship', async () => {
   assert.ok(!lines.some((line) => line.includes('cernanto/')), lines.join(''));
 });
 
-test('a breaking contract deploy warns about in-flight dependents', async () => {
+test('a breaking contract deploy warns about in-flight consumers', async () => {
   const { plane } = planeOf({
-    fleet: [
+    agents: [
       { agentId: 'ops/greeter' },
       { agentId: 'ops/consumer', uses: ['ops/greeter'], running: 2 },
     ],
-    generations: [{ gen: 1, status: 'active', inFlight: 0 }],
+    versions: [{ version: 1, status: 'active', inFlight: 0 }],
   });
   const lines: string[] = [];
   await afterShip(
@@ -715,8 +727,8 @@ test('a breaking contract deploy warns about in-flight dependents', async () => 
 
 test("the plane's own convergence verdict is repeated when its patience ran out, with its notes", async () => {
   const { plane } = planeOf({
-    fleet: [{ agentId: 'ops/greeter' }],
-    generations: [{ gen: 1, status: 'active', inFlight: 0 }],
+    agents: [{ agentId: 'ops/greeter' }],
+    versions: [{ version: 1, status: 'active', inFlight: 0 }],
   });
   const lines: string[] = [];
   await afterShip(
@@ -725,78 +737,84 @@ test("the plane's own convergence verdict is repeated when its patience ran out,
       shipped: {
         agents: ['ops/greeter'],
         converged: false,
-        notes: ['deploy waits: a blocked port between two nodes'],
+        notes: ['deploy waits: a blocked port between two hosts'],
       },
     }),
     { write: (line) => lines.push(line), card: false },
   );
-  assert.ok(lines.includes('deploy waits: a blocked port between two nodes\n'), lines.join(''));
+  assert.ok(lines.includes('deploy waits: a blocked port between two hosts\n'), lines.join(''));
   assert.ok(
-    lines.includes('warning: the fleet has not converged yet; watch it with: cernanto ls\n'),
+    lines.includes('warning: the plane has not converged yet; watch it with: cernanto ls\n'),
     lines.join(''),
   );
-  // The plane's own agents are rows of the one fleet like any other:
-  // the card and the fleet read look there.
+  // The platform's agents are entries of the one agents record like any other:
+  // the card and the read of the plane's agents look there.
   const asked: string[] = [];
   const platformPlane: ShipPlane = {
-    rows: () => {
-      asked.push('fleet');
+    entries: () => {
+      asked.push('plane');
       return Promise.resolve([]);
     },
   };
   await afterShip(
     platformPlane,
     responseOf({
-      rows: [{ agentId: 'cernanto/config', artifact: 'sha256:c', handlers: ['get'], uses: [] }],
+      entries: [{ agentId: 'cernanto/config', digest: 'sha256:c', functions: ['get'], uses: [] }],
       shipped: { agents: ['cernanto/config'], converged: true, notes: [] },
     }),
     { write: () => undefined, card: false },
   );
-  assert.ok(asked.length > 0 && asked.every((where) => where === 'fleet'), asked.join(','));
+  assert.ok(asked.length > 0 && asked.every((where) => where === 'plane'), asked.join(','));
 });
 
 test('the packages written back: one line with the reminder for one, the digests in the log', () => {
   const one = [{ path: '/w/ops/.cern/greeter.cern', digest: 'sha256:0123456789abcdef0123' }];
   const two = [...one, { path: '/w/ops/.cern/other.cern', digest: 'sha256:fedcba9876543210fedc' }];
-  assert.equal(writtenLines([], false, 'commit it with its spec'), '');
+  assert.equal(writtenLines([], false, 'commit it with its source'), '');
   assert.match(
-    writtenLines(one, false, 'commit it with its spec'),
-    /^wrote .*greeter\.cern; commit it with its spec\n$/,
+    writtenLines(one, false, 'commit it with its source'),
+    /^wrote .*greeter\.cern; commit it with its source\n$/,
   );
   assert.match(
-    writtenLines(two, false, 'commit it with its spec'),
-    /^wrote .*greeter\.cern\nwrote .*other\.cern\ncommit the packages with their specs\n$/,
+    writtenLines(two, false, 'commit it with its source'),
+    /^wrote .*greeter\.cern\nwrote .*other\.cern\ncommit the packages with their sources\n$/,
   );
   assert.match(
-    writtenLines(one, true, 'commit it with its spec'),
-    /^wrote .*greeter\.cern \(sha256:0123456789ab\.\.\.\)\ncommit the packages with their specs\n$/,
+    writtenLines(one, true, 'commit it with its source'),
+    /^wrote .*greeter\.cern \(sha256:0123456789ab\.\.\.\)\ncommit the packages with their sources\n$/,
   );
   // No reminder: the path alone, a compile's ending.
   assert.match(writtenLines(one, false, ''), /^wrote .*greeter\.cern\n$/);
   assert.match(writtenLines(two, false, ''), /^wrote .*greeter\.cern\nwrote .*other\.cern\n$/);
 });
 
-test("a deployed agent's card names who uses it, off the fleet, as contract does", async () => {
+test("a deployed agent's card names who uses it, off the plane, as contract does", async () => {
   // The card is the one contract prints, gathered the same way: the
-  // fleet's rows that grant the agent are its `used by` line.
+  // plane's entries that grant the agent are its `used by` line.
   const { plane } = planeOf({
-    fleet: [
+    agents: [
       { agentId: 'ops/ticket-counter' },
       { agentId: 'ops/kiosk', uses: ['ops/ticket-counter'] },
     ],
-    generations: [
-      { agentId: 'ops/ticket-counter', gen: 1, status: 'active', package: 'img:t1', inFlight: 0 },
+    versions: [
+      {
+        agentId: 'ops/ticket-counter',
+        version: 1,
+        status: 'active',
+        package: 'pkg:t1',
+        inFlight: 0,
+      },
     ],
   });
   const lines: string[] = [];
   await afterShip(
     plane,
     responseOf({
-      rows: [
+      entries: [
         {
           agentId: 'ops/ticket-counter',
-          artifact: 'sha256:t',
-          handlers: ['nextNumber'],
+          digest: 'sha256:t',
+          functions: ['nextNumber'],
           uses: [],
           contract: 'export declare function nextNumber(): Promise<number>;\n',
         },

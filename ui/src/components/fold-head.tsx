@@ -7,7 +7,7 @@ import { Count, cx } from './ui.js';
 
 /**
  * The head of a part of a page that opens and closes, as the parts of
- * the side panel do: a press shows the part, a second hides it, and
+ * the agent's info do: a press shows the part, a second hides it, and
  * neither changes what the part holds. Its mark stands in the page's
  * margin, so the head's word starts where every other head's does.
  */

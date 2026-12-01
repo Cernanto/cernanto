@@ -22,6 +22,10 @@ Yes. Every plane serves a web UI at its gateway's address: `cernanto dev` prints
 
 Yes, when you want to maintain the procedure as English in git and run it on your own machines. Cernanto compiles the English to code, tests it and provides durable execution. A visual tool may be the better fit when you prefer its editor, integration catalog or hosted service. [Comparing with n8n, Make, Zapier or Power Automate](COMPARISONS.md#comparing-with-n8n-make-zapier-or-power-automate) explains the tradeoffs.
 
+## Is there a connector for my service?
+
+You do not need one from us. If the service has an npm package, an OpenAPI document or an MCP server, name it on a `Uses:` line of your agent and say the work; the compile writes the integration and tests it on the real service. `cernanto search <service>` finds what to name. The examples under [`examples/connections/`](../agents/examples/connections/README.md) show each way, among them Slack, Gmail, Postgres, Stripe, HubSpot and Jira.
+
 ## Is it an alternative to Temporal, Inngest or Restate?
 
 Yes, when you would rather keep plain English than the workflow code. The guarantee is the same kind, durable execution: what is often called a checkpoint at every step is the journal here, and a crashed process resumes from it. With a workflow engine you write and maintain the workflow code; here the compiler writes it from the source, checks its determinism and tests it live. [The next stop](COMPARISONS.md#the-next-stop-temporal-inngest-restate-or-aws-step-functions) has the whole comparison.
@@ -36,11 +40,11 @@ Yes. `cernanto skill` installs the language's skill for Claude Code, Codex and a
 
 ## Is it open source?
 
-The source is open: you can read it, change it and run it in production at any scale, free. The language surface, the cli, the examples and the connector interfaces are open source under Apache 2.0. The runtime and the platform are under BSL 1.1, and every release becomes Apache 2.0 four years after it ships. Until then one thing is reserved: offering Cernanto itself as a paid competing platform takes a commercial license. It limits nobody who runs their own agents. It is self-hosted, and [License](RUNTIME-AND-GUARANTEES.md#license) has the map.
+The source is open: you can read it, change it and run it in production at any scale, free. The language surface, the cli, the examples and the interfaces are open source under Apache 2.0. The runtime and the platform are under BSL 1.1, and every release becomes Apache 2.0 four years after it ships. Until then one thing is reserved: offering Cernanto itself as a paid competing platform takes a commercial license. It limits nobody who runs their own agents. It is self-hosted, and [License](RUNTIME-AND-GUARANTEES.md#license) has the map.
 
 ## Do I need an API key, and what does it cost?
 
-On your own machine, no. A compile and an agent's judgments run on the coding assistant you are already signed in to, Claude Code or Codex, with your own Claude or ChatGPT subscription and under its vendor's terms; the vendor's tool uses that sign-in where it lies, and Cernanto never reads or keeps it. An API key of the vendor works instead, by [three settings](RUNTIME-AND-GUARANTEES.md#coding-assistants-model-access-and-local-services), and a plane on servers always runs on one. Cernanto itself is free on your own machines, with no fee per call or per task. A decision engine such as Jev, when you point the plane at one, answers on its own key, and a connector asks for its own account, such as a Slack bot token, on the first call that needs it.
+On your own machine, no. A compile and an agent's judgments run on the coding assistant you are already signed in to, Claude Code or Codex, with your own Claude or ChatGPT subscription and under its provider's terms; the provider's tool uses that sign-in where it lies, and Cernanto never reads or keeps it. An API key of the provider works instead, by [three settings](RUNTIME-AND-GUARANTEES.md#coding-assistants-model-access-and-local-services), and a plane on servers always runs on one. Cernanto itself is free on your own machines, with no fee per call or per task. A decision engine such as Jev, when you point the plane at one, answers on its own key, and an agent that reaches a service asks for its own account, such as a Slack bot token, on the first call that needs it.
 
 ## Can I use Cernanto in a commercial application?
 
@@ -70,7 +74,7 @@ The compiler ships no code that fails its tests. A second session writes them fr
 
 ## Does it work with local models?
 
-Decisions can use a compatible local endpoint, including a configured Ollama. The endpoint must serve the API expected by the decision adapter; [the model guide](HOW-IT-WORKS.md#configuring-a-compatible-decision-endpoint) explains the settings. Reading values, writing text and compiling use the configured language-model and coding-assistant paths.
+Decisions can use a compatible local endpoint, including a configured Ollama. The endpoint must serve the API expected by the decision implementor; [the model guide](HOW-IT-WORKS.md#configuring-a-compatible-decision-endpoint) explains the settings. Reading values, writing text and compiling use the configured language-model and coding-assistant paths.
 
 ## Is a model called at run time?
 
@@ -78,17 +82,17 @@ Only where the agent or a dependency asks for a judgment. The procedure is compi
 
 ## Does my data leave my machine?
 
-During a compile, the source, the contracts and the files it names go to your coding assistant. At run time, a judgment's context goes to the judgment model, your agents talk to the services you named, and a webhook delivery crosses the relay on its way to you. Nothing else, on a laptop or on a cluster.
+During a compile, the source, the contracts and the files it names go to your coding assistant. At run time, a judgment's context goes to the judgment model, your agents talk to the services you named, and a webhook delivery crosses the relay on its way to you. Nothing else, on a laptop or on servers.
 
 The plane's web UI adds two reads that your browser makes itself, with nothing of the plane in either: the public list of the Cernanto registry's packages, and npm's search for a package name typed into a source's grants.
 
 ## How is a plane secured, and who can reach it?
 
-It is software you run on your own machines, so the boundary is your own network and cloud account. On servers the host program alone runs as root: every agent runs as one unprivileged user with no capability, and nothing an agent can write is run or trusted by root. The copies listen on the servers' private addresses, admitted among the plane's servers alone. From outside, the gateway takes a request only with an operator token, minted by name with `cernanto token create` and revoked by name, each with an operator's rights, and TLS is the front you put before it. The plane's web UI sends no token, so it works on the plane's own machine, or through a tunnel to it. The whole configuration is secret, and no trace carries a setting. These are mechanisms to weigh against your own requirements, not a security approval. [Running a plane](RUNNING-A-PLANE.md) has the server's rules.
+It is software you run on your own machines, so the boundary is your own network and cloud account. On servers the host job alone runs as root: every agent runs as one unprivileged user with no capability, and nothing an agent can write is run or trusted by root. The copies listen on the servers' private addresses, admitted among the plane's servers alone. From outside, the gateway takes a request only with an operator token, minted by name with `cernanto token create` and revoked by name, each with an operator's rights, and TLS is the front you put before it. The plane's web UI sends no token, so it works on the plane's own machine, or through a tunnel to it. The whole configuration is secret, and no trace carries a setting. These are mechanisms to weigh against your own requirements, not a security approval. [Running a plane](RUNNING-A-PLANE.md) has the server's rules.
 
 ## What does it have for observability, governance and audit?
 
-Observability comes with the runtime, with nothing to add to an agent's source: calls, judgments and failures are traced under the agent they belong to, `cernanto trace` reads a request back as a conversation, and `cernanto ls` lists every agent with its calls, CPU, memory and model tokens; the plane's [web UI](UI.md) shows the same in a browser. What is stored of an agent's calls is its own setting, `cernanto traces <agent> on|debug|off`: your agents start at `on`, `debug` adds the debug lines the compiled code writes, `off` stores nothing, and the plane's own agents, the ones its release installs, stand at `off` unless you set them, the compiler, the language-model agent and the decision agents aside. Governance is in the compile: generated code reaches only what its source names, since an import of anything else fails a gate, a model answers a typed question and cannot act, and credentials are held by the plane, connected once by an operator and never written in an agent's source. For an audit, the package holds the source, the code, the tests and the model that wrote the code. The traces are for observing and are not a complete audit history: they are kept for seven days at most, and under heavy load the oldest records are dropped and counted, so a record you must keep is one you copy out, as `cernanto trace -o json` prints it. [Watching the plane](RUNTIME-AND-GUARANTEES.md#watching-the-plane) and [What an enterprise needs](WHY-CERNANTO.md#what-an-enterprise-needs) have the rest.
+Observability comes with the runtime, with nothing to add to an agent's source: calls, judgments and failures are traced under the agent they belong to, `cernanto trace` reads a request back as a conversation, and `cernanto ls` lists every agent with its calls, CPU, memory and model tokens; the plane's [web UI](UI.md) shows the same in a browser. What is stored of an agent's calls is its own setting, `cernanto traces <agent> on|debug|off`: your agents start at `on`, `debug` adds the debug lines the compiled code writes, `off` stores nothing, and the platform's agents, the ones a release installs, stand at `off` unless you set them, the compiler, the language-model agent and the decision agents aside. Governance is in the compile: generated code reaches only what its source names, since an import of anything else fails a gate, a model answers a typed question and cannot act, and credentials are held by the plane, connected once by an operator and never written in an agent's source. For an audit, the package holds the source, the code, the tests and the model that wrote the code. The traces are for observing and are not a complete audit history: they are kept for seven days at most, and under heavy load the oldest records are dropped and counted, so a record you must keep is one you copy out, as `cernanto trace -o json` prints it. [Watching the plane](RUNTIME-AND-GUARANTEES.md#watching-the-plane) and [What an enterprise needs](WHY-CERNANTO.md#what-an-enterprise-needs) have the rest.
 
 ## How do I see what my agents cost?
 
@@ -100,7 +104,7 @@ Two packages from npm, the cli (`cernanto`) and the runtime (`@cernanto/runtime`
 
 ## Does it run on more than one server?
 
-Yes, for capacity and for high availability. The same host program runs on each server over one store the servers share, DynamoDB and S3 in your own account. A controller places every agent's copies on the servers by their measured load, each call is sent to a live copy found by the copies' records, and a dead server's agents come back on the others from their journals. A server runs the host program as a systemd unit, and the agents as plain processes. A laptop runs the same platform on one node. [Where it runs](RUNTIME-AND-GUARANTEES.md#where-it-runs) and [Running a plane](RUNNING-A-PLANE.md) have the whole shape.
+Yes, for capacity and for high availability. The same host job runs on each server over one store the servers share, DynamoDB and S3 in your own account. A controller places every agent's copies on the servers by their measured load, each call is sent to a live copy found by the copies' records, and a dead server's agents come back on the others from their journals. A server runs the host job as a systemd unit, and the agents as plain processes. A laptop runs the same platform on one machine. [Where it runs](RUNTIME-AND-GUARANTEES.md#where-it-runs) and [Running a plane](RUNNING-A-PLANE.md) have the whole shape.
 
 ## What happens to running calls when I deploy a new version?
 

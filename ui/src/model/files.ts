@@ -83,10 +83,11 @@ export function namedFiles(text: string, agentId: string): NamedFile[] {
     const name = (place ?? written.replace(/\/+$/, '')).split('/').at(-1) ?? '';
     out.push({ entry, written, scope, label, place, name });
   };
-  for (const entry of labels.head.uses) if (entry.startsWith('file:')) take(entry, 'spec', 'Uses');
+  for (const entry of labels.head.uses)
+    if (entry.startsWith('file:')) take(entry, 'source', 'Uses');
   // An agent implements one document; one that is no address is a file beside the source.
   const document = labels.head.implements.find((entry) => entry.startsWith('openapi:'));
-  if (document !== undefined) take(document, 'spec', 'Implements');
+  if (document !== undefined) take(document, 'source', 'Implements');
   for (const entry of labels.tests?.uses ?? []) {
     if (entry.startsWith('file:')) take(entry, 'tests', 'Uses');
   }

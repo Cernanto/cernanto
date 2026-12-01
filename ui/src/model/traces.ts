@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
-import type { AgentTracesResult, LsRow, Traces } from '../gateway/types.gen.js';
+import type { AgentTracesResult, LsLine, Traces } from '../gateway/types.gen.js';
 
 // What an agent's traces stand at, as the screens say it: the cli's
 // `cernanto traces <agent>` and its three words. `on` stores each call
@@ -22,7 +22,7 @@ export const TRACES_MEANS: Record<Traces, string> = {
 /** The choices an agent of a kind has: a module's traces are on or off,
  * and its debug lines are kept where an agent that links it is set to
  * debug. */
-export function tracesChoices(type: LsRow['type']): Traces[] {
+export function tracesChoices(type: LsLine['type']): Traces[] {
   return type === 'module' ? ['on', 'off'] : ['on', 'debug', 'off'];
 }
 

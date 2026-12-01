@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Cernanto.
 // SPDX-License-Identifier: Apache-2.0
 import { currentContext, overrideContext } from './context.js';
-import { startBoxWhenNeeded } from './dev.js';
+import { startLocalPlaneWhenNeeded } from './dev.js';
 import { compileProgram } from './program.js';
 
 // The one binary, a client of the plane. The verbs register in
@@ -13,7 +13,7 @@ import { compileProgram } from './program.js';
 // The local plane starts when a command needs it: a refused connection
 // to the plane on this machine starts the local plane and the request
 // goes again. The dev verbs manage the plane themselves.
-startBoxWhenNeeded();
+startLocalPlaneWhenNeeded();
 
 const program = compileProgram();
 

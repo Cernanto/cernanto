@@ -1,7 +1,7 @@
 {
   "CE223": {
     "message": "agent code never imports the runtime package; its powers are the emitted modules",
-    "hint": "import callId/invoke/cancel/usage from \"./os.js\", and an agent's functions from \"./agents/<its id with dashes>.js\" (with its grant)"
+    "hint": "import callId/call/cancel/usage from \"./os.js\", and an agent's functions from \"./agents/<its id with dashes>.js\" (with its grant)"
   },
   "CE200": {
     "message": "import of \"{{specifier}}\" is not granted",
@@ -87,10 +87,10 @@
     "message": "the module variable \"{{name}}\" holds an instance of a class this agent declares: class instances do not persist, so its memory would silently die with each process. Hold plain data at module scope (an object, a Record, a Map) and plain functions beside it"
   },
   "task.constant": {
-    "message": "a task keeps no state across calls: the module variable \"{{name}}\" is memory, or a constant used whole under a mutable type. A constant is declared `as const` (a readonly tuple or object nothing can write through) or built inside the function that uses it; cross-call memory belongs to an agent whose spec says it keeps state between calls, or to a dependency that owns storage"
+    "message": "a task keeps no state across calls: the module variable \"{{name}}\" is memory, or a constant used whole under a mutable type. A constant is declared `as const` (a readonly tuple or object nothing can write through) or built inside the function that uses it; cross-call memory belongs to an agent whose source says it keeps state between calls, or to a dependency that owns storage"
   },
   "task.memory": {
-    "message": "a task keeps no state across calls: the module variable \"{{name}}\" is memory. Say in the spec that this agent keeps it between calls (a service, or a job for the life of its process), or keep the data in a dependency that owns storage"
+    "message": "a task keeps no state across calls: the module variable \"{{name}}\" is memory. Say in the source that this agent keeps it between calls (a service, or a job for the life of its process), or keep the data in a dependency that owns storage"
   },
   "CE239": {
     "message": "the Tests section lists \"{{agentId}}\" under Mocks, and no mock stands for it: write {{file}} exporting the mocked contract's functions",
@@ -110,10 +110,10 @@
   },
   "CE241": {
     "message": "the exported declaration \"{{name}}\" names \"{{imported}}\", a type imported from a dependency; a contract stands alone",
-    "hint": "declare the shape again in this agent's own sources under a name of its own, and name that in the exported declaration; an unexported helper may use the import"
+    "hint": "declare the shape again in this agent's own code under a name of its own, and name that in the exported declaration; an unexported helper may use the import"
   },
   "CE242": {
-    "message": "\"{{name}}\" is called at the top level of the file; outside every handler a call has no journal and no identity, and a module's would run as its consumer",
+    "message": "\"{{name}}\" is called at the top level of the file; outside every function a call has no journal and no identity, and a module's would run as its consumer",
     "hint": "call it inside the function that needs the answer, and read a setting where it is used, never at the file's load"
   }
 }

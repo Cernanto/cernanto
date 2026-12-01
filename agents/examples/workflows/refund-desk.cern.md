@@ -6,7 +6,7 @@ Uses:
 - cernanto/decision
 - cernanto/llm
 - file:refund-desk/reply.md
-- connectors/chat
+- interfaces/chat
 - cernanto/config
 
 Implements:

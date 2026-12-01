@@ -110,7 +110,13 @@ export function errorWords(error: unknown): string {
 }
 
 function wordsOf(error: unknown, seen: Set<unknown>): string {
-  const message = error instanceof Error ? error.message : String(error);
+  // A plain value thrown with words of its own is told by them.
+  const said =
+    typeof error === 'object' && error !== null
+      ? (error as { message?: unknown }).message
+      : undefined;
+  const message =
+    error instanceof Error ? error.message : typeof said === 'string' ? said : String(error);
   const cause = (error as { cause?: unknown } | null)?.cause;
   seen.add(error);
   if (cause === undefined || cause === null || seen.has(cause)) return message;
@@ -192,15 +198,48 @@ function transportCodeOf(error: unknown): string | undefined {
   return undefined;
 }
 
-/** The one retry rule of the kernel, read by the journal for a
- * command's failure and by the runner for a handler's: a failure
- * tagged `retryable` or `target-unavailable` unwinds the attempt and
- * the plane runs it again; a declared answer (an integer http status
- * the contract declares) is the callee's word and stands, whatever
- * else it carries; every other failure is terminal, recorded as a
- * command's failed completion inside a handler and catchable there,
- * the call's end when the handler lets it out. */
+/** The kind a failure carries, whatever carries it: an error of the
+ * kernel's, a plain error tagged with one, or a plain value thrown
+ * with one. Nothing when it carries none. */
+export function kindCarried(value: unknown): ErrorKind | undefined {
+  const kind =
+    typeof value === 'object' && value !== null ? (value as { kind?: unknown }).kind : undefined;
+  return typeof kind === 'string' && (ERROR_KINDS as readonly string[]).includes(kind)
+    ? (kind as ErrorKind)
+    : undefined;
+}
+
+/** The failures that are an answer of the road: what the kernel says of
+ * a call in a kind that says again, and which is the answer to what was
+ * asked (the agent is not deployed, the host named cannot take the
+ * call). It stands in the journal, and it is final where the code lets
+ * it out. */
+const roadAnswers = new WeakSet<object>();
+
+/** Marks a failure as an answer of the road. */
+export function markRoadAnswer<T extends object>(error: T): T {
+  roadAnswers.add(error);
+  return error;
+}
+
+/** Whether a failure is an answer of the road. */
+export function isRoadAnswer(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && roadAnswers.has(error);
+}
+
+/** The language's own reading of a failure that says again, which the
+ * kernel's one rule (`repeatsAttempt`, `kernel/connection.ts`) reads
+ * for a failure that carries no kind, and which is read alone where
+ * the language is asked alone (a lane's ladder, an answer as it is
+ * written): a failure tagged `retryable` or `target-unavailable` says
+ * again, and so does a reach that got no answer; an answer of the road
+ * and a declared answer (an integer http status the contract declares)
+ * are the called side's word and stand, whatever else they carry;
+ * every other failure is terminal, recorded as a command's failed
+ * completion inside a function and catchable there, the call's end
+ * when the function lets it out. */
 export function retriesAttempt(error: unknown): boolean {
+  if (isRoadAnswer(error)) return false;
   if (declaredAnswerOf(error) !== undefined) return false;
   const kind =
     typeof error === 'object' && error !== null ? (error as { kind?: unknown }).kind : undefined;

@@ -2,13 +2,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // The kit's entry a browser can load: what reads a source's labels, an
-// id, a version and a contract, and the registry's public read side
+// id, a version and a contract, the registry's public read side
 // (where its files stand, their shapes, and the one ranking every
-// client shares), with no module of Node's. The kit's reader of
-// packages needs Node's hashing and its buffers, so it is not here: a
-// browser asks the plane for what a package holds.
+// client shares), and the readers of the other public lists a
+// source's grants are searched in, with no module of Node's. The
+// kit's reader of packages needs Node's hashing and its buffers, so it
+// is not here: a browser asks the plane for what a package holds.
 export * from './naming.js';
 export * from './version.js';
+export * from './mcp-registry.js';
+export * from './openapi-directory.js';
+export * from './npm-search.js';
 export {
   packageIndexSchema,
   packagesSummarySchema,
@@ -16,11 +20,17 @@ export {
   REGISTRY_INDEX_DEFAULT,
   REGISTRY_SUMMARY_PATH,
   registryIndexPath,
+  searchAgents,
   searchSummary,
 } from './registry.js';
-export type { PackageIndex, PackagesSummary, SummaryRow } from './registry.js';
-export { parseSpecLabels } from './spec-labels.js';
-export type { SpecLabelIssue, SpecLabelName, SpecLabels, SpecLabelSection } from './spec-labels.js';
+export type { PackageIndex, PackagesSummary, SearchedAgent, SummaryEntry } from './registry.js';
+export { parseSourceLabels } from './source-labels.js';
+export type {
+  SourceLabelIssue,
+  SourceLabelName,
+  SourceLabels,
+  SourceLabelSection,
+} from './source-labels.js';
 export {
   docSections,
   functionParameters,
@@ -37,7 +47,7 @@ export type {
   Declared,
   DeclaredAlias,
   DeclaredInterface,
-  HandlerView,
+  FunctionView,
   ParameterReading,
   ParameterView,
   ParsedContract,

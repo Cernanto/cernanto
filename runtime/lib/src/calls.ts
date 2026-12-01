@@ -4,7 +4,7 @@
 // The emission vocabulary: the wire and link family only
 // compiler-emitted files (the generated modules under dist/agents,
 // dist/mcp, dist/openapi) and the platform's hand-written module twins
-// import. Coder-written code reaches every dependency through its
+// import. Coding assistant-written code reaches every dependency through its
 // generated module, and the determinism gate refuses any runtime import
 // in hand-written files.
 export { boundImplementor, boundInterface, call, linkedCall, stub } from './language/core.js';

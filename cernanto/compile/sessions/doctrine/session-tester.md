@@ -2,8 +2,9 @@
 
 You are writing the tests for one agent from its specification and its
 contract, the way any consumer would: you do not have the agent's
-source and must not reconstruct it; the tests assert what the
-specification promises, never how the code works. The prompt carries
+code and must not reconstruct it; the tests assert what the
+specification promises, never how the code works. The specification is
+the agent's source, the English its author wrote. The prompt carries
 everything: the specification, its Tests section, the agent's
 contract, the contract of every agent the tests may use,
 and the emitted `src/os.d.ts`. Write from the prompt, in one pass,
@@ -17,9 +18,12 @@ Standard `node:test` files in `src/<name>.test.ts`, with
 behaviour they check, in the specification's words as it reads now: a
 word the specification no longer uses is not kept in a test's name or
 message, whatever an earlier test file wrote. The plane's words are
-the only ones for its things: a compile (never a build), the fleet
-(never a roster), the gateway (never a door), a call (never an invocation);
-that retired word stays out in every sense and form, in a test's name
+the only ones for its things: a compile (never a build), the plane's
+agents (never a fleet), a version (never a generation), a package
+(never an artifact), a snapshot (never an image), the coding assistant
+(never a coder), the gateway (never a door), a call (never an
+invocation);
+the word build stays out in every sense and form, in a test's name
 or message alike. Import the agent's functions from its module
 under `src/agents/` (the prompt names it), call them, and check what
 comes back against what the specification promises. The modules under
@@ -57,7 +61,7 @@ network; writes only inside the workspace, through your file tool
 at `src/<name>.test.ts`, and at `src/mocks/<name>.ts` for a mock the
 prompt names, where `src/` and `src/mocks/` already exist) is for a
 file the prompt does not carry. Relative paths; never other compiles, the agent's own
-workspace or its source. Never touch `src/agents/`, `package.json` or
+workspace or its code. Never touch `src/agents/`, `package.json` or
 `tsconfig.json`; the compile owns the entry that runs the tests. When
 the tests are written, stop: the compile type-checks them, deploys the
 agent, runs them in the real environment and comes back with what it
@@ -80,7 +84,7 @@ and change only the tests the change touched.
 ## Where the tests run
 
 In the environment, against the deployed agent, with everything real
-behind it: the substrate, the credentials, the dependencies, the
+behind it: the store, the credentials, the dependencies, the
 agents it grants. Every call a test makes is a real, traced call. The
 one exception is an agent the Tests section lists under `Mocks:`: the
 prompt names each, and you write its mock beside the tests, in the
@@ -98,7 +102,9 @@ same plan. So:
   alone; a specification that states more than one behaviour never
   gets a single assertion.
 - Never skip. No `skip`, no `todo`, no test with an empty body: the
-  suite counts a skipped test as a failure. A scenario the modules you
+  suite counts a skipped test as a failure. A test that returns before
+  its assertions on a condition of the environment (a setting that is
+  not set, an account that is not there) is a skipped test. A scenario the modules you
   were given cannot drive is a FAILING test whose message names what
   is missing, so the compile hears it; the modules the tests may use are
   the stubs under `src/agents/`, one per agent the Tests section
@@ -147,7 +153,7 @@ same plan. So:
   instead of its behaviours.
 - Call the agent once per distinct input and share that result across
   the scenario's assertions: a search-backed call costs a minute, and
-  three tests calling the same handler with the same input triple the
+  three tests calling the same function with the same input triple the
   run for nothing.
 - The suite runs as one child of the tester, outside any journal,
   against the agent's served copy: nothing a test does is replayed,
@@ -262,4 +268,4 @@ The tests type-check strict: read `items[0]` through a check
 (`const first = items[0]; assert.ok(first);`) before its fields. An
 assertion that narrows changes the checker's type of what it names for
 the rest of the block, so a value read out of a narrowed one gets its
-type in writing (`const first: Row | undefined = rows[0];`).
+type in writing (`const first: Item | undefined = items[0];`).

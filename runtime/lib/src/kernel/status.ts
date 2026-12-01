@@ -11,7 +11,7 @@
  * process that restarts resumes it. A later run (the operator started
  * the worker again) is a call of its own, because the retained answer
  * of the run before it would answer it otherwise. */
-export function workerRunKey(agentId: string, generation: string, run: number): string {
-  const first = `worker:${agentId}:p${generation}`;
+export function workerRunKey(agentId: string, version: string, run: number): string {
+  const first = `worker:${agentId}:p${version}`;
   return run > 0 ? `${first}:r${String(run)}` : first;
 }

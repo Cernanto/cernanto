@@ -23,7 +23,7 @@ export type Traces = 'on' | 'debug' | 'off';
 const VALUES: readonly Traces[] = ['on', 'debug', 'off'];
 
 /** One agent of the plane's listing, as this verb reads it. */
-export interface TracesRow {
+export interface TracesLine {
   agentId: string;
   type: string;
   /** What the agent's traces stand at; an interface has none. */
@@ -42,7 +42,7 @@ export interface TracesSet {
 
 /** What the verb asks of the plane. */
 export interface TracesClient {
-  ls(agent?: string): Promise<{ agents: TracesRow[] }>;
+  ls(agent?: string): Promise<{ agents: TracesLine[] }>;
   agentTraces(agentId: string, traces: Traces): Promise<TracesSet>;
 }
 
@@ -66,14 +66,14 @@ export function tracesValue(word: string): Traces {
 /** Every agent and what its traces stand at.
  * @param client - The plane's listing.
  * @param options - Table or json.
- * @returns The table, or the rows as json.
+ * @returns The table, or the lines as json.
  * @example await tracesList(client, {});
  */
 export async function tracesList(client: TracesClient, options: OutputOptions): Promise<string> {
   const { agents } = await client.ls();
-  // The rows read by agent id, as `cernanto ls` reads them: the wire
+  // The lines read by agent id, as `cernanto ls` reads them: the wire
   // carries the plane's own order.
-  const rows = agents
+  const lines = agents
     .map(({ agentId, type, traces }) => ({
       agentId,
       type,
@@ -81,10 +81,10 @@ export async function tracesList(client: TracesClient, options: OutputOptions): 
     }))
     .sort((a, b) => (a.agentId < b.agentId ? -1 : a.agentId > b.agentId ? 1 : 0));
   return render(
-    rows,
+    lines,
     {
       headers: ['AGENT', 'TYPE', 'TRACES'],
-      rows: rows.map((row) => [row.agentId, row.type, row.traces ?? '-']),
+      rows: lines.map((line) => [line.agentId, line.type, line.traces ?? '-']),
     },
     options,
   );
@@ -92,20 +92,20 @@ export async function tracesList(client: TracesClient, options: OutputOptions): 
 
 /** One agent of the listing; a plain error when the listing does not
  * carry it. */
-async function rowOf(client: TracesClient, agentId: string): Promise<TracesRow> {
+async function lineOf(client: TracesClient, agentId: string): Promise<TracesLine> {
   const { agents } = await client.ls(agentId);
-  const row = agents.find((one) => one.agentId === agentId);
-  if (row === undefined) {
+  const line = agents.find((one) => one.agentId === agentId);
+  if (line === undefined) {
     throw new CernantoError({ kind: 'terminal', message: `no agent "${agentId}"` });
   }
-  return row;
+  return line;
 }
 
 /** What one agent's traces stand at.
  * @param client - The plane's listing.
  * @param agentId - The agent.
  * @param options - A line or json.
- * @returns The line, ended, or the row as json.
+ * @returns The agent's line, ended, or the same as json.
  * @example await tracesOfAgent(client, 'examples/basics/counter', {});
  */
 export async function tracesOfAgent(
@@ -113,22 +113,22 @@ export async function tracesOfAgent(
   agentId: string,
   options: OutputOptions,
 ): Promise<string> {
-  const row = await rowOf(client, agentId);
+  const line = await lineOf(client, agentId);
   if (options.output === 'json') {
     return `${JSON.stringify(
-      { agentId, type: row.type, ...(row.traces === undefined ? {} : { traces: row.traces }) },
+      { agentId, type: line.type, ...(line.traces === undefined ? {} : { traces: line.traces }) },
       null,
       2,
     )}\n`;
   }
   // A plane older than the setting names none for any agent: a missing
   // value on an agent that runs is never read as a setting.
-  if (row.traces === undefined) {
-    return row.type === 'interface'
+  if (line.traces === undefined) {
+    return line.type === 'interface'
       ? `${agentId} is an interface: it runs no code and keeps no traces\n`
       : `${agentId}: this plane does not say what its traces stand at\n`;
   }
-  return `${agentId}: traces ${row.traces}\n`;
+  return `${agentId}: traces ${line.traces}\n`;
 }
 
 /** The lines a write prints: what stands now and what starts again for

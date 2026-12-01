@@ -91,17 +91,17 @@ export class PlaneError extends Error {
   /** The status the plane answered; 0 when nothing came back. */
   readonly status: number;
   /** The agents that depend on one whose removal was refused. */
-  readonly dependents: string[];
+  readonly consumers: string[];
 
   constructor(
     message: string,
-    options: { kind?: ErrorEnvelope['kind']; status?: number; dependents?: string[] } = {},
+    options: { kind?: ErrorEnvelope['kind']; status?: number; consumers?: string[] } = {},
   ) {
     super(message);
     this.name = 'PlaneError';
     this.kind = options.kind;
     this.status = options.status ?? 0;
-    this.dependents = options.dependents ?? [];
+    this.consumers = options.consumers ?? [];
   }
 
   /** Whether the plane did not answer at all. */
@@ -119,7 +119,7 @@ export interface GatewayResult<T> {
 
 interface ErrorBody {
   error?: { kind?: ErrorEnvelope['kind']; message?: string };
-  dependents?: string[];
+  consumers?: string[];
 }
 
 /** The failure a refusal's body and status say, in the plane's own
@@ -131,7 +131,7 @@ export function refusalOf(status: number, body: unknown, what: string): PlaneErr
     {
       status,
       ...(envelope.error?.kind === undefined ? {} : { kind: envelope.error.kind }),
-      ...(envelope.dependents === undefined ? {} : { dependents: envelope.dependents }),
+      ...(envelope.consumers === undefined ? {} : { consumers: envelope.consumers }),
     },
   );
 }

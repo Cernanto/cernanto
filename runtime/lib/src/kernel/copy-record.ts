@@ -1,20 +1,20 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
 
-// A copy's record, `copies/<generation>/<n>`, read: its fields typed
+// A copy's record, `copies/<version>/<n>`, read: its fields typed
 // once and parsed once, for every reader of the kernel. Three write the
 // record: the platform's agents (the controller and the host job, whose
-// fields the seam says), the block's launcher (the process it started
+// fields the seam says), `cernanto-agent`'s launcher (the process it started
 // for the copy) and the copy's own kernel (its entry). A field that
 // does not read as its type reads as absent, so a reader asks for the
 // field and never for its shape.
 
-import { substrate } from './connection.js';
-import type { CopyRecord, ImageNamed } from './seam.js';
+import { planeStore } from './connection.js';
+import type { CopyRecord, SnapshotNamed } from './seam.js';
 
 /** The process a record names: what the launcher wrote before it
  * started the copy (the attempt, a fresh nonce per launch, and for a
- * restore the attempt of the life the image holds) and after (the pid
+ * restore the attempt of the life the snapshot holds) and after (the pid
  * it started, with the start and boot identities the process table gave
  * it, so a recycled pid or a later boot never passes for it). */
 export interface ProcessRecord {
@@ -82,19 +82,19 @@ export function recordFieldsOf(value: string | null): Fields | undefined {
   }
 }
 
-/** The image a value names, when it names one. */
-export function imageNamedOf(value: unknown): ImageNamed | undefined {
+/** The snapshot a value names, when it names one. */
+export function snapshotNamedOf(value: unknown): SnapshotNamed | undefined {
   const fields = fieldsOf(value);
-  const image = textOf(fields?.['image']);
+  const snapshot = textOf(fields?.['snapshot']);
   const journals = fields?.['journals'];
-  if (image === undefined || !Array.isArray(journals)) return undefined;
-  const named: ImageNamed['journals'] = [];
+  if (snapshot === undefined || !Array.isArray(journals)) return undefined;
+  const named: SnapshotNamed['journals'] = [];
   for (const entry of journals as unknown[]) {
     const subject = textOf(fieldsOf(entry)?.['subject']);
     const position = numberOf(fieldsOf(entry)?.['position']);
     if (subject !== undefined && position !== undefined) named.push({ subject, position });
   }
-  return { image, journals: named };
+  return { snapshot, journals: named };
 }
 
 function processOf(value: unknown): ProcessRecord | undefined {
@@ -151,7 +151,7 @@ export function copyRecordOf(fields: Fields): CopyRead {
     ...(fields['park'] === true ? { park: true as const } : {}),
     ...read('hostGoneAt', numberOf(fields['hostGoneAt'])),
     ...read('stop', stopOf(fields['stop'])),
-    ...read('image', imageNamedOf(fields['image'])),
+    ...read('snapshot', snapshotNamedOf(fields['snapshot'])),
     ...read('process', processOf(fields['process'])),
     ...read('agentId', textOf(fields['agentId'])),
     ...read('life', textOf(fields['life'])),
@@ -168,10 +168,10 @@ export function readCopyRecord(value: string | null): CopyRead | undefined {
   return fields === undefined ? undefined : copyRecordOf(fields);
 }
 
-/** The copy's record under a key, over the process's own substrate;
+/** The copy's record under a key, over the process's own store;
  * nothing when no record stands there. */
 export async function copyRecordAt(key: string): Promise<CopyRead | undefined> {
-  const { records } = await substrate();
+  const { records } = await planeStore();
   return readCopyRecord((await records.read(key)).value);
 }
 

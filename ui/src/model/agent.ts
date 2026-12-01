@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
-import type { LsRow } from '../gateway/types.gen.js';
+import type { LsLine } from '../gateway/types.gen.js';
 
 /** The folder the platform's own agents live under. */
 const PLATFORM_FOLDER = 'cernanto/';
@@ -81,11 +81,11 @@ export type Dot =
  * when it failed, grey while it holds no copy. A module and an
  * interface run inside others and carry none.
  */
-export function dotOf(row: Pick<LsRow, 'type' | 'status' | 'incomingActive'>): Dot {
-  if (row.type === 'module' || row.type === 'interface') return 'none';
-  switch (row.status) {
+export function dotOf(line: Pick<LsLine, 'type' | 'status' | 'incomingActive'>): Dot {
+  if (line.type === 'module' || line.type === 'interface') return 'none';
+  switch (line.status) {
     case 'Ready':
-      return (row.incomingActive ?? 0) > 0 ? 'busy' : 'ready';
+      return (line.incomingActive ?? 0) > 0 ? 'busy' : 'ready';
     case 'Running':
       return 'busy';
     case 'Degraded':
@@ -119,7 +119,7 @@ export function aKind(type: string): string {
 
 /** Whether an agent can be called through the gateway: a module runs
  * inside the agents that use it, and a worker is run by the plane. */
-export function callable(type: LsRow['type']): boolean {
+export function callable(type: LsLine['type']): boolean {
   return type !== 'module' && type !== 'worker';
 }
 
@@ -131,12 +131,12 @@ export function callable(type: LsRow['type']): boolean {
  * so one that carries a dot is a module's, and what follows its last
  * `@` is the mark.
  */
-export function linkedFunctionOf(handler: string): { module: string; fn: string } | undefined {
-  const dot = handler.lastIndexOf('.');
-  if (dot <= 0 || dot >= handler.length - 1) return undefined;
-  const named = handler.slice(dot + 1);
+export function linkedFunctionOf(fn: string): { module: string; fn: string } | undefined {
+  const dot = fn.lastIndexOf('.');
+  if (dot <= 0 || dot >= fn.length - 1) return undefined;
+  const named = fn.slice(dot + 1);
   const mark = named.lastIndexOf('@');
-  return { module: handler.slice(0, dot), fn: mark > 0 ? named.slice(0, mark) : named };
+  return { module: fn.slice(0, dot), fn: mark > 0 ? named.slice(0, mark) : named };
 }
 
 /** A function's name as a chat speaks it: `checkFact` reads `Check
@@ -147,14 +147,14 @@ export function linkedFunctionOf(handler: string): { module: string; fn: string 
  * billing/price-book`. The mark says which package of the module the
  * agent links, for the plane's own routing, and is no word of the
  * function's. */
-export function spoken(handler: string): string {
-  const linked = linkedFunctionOf(handler);
+export function spoken(fn: string): string {
+  const linked = linkedFunctionOf(fn);
   if (linked !== undefined) return `${spoken(linked.fn)} of ${linked.module}`;
-  const bare = /^ai[A-Z]/.test(handler) ? handler.slice(2) : handler;
+  const bare = /^ai[A-Z]/.test(fn) ? fn.slice(2) : fn;
   const words = bare
     .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
     .replace(/[-_]+/g, ' ')
     .trim()
     .toLowerCase();
-  return words === '' ? handler : `${words[0]?.toUpperCase() ?? ''}${words.slice(1)}`;
+  return words === '' ? fn : `${words[0]?.toUpperCase() ?? ''}${words.slice(1)}`;
 }

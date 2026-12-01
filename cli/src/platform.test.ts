@@ -34,19 +34,19 @@ const INDEX = 'https://packages.test';
 
 /** One platform package, stamped as a release stamps it. */
 function packageOf(id: string, version: string, words = id): Buffer {
-  const spec = `# ${id}\n\n${words}.\n`;
+  const source = `# ${id}\n\n${words}.\n`;
   const contract = 'export declare function run(): Promise<void>;\n';
   const bytes = writeCernPackage({
     manifest: composePackageManifest({
       name: id,
       version: '0.0.0',
       type: 'task',
-      spec,
+      source,
       contract,
-      handlers: ['run'],
+      functions: ['run'],
       provenance: {},
     }),
-    spec,
+    source,
     contract,
     code: { 'index.ts': Buffer.from('export async function run() {}\n') },
   });
@@ -138,7 +138,7 @@ test("the platform install pulls every package the runtime's record names from t
   ]);
   // The folder is the layout a pack of a release writes: the marker, the
   // record in its canonical bytes, each package at the place its id
-  // names, and no spec beside any.
+  // names, and no source beside any.
   assert.equal(
     readFileSync(join(folder, 'cernanto.json'), 'utf8'),
     '{"version":1,"folders":["cernanto"]}\n',
@@ -242,7 +242,7 @@ test('a registry that does not answer, or a package that does not match the reco
   assert.ok(auth !== undefined);
   swapped.files.set(
     registryBlobPath(auth.packageDigest),
-    packageOf('cernanto/auth', '0.5.3', 'another page'),
+    packageOf('cernanto/auth', '0.5.3', 'another source'),
   );
   const second = scratchPrefix();
   await assert.rejects(

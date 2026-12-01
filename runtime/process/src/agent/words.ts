@@ -1,10 +1,10 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
 
-// The block's words about the machine it runs on, for the host job,
-// the coders' harnesses and the cli: what a read says of recorded
+// `cernanto-agent`'s words about the machine it runs on, for the host job,
+// the coding assistants' agents and the cli: what a read says of recorded
 // processes (`--measure`), the end of a
-// recorded process with what its launch left (`--end`), and a coder's
+// recorded process with what its launch left (`--end`), and a coding assistant's
 // toolbox (`--toolbox`). This file reads a word's arguments and prints
 // its answer, and decides nothing: which processes an answer names and
 // which a signal goes to is the runtime's process adapter's, the
@@ -19,7 +19,7 @@
 // reason, and an exit of 1.
 
 import {
-  BLOCK_WORDS,
+  MACHINE_WORDS,
   endRecorded,
   makeToolbox,
   measured,
@@ -27,7 +27,7 @@ import {
 } from '@cernanto/runtime-lib/machine';
 import type { Recorded, ToolboxAnswer } from '@cernanto/runtime-lib/machine';
 
-export const MACHINE_USAGE: string = `${BLOCK_WORDS.measure} (the recorded processes on its standard input) | ${BLOCK_WORDS.end} [${BLOCK_WORDS.atOnce} | ${BLOCK_WORDS.leftOnly}] <pid> <start> <boot> [<word>] | ${BLOCK_WORDS.toolbox} <folder> <program> ...`;
+export const MACHINE_USAGE: string = `${MACHINE_WORDS.measure} (the recorded processes on its standard input) | ${MACHINE_WORDS.end} [${MACHINE_WORDS.atOnce} | ${MACHINE_WORDS.leftOnly}] <pid> <start> <boot> [<word>] | ${MACHINE_WORDS.toolbox} <folder> <program> ...`;
 
 /** A use of a word that is none of its forms. */
 export class WrongUse extends Error {}
@@ -81,8 +81,8 @@ async function measure(): Promise<void> {
  * left nothing, and whoever runs this word may go by its exit: an end
  * of a process the read could not vouch for sent nothing, and fails. */
 async function end(words: string[]): Promise<void> {
-  const atOnce = words[0] === BLOCK_WORDS.atOnce;
-  const leftOnly = words[0] === BLOCK_WORDS.leftOnly;
+  const atOnce = words[0] === MACHINE_WORDS.atOnce;
+  const leftOnly = words[0] === MACHINE_WORDS.leftOnly;
   const [pidWord, started = '', boot = '', word = '', more] =
     atOnce || leftOnly ? words.slice(1) : words;
   const pid = whole(pidWord);
@@ -102,7 +102,7 @@ async function end(words: string[]): Promise<void> {
   );
 }
 
-/** `--toolbox`: the toolbox of a coder's shell for a list of programs
+/** `--toolbox`: the toolbox of a coding assistant's shell for a list of programs
  * in a folder, made when absent and kept current. */
 function toolbox(words: string[]): void {
   const [folder, ...programs] = words;
@@ -114,12 +114,12 @@ function toolbox(words: string[]): void {
 /** Answers one of the machine's words. */
 export async function machineWord(words: string[]): Promise<void> {
   const [word, ...rest] = words;
-  if (word === BLOCK_WORDS.measure) {
+  if (word === MACHINE_WORDS.measure) {
     if (rest.length > 0) throw new WrongUse();
     await measure();
-  } else if (word === BLOCK_WORDS.end) {
+  } else if (word === MACHINE_WORDS.end) {
     await end(rest);
-  } else if (word === BLOCK_WORDS.toolbox) {
+  } else if (word === MACHINE_WORDS.toolbox) {
     toolbox(rest);
   } else {
     throw new WrongUse();

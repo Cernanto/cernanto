@@ -28,7 +28,7 @@ test('compile takes agent ids, compiles on the plane and writes the packages, no
   const verb = compileVerb();
   assert.equal(
     verb.description(),
-    'compile an agent and write its package beside the spec; nothing ships',
+    'compile an agent and write its package beside the source; nothing ships',
   );
   assert.deepEqual(
     verb.registeredArguments.map((arg) => [arg.name(), arg.required, arg.variadic]),
@@ -57,14 +57,14 @@ test("compile's flags are the design's: the force flag, the contracts and the lo
     words.get('--no-ask') ?? '',
     /never wait for a login: when an agent asks for an account, end at once, name the login it needs and exit 3/,
   );
-  assert.match(words.get('--recompile') ?? '', /compile again from the spec/);
+  assert.match(words.get('--recompile') ?? '', /compile again from the source/);
   assert.match(
     words.get('--contract') ?? '',
     /use this declaration file as the one agent's contract/,
   );
   assert.match(
     words.get('--new-contract') ?? '',
-    /the session writes a new contract from the spec/,
+    /the session writes a new contract from the source/,
   );
   assert.match(words.get('--contracts') ?? '', /a JSON map of agent id to declaration file/);
   assert.match(
@@ -74,15 +74,15 @@ test("compile's flags are the design's: the force flag, the contracts and the lo
 });
 
 test('a compile ends on where each package landed and, beneath it, the card of the package', () => {
-  // The package a compile wrote, as it lies beside its spec in a
+  // The package a compile wrote, as it lies beside its source in a
   // workspace: the ending prints its wrote line and the card contract
   // prints for the file, the contract compiled and not yet verified.
   const root = mkdtempSync(join(tmpdir(), 'compile-ending-'));
   mkdirSync(join(root, 'ops', '.cern'), { recursive: true });
   writeFileSync(join(root, 'cernanto.json'), '{}\n');
-  const spec = '# Greeter\n\nGreets whoever asks, by name.\n';
+  const source = '# Greeter\n\nGreets whoever asks, by name.\n';
   const contract = 'export declare function greet(input: { name: string }): Promise<string>;\n';
-  writeFileSync(join(root, 'ops', 'greeter.cern.md'), spec);
+  writeFileSync(join(root, 'ops', 'greeter.cern.md'), source);
   const path = join(root, 'ops', '.cern', 'greeter.cern');
   writeFileSync(
     path,
@@ -91,12 +91,12 @@ test('a compile ends on where each package landed and, beneath it, the card of t
         name: 'ops/greeter',
         version: '0.0.0',
         type: 'task',
-        spec,
+        source,
         contract,
-        handlers: ['greet'],
+        functions: ['greet'],
         provenance: {},
       }),
-      spec,
+      source,
       contract,
       code: {
         'index.ts':

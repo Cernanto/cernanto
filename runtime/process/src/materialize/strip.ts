@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
 
-// TypeScript to JavaScript at materialize: the coder's and the tester's
+// TypeScript to JavaScript at materialize: the coding assistant's and the tester's
 // files were type-checked by the compiler under `verbatimModuleSyntax`,
 // so node's own stripper answers for nearly all of them, its types
 // replaced by whitespace and every line kept where it was. TypeScript's

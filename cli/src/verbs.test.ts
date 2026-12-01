@@ -18,8 +18,8 @@ import { compileProgram } from './program.js';
 type Row = [path: string, args: string, flags: string];
 
 const VERBS: Row[] = [
-  // Plane and box
-  ['dev', 'verb?', '--coder --data-dir --release-dir --port --registry'],
+  // The plane and this machine
+  ['dev', 'verb?', '--assistant --data-dir --release-dir --port --registry'],
   ['ui', '', ''],
   ['login', 'url', '--token --name'],
   ['context', 'name?', ''],
@@ -29,7 +29,7 @@ const VERBS: Row[] = [
   ['token create', 'name', ''],
   ['token list', '', '--output --no-headers'],
   ['token revoke', 'name', ''],
-  ['cluster upgrade', 'version', ''],
+  ['cluster upgrade', 'release', ''],
   ['cluster drain', 'host', ''],
   // Authoring
   [
@@ -47,6 +47,7 @@ const VERBS: Row[] = [
   ['tests', 'agent-id-or-package', '--output'],
   ['source', 'agent-id-or-package', '--output --to'],
   ['skill', '', '--global'],
+  ['search', '...text', '--output --no-headers'],
   // Operating
   ['ls', 'agent-id?', '--output --no-headers --watch'],
   ['calls', 'agent-id?', '--limit --output --no-headers'],
@@ -64,7 +65,6 @@ const VERBS: Row[] = [
   ['registry logout', '', ''],
   ['registry whoami', '', ''],
   ['registry publish', 'agent-id@version-or-file', '--publisher --unverified'],
-  ['registry search', '...query', ''],
   ['registry yank', 'ref', '--reason'],
   ['registry deprecate', 'name ...message', ''],
   ['registry token create', 'name', '--namespace --days'],

@@ -36,7 +36,7 @@ Any published agent is installed the same way: press **+**, choose **From the re
 
 ## An agent's tabs
 
-Choose an agent in the list. Its screen has six tabs, each beside the command that does the same:
+Under each agent's id the list says what the agent does, the first sentence of its source, and then its kind and its state. Choose an agent in the list. Its screen has six tabs, each beside the command that does the same:
 
 | Tab      | What it shows                                                       | The command                                           |
 | -------- | ------------------------------------------------------------------- | ----------------------------------------------------- |
@@ -53,20 +53,21 @@ The Trace and Calls tabs show an agent's debug lines while its traces stand at d
 
 ## Adding an agent
 
-The **+** button has four ways. Each gives the agent one of two standings on the plane:
+The **+** button has five ways. Each gives the agent one of two standings on the plane:
 
-| The way             | What it does                                            | The agent's standing                              |
-| ------------------- | ------------------------------------------------------- | ------------------------------------------------- |
-| New agent           | Opens a draft in the editor, to write and deploy        | Deployed from a source, which lives on the plane  |
-| From the registry   | Installs a published agent as it is, with what it needs | Installed                                         |
-| From .cern.md files | Each source becomes a draft of a new agent, to deploy   | Deployed from a source, once you deploy the draft |
-| From .cern packages | A compiled package runs as it is: nothing is compiled   | Installed                                         |
+| The way                   | What it does                                                          | The agent's standing                              |
+| ------------------------- | --------------------------------------------------------------------- | ------------------------------------------------- |
+| New agent                 | Opens a draft in the editor, to write and deploy                      | Deployed from a source, which lives on the plane  |
+| From the registry         | Installs a published agent as it is, with what it needs               | Installed                                         |
+| From .cern.md files       | Each source becomes a draft of a new agent, to deploy                 | Deployed from a source, once you deploy the draft |
+| From .cern packages       | A compiled package runs as it is: nothing is compiled                 | Installed                                         |
+| With the coding assistant | Opens [the coding assistant](#the-coding-assistant): say what it does | Deployed from a source, which lives on the plane  |
 
 An installed agent runs as it was published: you read it, call it and watch it. An agent deployed from a source is yours to change. The two are two standings of one id, and a plane holds one of them. To take the other road with the same id, remove the agent first, from its menu or with `cernanto delete <id>`: the delete removes the agent with what it remembers and its traces, so the other road starts it fresh. The files of a published agent are got with nothing removed: `cernanto registry get <name>` brings them into a folder of yours.
 
 ## Writing an agent here
 
-**New agent** opens a draft: its id, its type, what it works with and, in English, what it does. A draft is this browser's alone until it is deployed: nothing of it is on the plane, and another browser does not have it. **Deploy**, under the draft, compiles it with the plane's coding assistant, tests it and ships it, and the compile's log runs under the source. The arrow beside Deploy holds the command's other ways to deploy (`--no-verify`, `cernanto compile`, `--recompile`, `--new-contract`, `--fail-fast`) and **Dry run** (`--dry-run`), which says what a deploy would do: nothing is written, verified or shipped. One thing it does all the same: an agent the source uses that this plane does not run is installed from the registry first. On a deployed agent, **Diff** shows the draft against the deployed source, line by line.
+**New agent** opens a draft: its id, its kind, what it works with and, in English, what it does. What it works with is added in one field, kind by kind: the agents of the plane and of the registry are listed, an MCP server is searched for in the MCP Registry, an OpenAPI document in Jentic's directory of public ones and a package on npm, and an address, a command or a path is taken as typed. A draft is this browser's alone until it is deployed: nothing of it is on the plane, and another browser does not have it. **Deploy**, under the draft, compiles it with the plane's coding assistant, tests it and ships it, and the compile's log runs under the source. The arrow beside Deploy holds the command's other ways to deploy (`--no-verify`, `cernanto compile`, `--recompile`, `--new-contract`, `--fail-fast`) and **Dry run** (`--dry-run`), which says what a deploy would do: nothing is written, verified or shipped. One thing it does all the same: an agent the source uses that this plane does not run is installed from the registry first. On a deployed agent, **Diff** shows the draft against the deployed source, line by line.
 
 A source deployed from here lives on the plane and in no repository. To keep it in git, take it to a folder:
 
@@ -78,6 +79,20 @@ A source deployed from here lives on the plane and in no repository. To keep it 
 Once a source is in a folder, change it there and deploy from there. The plane does not record where a source is kept, so keep one place for it.
 
 ![A new agent's draft and the bar that deploys it](pictures/cernanto-ui-new-agent-light.webp)
+
+## The coding assistant
+
+The **Coding assistant** button, at the right of the top bar on every screen, opens a pane at the right: a conversation with the plane's coding assistant, the one that compiles here. Write what you want of the plane's agents in plain words: a new agent, a change to one, why a call answered what it did, a failed deploy put right. It does the work by itself, with the `cernanto` command and the skill `cernanto skill` installs, as your own coding assistant does in a terminal. The pane starts closed, and `⌘.` (`Ctrl+.` on Windows and Linux) opens it from anywhere.
+
+The pane shares its place with **Agent info**, how the open agent stands, whose button is beside it while an agent is open. The column shows one of the two or is closed: a press on the other button swaps them, and a press on the one that is open, or on the mark in the pane's head, closes it.
+
+- **What a request is about** stands over the box: the agent on the screen, its tab, the call that is open, or the text selected in a source. So "why did it answer this?" needs no id. Take the line off where the request is about something else. **Ask the coding assistant**, in an agent's menu and a call's, and on a call, a compile or an agent that failed, opens the pane on that thing.
+- **The box** takes a message, and text files with it: press **Attach** or drop them on the box, each up to 256 KB. Under Claude Code a `/` at its start lists the coding assistant's own commands and yours.
+- **The row under the box** is the next message's: the model, the effort, and how a step is let through. `Auto`, where the pane starts, is the coding assistant's own check: it reads each step before the step runs and refuses what it judges risky, and nobody is asked. `Bypass permissions` checks nothing. Under Codex nothing checks a step and no model is listed: type a model's name, or leave the field empty for Codex's own.
+- **The conversation** folds what it read and thought under one line that counts it, `Read 6 things`, and never folds what it did: every command stands with what it printed, a changed file with its lines added and taken and its **Diff**, a refused step with the reason. **All steps**, in the pane's menu, opens every group and shows every line as it was told. **Stop** cancels the turn; a deploy that was under way goes on in the plane, as from a terminal.
+- **Where it works** is a folder of its own on the plane's machine, a working copy: it takes an agent's source from the plane, changes it there and deploys from there, so an agent made here lives on the plane as one written in the Source tab does. To have it work in a folder of yours, where your agents are under git, name the folder to the agent that holds the conversation: `cernanto config cernanto/ui/vibe folder=<path>`.
+
+It acts with no approval, as the user the plane runs as: on your own machine that is you, with every file and every command you have. A delete is for good, a call acts on the world, and a text it reads, a trace or a web page, can steer it; `Auto` is a guard and no wall. A turn is a call of `cernanto/ui/vibe`, kept with that agent's traces, which the pane turns on the first time it opens: what you write and what a command prints are in them, so give a setting's value or a login in the agent's Settings tab, never in the box. Every turn is the coding assistant's work under the login the plane compiles with, and every deploy it starts is a compile, as from a terminal.
 
 ## The plane
 
@@ -95,7 +110,7 @@ Every server's gateway serves the UI. The UI sends no token, so it works for a r
 
 ## What the browser asks outside the plane
 
-Two reads, each of a public list and with nothing of the plane in it: the Cernanto registry's packages, at `packages.cernanto.com`, for **From the registry** and for the agents a source can name; and npm's registry, for the package search in a source's grants, with what was typed there. Everything else the UI asks, it asks of the plane it was served by.
+Four reads, each of a public list and with nothing of the plane in it: the Cernanto registry's packages, at `packages.cernanto.com`, for **From the registry** and for the agents a source can name; npm's registry, for the package search in a source's grants, with what was typed there; the MCP Registry, at `registry.modelcontextprotocol.io`, for the search of a server in the same field, with what was typed there; and the list of public OpenAPI documents in Jentic's directory, one file on GitHub at `raw.githubusercontent.com`, read whole and searched in the browser, so nothing typed goes with it. Everything else the UI asks, it asks of the plane it was served by.
 
 ## Where it ends
 

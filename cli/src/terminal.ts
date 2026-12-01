@@ -8,7 +8,7 @@ import { CernantoError } from '@cernanto/package-format';
 import { openInBrowser } from './open-url.js';
 
 // The terminal a person types into: what the account screens and the
-// coder chooser need from it, the one implementation over stdin (masked
+// coding assistant chooser need from it, the one implementation over stdin (masked
 // input for secrets), and the io of a run with no person at it. Tests
 // hand in their own.
 

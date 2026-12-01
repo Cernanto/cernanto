@@ -19,7 +19,7 @@ export type CompileStep = CompileStepRecord['step'];
 export type CompileColumn = 'code' | 'tests' | 'run' | 'result';
 
 /** One agent's line of a compile as its steps said so far. */
-export interface CompileAgentRow {
+export interface CompileAgentLine {
   agentId: string;
   beganAt?: string;
   endedAt?: string;
@@ -41,7 +41,7 @@ export interface CompileAgentRow {
 
 /** The compile as its steps describe it so far. */
 export interface CompileState {
-  agents: CompileAgentRow[];
+  agents: CompileAgentLine[];
   plan?: string;
   startedAt?: string;
   lastAt?: string;
@@ -193,7 +193,7 @@ export function foldCompile(records: ProgressRecord[]): CompileState {
   const last = sorted[sorted.length - 1];
   if (first !== undefined) state.startedAt = first.at;
   if (last !== undefined) state.lastAt = last.at;
-  const rows = new Map<string, CompileAgentRow>();
+  const lines = new Map<string, CompileAgentLine>();
 
   let activeAttempt = sorted[0]?.attemptId;
   for (const record of sorted) {
@@ -201,11 +201,11 @@ export function foldCompile(records: ProgressRecord[]): CompileState {
       activeAttempt = record.attemptId;
       state.retries += 1;
       delete state.done;
-      for (const row of state.agents) delete row.running;
+      for (const line of state.agents) delete line.running;
     }
     if (record.step === 'retry') {
       state.retries += 1;
-      for (const row of state.agents) if (row.result === undefined) delete row.running;
+      for (const line of state.agents) if (line.result === undefined) delete line.running;
       continue;
     }
     if (record.step === 'plan') {
@@ -214,85 +214,85 @@ export function foldCompile(records: ProgressRecord[]): CompileState {
     }
     if (record.step === 'done') {
       state.done = { ok: record.ok === true, detail: record.detail, at: record.at };
-      for (const row of state.agents) delete row.running;
+      for (const line of state.agents) delete line.running;
       continue;
     }
     const subject = record.subject;
     if (subject === undefined) continue;
-    let row = rows.get(subject);
-    if (row === undefined) {
+    let line = lines.get(subject);
+    if (line === undefined) {
       // An agent the compile only reads, a package it prepares for the
       // ones it compiles and never begins, is none of the compile's
       // agents: no line of the table and no count of the verdict.
       if (record.step === 'prepare' && record.state !== 'begin') continue;
-      row = { agentId: subject, codeAttempts: 0, testsAttempts: 0 };
-      rows.set(subject, row);
-      state.agents.push(row);
+      line = { agentId: subject, codeAttempts: 0, testsAttempts: 0 };
+      lines.set(subject, line);
+      state.agents.push(line);
     }
 
     if (record.step === 'agent') {
       if (record.state === 'begin') {
-        delete row.failedStep;
-        delete row.codeCheck;
-        delete row.testsCheck;
-        delete row.run;
-        row.beganAt = record.at;
-        delete row.endedAt;
-        delete row.result;
-        delete row.resultWords;
-        row.running = { step: 'agent', since: record.at };
+        delete line.failedStep;
+        delete line.codeCheck;
+        delete line.testsCheck;
+        delete line.run;
+        line.beganAt = record.at;
+        delete line.endedAt;
+        delete line.result;
+        delete line.resultWords;
+        line.running = { step: 'agent', since: record.at };
       } else if (record.state === 'end') {
-        row.endedAt = record.at;
-        if (record.durationMs !== undefined) row.durationMs = record.durationMs;
+        line.endedAt = record.at;
+        if (record.durationMs !== undefined) line.durationMs = record.durationMs;
         const result = record.result ?? (record.ok === false ? 'failed' : 'compiled');
-        row.result = result;
-        const running = row.running;
+        line.result = result;
+        const running = line.running;
         if (result === 'failed' && running !== undefined && running.step !== 'agent') {
-          row.failedStep = running.step;
+          line.failedStep = running.step;
         }
-        row.resultWords = record.detail;
-        if (record.verification !== undefined) row.verification = record.verification;
-        if (record.waitingFor !== undefined) row.waitingFor = record.waitingFor;
-        delete row.running;
+        line.resultWords = record.detail;
+        if (record.verification !== undefined) line.verification = record.verification;
+        if (record.waitingFor !== undefined) line.waitingFor = record.waitingFor;
+        delete line.running;
       }
       continue;
     }
 
     if (record.state === 'begin') {
-      row.beganAt ??= record.at;
-      row.running = { step: record.step, since: record.at };
+      line.beganAt ??= record.at;
+      line.running = { step: record.step, since: record.at };
       continue;
     }
     if (record.state === 'note') {
-      if (record.step === 'write tests' && record.tests === 'reused') row.testsReused = true;
+      if (record.step === 'write tests' && record.tests === 'reused') line.testsReused = true;
       continue;
     }
 
-    const running = row.running;
+    const running = line.running;
     if (running !== undefined && (running.step === record.step || running.step === 'agent')) {
-      delete row.running;
+      delete line.running;
     }
     switch (record.step) {
       case 'write code':
       case 'fix code':
-        row.codeAttempts += 1;
+        line.codeAttempts += 1;
         break;
       case 'check code':
-        row.codeCheck = record.ok !== false;
+        line.codeCheck = record.ok !== false;
         break;
       case 'write tests':
       case 'fix tests':
-        row.testsAttempts += 1;
+        line.testsAttempts += 1;
         break;
       case 'check tests':
-        row.testsCheck = record.ok !== false;
+        line.testsCheck = record.ok !== false;
         break;
       case 'deploy':
-        row.deployed = record.ok !== false;
+        line.deployed = record.ok !== false;
         break;
       case 'verify': {
         const counts = testCounts(record.detail);
-        row.run = {
+        line.run = {
           ok: record.ok === true,
           ...(counts.total === undefined ? {} : { total: counts.total }),
           ...(counts.failing === undefined ? {} : { failing: counts.failing }),
@@ -310,7 +310,7 @@ export function foldCompile(records: ProgressRecord[]): CompileState {
 }
 
 /** The table's heads, in order. */
-export const BUILD_TABLE_HEADERS: string[] = [
+export const COMPILE_TABLE_HEADERS: string[] = [
   'AGENT',
   'WRITE CODE',
   'WRITE TESTS',
@@ -354,8 +354,12 @@ function firstNonBlank(text: string): string {
   return '';
 }
 
-function runningCell(row: CompileAgentRow, column: CompileColumn, now: number): string | undefined {
-  const running = row.running;
+function runningCell(
+  line: CompileAgentLine,
+  column: CompileColumn,
+  now: number,
+): string | undefined {
+  const running = line.running;
   if (running === undefined) return undefined;
   if (running.step === 'agent' || COLUMN_OF[running.step] !== column) return undefined;
   const since = parseTime(running.since);
@@ -364,66 +368,66 @@ function runningCell(row: CompileAgentRow, column: CompileColumn, now: number): 
 }
 
 /** The cells of one agent's line after its id: code, tests, run, result, time. */
-export function rowCells(row: CompileAgentRow, options: CompileViewOptions = {}): string[] {
+export function rowCells(line: CompileAgentLine, options: CompileViewOptions = {}): string[] {
   const now = options.now ?? Date.now();
-  if (row.result === 'current') {
+  if (line.result === 'current') {
     return [
       '-',
       '-',
       '-',
       'current',
-      row.durationMs === undefined ? '0s' : elapsed(row.durationMs),
+      line.durationMs === undefined ? '0s' : elapsed(line.durationMs),
     ];
   }
-  const failedColumn = row.failedStep === undefined ? undefined : COLUMN_OF[row.failedStep];
+  const failedColumn = line.failedStep === undefined ? undefined : COLUMN_OF[line.failedStep];
 
   const codeSettled = ((): string => {
-    if ((row.codeCheck === false && row.result === 'failed') || failedColumn === 'code') {
+    if ((line.codeCheck === false && line.result === 'failed') || failedColumn === 'code') {
       return 'FAIL';
     }
-    if (row.codeAttempts === 0) return '-';
-    return `${String(row.codeAttempts)} attempt${row.codeAttempts === 1 ? '' : 's'}`;
+    if (line.codeAttempts === 0) return '-';
+    return `${String(line.codeAttempts)} attempt${line.codeAttempts === 1 ? '' : 's'}`;
   })();
-  const code = runningCell(row, 'code', now) ?? codeSettled;
+  const code = runningCell(line, 'code', now) ?? codeSettled;
 
   const testsSettled = ((): string => {
-    if ((row.testsCheck === false && row.result === 'failed') || failedColumn === 'tests') {
+    if ((line.testsCheck === false && line.result === 'failed') || failedColumn === 'tests') {
       return 'FAIL';
     }
-    if (row.testsAttempts === 0) return row.testsReused === true ? 'reused' : '-';
-    return `${String(row.testsAttempts)} attempt${row.testsAttempts === 1 ? '' : 's'}`;
+    if (line.testsAttempts === 0) return line.testsReused === true ? 'reused' : '-';
+    return `${String(line.testsAttempts)} attempt${line.testsAttempts === 1 ? '' : 's'}`;
   })();
-  const tests = runningCell(row, 'tests', now) ?? testsSettled;
+  const tests = runningCell(line, 'tests', now) ?? testsSettled;
 
   const runSettled = ((): string => {
-    const run = row.run;
+    const run = line.run;
     if (run === undefined) {
       if (failedColumn === 'run') return 'FAIL';
-      return row.deployed === true ? 'deployed' : '-';
+      return line.deployed === true ? 'deployed' : '-';
     }
     if (run.waitingFor !== undefined && run.waitingFor.length > 0) return 'waiting';
     if (run.ok) return run.total === undefined ? 'ok' : `${String(run.total)} ok`;
     if (run.total === undefined || run.failing === undefined) return 'FAIL';
     return `${String(run.failing)}/${String(run.total)} FAIL`;
   })();
-  const runTests = runningCell(row, 'run', now) ?? runSettled;
+  const runTests = runningCell(line, 'run', now) ?? runSettled;
 
   const result = ((): string => {
-    if (row.running !== undefined) return runningCell(row, 'result', now) ?? '';
-    if (row.result === 'failed') {
-      return cut(`FAILED ${firstNonBlank(row.resultWords ?? '')}`.trim());
+    if (line.running !== undefined) return runningCell(line, 'result', now) ?? '';
+    if (line.result === 'failed') {
+      return cut(`FAILED ${firstNonBlank(line.resultWords ?? '')}`.trim());
     }
-    if (row.resultWords !== undefined && row.resultWords !== '') return cut(row.resultWords);
-    return cut(row.result ?? '');
+    if (line.resultWords !== undefined && line.resultWords !== '') return cut(line.resultWords);
+    return cut(line.result ?? '');
   })();
 
   const time = ((): string => {
-    if (row.endedAt !== undefined || row.result !== undefined) {
-      if (row.durationMs !== undefined) return elapsed(row.durationMs);
-      return elapsed(spanMs(row.beganAt, row.endedAt) ?? 0);
+    if (line.endedAt !== undefined || line.result !== undefined) {
+      if (line.durationMs !== undefined) return elapsed(line.durationMs);
+      return elapsed(spanMs(line.beganAt, line.endedAt) ?? 0);
     }
-    if (row.beganAt === undefined) return '';
-    const began = parseTime(row.beganAt);
+    if (line.beganAt === undefined) return '';
+    const began = parseTime(line.beganAt);
     return elapsed(began === undefined ? 0 : Math.max(0, now - began));
   })();
 
@@ -432,16 +436,16 @@ export function rowCells(row: CompileAgentRow, options: CompileViewOptions = {})
 
 /** The table of a compile's agents, cell by cell: each agent's id and its five cells. */
 export function compileRows(state: CompileState, options: CompileViewOptions = {}): string[][] {
-  return state.agents.map((row) => [row.agentId, ...rowCells(row, options)]);
+  return state.agents.map((line) => [line.agentId, ...rowCells(line, options)]);
 }
 
 /** The table as the cli prints it: the heads' line and one line per agent. */
 export function compileTable(state: CompileState, options: CompileViewOptions = {}): string[] {
-  return tableLines(BUILD_TABLE_HEADERS, compileRows(state, options));
+  return tableLines(COMPILE_TABLE_HEADERS, compileRows(state, options));
 }
 
 /** The width of the step column. */
-export const BUILD_STEP_WIDTH = 11;
+export const COMPILE_STEP_WIDTH = 11;
 
 function oneLine(text: string): string {
   return text.replace(/[^\S\n]*\n\s*/g, ' ').trim();
@@ -503,7 +507,7 @@ export function progressLine(
   const agent = record.subject ?? 'compile';
   const width = options.agentWidth;
   const agentText = width === undefined ? agent : agent.padEnd(width);
-  const step = stepWord(record).padEnd(BUILD_STEP_WIDTH);
+  const step = stepWord(record).padEnd(COMPILE_STEP_WIDTH);
   const prefix = `${timeOfDay(record.at, options.utc)}  ${agentText}  ${step}  `;
   const [first = '', ...rest] = recordMessage(record).split('\n');
   let line = `${prefix}${first}`;
@@ -515,12 +519,12 @@ export function progressLine(
     .join('\n');
 }
 
-function rowWords(row: CompileAgentRow, running: boolean): string {
-  if (row.result === 'current') return 'current';
-  if (row.result === 'failed') return 'FAILED';
-  if (row.result === undefined) return running ? 'running' : 'unfinished';
-  if (row.resultWords !== undefined && row.resultWords !== '') return row.resultWords;
-  return row.result;
+function lineWords(line: CompileAgentLine, running: boolean): string {
+  if (line.result === 'current') return 'current';
+  if (line.result === 'failed') return 'FAILED';
+  if (line.result === undefined) return running ? 'running' : 'unfinished';
+  if (line.resultWords !== undefined && line.resultWords !== '') return line.resultWords;
+  return line.result;
 }
 
 function rankWords(words: string): number {
@@ -561,8 +565,8 @@ export function doneLine(
 ): string {
   const running = options.running === true;
   const groups: { words: string; count: number; order: number }[] = [];
-  for (const row of state.agents) {
-    const words = rowWords(row, running);
+  for (const line of state.agents) {
+    const words = lineWords(line, running);
     const group = groups.find((other) => other.words === words);
     if (group === undefined) groups.push({ words, count: 1, order: groups.length });
     else group.count += 1;
@@ -579,8 +583,8 @@ export function doneLine(
   // A compile that ended with nothing failed and an agent's tests
   // waiting for a person is waiting, not failed.
   const waiting =
-    state.agents.some((row) => row.verification === 'waiting') &&
-    !state.agents.some((row) => row.result === 'failed' || row.result === undefined);
+    state.agents.some((line) => line.verification === 'waiting') &&
+    !state.agents.some((line) => line.result === 'failed' || line.result === undefined);
   const verdict =
     done === undefined
       ? running

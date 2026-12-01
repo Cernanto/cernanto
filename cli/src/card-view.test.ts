@@ -5,15 +5,15 @@ import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
 
 import { cardLines, cardText, functionParameters, shellArgument } from './card-view.js';
-import { argsOf } from './invoke.js';
+import { argsOf } from './call.js';
 import { commandShell } from './output.js';
 // The tables render this machine's time; the proof reads them in utc.
 process.env['TZ'] = 'UTC';
 
-// The card view renders a fleet row's certified contract for
-// the person who writes .cern.md specs: plain words in place of
+// The card view renders an entry's certified contract for
+// the person who writes .cern.md sources: plain words in place of
 // TypeScript. The fixtures are tsc declaration emission verbatim
-// (the one producer of every fleet contract) and the goldens pin
+// (the one producer of every contract on a plane) and the goldens pin
 // the text to the byte.
 
 const CONTRACT = `/** What a check needs. */
@@ -51,9 +51,9 @@ test('the card says what compiled the agent, in one line of plain words', () => 
   const lines = cardLines({
     agentId: 'domains/godaddy-check',
     contract: CONTRACT,
-    built: {
-      harness: {
-        name: 'cernanto/harness/claude-code',
+    compiled: {
+      assistant: {
+        name: 'cernanto/assistant/claude-code',
         cli: '2.1.250',
         model: 'claude-opus-5',
         effort: 'medium',
@@ -64,16 +64,16 @@ test('the card says what compiled the agent, in one line of plain words', () => 
   });
   assert.ok(
     lines.includes(
-      'compiled by  cernanto/harness/claude-code 2.1.250, model claude-opus-5 at medium effort, cernanto 0.4.0, doctrine 31.0.0',
+      'compiled by  cernanto/assistant/claude-code 2.1.250, model claude-opus-5 at medium effort, cernanto 0.4.0, doctrine 31.0.0',
     ),
     lines.join('\n'),
   );
-  // A row without a compile stamp shows no line at all.
+  // An entry without a compile stamp shows no line at all.
   const unstamped = cardLines({ agentId: 'domains/godaddy-check', contract: CONTRACT });
   assert.ok(!unstamped.some((line) => line.startsWith('compiled by')));
 });
 
-test('the card speaks plain words: takes, answers, and the invoke to paste', () => {
+test('the card speaks plain words: takes, answers, and the call to paste', () => {
   assert.equal(
     cardText({
       agentId: 'domains/godaddy-check',
@@ -118,7 +118,7 @@ test('the card speaks plain words: takes, answers, and the invoke to paste', () 
   );
 });
 
-test('the card reads a handler with nothing to send, and lists of things', () => {
+test('the card reads a function with nothing to send, and lists of things', () => {
   const contract = [
     'export interface Snapshot {',
     '    /** The ticker symbol. */',
@@ -173,7 +173,7 @@ test('the card shows a worker as the plane-run program it is', () => {
       'Run',
       '  Ticks every minute and logs the time.',
       '',
-      '  the plane starts its run when deployed; it is not invoked by hand',
+      '  the plane starts its run when deployed; it is not called by hand',
       '  follow it live:      cernanto trace clock/ticker -f',
       '  read its latest run: cernanto trace clock/ticker',
       '  run it again:        cernanto deploy clock/ticker',
@@ -183,7 +183,7 @@ test('the card shows a worker as the plane-run program it is', () => {
   );
 });
 
-test('the card survives no handlers', () => {
+test('the card survives no functions', () => {
   assert.equal(
     cardText({
       agentId: 'ops/router',
@@ -192,13 +192,13 @@ test('the card survives no handlers', () => {
     [
       'Router   ops/router   stateful   deployed',
       '',
-      '  (no handlers in the recorded contract)',
+      '  (no functions in the recorded contract)',
       '',
     ].join('\n'),
   );
 });
 
-test('a handler declared as a constant of a function type reads as the function of its name does', () => {
+test('a function declared as a constant of a function type reads as the function of its name does', () => {
   const types = `/** What an echo takes. */
 export interface EchoInput {
     /** The words to say back. */
@@ -250,15 +250,15 @@ export declare function second(args: EchoInput): Promise<string>;
 `;
   const constants = cardText({ agentId: 'ops/echo', contract: asConstants });
   assert.equal(constants, cardText({ agentId: 'ops/echo', contract: asFunctions }));
-  assert.doesNotMatch(constants, /no handlers in the recorded contract/);
-  for (const handler of ['echo', 'count', 'first', 'ping', 'second']) {
-    assert.match(constants, new RegExp(`cernanto call ops/echo ${handler}\\b`), handler);
+  assert.doesNotMatch(constants, /no functions in the recorded contract/);
+  for (const fn of ['echo', 'count', 'first', 'ping', 'second']) {
+    assert.match(constants, new RegExp(`cernanto call ops/echo ${fn}\\b`), fn);
   }
-  assert.doesNotMatch(constants, /shout|limit/, 'a helper and a constant are no handlers');
+  assert.doesNotMatch(constants, /shout|limit/, 'a helper and a constant are no functions');
   assert.match(constants, /Says the words back\./);
 });
 
-test('a handler is whatever answers a promise, as the runtime reads it: a PromiseLike, and a promise beside a plain answer', () => {
+test('a function is whatever answers a promise, as the runtime reads it: a PromiseLike, and a promise beside a plain answer', () => {
   // The runtime serves a function whose declared answer is a Promise
   // or a PromiseLike, alone or as one side of a union; the card lists
   // the same functions and says what each promise holds.
@@ -279,7 +279,7 @@ export declare function pick<T>(value: T): T extends string ? Promise<string> : 
 export declare function untyped(source: { read(): Promise<string> });
 `;
   const text = cardText({ agentId: 'ops/echo', contract });
-  assert.doesNotMatch(text, /no handlers in the recorded contract/);
+  assert.doesNotMatch(text, /no functions in the recorded contract/);
   const section = (title: string): string => {
     const from = text.indexOf(`\n${title}\n`);
     assert.notEqual(from, -1, `${title}: ${text}`);
@@ -305,9 +305,9 @@ export declare function untyped(source: { read(): Promise<string> });
   // type declared; neither is one inside a type guard's or an
   // assertion's type, or in a branch of a conditional type: each holds
   // its union inside it.
-  assert.doesNotMatch(text, /invoke ops\/echo (?:label|later2|isValue|mustBe|pick|untyped)\b/);
-  for (const handler of ['later', 'soon', 'either', 'maybe', 'retry']) {
-    assert.match(text, new RegExp(`cernanto call ops/echo ${handler}\\b`), handler);
+  assert.doesNotMatch(text, /call ops\/echo (?:label|later2|isValue|mustBe|pick|untyped)\b/);
+  for (const fn of ['later', 'soon', 'either', 'maybe', 'retry']) {
+    assert.match(text, new RegExp(`cernanto call ops/echo ${fn}\\b`), fn);
   }
 });
 
@@ -320,18 +320,18 @@ export declare function part(args: { name: string }): Promise<string>;
 export declare const wave: Greeting;
 export declare function isName(x: unknown): x is string | Promise<string>;
 `;
-  const listed = (input: { handlers?: string[]; type?: string }): string[] =>
+  const listed = (input: { functions?: string[]; type?: string }): string[] =>
     [
       ...cardText({ agentId: 'ops/greeter', contract, ...input }).matchAll(
         /call it: cernanto call ops\/greeter (\S+)/g,
       ),
     ].map((match) => match[1] ?? '');
-  // The row names what the plane serves: a function the contract
+  // The entry names what the plane serves: a function the contract
   // declares beside them is a helper, and one the contract spells in a
   // way this reader does not follow is listed all the same, by its
   // name. The order is the contract's.
-  assert.deepEqual(listed({ handlers: ['wave', 'greet'] }), ['greet', 'wave']);
-  const served = cardText({ agentId: 'ops/greeter', contract, handlers: ['wave', 'greet'] });
+  assert.deepEqual(listed({ functions: ['wave', 'greet'] }), ['greet', 'wave']);
+  const served = cardText({ agentId: 'ops/greeter', contract, functions: ['wave', 'greet'] });
   assert.match(served, /\nGreet\n {2}Says hello\.\n\n {2}takes\n {4}name {3}text\n/);
   // What such a function takes is not read: its line carries the
   // arguments as they are.
@@ -342,17 +342,17 @@ export declare function isName(x: unknown): x is string | Promise<string>;
   assert.doesNotMatch(served, /Says goodbye/);
   // A module's functions are the ones its package lists, as an agent
   // that links it answers them: the same list, read the same way.
-  assert.deepEqual(listed({ handlers: ['wave', 'greet'], type: 'module' }), ['greet', 'wave']);
-  // A row that names none and an interface are read from the contract
+  assert.deepEqual(listed({ functions: ['wave', 'greet'], type: 'module' }), ['greet', 'wave']);
+  // An entry that names none and an interface are read from the contract
   // alone: what answers a promise of its own.
   assert.deepEqual(listed({}), ['greet', 'part']);
-  assert.deepEqual(listed({ handlers: [] }), ['greet', 'part']);
-  assert.deepEqual(listed({ handlers: [], type: 'module' }), ['greet', 'part']);
-  assert.deepEqual(listed({ handlers: ['wave'], type: 'interface' }), ['greet', 'part']);
+  assert.deepEqual(listed({ functions: [] }), ['greet', 'part']);
+  assert.deepEqual(listed({ functions: [], type: 'module' }), ['greet', 'part']);
+  assert.deepEqual(listed({ functions: ['wave'], type: 'interface' }), ['greet', 'part']);
   const surface = cardText({
     agentId: 'ops/greeter',
     contract,
-    handlers: ['wave'],
+    functions: ['wave'],
     type: 'interface',
   });
   assert.match(surface, /\nGreet\n/);
@@ -375,7 +375,7 @@ export declare function half(value: number): Promise<number>;
   const card = cardText({
     agentId: 'math/doubler',
     contract,
-    handlers: ['twice', 'half'],
+    functions: ['twice', 'half'],
     type: 'module',
   });
   assert.match(card, /\nTwice\n {2}Doubles a number\.\n\n {2}takes\n {4}value {3}number\n/);
@@ -424,7 +424,7 @@ export declare function count(): Promise<number>;
   const card = cardText({
     agentId: 'math/doubler',
     contract,
-    handlers: ['twice', 'count'],
+    functions: ['twice', 'count'],
     type: 'task',
   });
   assert.match(card, /call it: cernanto call math\/doubler twice --args <the arguments as json>\n/);
@@ -466,7 +466,7 @@ test('the card collapses inline objects and unions into plain words', () => {
 
 test('the card splits the relations: calls, links, platform, and who uses it', () => {
   // The card's idiom: direct relations as labeled facts on
-  // the card. The cli computes the split from the fleet (a used id
+  // the card. The cli computes the split from the plane (a used id
   // calls over the wire; a link is a module linked inside this agent)
   // and the inverted grants become used by.
   const lines = cardText({
@@ -481,7 +481,7 @@ test('the card splits the relations: calls, links, platform, and who uses it', (
   assert.equal(lines[3], 'used by  ops/escalator, ops/daily-digest');
 });
 
-/** The `call it` line of the one handler a contract declares. */
+/** The `call it` line of the one function a contract declares. */
 function callLine(contract: string, shell?: 'posix' | 'windows'): string {
   const lines = cardLines({
     agentId: 'books/catalog',
@@ -569,7 +569,7 @@ const EVERY_KIND = taking(
   ].join('\n'),
 );
 
-test('the pasted command names each argument the way invoke reads it: a text, a number or a yes or no after =, a list or a record as json after :=, and invoke reads it back whole by the declared types', () => {
+test('the pasted command names each argument the way call reads it: a text, a number or a yes or no after =, a list or a record as json after :=, and call reads it back whole by the declared types', () => {
   const line = callLine(EVERY_KIND);
   const words = [
     'title=...',
@@ -583,7 +583,7 @@ test('the pasted command names each argument the way invoke reads it: a text, a 
   ].join(' ');
   assert.equal(line, `  call it: cernanto call books/catalog find ${words}`);
   // The words a real shell hands the command are the arguments the
-  // card shows, read by invoke's own reader.
+  // card shows, read by the call verb's own reader.
   if (commandShell() === 'posix') {
     const handed = execFileSync('sh', ['-c', `printf '%s\\0' ${words}`], { encoding: 'utf8' })
       .split('\0')
@@ -607,7 +607,7 @@ test('the pasted command names each argument the way invoke reads it: a text, a 
 
 test('the pasted command carries one json document where pairs cannot say the arguments, and nothing where none is required', () => {
   // An argument that is not a set of named fields.
-  // One value that is not a record rides as the word the invoke reads:
+  // One value that is not a record rides as the word the call verb reads:
   // text as it is, a list as json.
   assert.equal(
     callLine(taking('text: string', 'shout')),
@@ -748,12 +748,12 @@ test('the card of a compiled package says compiled in place of deployed, and not
     stamped[0],
     'Godaddy Check   domains/godaddy-check   stateful   compiled   verified live 2026-08-20 10:00:00',
   );
-  // A deployed row without a stamp keeps its head as it was.
+  // A deployed entry without a stamp keeps its head as it was.
   const deployed = cardLines({ agentId: 'domains/godaddy-check', contract: CONTRACT });
   assert.equal(deployed[0], 'Godaddy Check   domains/godaddy-check   stateful   deployed');
 });
 
-test('the card of a registry package says in the registry, and an installed row says its version, publisher and the newer version', () => {
+test('the card of a registry package says in the registry, and an installed agent says its version, publisher and the newer version', () => {
   const published = cardLines({
     agentId: 'domains/godaddy-check',
     contract: CONTRACT,

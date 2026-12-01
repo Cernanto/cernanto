@@ -4,7 +4,11 @@ import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'n
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { REGISTRY_INDEX_DEFAULT } from '@cernanto/package-format/browser';
+import {
+  MCP_REGISTRY,
+  OPENAPI_DIRECTORY,
+  REGISTRY_INDEX_DEFAULT,
+} from '@cernanto/package-format/browser';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
@@ -17,15 +21,17 @@ const PLANE = 'http://127.0.0.1:7434';
  * gateway's own origin and none written inline; styles from it and
  * the ones the editor and the long lists write as they run; the font
  * and the drawings from inside the UI's own files; requests to the
- * gateway, to npm's registry for the search of its packages, and to
- * the Cernanto registry's packages host for the search of its agents. */
+ * gateway, to npm's registry for the search of its packages, to the
+ * Cernanto registry's packages host for the search of its agents, to
+ * the MCP Registry for the search of its servers, and to the one
+ * repository on GitHub that holds the directory of OpenAPI documents. */
 const POLICY = [
   "default-src 'none'",
   "script-src 'self'",
   "style-src 'self' 'unsafe-inline'",
   "font-src 'self' data:",
   "img-src 'self' data:",
-  `connect-src 'self' https://registry.npmjs.org ${REGISTRY_INDEX_DEFAULT}`,
+  `connect-src 'self' https://registry.npmjs.org ${REGISTRY_INDEX_DEFAULT} ${MCP_REGISTRY} ${OPENAPI_DIRECTORY}`,
   "base-uri 'none'",
   "form-action 'none'",
 ].join('; ');

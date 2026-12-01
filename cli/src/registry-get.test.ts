@@ -35,9 +35,9 @@ import { extractSource } from './source.js';
 // read what lies there with the cli's own judge of a tree's package:
 // a package got is one a deploy lands with nothing to compile.
 
-const sha = (text: string): string => createHash('sha256').update(text).digest('hex');
+const hashOf = (text: string): string => createHash('sha256').update(text).digest('hex');
 
-/** What a proof's package carries beside its page: the files its code
+/** What a proof's package carries beside its source: the files its code
  * is granted, the files its tests are granted, a document it
  * implements. */
 interface Carried {
@@ -47,7 +47,7 @@ interface Carried {
 }
 
 /** A package of the registry, as a publication stamps one. */
-function pack(name: string, version: string, spec: string, carried: Carried = {}): Buffer {
+function pack(name: string, version: string, source: string, carried: Carried = {}): Buffer {
   const contract = 'export declare function greet(): Promise<string>;\n';
   const assets = carried.assets ?? {};
   const tested = Object.keys(assets).length > 0;
@@ -56,9 +56,9 @@ function pack(name: string, version: string, spec: string, carried: Carried = {}
       name,
       version,
       type: 'task',
-      spec,
+      source,
       contract,
-      handlers: ['greet'],
+      functions: ['greet'],
       files: Object.keys(carried.files ?? {}),
       ...(carried.implements === undefined ? {} : { implements: carried.implements }),
       ...(tested
@@ -67,7 +67,7 @@ function pack(name: string, version: string, spec: string, carried: Carried = {}
               uses: [],
               npm: {},
               assets: Object.fromEntries(
-                Object.entries(assets).map(([path, text]) => [path, sha(text)]),
+                Object.entries(assets).map(([path, text]) => [path, hashOf(text)]),
               ),
             },
           }
@@ -75,7 +75,7 @@ function pack(name: string, version: string, spec: string, carried: Carried = {}
       publisher: 'acme',
       provenance: {},
     }),
-    spec,
+    source,
     contract,
     code: { 'index.ts': Buffer.from('export async function greet() { return "hello"; }\n') },
     tests: tested
@@ -94,7 +94,7 @@ function pack(name: string, version: string, spec: string, carried: Carried = {}
   });
 }
 
-/** A page that grants a folder, a file, a file from the workspace root
+/** A source that grants a folder, a file, a file from the workspace root
  * and a document it implements, and whose tests are granted a file. */
 const GREETER = [
   '# Greeter',
@@ -128,7 +128,9 @@ const GREETER_CARRIES: Carried = {
     'openapi.yaml': 'openapi: 3.1.0',
   },
   assets: { 'photo.png': 'photo' },
-  implements: [{ id: 'openapi:greeter/openapi.yaml', specHash: 'one', file: 'files/openapi.yaml' }],
+  implements: [
+    { id: 'openapi:greeter/openapi.yaml', documentHash: 'one', file: 'files/openapi.yaml' },
+  ],
 };
 
 const HELPER = '# Helper\n\nHelps the greeter.\n';
@@ -151,7 +153,7 @@ function registryOf(extra: Record<string, Buffer[]> = {}): {
     ...extra,
   };
   const files = new Map<string, Buffer | string>();
-  const rows: Record<string, unknown>[] = [];
+  const summaries: Record<string, unknown>[] = [];
   for (const [name, versions] of Object.entries(published)) {
     const listed = versions.map((bytes) => {
       const pkg = readCernPackage(bytes);
@@ -171,11 +173,15 @@ function registryOf(extra: Record<string, Buffer[]> = {}): {
       `/index/v1/${name}.json`,
       JSON.stringify({ indexFormat: 1, name, latest, versions: listed }),
     );
-    rows.push({ name, latest, keywords: [], publishedAt: '2026-11-11T08:00:00.000Z' });
+    summaries.push({ name, latest, keywords: [], publishedAt: '2026-11-11T08:00:00.000Z' });
   }
   files.set(
     '/index/v1/packages.json',
-    JSON.stringify({ indexFormat: 1, generatedAt: '2026-11-11T08:00:00.000Z', packages: rows }),
+    JSON.stringify({
+      indexFormat: 1,
+      generatedAt: '2026-11-11T08:00:00.000Z',
+      packages: summaries,
+    }),
   );
   const hits: string[] = [];
   const fetchImpl = ((input: string | URL | Request) => {
@@ -233,7 +239,7 @@ function put(root: string, path: string, text: string): void {
   writeFileSync(join(root, path), text);
 }
 
-test('a get lays the page at the path its id names, the package beside it and every granted file where the page grants it, and the tree reads as current', async () => {
+test('a get lays the source at the path its id names, the package beside it and every granted file where the source grants it, and the tree reads as current', async () => {
   const registry = registryOf();
   const { root, lines, write } = workspace();
   assert.deepEqual(await registryGet(registry.client, 'acme/desks/greeter', root, write), [
@@ -249,7 +255,7 @@ test('a get lays the page at the path its id names, the package beside it and ev
     'acme/desks/greeter/samples/photo.png',
     'shared/terms.md',
   ]);
-  // The page is the package's own, byte for byte, and the package is
+  // The source is the package's own, byte for byte, and the package is
   // the registry's latest as it serves it.
   assert.equal(readFileSync(join(root, 'acme/desks/greeter.cern.md'), 'utf8'), GREETER);
   const laid = readCernPackage(readFileSync(join(root, 'acme/desks/.cern/greeter.cern')));
@@ -365,12 +371,12 @@ test('a folder asked at a version takes the packages that have one and says the 
 
 test('a get is all or nothing and over nothing: one refusal writes no file of any package', async () => {
   const registry = registryOf();
-  // A page the workspace already holds is the reader's own agent.
+  // A source the workspace already holds is the reader's own agent.
   const held = workspace();
   put(held.root, 'acme/desks/helper.cern.md', '# My own helper\n');
   await assert.rejects(
     registryGet(registry.client, 'acme/desks/', held.root, held.write),
-    /nothing was written:\n {2}acme\/desks\/helper already exists here as your local agent \(its spec is acme\/desks\/helper\.cern\.md\)/,
+    /nothing was written:\n {2}acme\/desks\/helper already exists here as your local agent \(its source is acme\/desks\/helper\.cern\.md\)/,
   );
   assert.deepEqual(filesUnder(held.root), ['acme/desks/helper.cern.md']);
   assert.deepEqual(held.lines, []);
@@ -399,7 +405,7 @@ test('a get is all or nothing and over nothing: one refusal writes no file of an
   assert.equal(existsSync(join(kept.root, 'acme/desks/helper.cern.md')), false);
 });
 
-test('a package whose page grants a file outside the workspace, or that carries a file no grant names, is laid nowhere', async () => {
+test('a package whose source grants a file outside the workspace, or that carries a file no grant names, is laid nowhere', async () => {
   const outside = '# Leaver\n\nUses: file:../../../leaked.txt\n\nLeaves.\n';
   const stray = '# Stray\n\nCarries more than it grants.\n';
   const registry = registryOf({
@@ -416,7 +422,7 @@ test('a package whose page grants a file outside the workspace, or that carries 
     );
     assert.match(
       error.message,
-      /acme\/odd\/stray: the granted file extra\.md is granted by no line of the page/,
+      /acme\/odd\/stray: the granted file extra\.md is granted by no line of the source/,
     );
     return true;
   });
@@ -442,7 +448,7 @@ test('an argument that names no package and no folder is refused in words, and s
 
 // The laying of a source is one rule for both verbs: `source --to`
 // writes what a get lays, less the package, from any package it reads.
-test('source --to writes the page and every file it names under a folder, from a package file, and lays no package', async () => {
+test('source --to writes the source and every file it names under a folder, from a package file, and lays no package', async () => {
   const { file } = treeWith(pack('acme/desks/greeter', '0.2.0', GREETER, GREETER_CARRIES));
   const folder = mkdtempSync(join(tmpdir(), 'source-to-'));
   const said = await extractSource(file, folder, {}, OFFLINE_SEAMS);
@@ -458,13 +464,13 @@ test('source --to writes the page and every file it names under a folder, from a
   assert.deepEqual(filesUnder(folder), source);
   assert.equal(readFileSync(join(folder, 'acme/desks/greeter.cern.md'), 'utf8'), GREETER);
   assert.equal(readFileSync(join(folder, 'acme/desks/greeter/samples/photo.png'), 'utf8'), 'photo');
-  // One line per file, the page first, then where the source lies.
+  // One line per file, the source's own file first, then where the source lies.
   const lines = said.trimEnd().split('\n');
   assert.equal(lines[0], 'acme/desks/greeter.cern.md');
   assert.deepEqual(lines.slice(0, -1).sort(), source);
   assert.equal(
     lines.at(-1),
-    `the source of acme/desks/greeter is in ${folder}: its page and the 6 files it names`,
+    `the source of acme/desks/greeter is in ${folder}: its source file and the 6 files it names`,
   );
   // Run again over its own work it writes nothing and says the same;
   // as json, the folder and the files by their paths.
@@ -484,11 +490,11 @@ test('source --to writes the page and every file it names under a folder, from a
     /nothing was written:\n {2}shared\/terms\.md stands here with other content, and acme\/desks\/greeter would write over it/,
   );
   assert.deepEqual(filesUnder(taken), ['shared/terms.md']);
-  // A page that names no file is its page alone.
+  // A source that names no file comes alone.
   const { file: plain } = treeWith(pack('acme/desks/helper', '0.2.0', HELPER));
   const alone = mkdtempSync(join(tmpdir(), 'source-to-'));
   assert.equal(
     await extractSource(plain, alone, {}, OFFLINE_SEAMS),
-    `acme/desks/helper.cern.md\nthe source of acme/desks/helper is in ${alone}: its page\n`,
+    `acme/desks/helper.cern.md\nthe source of acme/desks/helper is in ${alone}: its source file\n`,
   );
 });

@@ -11,15 +11,17 @@ import { debuglog } from 'node:util';
 import { admissionState, isDraining, onRoom } from './admission.js';
 import { outsideExecution } from './execution.js';
 import { serviceNameOf } from '../language/naming.js';
-import { ownInbox, substrateClosed } from './connection.js';
+import { ownInbox, storeClosed } from './connection.js';
 import { CallLifetime } from './lifetime.js';
 import { recordedError } from './journal.js';
+import { declaredAnswerOf } from '../language/declared-answer.js';
 import type { Journal } from './journal.js';
-import type { RecordedError } from './log.js';
+import type { Outcome, RecordedError } from './log.js';
+import { encodeJson } from './json.js';
 import { callParentOf } from './envelope.js';
 import { sayEntry } from './copy-entry.js';
 import type { HandedMessage } from './call-server.js';
-import type { HandlerFn } from '../language/handler-types.js';
+import type { AgentFunction } from '../language/function-types.js';
 import type { Definition } from '../language/core.js';
 import type { WireReply } from './transport.js';
 import type { CallEnvelope } from './envelope.js';
@@ -27,10 +29,37 @@ import type { ProgramUnit } from './program.js';
 
 const debug = debuglog('cernanto-transport');
 
+/** AN ANSWER IS ALWAYS WRITTEN. An outcome as a row can carry it: one
+ * that holds what no row can (a function returned a value that cannot
+ * be written, or failed with one) is the call's failure for good, told
+ * in words, so that the call is answered and its caller stops waiting. */
+export function writableOutcome(outcome: Outcome, what: string): Outcome {
+  try {
+    // THE ANSWER IS CAPTURED ONCE: what is written is the reading of
+    // this one encoding, whatever the value its function returned
+    // becomes while the write waits its turn.
+    return JSON.parse(encodeJson(outcome)) as Outcome;
+  } catch (error) {
+    return {
+      error: {
+        kind: 'terminal',
+        message: `the answer of ${what} cannot be written (${error instanceof Error ? error.message : String(error)})`,
+      },
+    };
+  }
+}
+
 /** The recorded shape of a terminal failure, its kind spelled the way
  * every reader of an answer expects. */
 export function failureRecord(error: unknown): RecordedError {
-  const recorded = recordedError(error);
+  // The body's own end is final as it is: what the road said of a call
+  // the body made is no word about the call that ran the body. A
+  // called function's own declared answer that the body hands on goes
+  // on the wire as it always did, its kind with it: the next caller
+  // reads what this one read.
+  const { said, ...final } = recordedError(error);
+  const recorded: RecordedError =
+    said !== undefined && declaredAnswerOf(error) !== undefined ? { ...final, kind: said } : final;
   if (error instanceof Error && error.name === 'ZodError') {
     return { ...recorded, kind: 'contract-violation' };
   }
@@ -84,10 +113,10 @@ function postedCallOf(message: HandedMessage, decided: () => void = () => undefi
   };
 }
 
-/** Whether the process leaves: it drains, or its substrate is closed
- * for good. Nothing is asked of the substrate again from here. */
+/** Whether the process leaves: it drains, or its store is closed
+ * for good. Nothing is asked of the store again from here. */
 export function processLeaves(): boolean {
-  return isDraining() || substrateClosed();
+  return isDraining() || storeClosed();
 }
 
 /** The context field naming the call this one is a child of, when
@@ -100,18 +129,18 @@ export function callParentField(envelope: { caller?: CallEnvelope['caller'] }): 
 }
 
 /** The backoff before the next attempt of a retryably failed
- * call, capped like the substrate's own handler backoff. */
+ * call, capped like the store's own function backoff. */
 export function backoffMs(attempt: number): number {
   return Math.min(500 * 2 ** Math.max(0, attempt - 1), 30_000);
 }
 
-/** The handlers a definition names itself, each under its own name: a
- * name the object only inherits (`constructor`, `toString`) is no
- * handler, and neither is a member that is no function. */
-function ownHandlers(handlers: object): Record<string, HandlerFn> {
-  const own = Object.create(null) as Record<string, HandlerFn>;
-  for (const [name, fn] of Object.entries(handlers)) {
-    if (typeof fn === 'function') own[name] = fn as HandlerFn;
+/** The functions a definition names itself, each under its own name: a
+ * name the object only inherits (`constructor`, `toString`) is none of
+ * them, and neither is a member that is no function. */
+function ownFunctions(functions: object): Record<string, AgentFunction> {
+  const own = Object.create(null) as Record<string, AgentFunction>;
+  for (const [name, fn] of Object.entries(functions)) {
+    if (typeof fn === 'function') own[name] = fn as AgentFunction;
   }
   return own;
 }
@@ -138,16 +167,16 @@ export class ServedUnit {
   readonly agentId: string;
   readonly service: string;
   readonly definition: Definition;
-  /** The handlers as the wire calls them: each hands unknown. */
-  readonly handlers: Record<string, HandlerFn>;
-  readonly generation: string;
+  /** The functions as the wire calls them: each hands unknown. */
+  readonly functions: Record<string, AgentFunction>;
+  readonly version: string;
   /** This process's own inbox: where the responses to its requests and
    * the words to it land, and the name of its log. */
   readonly inbox: string;
   /** The copy's own log, opened at boot. */
   journal: Journal | undefined;
   /** The dead logs this process took over (a gone sibling's, a retired
-   * generation's), by name. */
+   * version's), by name. */
   readonly taken = new Map<string, Journal>();
   /** The bodies in this process's keeping, by request: each with its
    * log and what lets it go. */
@@ -175,15 +204,15 @@ export class ServedUnit {
   constructor(
     agentId: string,
     definition: Definition,
-    generation: string,
+    version: string,
     serving: { workingDir: string | undefined },
   ) {
     this.agentId = agentId;
     this.workingDir = serving.workingDir;
     this.service = serviceNameOf(agentId);
     this.definition = definition;
-    this.handlers = ownHandlers(definition.handlers);
-    this.generation = generation;
+    this.functions = ownFunctions(definition.functions);
+    this.version = version;
     this.inbox = ownInbox();
   }
 
@@ -313,11 +342,11 @@ export class CallLane {
    * posts again, here or at another copy) when there is none or the
    * lane is stopped. The handling is the kernel's own: it runs outside
    * any execution. A request this process holds already is handed over
-   * too: the handler answers it from its log, taken. */
+   * too: the function answers it from its log, taken. */
   handDirect(message: HandedMessage): Handing {
     // A request this process holds already (its ack in a log of this
     // process's, or on its way there) is handed over whatever the room,
-    // the drain or the lane's stop: the handler answers it from the
+    // the drain or the lane's stop: the function answers it from the
     // log, a duplicate post shares the first's decision, and a decline
     // from here proves the request was never accepted here, so its
     // sender may pin elsewhere with no duplicate.

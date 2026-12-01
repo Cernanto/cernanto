@@ -14,11 +14,12 @@ import { registerContract } from './contract.js';
 import { registerCompile } from './deploy/compile.js';
 import { registerBareFileForm, registerDeploy } from './deploy/deploy.js';
 import { registerDev } from './dev.js';
-import { registerInvoke } from './invoke.js';
+import { registerCall } from './call.js';
 import { registerLogin } from './login.js';
 import { registerRegistry, registryClient } from './registry.js';
 import { registerRegistryGet } from './registry-get.js';
 import { registerRestart } from './restart.js';
+import { registerSearch } from './search.js';
 import { registerSkill } from './skill.js';
 import { registerSource } from './source.js';
 import { registerCalls } from './calls.js';
@@ -49,19 +50,23 @@ const SYNONYMS: [RegExp, string][] = [
   [/^(install|apply|up)$/, 'cernanto deploy <x> lands an agent, a file or a registry package'],
   [/^build$/, 'cernanto compile writes the package without deploying'],
   [/^(rm|remove|uninstall|undeploy)$/, 'cernanto delete <x> undeploys an agent'],
-  [/^init$/, 'nothing needs scaffolding: write a spec file and deploy it with cernanto deploy'],
+  [/^init$/, 'nothing needs scaffolding: write a source file and deploy it with cernanto deploy'],
   [/^runs$/, 'cernanto calls lists the recent calls'],
   [/^skills$/, "cernanto skill installs the author's skill for your coding assistant"],
   [
     /^describe$/,
-    'cernanto contract <agent> prints its functions, cernanto compiled <agent> its code, cernanto tests <agent> its tests and cernanto source <agent> its page',
+    'cernanto contract <agent> prints its functions, cernanto compiled <agent> its code, cernanto tests <agent> its tests and cernanto source <agent> its source',
   ],
   [/^code$/, 'cernanto compiled <agent> prints the code the compile wrote'],
-  [/^(spec|page)$/, 'cernanto source <agent> prints the page an agent was compiled from'],
+  [/^(spec|page)$/, 'cernanto source <agent> prints the source an agent was compiled from'],
   [/^(deps|tree)$/, 'cernanto contract <agent> says what it uses and who uses it'],
   [
-    /^(publish|search|info|yank|deprecate|star|unstar|report)$/,
-    'the registry verbs live under it: cernanto registry publish <x>, search, yank, deprecate',
+    /^(publish|info|yank|deprecate|star|unstar|report)$/,
+    'the registry verbs live under it: cernanto registry publish <x>, yank, deprecate',
+  ],
+  [
+    /^(find|lookup|discover)$/,
+    'cernanto search <text> finds what a source can use: agents, MCP servers, OpenAPI documents, npm packages',
   ],
   [
     /^(get|fetch|pull|clone|download)$/,
@@ -98,8 +103,8 @@ function unknownVerb(word: string): never {
 /** The whole program, its verbs registered module by module. */
 export function compileProgram(): Command {
   const program = new Command('cernanto')
-    .description('plain-English specs compiled into verified agents, run on a plane')
-    .usage('<command> [options]\n       cernanto <spec.cern.md | package.cern>      deploys it')
+    .description('plain-English sources compiled into verified agents, run on a plane')
+    .usage('<command> [options]\n       cernanto <agent.cern.md | package.cern>     deploys it')
     .addHelpText(
       'after',
       // The first steps are ones a new machine can take: the plane, then
@@ -116,7 +121,7 @@ export function compileProgram(): Command {
         '  cernanto call examples/basics/counter next   call it: 1, then 2',
         '  cernanto trace examples/basics/counter       read the call',
         '',
-        'An agent of your own is one page of plain English, <id>.cern.md:',
+        'An agent of your own is one source file of plain English, <id>.cern.md:',
         '  cernanto ops/reminder.cern.md                compile it, prove it live and run it',
         '',
       ].join('\n'),
@@ -126,11 +131,12 @@ export function compileProgram(): Command {
 
   // The help lists the verbs in this order: the agents' every day
   // first (deploy, call, trace, ls, contract, compiled, tests, source,
-  // calls, delete, then the restart of a program), then their accounts
-  // and settings (what is set for an agent, and what its traces stand
-  // at), then the plane, then the rest.
+  // calls, delete, then the restart of a program), then what a writer
+  // of sources reaches for (the skill, the search of what a source can
+  // use), then their accounts and settings (what is set for an agent,
+  // and what its traces stand at), then the plane, then the rest.
   registerDeploy(program);
-  registerInvoke(program);
+  registerCall(program);
   registerTrace(program);
   registerLs(program);
   registerContract(program);
@@ -141,6 +147,7 @@ export function compileProgram(): Command {
   registerAgent(program);
   registerRestart(program);
   registerSkill(program);
+  registerSearch(program);
   registerAuth(program);
   registerConfig(program);
   registerTraces(program);
@@ -150,7 +157,7 @@ export function compileProgram(): Command {
   registerContext(program);
   registerToken(program);
   registerCompile(program);
-  // A get reads the registry with no sign-in, as a search does.
+  // A get reads the registry with no sign-in.
   registerRegistryGet(registerRegistry(program), async () => (await registryClient(false)).client);
   registerCancel(program);
   registerCluster(program);

@@ -3,17 +3,25 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { X } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
-import { parsePackageRef } from '@cernanto/package-format/browser';
+import {
+  directoryName,
+  foundDocuments,
+  parsePackageRef,
+  searchAgents,
+} from '@cernanto/package-format/browser';
+import type { SearchedAgent } from '@cernanto/package-format/browser';
 
+import { useMcpSearch } from '../../../api/mcp-registry.js';
+import { useOpenApiDirectory } from '../../../api/openapi-directory.js';
 import { readRegistryPackage, useRegistry } from '../../../api/registry.js';
 import { TypeWord } from '../../../components/agent-type.js';
 import { KindMark, partyKind, PartyPicture } from '../../../components/party.js';
 import type { PartyKind } from '../../../components/party.js';
 import { cx } from '../../../components/ui.js';
-import type { Fleet } from '../../../model/fleet.js';
+import type { PlaneAgents } from '../../../model/plane-agents.js';
 import { composing } from '../../../model/keys.js';
 import { grantRefusal, listed, newestOf, typedGrantRefusal } from '../../../model/registry.js';
 import type { EntryLead } from '../../../model/source.js';
@@ -37,6 +45,9 @@ const KIND_WORDS: Record<GrantKind, string> = {
 /** How many of the registry's packages the dropdown lays at once. */
 const REGISTRY_SHOWN = 40;
 
+/** How many servers or documents a search lays in the dropdown at once. */
+const FOUND_SHOWN = 40;
+
 /** The platform's agents a source grants by name, each with what it gives. */
 const BUILT_IN: [string, string][] = [
   ['cernanto/llm', 'A language model, for a judgment in words'],
@@ -52,11 +63,15 @@ export function entryKind(entry: string): PartyKind {
   return partyKind(entry);
 }
 
-/** An entry's short name: an npm package without its range's prefix, a server's host. */
+/** An entry's short name: an npm package without its range's prefix, a
+ * server's host, a document's host or, for one of the directory's, the
+ * provider it is filed under. */
 function shortName(entry: string): string {
   if (entry.startsWith('npm:')) return entry.slice(4);
   if (entry.startsWith('mcp:') || entry.startsWith('openapi:')) {
     const rest = entry.slice(entry.indexOf(':') + 1);
+    const filed = entry.startsWith('openapi:') ? directoryName(rest) : undefined;
+    if (filed !== undefined) return filed;
     try {
       return /^https?:\/\//.test(rest) ? new URL(rest).host : rest;
     } catch {
@@ -157,9 +172,9 @@ interface NpmPackage {
   description?: string;
 }
 
-/** A search of npm's registry, made by the browser itself: what is
- * typed in this kind goes to npm, as any search of npm does, and
- * nothing of the plane goes with it. */
+/** A search of npm's registry, made by the browser itself: what
+ * stands in the field under this kind goes to npm, as any search of
+ * npm does, and nothing of the plane goes with it. */
 function useNpmSearch(
   text: string,
   enabled: boolean,
@@ -214,19 +229,22 @@ interface Option {
   published?: boolean;
   /** Why the label does not take this one, in words; it is listed, and says so when chosen. */
   refused?: string;
+  /** The place in the entry where its writer still gives a value: chosen,
+   * the entry is put in the field with the keyboard there, and is not added. */
+  wants?: number;
 }
 
 /**
  * The grant field: one field whose dropdown changes with the kind. It
- * lists the agents that can be granted, searches the registry and npm
- * from the browser, and takes a server's or a document's address as
- * typed.
+ * lists the agents that can be granted, searches the registry, npm, the
+ * MCP Registry and a directory of OpenAPI documents from the browser,
+ * and takes a server's or a document's address as typed.
  */
 export function GrantField({
   kinds,
   entries,
   onAdd,
-  fleet,
+  planeAgents,
   self,
   only,
   takes = 'an agent',
@@ -238,7 +256,7 @@ export function GrantField({
   /** What the label already holds. */
   entries: string[];
   onAdd: (entry: string) => void;
-  fleet: Fleet;
+  planeAgents: PlaneAgents;
   /** The agent being edited, which is not offered to itself. */
   self: string;
   /** The agents alone that may be offered, when the label takes a few. */
@@ -262,6 +280,7 @@ export function GrantField({
   const [checking, setChecking] = useState<string | undefined>(undefined);
   const box = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
+  const caret = useRef<number | undefined>(undefined);
 
   // Typing a kind's own word turns to it: `npm:`, `mcp:`, `openapi:`, `file:`.
   const prefixed = /^(npm|mcp|openapi|file):/.exec(text);
@@ -270,21 +289,38 @@ export function GrantField({
   const bare = typedKind === undefined ? text.trim() : text.slice(text.indexOf(':') + 1).trim();
   const npm = useNpmSearch(bare, open && active === 'npm');
   const registry = useRegistry(open && active === 'registry');
+  const mcp = useMcpSearch(bare, open && active === 'mcp');
+  // A label that takes a document of the workspace searches no public one.
+  const searchesDocuments = active === 'openapi' && !takesDocument;
+  const directory = useOpenApiDirectory(open && searchesDocuments);
+
+  // An entry put in the field for a value takes the keyboard where the value goes.
+  useLayoutEffect(() => {
+    if (caret.current === undefined) return;
+    field.current?.setSelectionRange(caret.current, caret.current);
+    caret.current = undefined;
+  }, [text]);
 
   const options = useMemo<Option[]>(() => {
     const out: Option[] = [];
     const held = new Set(entries);
     /** Why an entry typed whole is not granted here, as far as this plane knows what it is. */
     const typedRefusal = (entry: string): string | undefined =>
-      typedGrantRefusal(entry, self, (id) => fleet.byId.get(id)?.ls.type, only, takes);
+      typedGrantRefusal(entry, self, (id) => planeAgents.byId.get(id)?.ls.type, only, takes);
     if (active === 'agent') {
-      const wanted = bare.toLowerCase();
-      const matches = (id: string): boolean => wanted === '' || id.toLowerCase().includes(wanted);
       const offered = (id: string, type: string): boolean =>
         id !== self && type !== 'worker' && (only === undefined || only(id, type));
-      for (const [id, gives] of BUILT_IN) {
-        const row = fleet.byId.get(id);
-        if (!matches(id) || !offered(id, row?.ls.type ?? 'task')) continue;
+      // What is typed is looked for in an agent's id and in the line
+      // shown beside it, the id's hits first, as the registry's
+      // packages are searched; with nothing typed the list stands as
+      // the plane gives it.
+      const found = <Agent extends SearchedAgent>(agents: Agent[]): Agent[] =>
+        bare === '' ? agents : searchAgents(agents, bare);
+      for (const { id, description: gives } of found(
+        BUILT_IN.map(([id, description]) => ({ id, description })),
+      )) {
+        const planeAgent = planeAgents.byId.get(id);
+        if (!offered(id, planeAgent?.ls.type ?? 'task')) continue;
         out.push({
           key: `agent:${id}`,
           entry: id,
@@ -299,10 +335,23 @@ export function GrantField({
           ),
         });
       }
-      for (const agent of fleet.agents) {
-        if (agent.pair || BUILT_IN.some(([id]) => id === agent.id)) continue;
-        if (agent.platform && wanted === '') continue;
-        if (!matches(agent.id) || !offered(agent.id, agent.ls.type)) continue;
+      const onThePlane = planeAgents.agents
+        .filter(
+          (agent) =>
+            !agent.pair &&
+            !BUILT_IN.some(([id]) => id === agent.id) &&
+            !(agent.platform && bare === '') &&
+            offered(agent.id, agent.ls.type),
+        )
+        // One of the platform's own is found by its id, as it always
+        // was: their descriptions are long and would answer most words.
+        .map((agent) => ({
+          id: agent.id,
+          description: agent.platform ? undefined : agent.entry?.description,
+          agent,
+        }));
+      for (const { agent } of found(onThePlane)) {
+        const description = agent.entry?.description;
         out.push({
           key: `agent:${agent.id}`,
           entry: agent.id,
@@ -310,9 +359,14 @@ export function GrantField({
           render: () => (
             <>
               <PartyPicture id={agent.id} size={22} />
-              <span className="min-w-0 flex-1 truncate text-ink">{agent.id}</span>
-              <TypeWord type={agent.ls.type} className="text-xs text-ink-muted" />
-              {held.has(agent.id) && <span className="text-xs text-ink-muted">granted</span>}
+              <span className="min-w-0 shrink truncate text-ink">{agent.id}</span>
+              <span className="min-w-0 flex-1 truncate text-xs text-ink-muted">
+                {description ?? ''}
+              </span>
+              <TypeWord type={agent.ls.type} className="shrink-0 text-xs text-ink-muted" />
+              {held.has(agent.id) && (
+                <span className="shrink-0 text-xs text-ink-muted">granted</span>
+              )}
             </>
           ),
         });
@@ -337,29 +391,30 @@ export function GrantField({
       return out;
     }
     if (active === 'registry') {
-      const rows = registry.data === undefined ? [] : listed(registry.data, bare);
-      for (const row of rows.slice(0, REGISTRY_SHOWN)) {
-        if (row.name === self) continue;
-        const running = fleet.byId.get(row.name);
+      const entries = registry.data === undefined ? [] : listed(registry.data, bare);
+      for (const entry of entries.slice(0, REGISTRY_SHOWN)) {
+        if (entry.name === self) continue;
+        const running = planeAgents.byId.get(entry.name);
         // One the plane runs is held to the plane's own word of its
         // kind, and says so on its line where the label does not take it.
         const refused =
-          running === undefined ? undefined : grantRefusal(row.name, running.ls.type, only, takes);
+          running === undefined
+            ? undefined
+            : grantRefusal(entry.name, running.ls.type, only, takes);
         out.push({
-          key: `registry:${row.name}`,
-          entry: row.name,
+          key: `registry:${entry.name}`,
+          entry: entry.name,
           heading: 'In the registry',
           published: running === undefined,
           ...(refused === undefined ? {} : { refused }),
           render: () => (
             <>
-              <PartyPicture id={row.name} size={22} />
-              <span className="min-w-0 shrink truncate text-ink">{row.name}</span>
-              <span className="figures shrink-0 text-xs text-ink-muted">{row.latest}</span>
+              <PartyPicture id={entry.name} size={22} />
+              <span className="min-w-0 shrink truncate text-ink">{entry.name}</span>
               <span className="min-w-0 flex-1 truncate text-xs text-ink-muted">
-                {row.description ?? ''}
+                {entry.description ?? ''}
               </span>
-              {held.has(row.name) ? (
+              {held.has(entry.name) ? (
                 <span className="shrink-0 text-xs text-ink-muted">granted</span>
               ) : refused !== undefined ? (
                 <span className="shrink-0 text-xs text-ink-muted">
@@ -384,7 +439,7 @@ export function GrantField({
           key: `typed:registry:${bare}`,
           entry: bare,
           heading: 'As typed',
-          published: !fleet.byId.has(parsePackageRef(bare)?.name ?? bare),
+          published: !planeAgents.byId.has(parsePackageRef(bare)?.name ?? bare),
           ...(refused === undefined ? {} : { refused }),
           render: () => (
             <>
@@ -412,7 +467,6 @@ export function GrantField({
             <>
               <KindMark kind="npm" size={22} />
               <span className="mono min-w-0 shrink truncate text-xs text-ink">{pack.name}</span>
-              <span className="figures text-xs text-ink-muted">{pack.version}</span>
               <span className="min-w-0 flex-1 truncate text-xs text-ink-muted">
                 {pack.description ?? ''}
               </span>
@@ -438,7 +492,54 @@ export function GrantField({
       }
       return out;
     }
-    if (bare !== '') {
+    if (active === 'mcp') {
+      for (const offer of mcp.offers.slice(0, FOUND_SHOWN)) {
+        out.push({
+          key: `found:${offer.entry}`,
+          entry: offer.entry,
+          heading: 'On the MCP Registry',
+          ...(offer.wants === undefined ? {} : { wants: offer.wants }),
+          render: () => (
+            <>
+              <KindMark kind="mcp" size={22} />
+              <span className="mono max-w-[50%] min-w-0 shrink-0 truncate text-xs text-ink">
+                {offer.name}
+              </span>
+              <span className="min-w-0 flex-1 truncate text-xs text-ink-muted">
+                {offer.description}
+              </span>
+              {held.has(offer.entry) ? (
+                <span className="shrink-0 text-xs text-ink-muted">granted</span>
+              ) : offer.local ? (
+                <span className="shrink-0 text-xs text-ink-muted">local</span>
+              ) : null}
+            </>
+          ),
+        });
+      }
+    }
+    if (searchesDocuments && bare.length >= 2) {
+      for (const found of foundDocuments(directory.data ?? [], bare, FOUND_SHOWN)) {
+        out.push({
+          key: `found:${found.entry}`,
+          entry: found.entry,
+          heading: "In Jentic's directory",
+          render: () => (
+            <>
+              <KindMark kind="openapi" size={22} />
+              <span className="mono max-w-[50%] min-w-0 shrink-0 truncate text-xs text-ink">
+                {found.api === 'main' ? found.provider : `${found.provider}/${found.api}`}
+              </span>
+              <span className="min-w-0 flex-1 truncate text-xs text-ink-muted">{found.title}</span>
+              {held.has(found.entry) && (
+                <span className="shrink-0 text-xs text-ink-muted">granted</span>
+              )}
+            </>
+          ),
+        });
+      }
+    }
+    if (bare !== '' && !out.some((option) => option.entry === `${active}:${bare}`)) {
       const entry = `${active}:${bare}`;
       const address = active !== 'file' && !/^https?:\/\/\S+$/.test(bare);
       out.push({
@@ -465,7 +566,20 @@ export function GrantField({
       });
     }
     return out;
-  }, [active, bare, entries, fleet, npm.packages, only, registry.data, self, takes]);
+  }, [
+    active,
+    bare,
+    directory.data,
+    entries,
+    mcp.offers,
+    npm.packages,
+    only,
+    planeAgents,
+    registry.data,
+    searchesDocuments,
+    self,
+    takes,
+  ]);
 
   const chosen = Math.min(at, Math.max(0, options.length - 1));
   const add = (entry: string, late = false): void => {
@@ -485,6 +599,13 @@ export function GrantField({
   const grant = (option: Option): void => {
     setRefusal(option.refused);
     if (option.refused !== undefined) return;
+    if (option.wants !== undefined) {
+      caret.current = option.wants;
+      setText(option.entry);
+      setAt(0);
+      field.current?.focus();
+      return;
+    }
     if (option.published !== true) {
       add(option.entry);
       return;
@@ -521,8 +642,10 @@ export function GrantField({
   // What a kind that offers no list takes, said in the dropdown while
   // nothing is typed for it.
   const hints: Record<'mcp' | 'openapi' | 'file', string> = {
-    mcp: "A server's address, or the command that runs a local one",
-    openapi: "The document's address",
+    mcp: 'A server to search the MCP Registry for, its address, or the command that runs a local one',
+    openapi: searchesDocuments
+      ? "An API to search Jentic's directory for, or the document's address"
+      : "The document's address",
     file: 'A path in the agent’s own folder, such as prompts/judge.md',
   };
 
@@ -543,6 +666,8 @@ export function GrantField({
           setOpen(true);
         }}
         onChange={(event) => {
+          // What the reader types stands where they typed it.
+          caret.current = undefined;
           setText(event.target.value);
           setAt(0);
           setRefusal(undefined);
@@ -585,7 +710,10 @@ export function GrantField({
                   }}
                   onClick={() => {
                     setKind(name);
-                    setText('');
+                    // What is typed stays, and is searched under the kind
+                    // chosen; a kind's own word typed before it goes, since
+                    // the press now says the kind.
+                    setText(bare);
                     setAt(0);
                     setRefusal(undefined);
                     field.current?.focus();
@@ -623,6 +751,12 @@ export function GrantField({
               An agent granted from here is installed from the registry when the source is deployed,
               or at a dry run of its deploy.
             </div>
+          )}
+          {active === 'mcp' && mcp.searching && (
+            <div className="px-2 pt-2 text-xs text-ink-muted">Searching the MCP Registry…</div>
+          )}
+          {searchesDocuments && directory.isLoading && (
+            <div className="px-2 pt-2 text-xs text-ink-muted">Reading Jentic's directory…</div>
           )}
           {refusal !== undefined && (
             <div role="alert" className="px-2 pt-2 text-xs text-bad">

@@ -48,7 +48,7 @@ choose among those.
 
 How the steps read: never invent a url or a page name; when the
 documentation does not say, say what the operator should look for in
-the console instead. Say nothing about this platform, its safe or its
+the console instead. Say nothing about this platform, its auth agent or its
 command line: the ask is printed by them. The instructions are written
 to the operator alone, as steps: nothing about you, your reading, your
 searches or what you could or could not confirm, no first person, and

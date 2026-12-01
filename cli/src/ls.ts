@@ -8,9 +8,9 @@ import type { OutputOptions } from './output.js';
 import { resolveAgentSelector } from './deploy/landing.js';
 import { ServerClient } from './server-client.js';
 
-// `cernanto ls`: every agent of the fleet, testers, modules and
-// interfaces included, one row each, by agent id: its status, its
-// resources, the image the plane holds of it and the journal since,
+// `cernanto ls`: every agent of the plane, testers, modules and
+// interfaces included, one line each, by agent id: its status, its
+// resources, the snapshot the plane holds of it and the journal since,
 // its call totals with the calls its copies hold now, and its ai
 // usage. A focus lists one agent's functions.
 
@@ -78,20 +78,20 @@ export interface LsPlane {
   waitingAgents?: () => Promise<string[]>;
 }
 
-/** Renders one workload snapshot, or the selected agent's row with its
+/** Renders one workload snapshot, or the selected agent's line with its
  * functions. A module's STATUS is `linked` (it
  * runs inside the agents that use it) and an interface's `contract`,
- * with the plane's note when an implementor is stale; where a row came
+ * with the plane's note when an implementor is stale; where a line came
  * from is `contract`'s. A focus lists the agents a module runs inside
- * or an interface's implementors after the focused row. */
+ * or an interface's implementors after the focused line. */
 export async function getLs(
   client: LsPlane,
   options: OutputOptions,
   focus?: { agentId?: string; context?: string },
 ): Promise<string> {
   const answer = await client.ls(focus?.agentId);
-  // The rows read by agent id, the table and the json alike; on a focus
-  // the focused row stays first. The wire carries the fleet's order.
+  // The lines read by agent id, the table and the json alike; on a focus
+  // the focused line stays first. The wire carries the plane's order.
   const byAgentId = (a: { agentId: string }, b: { agentId: string }): number =>
     a.agentId < b.agentId ? -1 : a.agentId > b.agentId ? 1 : 0;
   const body = {
@@ -109,14 +109,14 @@ export async function getLs(
   // agent's own copies, the copies a module is linked into, an
   // interface's implementors'): their sum; the sum with a `+` when a
   // copy did not answer; `?` when none of the copies asked did; `-` on
-  // a row the plane sent no such figure for.
+  // a line the plane sent no such figure for.
   const active = (
-    row: { copiesAsked?: number; copiesAnswered?: number },
+    line: { copiesAsked?: number; copiesAnswered?: number },
     sum: number | undefined,
   ): string => {
     if (sum === undefined) return '-';
-    const asked = row.copiesAsked ?? 0;
-    const answered = row.copiesAnswered ?? asked;
+    const asked = line.copiesAsked ?? 0;
+    const answered = line.copiesAnswered ?? asked;
     if (asked > 0 && answered === 0) return '?';
     return answered < asked ? `${countWord(sum)}+` : countWord(sum);
   };
@@ -134,14 +134,14 @@ export async function getLs(
       .catch((): string[] => []),
   );
   // The statuses read in one case, lower, whatever the plane's words.
-  const status = (row: (typeof body.agents)[number]): string => {
-    if (waiting.has(row.agentId)) return 'waiting for login';
-    if (row.type === 'module') return 'linked';
-    if (row.type === 'interface') {
-      const stale = /(\d+) stale/.exec(row.status);
+  const status = (line: (typeof body.agents)[number]): string => {
+    if (waiting.has(line.agentId)) return 'waiting for login';
+    if (line.type === 'module') return 'linked';
+    if (line.type === 'interface') {
+      const stale = /(\d+) stale/.exec(line.status);
       return stale === null ? 'contract' : `contract, ${stale[1] ?? ''} stale`;
     }
-    return row.status.charAt(0).toLowerCase() + row.status.slice(1);
+    return line.status.charAt(0).toLowerCase() + line.status.slice(1);
   };
   const table = render(
     body.agents,
@@ -161,22 +161,22 @@ export async function getLs(
         'AI TOKENS',
         'AI COST',
       ],
-      rows: body.agents.map((row) => [
-        row.agentId,
-        row.type,
-        status(row),
-        row.cpuMillicores === undefined ? '-' : `${String(Math.round(row.cpuMillicores))}m`,
-        ram(row.memoryMi),
-        size(row.snapshotMi),
-        size(row.journalMi),
-        calls(row.incomingTotal),
-        active(row, row.incomingActive),
-        calls(row.outgoingTotal),
-        active(row, row.outgoingActive),
-        row.inputTokens === undefined || row.outputTokens === undefined
+      rows: body.agents.map((line) => [
+        line.agentId,
+        line.type,
+        status(line),
+        line.cpuMillicores === undefined ? '-' : `${String(Math.round(line.cpuMillicores))}m`,
+        ram(line.memoryMi),
+        size(line.snapshotMi),
+        size(line.journalMi),
+        calls(line.incomingTotal),
+        active(line, line.incomingActive),
+        calls(line.outgoingTotal),
+        active(line, line.outgoingActive),
+        line.inputTokens === undefined || line.outputTokens === undefined
           ? '-'
-          : countWord(row.inputTokens + row.outputTokens),
-        row.costUsd === undefined ? '-' : costWord(row.costUsd),
+          : countWord(line.inputTokens + line.outputTokens),
+        line.costUsd === undefined ? '-' : costWord(line.costUsd),
       ]),
     },
     options,
@@ -190,22 +190,22 @@ export async function getLs(
   ];
   for (const notice of body.notices) lines.push(notice);
   if (focus?.agentId !== undefined) {
-    const row = body.agents[0];
+    const line = body.agents[0];
     const others = body.agents.slice(1).map((one) => one.agentId);
-    if (row?.type === 'module' && others.length > 0)
+    if (line?.type === 'module' && others.length > 0)
       lines.push(`Runs inside: ${others.join(', ')}`);
-    if (row?.type === 'interface' && others.length > 0)
+    if (line?.type === 'interface' && others.length > 0)
       lines.push(`Implemented by: ${others.join(', ')}`);
-    if (row?.totalsSince !== undefined)
-      lines.push(`Call totals for ${row.agentId} since ${row.totalsSince}.`);
-    if (row?.functions !== undefined && row.functions.length > 0)
+    if (line?.totalsSince !== undefined)
+      lines.push(`Call totals for ${line.agentId} since ${line.totalsSince}.`);
+    if (line?.functions !== undefined && line.functions.length > 0)
       lines.push(
         '',
         render(
-          row.functions,
+          line.functions,
           {
             headers: ['FUNCTION'],
-            rows: row.functions.map((fn) => [fn.name]),
+            rows: line.functions.map((fn) => [fn.name]),
           },
           {},
         ).trimEnd(),

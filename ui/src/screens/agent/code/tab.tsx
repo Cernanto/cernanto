@@ -12,7 +12,7 @@ import { usePackageFile } from '../../../api/queries.js';
 import { AssistantWord } from '../../../components/assistant.js';
 import { Code, languageOfFile } from '../../../components/code.js';
 import { cx, IconButton, Moment, Quiet } from '../../../components/ui.js';
-import type { FleetAgent } from '../../../model/fleet.js';
+import type { PlaneAgent } from '../../../model/plane-agents.js';
 import {
   codeWord,
   CONTRACT,
@@ -20,8 +20,8 @@ import {
   filesUnder,
   MODIFIED_WORDS,
   packageOf,
-  useGenerationGone,
-  useGenerations,
+  useVersionGone,
+  useVersions,
   usePackage,
   weightWord,
 } from '../../../model/package.js';
@@ -29,7 +29,7 @@ import { factMoment } from '../../../model/time.js';
 import { useClock } from '../../../state/prefs.js';
 import { copyText } from '../../../state/save.js';
 import { FileBar } from './file-bar.js';
-import { GenerationChoice, GenerationGone } from './generation.js';
+import { VersionChoice, VersionGone } from './version.js';
 
 const route = getRouteApi('/agents/$');
 
@@ -53,13 +53,13 @@ function shortName(name: string): string {
  * code and the tests from it. The tab is named by what it holds beside
  * the source: a source is the code a person writes in this language,
  * and this is what was compiled from it. */
-export function CodeTab({ agent }: { agent: FleetAgent }): ReactNode {
+export function CodeTab({ agent }: { agent: PlaneAgent }): ReactNode {
   const search = route.useSearch();
   const navigate = useNavigate();
   const [clock] = useClock();
-  const generations = useGenerations(agent.id);
-  const gone = useGenerationGone(agent.id, search.gen);
-  const digest = packageOf(agent, generations, search.gen);
+  const versions = useVersions(agent.id);
+  const gone = useVersionGone(agent.id, search.version);
+  const digest = packageOf(agent, versions, search.version);
   const pack = usePackage(digest);
   const parts = useMemo(() => {
     const code = filesUnder(pack.manifest, CODE_FOLDER);
@@ -72,10 +72,10 @@ export function CodeTab({ agent }: { agent: FleetAgent }): ReactNode {
   const files = useMemo(() => parts.flatMap((part) => part.files), [parts]);
   const chosen = fileAsked(files, search.file);
   const file = usePackageFile(digest, chosen);
-  const generation =
-    search.gen === undefined
-      ? (generations.find((entry) => entry.status === 'active') ?? generations[0])
-      : generations.find((entry) => entry.gen === search.gen);
+  const version =
+    search.version === undefined
+      ? (versions.find((entry) => entry.status === 'active') ?? versions[0])
+      : versions.find((entry) => entry.version === search.version);
 
   const go = (next: Patch<AgentSearch>): void => {
     void navigate({ to: '.', search: (previous) => patched(previous, next), replace: true });
@@ -84,13 +84,13 @@ export function CodeTab({ agent }: { agent: FleetAgent }): ReactNode {
     go({ file: name === files[0] ? undefined : name, line: undefined });
   };
 
-  if (gone && search.gen !== undefined) {
+  if (gone && search.version !== undefined) {
     return (
-      <GenerationGone
-        gen={search.gen}
+      <VersionGone
+        version={search.version}
         onCurrent={() => {
-          // The line an address names was a line of that generation's file.
-          go({ gen: undefined, line: undefined });
+          // The line an address names was a line of that version's file.
+          go({ version: undefined, line: undefined });
         }}
       />
     );
@@ -106,7 +106,7 @@ export function CodeTab({ agent }: { agent: FleetAgent }): ReactNode {
   }
 
   const provenance = pack.manifest?.provenance;
-  const modified = codeWord(agent.row?.built?.amendDepth ?? provenance?.amendDepth ?? 0);
+  const modified = codeWord(agent.entry?.compiled?.amendDepth ?? provenance?.amendDepth ?? 0);
   const weight = chosen === undefined ? undefined : pack.manifest?.record?.[chosen]?.size;
   const text = file.data ?? '';
   const cut = text.length > SHOWN_BYTES;
@@ -119,12 +119,12 @@ export function CodeTab({ agent }: { agent: FleetAgent }): ReactNode {
         {/* The line is read whole: where the column is narrow it takes a second line, between two
             of its facts, and cuts nothing. */}
         <span className="min-w-0">
-          {provenance?.harness === undefined ? (
+          {provenance?.assistant === undefined ? (
             'The compile left no word of what wrote this code'
           ) : (
             <>
-              Coding assistant <AssistantWord harness={provenance.harness.name} />
-              {provenance.harness.model !== undefined && ` (${provenance.harness.model})`}
+              Coding assistant <AssistantWord assistant={provenance.assistant.name} />
+              {provenance.assistant.model !== undefined && ` (${provenance.assistant.model})`}
               {modified !== undefined && (
                 <>
                   {' · '}
@@ -155,12 +155,12 @@ export function CodeTab({ agent }: { agent: FleetAgent }): ReactNode {
         {/* The controls keep together: where the line leaves them no room, they go under it as
             one, and on a window narrower than the three they fold onto a line more. */}
         <div className="flex max-w-full flex-wrap items-center gap-x-3 gap-y-1">
-          <GenerationChoice
-            generations={generations}
-            chosen={generation?.gen}
-            label="The generation whose compiled code is shown"
-            onChoose={(gen) => {
-              go({ gen, file: undefined, line: undefined });
+          <VersionChoice
+            versions={versions}
+            chosen={version?.version}
+            label="The version whose compiled code is shown"
+            onChoose={(version) => {
+              go({ version, file: undefined, line: undefined });
             }}
           />
           {/* Where the window has no room for the list of files, they are chosen from a menu. */}

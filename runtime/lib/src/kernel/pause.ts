@@ -4,22 +4,22 @@
 // The pause of a served process: two signals in, two words out in the
 // process's control folder, and nothing of what pauses it. Asked to
 // prepare, the process stops taking calls, lets every append settle,
-// ships its traces, lets go of its substrate and of its watches, then
+// ships its traces, lets go of its store and of its watches, then
 // writes the mark with the open state into its log and says what it
 // holds (the mark's position, its idle verdict); asked to prepare
 // again while prepared, it says the same again. Asked to resume, on
-// this machine or on another it was brought to, it opens its substrate
+// this machine or on another it was brought to, it opens its store
 // anew, reads its record and takes the identity it now runs under (the
 // holder, the epoch, the attempt, the grant) with every reach still
-// held, drains the randomness an image would repeat, owns its log anew
+// held, drains the randomness a snapshot would repeat, owns its log anew
 // under the grant when the life changed, takes in what the log gained,
 // and only then releases the reaches, arms its due waits again from
-// their moments, writes the done behind the image its record names,
+// their moments, writes the done behind the snapshot its record names,
 // announces its listeners there, and takes calls again. A resume with
 // nothing prepared is nothing. A process prepared and then neither
 // imaged nor resumed within five minutes exits with its journal: the
 // asker died, and the next start of the copy restores or replays. What
-// happens to the process between the two words (an image, a restore
+// happens to the process between the two words (a snapshot, a restore
 // elsewhere) is the business of whoever sends the signals; the kernel
 // knows a pause.
 
@@ -35,7 +35,7 @@ import type { IdleReport } from './idle.js';
 import { askingAgain } from './lifetime.js';
 import { closeListeners } from './listeners.js';
 import type { Served } from './served.js';
-import { cutFromRecord, resetImageAsking } from './image.js';
+import { cutFromRecord, resetSnapshotAsking } from './snapshot.js';
 import { kernelSay } from '../traces/observe.js';
 
 /** The signal that asks the process to prepare for a pause. */
@@ -46,8 +46,8 @@ const RESUME_SIGNAL = 'SIGCONT';
 /** The file the process writes once it is prepared: the journals it
  * holds, the position each stands at and its idle verdict. */
 const PREPARED_FILE = 'prepared';
-/** The word the block writes when it prepares a restore on a host: the
- * address this host's copies bind, which a tree restored from an image
+/** The word `cernanto-agent` writes when it prepares a restore on a host: the
+ * address this host's copies bind, which a tree restored from a snapshot
  * taken elsewhere takes at its resume, before its call server opens
  * anew. */
 export const ADDRESS_FILE = 'address';
@@ -58,7 +58,7 @@ const RESUMING_FILE = 'resuming';
 /** The file the process writes when a prepare or a resume failed, with
  * the failure's words: the asker reads them instead of waiting. */
 const FAILED_FILE = 'failed';
-/** How long a prepared process waits for its image or its resume before
+/** How long a prepared process waits for its snapshot or its resume before
  * it exits with its journal. */
 const PREPARED_PATIENCE_MS = 300_000;
 
@@ -111,12 +111,12 @@ let prepared = false;
 let lastPrepared: Prepared | undefined;
 
 /** What keeps the process alive while it is prepared: with its
- * substrate let go and its lanes stopped, nothing else holds Node's
+ * store let go and its lanes stopped, nothing else holds Node's
  * loop, and a process whose loop empties exits, paused or not. The
  * timer that holds it is the patience too, counted in ticks of running
- * time rather than one span: a process restored from its image hours
+ * time rather than one span: a process restored from its snapshot hours
  * after its prepare finds its clocks moved past any span, and the
- * patience it has left is what the image holds of the count. */
+ * patience it has left is what the snapshot holds of the count. */
 let holding: ReturnType<typeof setInterval> | undefined;
 
 /** One tick of the prepared patience. */
@@ -130,7 +130,7 @@ function holdLoop(patienceMs: number): void {
     patienceTicks += 1;
     if (patienceTicks * PATIENCE_TICK_MS < patienceMs) return;
     kernelSay(
-      `prepared for ${String(Math.round(patienceMs / 60_000))} minutes with no image and no resume; the process exits with its journal\n`,
+      `prepared for ${String(Math.round(patienceMs / 60_000))} minutes with no snapshot and no resume; the process exits with its journal\n`,
     );
     process.exit(3);
   }, PATIENCE_TICK_MS);
@@ -149,8 +149,8 @@ function next<T>(step: () => Promise<T>): Promise<T> {
   return run;
 }
 
-/** The file of one of the copy's words: the copies of a generation
- * share the generation's control folder, so a copy numbered above
+/** The file of one of the copy's words: the copies of a version
+ * share the version's control folder, so a copy numbered above
  * zero suffixes its words with its number (`prepared-c1`), as its
  * error stream is named, and no copy reads another's. */
 function wordFile(served: Served, name: string): string | undefined {
@@ -172,8 +172,8 @@ function sayWord(path: string | undefined, text: string): void {
   renameSync(`${path}.tmp`, path);
 }
 
-/** Takes randomness of its own for a new life of the process: an
- * image carries OpenSSL's generator state whole, so node:crypto would
+/** Takes randomness of its own for a new life of the process: a
+ * snapshot carries OpenSSL's generator state whole, so node:crypto would
  * draw for two lives alike; the kernel's keyed draws take a fresh key
  * from the system's entropy device, and the library road of the
  * wrapped `Math.random` is seeded from it. The agent's own draws are
@@ -186,7 +186,7 @@ export function drainRandomness(): void {
 /** Prepares the process for a pause and answers what it holds. A
  * process already prepared answers the same again, its word said anew,
  * and lets go of nothing twice: a second signal while the first
- * prepare's appends still wait behind the held substrate would
+ * prepare's appends still wait behind the held store would
  * otherwise hold the resume for good. The verdict it carries is read at
  * the barrier: the intake closed, every append settled, so an idle
  * report here counts no acceptance in flight. */
@@ -209,23 +209,23 @@ export function prepare(
     // few milliseconds on a store that lands an append in as many never
     // does. Its next appends wait behind each journal's gate from here,
     // and the ones at the store land, so the positions said below are
-    // exact and nothing is in flight when the substrate is let go; the
+    // exact and nothing is in flight when the store is let go; the
     // resume opens the gates.
     const journals = served.unit.openJournals();
     for (const journal of journals) journal.holdWrites();
     await Promise.all(journals.map((journal) => journal.quiet()));
     // The mark: the open state of the copy's own log at this settled
-    // moment, written through the gate before the substrate is let go.
+    // moment, written through the gate before the store is let go.
     const own = served.unit.journal;
     const mark = own === undefined ? undefined : await own.mark();
     // The traces leave while their answers can still arrive: what the
     // runtime keeps beside the journal (the reply server among it, a
     // child's sockets to the world, which would not come back) ends
-    // after them, before the image is taken.
+    // after them, before the snapshot is taken.
     await served.flushTraces().catch(() => undefined);
     for (const hooks of pauseHooks) await hooks.prepare().catch(() => undefined);
     const idle = idleReport(served.unit);
-    await served.suspendSubstrate();
+    await served.suspendStore();
     const answer: Prepared = {
       at: Date.now(),
       journals:
@@ -241,7 +241,7 @@ export function prepare(
 
 /** The identity a resumed process takes from its record: its own
  * attempt when the record still carries it (the original process after
- * an image that left it running), the reserved one when the record's
+ * a snapshot that left it running), the reserved one when the record's
  * `restores` names its own (the handover to a restored tree), and
  * nothing else: a record that moved on fences the process. */
 function resumedAttempt(
@@ -269,7 +269,7 @@ function resumedAttempt(
  *   placed, and write its record back where the slot stood.
  * - A record another host holds ends it: the slot moved while the
  *   process was paused. The host is read from the machine at the
- *   resume, since the process's memory names the host it was dumped
+ *   resume, since the process's memory names the host its snapshot was taken
  *   on: the tree restored on the record's host reads that host and
  *   goes on, and the process left on the first host reads its own and
  *   stops, where the record alone tells the two apart by nothing.
@@ -296,7 +296,7 @@ async function takeIdentity(served: Served): Promise<void> {
   served.identityChanged(holding?.holder, taken.attempt, taken.launch ?? processFacts().launch);
 }
 
-/** Takes the address the block said for this host, when it said one:
+/** Takes the address `cernanto-agent` said for this host, when it said one:
  * the facts name it before the call server opens anew, and the word
  * leaves, read once. */
 function takeAddress(served: Served): void {
@@ -329,28 +329,28 @@ export function resume(served: Served): Promise<Resumed> {
     let records = 0;
     let waits = 0;
     let dueIn: number[] = [];
-    // Two lives of one image would draw the same randomness: what the
-    // image holds of it is dropped before anything draws.
+    // Two lives of one snapshot would draw the same randomness: what the
+    // snapshot holds of it is dropped before anything draws.
     drainRandomness();
     const attemptBefore = processFacts().attempt;
-    if (served.substrateSuspended()) {
-      step('the substrate reopened and the identity taken');
+    if (served.storeSuspended()) {
+      step('the store reopened and the identity taken');
       // The kernel reads where and as whom the process came back before
       // anything of the process writes again: the holder facts are the
       // record's now, and the attempt its record names. A refusal the
-      // substrate may take back is asked again.
-      const handles = await served.reopenSubstrate();
+      // store may take back is asked again.
+      const handles = await served.reopenStore();
       await takeIdentity(served);
       takeAddress(served);
-      // A life restored from an image inherits an ask the first life
+      // A life restored from a snapshot inherits an ask the first life
       // made and heard the answer to, which is nobody's here, and the
       // first life's opening of each journal, which the attempt in the
       // writer's mark already tells from this life's; both are made anew
-      // before any write. The same life resuming after its own dump
+      // before any write. The same life resuming after its own snapshot
       // keeps its ask, still on its way to the host job, and makes nothing
       // anew.
       const attemptChanged = processFacts().attempt !== attemptBefore;
-      if (attemptChanged) resetImageAsking();
+      if (attemptChanged) resetSnapshotAsking();
       step('the log owned anew and its tail taken in');
       // Behind the barrier: the own log owned under the new grant when
       // the life changed, the rows gained past the freeze taken in,
@@ -358,7 +358,7 @@ export function resume(served: Served): Promise<Resumed> {
       records = await askingAgain(`the resuming of ${served.unit.service}`, () =>
         served.resumeJournals(handles, attemptChanged),
       );
-      served.releaseSubstrate();
+      served.releaseStore();
     } else {
       step('the identity taken');
       await takeIdentity(served);
@@ -367,13 +367,13 @@ export function resume(served: Served): Promise<Resumed> {
     // The gates the prepare raised open: the appends that waited land
     // now, in their order.
     for (const journal of served.unit.openJournals()) journal.releaseWrites();
-    // The done is written behind the image the record names: a copy
+    // The done is written behind the snapshot the record names: a copy
     // that never heard its host job's answer writes it here, and one that
     // did writes nothing more.
-    step('the done written behind the image');
+    step('the done written behind the snapshot');
     await cutFromRecord(served.unit).catch((error: unknown) => {
       kernelSay(
-        `the journals were not cut behind the image: ${error instanceof Error ? error.message : String(error)}\n`,
+        `the journals were not cut behind the snapshot: ${error instanceof Error ? error.message : String(error)}\n`,
       );
     });
     const now = Date.now();

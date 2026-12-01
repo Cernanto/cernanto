@@ -15,64 +15,64 @@ import type { CardPlane } from './card.js';
 
 const CONTRACT = 'export declare function greet(input: { name: string }): Promise<string>;\n';
 
-test('a card off the plane asks for a description only for what is missing, and reads the relations off the fleet', async () => {
+test('a card off the plane asks for a description only for what is missing, and reads the relations off the plane', async () => {
   const asked: string[] = [];
-  const row = {
+  const entry = {
     agentId: 'ops/greeter',
-    artifact: 'sha256:g',
-    handlers: ['greet'],
+    digest: 'sha256:g',
+    functions: ['greet'],
     uses: [],
     contract: CONTRACT,
-    built: { doctrine: '42.7.0', harness: { name: 'cernanto/harness/codex' } },
+    compiled: { doctrine: '42.7.0', assistant: { name: 'cernanto/assistant/codex' } },
   };
   const plane: CardPlane = {
-    rows: () =>
+    entries: () =>
       Promise.resolve([
-        row,
-        { agentId: 'ops/kiosk', artifact: 'sha256:k', handlers: ['serve'], uses: ['ops/greeter'] },
+        entry,
+        { agentId: 'ops/kiosk', digest: 'sha256:k', functions: ['serve'], uses: ['ops/greeter'] },
         {
           agentId: 'ops/greeter-tester-bld7-r1',
-          artifact: 'sha256:t',
-          handlers: [],
+          digest: 'sha256:t',
+          functions: [],
           uses: ['ops/greeter'],
         },
       ]),
     describe: (agentId) => {
       asked.push(agentId);
-      return Promise.resolve({ agent: row, contract: CONTRACT });
+      return Promise.resolve({ agent: entry, contract: CONTRACT });
     },
     history: () => Promise.resolve([{ at: '2026-08-20T10:05:00Z', status: 'active' }]),
   };
-  // The row carries its contract: nothing is asked. The fleet says
+  // The entry carries its contract: nothing is asked. The plane says
   // who uses the agent, its own tester left out; the history says when
   // the running version started.
-  const known = await cardOnPlane(plane, 'ops/greeter', { known: { row } });
+  const known = await cardOnPlane(plane, 'ops/greeter', { known: { entry } });
   assert.deepEqual(asked, []);
   assert.deepEqual(known?.usedBy, ['ops/kiosk']);
-  assert.deepEqual(known.handlers, ['greet']);
+  assert.deepEqual(known.functions, ['greet']);
   assert.equal(known.deployedAt, '2026-08-20T10:05:00Z');
-  assert.equal(known.built?.doctrine, '42.7.0');
+  assert.equal(known.compiled?.doctrine, '42.7.0');
   // After a deploy the history is left unread, the deploy being the
   // start, and the compiled-by line stays the contract verb's; the
   // relations are the card's on every road.
-  const after = await cardOnPlane(plane, 'ops/greeter', { known: { row }, afterDeploy: true });
+  const after = await cardOnPlane(plane, 'ops/greeter', { known: { entry }, afterDeploy: true });
   assert.equal(after?.deployedAt, undefined);
-  assert.equal(after?.built, undefined);
+  assert.equal(after?.compiled, undefined);
   assert.deepEqual(after?.usedBy, ['ops/kiosk']);
-  // No row known: the plane describes the agent.
+  // No entry known: the plane describes the agent.
   const described = await cardOnPlane(plane, 'ops/greeter');
   assert.deepEqual(asked, ['ops/greeter']);
   assert.equal(described?.contract, CONTRACT);
   // A webhook consumer with its contract in hand asks nothing either.
-  const consumer = { ...row, uses: ['cernanto/webhook'] };
-  await cardOnPlane(plane, 'ops/greeter', { known: { row: consumer } });
+  const consumer = { ...entry, uses: ['cernanto/webhook'] };
+  await cardOnPlane(plane, 'ops/greeter', { known: { entry: consumer } });
   assert.deepEqual(asked, ['ops/greeter']);
   // A contract nobody can say is no card; a plane that cannot answer
-  // the fleet leaves the relations off rather than failing.
-  const bare = { agentId: 'ops/greeter', artifact: 'sha256:g', handlers: ['greet'], uses: [] };
-  const silent: CardPlane = { rows: () => Promise.reject(new Error('no')) };
-  assert.equal(await cardOnPlane(silent, 'ops/greeter', { known: { row: bare } }), undefined);
-  const unlisted = await cardOnPlane(silent, 'ops/greeter', { known: { row } });
+  // the plane leaves the relations off rather than failing.
+  const bare = { agentId: 'ops/greeter', digest: 'sha256:g', functions: ['greet'], uses: [] };
+  const silent: CardPlane = { entries: () => Promise.reject(new Error('no')) };
+  assert.equal(await cardOnPlane(silent, 'ops/greeter', { known: { entry: bare } }), undefined);
+  const unlisted = await cardOnPlane(silent, 'ops/greeter', { known: { entry } });
   assert.equal(unlisted?.contract, CONTRACT);
   assert.equal(unlisted.usedBy, undefined);
 });

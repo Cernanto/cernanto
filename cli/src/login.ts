@@ -8,8 +8,8 @@ import { contextNameOf, saveContext } from './context.js';
 import { fail } from './output.js';
 
 // `cernanto login <url> --token <token>`: a plane the user did not
-// start, a cluster in practice (`cernanto dev` saves the box's own
-// context). The context is named after the plane's host unless `--name`
+// start, a plane of servers in practice (`cernanto dev` saves the local
+// plane's own context). The context is named after the plane's host unless `--name`
 // says otherwise, so a second login keeps the first.
 
 /** The plane's port when the url names none. */

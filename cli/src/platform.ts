@@ -117,7 +117,7 @@ function wordsOf(error: unknown): string {
 
 /** One package of the record, pulled and held to it: the bytes' own
  * hash, the package digest by the format's own reader (which holds the
- * content, the spec and the contract to the manifest as it reads), the
+ * content, the source and the contract to the manifest as it reads), the
  * name and the version. A package that fails one is refused in words
  * naming it, the digest and the host. */
 async function pullPackage(

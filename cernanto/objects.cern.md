@@ -12,9 +12,9 @@ A name is a path of segments joined by `/`, plain text: an implementor
 keeps and answers a name exactly as it was handed, whatever characters
 its segments carry, and a store whose own names take fewer characters
 converts inside its implementor. The plane's own names are
-`packages/<digest>/c<number>/<n>` (the warehouse's package slices,
-cernanto/packages) and `images/<key>/<archive>` (the host job's
-checkpoint archives).
+`packages/<digest>/c<number>/<n>` (the packages agent's package slices,
+cernanto/packages) and `snapshots/<key>/<archive>` (the host job's
+archives of snapshots).
 
 The operations:
 

@@ -6,7 +6,7 @@ a channel. Given who is asking, an email address or a chat handle,
 and what they wrote, the desk finds their orders in the shop and
 answers the words to send back. It sends nothing itself: the mail
 router replies by mail, the chat router posts in chat, one handler
-behind both. The spec is `../order-status.cern.md`.
+behind both. The source is `../order-status.cern.md`.
 
 Everything below runs from the `agents/` folder against the dev
 plane, on the sandbox shop, with no account.
@@ -44,6 +44,6 @@ ends with a person.
 
 ## The real form
 
-The shop becomes `connectors/postgres` with the same two sentences;
+The shop becomes `examples/connections/postgres` with the same two sentences;
 the handler's words do not change, since the routers own the
 channels.

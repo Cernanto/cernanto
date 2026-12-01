@@ -24,22 +24,22 @@ import { isCernantoError } from '@cernanto/package-format';
 
 import { saveContext } from './context.js';
 import {
-  detectCoder,
-  ensureCompileHarness,
-  planeHarness,
+  detectAssistant,
+  ensureCompileAssistant,
+  planeAssistant,
   releaseWorkspace,
   resetNativeDev,
-  setupHarness,
-  startBoxWhenNeeded,
+  setupAssistant,
+  startLocalPlaneWhenNeeded,
   startNativeDev,
   stopNativeDev,
   upWords,
 } from './dev.js';
 import { planeFetch, whenLoopbackDown } from './gateway-client.js';
 import { homeEnvironment } from './programs.js';
-import type { Coder, CoderDeps } from './dev.js';
+import type { Assistant, AssistantDeps } from './dev.js';
 import type { Plane } from './gateway-client.js';
-import type { HarnessView } from './gateway/types.gen.js';
+import type { AssistantView } from './gateway/types.gen.js';
 import type { ConnectIo } from './terminal.js';
 
 const execute = promisify(execFile);
@@ -47,17 +47,20 @@ const execute = promisify(execFile);
 /** A plane no test reaches: the chooser tests fake every gateway read. */
 const elsewhere: Plane = { baseUrl: 'http://gateway', token: undefined };
 
-const connected = (vendor: 'claude-code' | 'codex' | 'openai', mode = 'plan'): HarnessView => ({
-  vendor,
+const connected = (
+  assistant: 'claude-code' | 'codex' | 'openai',
+  mode = 'plan',
+): AssistantView => ({
+  assistant,
   mode,
-  source: 'connected',
+  origin: 'connected',
 });
 
-/** Which coders this machine is signed in to, for the probe seam. */
+/** Which coding assistants this machine is signed in to, for the probe seam. */
 const signedIn =
-  (coders: Coder[]) =>
-  (coder: Coder): Promise<boolean> =>
-    Promise.resolve(coders.includes(coder));
+  (assistants: Assistant[]) =>
+  (assistant: Assistant): Promise<boolean> =>
+    Promise.resolve(assistants.includes(assistant));
 
 /** An io that records what is printed and refuses every question. */
 const silentIo = (output: string[]): ConnectIo => ({
@@ -71,45 +74,45 @@ const silentIo = (output: string[]): ConnectIo => ({
 test("the compile guard takes this machine's login without a question, claude first", async () => {
   const output: string[] = [];
   const selected: string[] = [];
-  await ensureCompileHarness(elsewhere, silentIo(output), {
-    harnessOf: () => Promise.resolve(undefined),
+  await ensureCompileAssistant(elsewhere, silentIo(output), {
+    assistantOf: () => Promise.resolve(undefined),
     probe: signedIn(['claude-code', 'codex']),
-    select: (plane, coder) => {
-      selected.push(`${plane.baseUrl} ${coder}`);
+    select: (plane, assistant) => {
+      selected.push(`${plane.baseUrl} ${assistant}`);
       return Promise.resolve();
     },
     signIn: () => Promise.reject(new Error('nothing should sign in')),
   });
   assert.deepEqual(selected, ['http://gateway claude-code']);
   assert.deepEqual(output, [
-    "ai coder: claude (this machine's Claude login); codex is available too; switch with: cernanto dev --coder codex\n",
+    "coding assistant: claude (this machine's Claude login); codex is available too; switch with: cernanto dev --assistant codex\n",
   ]);
   // Codex alone is codex.
   const codexOnly: string[] = [];
-  await ensureCompileHarness(elsewhere, silentIo(codexOnly), {
-    harnessOf: () => Promise.resolve(undefined),
+  await ensureCompileAssistant(elsewhere, silentIo(codexOnly), {
+    assistantOf: () => Promise.resolve(undefined),
     probe: signedIn(['codex']),
     select: () => Promise.resolve(),
   });
-  assert.deepEqual(codexOnly, ["ai coder: codex (this machine's ChatGPT login)\n"]);
+  assert.deepEqual(codexOnly, ["coding assistant: codex (this machine's ChatGPT login)\n"]);
   // A plane with a selection passes silently and probes nothing.
   const quiet: string[] = [];
-  await ensureCompileHarness(elsewhere, silentIo(quiet), {
-    harnessOf: () => Promise.resolve(connected('claude-code')),
+  await ensureCompileAssistant(elsewhere, silentIo(quiet), {
+    assistantOf: () => Promise.resolve(connected('claude-code')),
     probe: () => Promise.reject(new Error('nothing should probe')),
   });
   assert.deepEqual(quiet, []);
   // Off a terminal with nothing signed in, the refusal names the sign-ins.
   await assert.rejects(
-    ensureCompileHarness(elsewhere, undefined, {
-      harnessOf: () => Promise.resolve(undefined),
+    ensureCompileAssistant(elsewhere, undefined, {
+      assistantOf: () => Promise.resolve(undefined),
       probe: signedIn([]),
     }),
-    /no ai coder is signed in on this machine; sign in first: cernanto dev --coder claude {3}or: cernanto dev --coder codex/,
+    /no coding assistant is signed in on this machine; sign in first: cernanto dev --assistant claude {3}or: cernanto dev --assistant codex/,
   );
 });
 
-test("the sign-in screen offers the two plans and runs the vendor's own login right here", async () => {
+test("the sign-in screen offers the two plans and runs the coding assistant's own login right here", async () => {
   const output: string[] = [];
   const answers = ['banana', '2'];
   const io: ConnectIo = {
@@ -122,26 +125,26 @@ test("the sign-in screen offers the two plans and runs the vendor's own login ri
     },
     sleep: () => Promise.resolve(),
   };
-  const signed: Coder[] = [];
-  const selected: Coder[] = [];
-  await ensureCompileHarness(elsewhere, io, {
-    harnessOf: () => Promise.resolve(undefined),
+  const signed: Assistant[] = [];
+  const selected: Assistant[] = [];
+  await ensureCompileAssistant(elsewhere, io, {
+    assistantOf: () => Promise.resolve(undefined),
     probe: signedIn([]),
-    signIn: (coder) => {
-      signed.push(coder);
+    signIn: (assistant) => {
+      signed.push(assistant);
       return Promise.resolve({ ok: true, detail: "signed in to this machine's ChatGPT login" });
     },
-    select: (_plane, coder) => {
-      selected.push(coder);
+    select: (_plane, assistant) => {
+      selected.push(assistant);
       return Promise.resolve();
     },
   });
   const text = output.join('');
-  assert.match(text, /ai coder: none yet; a compile needs one to write the code/);
+  assert.match(text, /coding assistant: none yet; a compile needs one to write the code/);
   assert.match(text, /1\. claude {5}sign in to Claude in your browser \(a Claude plan\)/);
   assert.match(text, /2\. chatgpt {4}sign in to ChatGPT in your browser \(a ChatGPT plan\)/);
   assert.match(text, /connect which\? \[1\]\?/);
-  // A word that names no row re-asks; "2" is chatgpt, which is codex.
+  // A word that names no choice re-asks; "2" is chatgpt, which is codex.
   assert.match(text, /claude or chatgpt \(1 or 2\)/);
   assert.deepEqual(signed, ['codex']);
   assert.deepEqual(selected, ['codex']);
@@ -150,17 +153,17 @@ test("the sign-in screen offers the two plans and runs the vendor's own login ri
     /signed in to this machine's ChatGPT login; the plane compiles and judges on codex/,
   );
   // An empty answer takes the default, claude.
-  const picks: Coder[] = [];
+  const picks: Assistant[] = [];
   const defaults: ConnectIo = {
     write: () => undefined,
     ask: () => Promise.resolve(''),
     sleep: () => Promise.resolve(),
   };
-  await ensureCompileHarness(elsewhere, defaults, {
-    harnessOf: () => Promise.resolve(undefined),
+  await ensureCompileAssistant(elsewhere, defaults, {
+    assistantOf: () => Promise.resolve(undefined),
     probe: signedIn([]),
-    signIn: (coder) => {
-      picks.push(coder);
+    signIn: (assistant) => {
+      picks.push(assistant);
       return Promise.resolve({ ok: true, detail: 'signed in' });
     },
     select: () => Promise.resolve(),
@@ -168,8 +171,8 @@ test("the sign-in screen offers the two plans and runs the vendor's own login ri
   assert.deepEqual(picks, ['claude-code']);
   // A failed sign-in is the compile's refusal, in the sign-in's own words.
   await assert.rejects(
-    ensureCompileHarness(elsewhere, defaults, {
-      harnessOf: () => Promise.resolve(undefined),
+    ensureCompileAssistant(elsewhere, defaults, {
+      assistantOf: () => Promise.resolve(undefined),
       probe: signedIn([]),
       signIn: () =>
         Promise.resolve({ ok: false, detail: 'the claude sign-in did not complete (exit 7)' }),
@@ -179,89 +182,89 @@ test("the sign-in screen offers the two plans and runs the vendor's own login ri
   );
 });
 
-test('the dev coder step prints the state and never blocks off a terminal', async () => {
+test('the dev coding assistant step prints the state and never blocks off a terminal', async () => {
   const lines: string[] = [];
   const say = (line: string): void => {
     lines.push(line);
   };
   // An earlier pick stands: it is probed again and kept.
-  await setupHarness(elsewhere, undefined, say, {
-    harnessOf: () => Promise.resolve(connected('claude-code')),
+  await setupAssistant(elsewhere, undefined, say, {
+    assistantOf: () => Promise.resolve(connected('claude-code')),
     probe: signedIn(['claude-code', 'codex']),
     select: () => Promise.reject(new Error('an earlier pick is never rewritten')),
   });
-  await setupHarness(elsewhere, undefined, say, {
-    harnessOf: () => Promise.resolve(connected('codex')),
+  await setupAssistant(elsewhere, undefined, say, {
+    assistantOf: () => Promise.resolve(connected('codex')),
     probe: signedIn([]),
   });
-  // A cluster's selection is reported as it is.
-  await setupHarness(elsewhere, undefined, say, {
-    harnessOf: () => Promise.resolve(connected('claude-code', 'api-key')),
+  // A selection made with a key is reported as it is.
+  await setupAssistant(elsewhere, undefined, say, {
+    assistantOf: () => Promise.resolve(connected('claude-code', 'api-key')),
     probe: () => Promise.reject(new Error('a key is never probed')),
   });
   // Nothing selected yet: this machine's logins decide, claude first.
-  const selected: Coder[] = [];
-  await setupHarness(elsewhere, undefined, say, {
-    harnessOf: () => Promise.resolve(undefined),
+  const selected: Assistant[] = [];
+  await setupAssistant(elsewhere, undefined, say, {
+    assistantOf: () => Promise.resolve(undefined),
     probe: signedIn(['codex', 'claude-code']),
-    select: (_plane, coder) => {
-      selected.push(coder);
+    select: (_plane, assistant) => {
+      selected.push(assistant);
       return Promise.resolve();
     },
   });
-  await setupHarness(elsewhere, undefined, say, {
-    harnessOf: () => Promise.resolve(undefined),
+  await setupAssistant(elsewhere, undefined, say, {
+    assistantOf: () => Promise.resolve(undefined),
     probe: signedIn([]),
   });
-  await setupHarness(elsewhere, undefined, say, {
-    harnessOf: () => Promise.reject(new Error('the gateway answered 503')),
+  await setupAssistant(elsewhere, undefined, say, {
+    assistantOf: () => Promise.reject(new Error('the gateway answered 503')),
   });
   assert.deepEqual(selected, ['claude-code']);
   assert.deepEqual(lines, [
-    "ai coder: claude (this machine's Claude login)",
-    "ai coder: codex (this machine's ChatGPT login is gone; sign in with: cernanto dev --coder codex)",
-    'ai coder: claude-code (api-key)',
-    "ai coder: claude (this machine's Claude login); codex is available too; switch with: cernanto dev --coder codex",
-    'ai coder: none yet; a compile needs one. sign in with: cernanto dev --coder claude   or: cernanto dev --coder codex',
-    "ai coder: could not read the plane's state (the gateway answered 503); the first deploy checks again",
+    "coding assistant: claude (this machine's Claude login)",
+    "coding assistant: codex (this machine's ChatGPT login is gone; sign in with: cernanto dev --assistant codex)",
+    'coding assistant: claude-code (api-key)',
+    "coding assistant: claude (this machine's Claude login); codex is available too; switch with: cernanto dev --assistant codex",
+    'coding assistant: none yet; a compile needs one. sign in with: cernanto dev --assistant claude   or: cernanto dev --assistant codex',
+    "coding assistant: could not read the plane's state (the gateway answered 503); the first deploy checks again",
   ]);
 });
 
-test('dev --coder answers the question and never prompts', async () => {
+test('dev --assistant answers the question and never prompts', async () => {
   const lines: string[] = [];
-  const selected: Coder[] = [];
-  const deps = (logged: Coder[], current?: HarnessView): CoderDeps => ({
-    harnessOf: () => Promise.resolve(current),
+  const selected: Assistant[] = [];
+  const deps = (logged: Assistant[], current?: AssistantView): AssistantDeps => ({
+    assistantOf: () => Promise.resolve(current),
     probe: signedIn(logged),
-    select: (_plane, coder) => {
-      selected.push(coder);
+    select: (_plane, assistant) => {
+      selected.push(assistant);
       return Promise.resolve();
     },
   });
   // Signed in: selected and reported; already the pick: reported alone.
-  await setupHarness(elsewhere, undefined, (line) => lines.push(line), deps(['codex']), {
-    coder: 'codex',
+  await setupAssistant(elsewhere, undefined, (line) => lines.push(line), deps(['codex']), {
+    assistant: 'codex',
   });
-  await setupHarness(
+  await setupAssistant(
     elsewhere,
     undefined,
     (line) => lines.push(line),
     deps(['codex'], connected('codex')),
-    { coder: 'codex' },
+    { assistant: 'codex' },
   );
   // Not signed in, off a terminal: the command, and nothing fails.
-  await setupHarness(elsewhere, undefined, (line) => lines.push(line), deps([]), {
-    coder: 'claude-code',
+  await setupAssistant(elsewhere, undefined, (line) => lines.push(line), deps([]), {
+    assistant: 'claude-code',
   });
   assert.deepEqual(selected, ['codex']);
   assert.deepEqual(lines, [
-    "ai coder: codex (this machine's ChatGPT login)",
-    "ai coder: codex (this machine's ChatGPT login)",
-    'ai coder: claude is not signed in on this machine; sign in with: cernanto dev --coder claude',
+    "coding assistant: codex (this machine's ChatGPT login)",
+    "coding assistant: codex (this machine's ChatGPT login)",
+    'coding assistant: claude is not signed in on this machine; sign in with: cernanto dev --assistant claude',
   ]);
 });
 
-test('dev --coder signs the named coder in at a terminal, screen never shown', async () => {
+test('dev --assistant signs the named coding assistant in at a terminal, screen never shown', async () => {
   const output: string[] = [];
   const io: ConnectIo = {
     write: (line) => {
@@ -270,25 +273,25 @@ test('dev --coder signs the named coder in at a terminal, screen never shown', a
     ask: () => Promise.reject(new Error('the flag answers the question; nothing should be asked')),
     sleep: () => Promise.resolve(),
   };
-  const signed: Coder[] = [];
-  const selected: Coder[] = [];
-  await setupHarness(
+  const signed: Assistant[] = [];
+  const selected: Assistant[] = [];
+  await setupAssistant(
     elsewhere,
     io,
     () => undefined,
     {
-      harnessOf: () => Promise.resolve(undefined),
+      assistantOf: () => Promise.resolve(undefined),
       probe: signedIn([]),
-      signIn: (coder) => {
-        signed.push(coder);
+      signIn: (assistant) => {
+        signed.push(assistant);
         return Promise.resolve({ ok: true, detail: "signed in to this machine's Claude login" });
       },
-      select: (_plane, coder) => {
-        selected.push(coder);
+      select: (_plane, assistant) => {
+        selected.push(assistant);
         return Promise.resolve();
       },
     },
-    { coder: 'claude-code' },
+    { assistant: 'claude-code' },
   );
   assert.deepEqual(signed, ['claude-code']);
   assert.deepEqual(selected, ['claude-code']);
@@ -298,7 +301,7 @@ test('dev --coder signs the named coder in at a terminal, screen never shown', a
   );
 });
 
-test('the dev coder step signs a coder in at a terminal; a failed sign-in only notes', async () => {
+test('the dev coding assistant step signs a coding assistant in at a terminal; a failed sign-in only notes', async () => {
   const lines: string[] = [];
   const output: string[] = [];
   const io: ConnectIo = {
@@ -308,37 +311,40 @@ test('the dev coder step signs a coder in at a terminal; a failed sign-in only n
     ask: () => Promise.resolve('chatgpt'),
     sleep: () => Promise.resolve(),
   };
-  const signed: Coder[] = [];
-  await setupHarness(elsewhere, io, (line) => lines.push(line), {
-    harnessOf: () => Promise.resolve(undefined),
+  const signed: Assistant[] = [];
+  await setupAssistant(elsewhere, io, (line) => lines.push(line), {
+    assistantOf: () => Promise.resolve(undefined),
     probe: signedIn([]),
-    signIn: (coder) => {
-      signed.push(coder);
+    signIn: (assistant) => {
+      signed.push(assistant);
       return Promise.resolve({ ok: true, detail: "signed in to this machine's ChatGPT login" });
     },
     select: () => Promise.resolve(),
   });
   assert.deepEqual(signed, ['codex']);
-  assert.match(output.join(''), /ai coder: none yet; a compile needs one to write the code/);
+  assert.match(
+    output.join(''),
+    /coding assistant: none yet; a compile needs one to write the code/,
+  );
   // A sign-in that fails leaves the plane up and names the retry.
-  await setupHarness(elsewhere, io, (line) => lines.push(line), {
-    harnessOf: () => Promise.resolve(undefined),
+  await setupAssistant(elsewhere, io, (line) => lines.push(line), {
+    assistantOf: () => Promise.resolve(undefined),
     probe: signedIn([]),
     signIn: () => Promise.resolve({ ok: false, detail: 'the codex sign-in did not complete' }),
     select: () => Promise.resolve(),
   });
   assert.deepEqual(lines, [
-    'ai coder: the sign-in did not complete (the codex sign-in did not complete); sign in later with: cernanto dev --coder claude   or: cernanto dev --coder codex',
+    'coding assistant: the sign-in did not complete (the codex sign-in did not complete); sign in later with: cernanto dev --assistant claude   or: cernanto dev --assistant codex',
   ]);
 });
 
 test('detection prefers claude', async () => {
-  assert.deepEqual(await detectCoder(signedIn(['codex', 'claude-code'])), {
-    coder: 'claude-code',
+  assert.deepEqual(await detectAssistant(signedIn(['codex', 'claude-code'])), {
+    assistant: 'claude-code',
     also: 'codex',
   });
-  assert.deepEqual(await detectCoder(signedIn(['codex'])), { coder: 'codex' });
-  assert.deepEqual(await detectCoder(signedIn([])), {});
+  assert.deepEqual(await detectAssistant(signedIn(['codex'])), { assistant: 'codex' });
+  assert.deepEqual(await detectAssistant(signedIn([])), {});
 });
 
 /** A loopback port nothing listens on: taken from the kernel and given
@@ -360,13 +366,13 @@ async function closedLoopbackPort(): Promise<number> {
 }
 
 test('a dark gateway answers the remedy, never a raw fetch failure', async () => {
-  // The deploy verb's first call is the coder probe: against a parked
+  // The deploy verb's first call is the coding assistant probe: against a parked
   // plane it answers in the plain words every other gateway path speaks,
   // in place of undici's bare "fetch failed". Nothing listens on the
   // port, so the refusal is instant and deterministic.
   const port = await closedLoopbackPort();
   await assert.rejects(
-    planeHarness({ baseUrl: `http://127.0.0.1:${String(port)}`, token: undefined }),
+    planeAssistant({ baseUrl: `http://127.0.0.1:${String(port)}`, token: undefined }),
     (error: unknown) => {
       assert.ok(isCernantoError(error));
       assert.ok(error.message.includes('cernanto dev'), error.message);
@@ -393,7 +399,7 @@ test(
     writeFileSync(
       join(root, 'dev.json'),
       JSON.stringify({
-        version: 4,
+        version: 6,
         id: 'startup-test',
         release,
         ports: { gateway: 17434 },
@@ -448,9 +454,9 @@ function layReleaseLayout(release: string): void {
   );
 }
 
-/** A plane's folder with the block standing in: its stop mode ends
- * with the code a stop ends with, and says what went wrong the way the
- * block says it. A host pid named is the plane's host as the record
+/** A plane's folder with `cernanto-agent` standing in: its stop mode ends
+ * with the code a stop ends with, and says what went wrong the way
+ * `cernanto-agent` says it. A host pid named is the plane's host as the record
  * knows it. */
 function standInPlane(words: string | undefined, code: number, hostPid?: number): string {
   const root = mkdtempSync(join(tmpdir(), 'cernanto-reset-'));
@@ -461,7 +467,7 @@ function standInPlane(words: string | undefined, code: number, hostPid?: number)
   writeFileSync(
     join(data, 'dev.json'),
     JSON.stringify({
-      version: 4,
+      version: 6,
       id: 'plane-under-reset',
       release: root,
       ports: { gateway: 7434 },
@@ -480,9 +486,9 @@ process.exit(${String(code)});
   return data;
 }
 
-test('dev reset removes no data over a stop the block could not say, and removes it after one that stopped everything', async () => {
+test('dev reset removes no data over a stop cernanto-agent could not say, and removes it after one that stopped everything', async () => {
   // The host runs (a stand-in process whose command line carries the
-  // host's marker) and the block's stop mode fails: the word was not
+  // host's marker) and `cernanto-agent`'s stop mode fails: the word was not
   // taken, so something of the plane may still run, and the data stays.
   const host = spawn(
     process.execPath,
@@ -536,7 +542,7 @@ function recordedHostPlane(
   writeFileSync(
     join(data, 'dev.json'),
     JSON.stringify({
-      version: 4,
+      version: 6,
       id: 'plane-with-a-recorded-host',
       release: root,
       ports: { gateway: 7434 },
@@ -579,14 +585,14 @@ else if (words.includes('--measure')) {
   };
 }
 
-test("the host this command recorded, still there after the block's stop, is ended by the block's word, at once under a reset and a term first under a plain stop, and the block's stop is asked again after it; a host the block cannot vouch for keeps the plane's data", async () => {
+test("the host this command recorded, still there after cernanto-agent's stop, is ended by cernanto-agent's word, at once under a reset and a term first under a plain stop, and cernanto-agent's stop is asked again after it; a host cernanto-agent cannot vouch for keeps the plane's data", async () => {
   const host = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
   await once(host, 'spawn');
   const pid = String(host.pid);
   try {
-    // A plain stop: the block's end with no word before the pid. A
-    // host that lived through the block's stop may have started copies
-    // after it, so the block's stop is asked once more after its end:
+    // A plain stop: `cernanto-agent`'s end with no word before the pid. A
+    // host that lived through `cernanto-agent`'s stop may have started copies
+    // after it, so `cernanto-agent`'s stop is asked once more after its end:
     // copies are stopped by their records only once their host is dead.
     const down = recordedHostPlane(host.pid ?? 0, 'same', undefined);
     await stopNativeDev({ say: () => undefined, dataDir: down.data });
@@ -611,7 +617,7 @@ test("the host this command recorded, still there after the block's stop, is end
     assert.ok(words.includes('the local plane data was removed'));
     rmSync(join(reset.data, '..'), { recursive: true, force: true });
 
-    // The block cannot vouch for the host: its end sends nothing and
+    // `cernanto-agent` cannot vouch for the host: its end sends nothing and
     // fails in its own words, the reset fails with them, and nothing
     // of the plane's data is removed over a host that may still run.
     const unvouched = recordedHostPlane(
@@ -634,21 +640,21 @@ test("the host this command recorded, still there after the block's stop, is end
   }
 });
 
-test("a record that names the host's pid and no start decides nothing here: the block is asked, and while a process is at the pid the stop fails, the record goes on naming it and a reset removes nothing; once the pid is free the reset goes on", async () => {
+test("a record that names the host's pid and no start decides nothing here: cernanto-agent is asked, and while a process is at the pid the stop fails, the record goes on naming it and a reset removes nothing; once the pid is free the reset goes on", async () => {
   const host = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
   await once(host, 'spawn');
   const pid = String(host.pid);
   const recorded = (data: string): unknown =>
     (JSON.parse(readFileSync(join(data, 'dev.json'), 'utf8')) as { pids?: { host?: number } }).pids
       ?.host;
-  // What the block says of a process it is handed with no start.
+  // What `cernanto-agent` says of a process it is handed with no start.
   const blockWords = `the process ${pid} is there and no read tells whether it is the record's: nothing was sent`;
   const refusal = new RegExp(
     `^Error: the local plane's host \\(pid ${pid}\\) could not be ended: ${blockWords} \\(this command's record of the host has no start to know it by: the stop goes on once no process is at the pid ${pid}\\); the plane's data is kept as it is$`,
   );
   const plane = recordedHostPlane(host.pid ?? 0, 'unknown', blockWords, true);
   try {
-    // The reset: the block's stop found nothing of the plane, a process
+    // The reset: `cernanto-agent`'s stop found nothing of the plane, a process
     // is at the recorded pid, and nothing tells whose it is.
     const said: string[] = [];
     await assert.rejects(
@@ -660,8 +666,8 @@ test("a record that names the host's pid and no start decides nothing here: the 
     assert.ok(!said.some((line) => line.includes('is stopped')), 'and nothing is called stopped');
     assert.equal(recorded(plane.data), host.pid, 'the record goes on naming the host');
     assert.doesNotThrow(() => process.kill(host.pid ?? 0, 0), 'the process was sent nothing');
-    // The pid went to the block with the start and the boot the record
-    // has, which is none: the block's answer is the stop's.
+    // The pid went to `cernanto-agent` with the start and the boot the record
+    // has, which is none: `cernanto-agent`'s answer is the stop's.
     assert.deepEqual(
       plane.said().filter((words) => words.includes('--end')),
       [['--end', '--at-once', pid, '', '']],
@@ -682,8 +688,8 @@ test("a record that names the host's pid and no start decides nothing here: the 
     await once(host, 'exit');
   }
 
-  // No process is at the pid any more: there is nothing to ask the
-  // block about, and the reset goes on.
+  // No process is at the pid any more: there is nothing to ask
+  // `cernanto-agent` about, and the reset goes on.
   const asked = plane.said().filter((words) => words.includes('--end')).length;
   const words: string[] = [];
   await resetNativeDev({ say: (line) => words.push(line), dataDir: plane.data }, false);
@@ -696,16 +702,16 @@ test("a record that names the host's pid and no start decides nothing here: the 
 test('a plane another version of cernanto made is said as one and pointed at the reset: dev starts nothing over it, dev down keeps its data, dev reset removes it', async () => {
   const root = mkdtempSync(join(tmpdir(), 'cernanto-unread-'));
   const data = join(root, 'plane');
-  const held = join(data, 'substrate/record');
+  const held = join(data, 'earlier/record');
   const lay = (record: string): void => {
-    mkdirSync(join(data, 'substrate'), { recursive: true });
+    mkdirSync(join(data, 'earlier'), { recursive: true });
     writeFileSync(held, 'what the earlier plane held');
     writeFileSync(join(data, 'dev.json'), record);
   };
   // The record an earlier version wrote: its own version, its own fields.
   lay(JSON.stringify({ version: 2, id: 'an-earlier-plane', store: { port: 4222 } }));
   const fact =
-    /^the local plane at .* was made by another version of cernanto \(its record is version 2; this one writes version 4\) and cannot be carried over/;
+    /^the local plane at .* was made by another version of cernanto \(its record is version 2; this one writes version 6\) and cannot be carried over/;
   const pointer = /; run cernanto dev reset to start the plane afresh$/;
   await assert.rejects(
     startNativeDev({ say: () => undefined, dataDir: data, releaseDir: root }),
@@ -733,7 +739,7 @@ test('a plane another version of cernanto made is said as one and pointed at the
   assert.equal(existsSync(data), false);
 
   // A record that does not read as one goes the same road.
-  lay('{ "version": 4, "id": ');
+  lay('{ "version": 6, "id": ');
   await assert.rejects(
     startNativeDev({ say: () => undefined, dataDir: data, releaseDir: root }),
     (error: Error) =>
@@ -764,7 +770,7 @@ test('the local plane starts for the local context alone: under a named context 
   try {
     // A server's cli: logged in to its own plane under a name of its own.
     saveContext('plane', { server: baseUrl, token: 'operator' });
-    startBoxWhenNeeded();
+    startLocalPlaneWhenNeeded();
     await assert.rejects(
       planeFetch({ baseUrl, token: 'operator' }, `${baseUrl}/healthz`),
       /not running/,

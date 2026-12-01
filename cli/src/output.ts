@@ -117,7 +117,7 @@ export function render(
 }
 
 // The small formatters the verbs share: the clock, the date, an
-// elapsed span, and a name or a handler spelled as words. The chat of
+// elapsed span, and a name or a function spelled as words. The chat of
 // a trace is rendered on the plane (the gateway's `view`); these shape
 // the cli's own tables and headers only.
 
@@ -188,10 +188,10 @@ export function readableName(name: string): string {
     .join(' ');
 }
 
-/** A handler's name as words: an `ai` prefix dropped, the words spaced
+/** A function's name as words: an `ai` prefix dropped, the words spaced
  * and lowercased, the first capitalized. */
-export function spokenHandler(handler: string): string {
-  const words = readableName(handler.replace(/^ai(?=[A-Z])/, '')).toLowerCase();
+export function spokenFunction(name: string): string {
+  const words = readableName(name.replace(/^ai(?=[A-Z])/, '')).toLowerCase();
   return words === '' ? '' : words.charAt(0).toUpperCase() + words.slice(1);
 }
 

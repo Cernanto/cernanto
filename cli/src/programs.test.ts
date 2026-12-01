@@ -78,7 +78,7 @@ test('a rename of a held file is tried again for a moment, and a removal retries
   }
 });
 
-test("a home is named to a child under both names, and the usual folders of a coder's tool are one list on every system", () => {
+test("a home is named to a child under both names, and the usual folders of a coding assistant's tool are one list on every system", () => {
   assert.deepEqual(homeEnvironment('/h'), { HOME: '/h', USERPROFILE: '/h' });
   const plain = usualToolFolders({});
   assert.deepEqual(plain, [

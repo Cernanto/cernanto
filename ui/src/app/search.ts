@@ -39,7 +39,8 @@ export interface AgentSearch extends AgentsSearch {
   file?: string;
   /** A line of the file shown, brought to the middle. */
   line?: number;
-  gen?: number;
+  /** The version shown, where it is not the one that serves. */
+  version?: number;
   /** A text searched in the conversation that is open. */
   find?: string;
 }
@@ -76,7 +77,7 @@ export function agentsSearch(search: Record<string, unknown>): AgentsSearch {
  * the first file of the tests.
  */
 export function agentSearch(search: Record<string, unknown>): AgentSearch {
-  const gen = Number(search['gen']);
+  const version = Number(search['version']);
   const line = Number(search['line']);
   const reading = oneOf(search['reading'], ['tests', 'functions'] as const);
   return {
@@ -86,7 +87,7 @@ export function agentSearch(search: Record<string, unknown>): AgentSearch {
     ...put('calls', oneOf(search['calls'], ['running', 'failed'] as const)),
     ...put('file', text(search['file']) ?? (reading === 'tests' ? TESTS_FOLDER : undefined)),
     ...put('line', Number.isInteger(line) && line > 0 ? line : undefined),
-    ...put('gen', Number.isInteger(gen) && gen > 0 ? gen : undefined),
+    ...put('version', Number.isInteger(version) && version > 0 ? version : undefined),
     ...put('find', text(search['find'])),
   };
 }

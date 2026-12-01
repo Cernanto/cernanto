@@ -2,10 +2,10 @@
 
 Uses: cernanto/controller/reconcile, cernanto/controller/install, cernanto/controller/status, cernanto/controller/streams, cernanto/controller/execution
 
-The plane's controller. Ship rows into the fleet, land packages, start
+The plane's controller. Ship entries into the agents record, land packages, start
 and remove agents, set what their traces stand at, answer the
 operator's views, and run the pass that
-makes the running fleet match the fleet record. The granted modules do
+makes the running plane match the agents record. The granted modules do
 the work: every function this agent exports forwards its input,
 untouched, to the module function of the same name and answers what it
 answers, refusals included; the pass goes to the reconcile module, the
@@ -52,7 +52,7 @@ execution module is asked to look at the agent's copies, once per
 agent named since the last pass, so a copy away on a host whose host
 job no longer takes a call is found and moved by the pass. `copyReady
 {agentId, port, copy, host}` is a copy's own word, said by its runtime
-once its record says it serves: the pass activates its generation.
+once its record says it serves: the pass activates its version.
 `copyExited {agentId, port, copy, host, why?}` is a copy's word at its
 clean end, its runtime's, and a host job's for a copy it found gone: the
 pass reads what the copy's record and its host's heartbeat say now
@@ -94,25 +94,25 @@ late answer of the given-up pass is left aside.
 A FAILED PASS. A pass whose call answers an error is one line with the
 error's words, and one more pass is made ten seconds later, and again
 after each failure, until a pass answers; the alarm stands as the last
-pass that answered left it. A pass that cannot be made (the substrate
+pass that answered left it. A pass that cannot be made (the store
 not reachable yet, this process not one the plane runs) is one debug
 line, and the next request is served.
 
 THE RELEASE'S LANDING. After every pass this copy held and answered
 while the release is not landed, ask the install module to land the
-release when this copy is the controller the fleet names: the status
+release when this copy is the controller the agents record names: the status
 module's description of `cernanto/controller` carries this process's
-own artifact and composition (the language's functions for them, an
-absent composition reading as none), or the fleet holds no such row
-yet (the description refused for an agent the fleet does not have: a
+own package digest and composition (the language's functions for them, an
+absent composition reading as none), or the agents record holds no such entry
+yet (the description refused for an agent the plane does not have: a
 fresh plane, whose first landing writes it). The ask is the pass
 holder's, after its pass, so a release is landed by its own
-controller, one copy at a time: the copies of the generation that
-replaced this one ask once the fleet names them, and a description
+controller, one copy at a time: the copies of the version that
+replaced this one ask once the agents record names them, and a description
 that cannot be read leaves the ask to the next pass. A refusal or an
 unavailability is one line with its words and the next pass asks
 again; a landing that answers `skipped` ends the asking for the
-process's life. While the release is not landed, a copy the fleet
+process's life. While the release is not landed, a copy the agents record
 names makes one more pass a lease after each pass it held (the lease
 the execution module's settings report), so a landing that waited for
 the hosts is asked again once the last of them runs the release. The

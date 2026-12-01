@@ -1,6 +1,6 @@
 ---
 name: cernanto
-description: Write, change and deploy Cernanto agents, plain-English `.cern.md` files, the agents' source, which the cernanto cli compiles into verified, durable TypeScript. Use whenever the user asks for an agent, a workflow, a desk, a connector, a service, a module or an interface in a Cernanto workspace (a folder with a `cernanto.json` marker or `.cern.md` files), asks to change, fix, test, call or trace one, or asks what a spec may say. The spec is the source and the generated code is never edited.
+description: Write, change and deploy Cernanto agents, plain-English `.cern.md` files, the agents' source, which the cernanto cli compiles into verified, durable TypeScript. Use whenever the user asks for an agent, a workflow, a desk, a connector, a service, a module or an interface in a Cernanto workspace (a folder with a `cernanto.json` marker or `.cern.md` files), asks to change, fix, test, call or trace one, or asks what an agent's source may say. The `.cern.md` is the source and the generated code is never edited.
 license: Apache-2.0
 ---
 
@@ -16,11 +16,11 @@ Its path from the workspace root is its id
 compiles the source into TypeScript, gates it, writes tests from the
 prose in a second session, proves them live against the real
 dependencies, and ships it. The package the compile writes beside the
-spec, `.cern/<name>.cern`, is source: committed with the spec, never
+`.cern.md`, `.cern/<name>.cern`, is source: committed with it, never
 edited, never ignored.
 
 Read `WRITING-AGENTS.md`, beside this file, in full before the first
-spec of a session. It is the language reference: how an agent lives,
+agent of a session. It is the language reference: how an agent lives,
 what it may name, how it reaches the world, waits, is tested and
 changed. This file is the loop and the rules a coding assistant gets
 wrong by instinct.
@@ -31,29 +31,32 @@ wrong by instinct.
    the runtime the first time; any other verb starts a parked plane on
    its own. A compile runs on the Claude Code or Codex login signed in on
    this machine, or on an API key set under that coding assistant's agent
-   (`cernanto config cernanto/harness/claude-code api-key=<key>`, then
+   (`cernanto config cernanto/assistant/claude-code api-key=<key>`, then
    `mode=api-key`, then
-   `cernanto config cernanto/harness default=cernanto/harness/claude-code`).
+   `cernanto config cernanto/assistant default=cernanto/assistant/claude-code`).
    A judgment at run time uses the same unless the plane is pointed at a
    decision engine.
-2. **Look first.** Read the specs already in the workspace, and the
+2. **Look first.** Read the sources already in the workspace, and the
    examples of the Cernanto repository (`agents/examples/basics/` is
    one lesson per file, `agents/examples/workflows/` the business
-   desks, `agents/connectors/` the interfaces and their providers).
+   desks, `agents/examples/connections/` examples on real services,
+   `agents/interfaces/` the email and chat interfaces).
    They are packages of the registry under the same names, so without
    the repository `cernanto source examples/workflows/helpdesk` prints
    one, and `cernanto registry get <name>` brings an agent into the
    workspace as source, its file beside its package (`<folder>/` for
-   every agent under a folder). A spec that does what the user wants
+   every agent under a folder). An agent that does what the user wants
    is copied and changed, never rewritten from nothing.
-3. **Write the spec, whole, in one edit.** A `# Title`; a `Type:`
+3. **Write the source, whole, in one edit.** A `# Title`; a `Type:`
    line when the agent is not a task; a `Uses:` line granting
    everything it works with (`Uses: npm:grammy@^1, cernanto/auth,
    file:prompts/judge.md`); an `Implements:` line when it is one of an
    interface's providers or serves an OpenAPI document; then one to
    three short sentences most of the time: what the agent is given,
    what it does with it, what it answers, what it refuses, naming each
-   thing it works with where the work needs it. Every branch that
+   thing it works with where the work needs it. The first sentence
+   says what the agent does: it is the description every list shows
+   beside the agent's id. Every branch that
    matters is a sentence; a branch left out is left out of the code.
    Testing sentences, if any, go under a `## Tests` heading with the
    tests' own `Uses:` and `Mocks:`. The terms close the file under
@@ -73,7 +76,7 @@ wrong by instinct.
    that keeps the rest.
 5. **A failed test.** The compile routes a failure to the session at
    fault, the code or the tests, and tries again by itself; the log
-   says who. When the tests shared a misunderstanding of the spec, fix
+   says who. When the tests shared a misunderstanding of the source, fix
    the sentence and pin the case in a testing sentence. The generated
    code is read for diagnosis (`cernanto compiled <id>`, and its tests
    with `cernanto tests <id>`) and never edited.
@@ -102,17 +105,17 @@ wrong by instinct.
    and `cernanto source <id>` prints the source a deployed agent or a
    package was compiled from (`--to <folder>` writes it there with the
    files it names).
-7. **Change it.** Edit the sentence and deploy again: the compile amends
+7. **Change it.** Edit the sentence and deploy again: the compile edits
    the previous code and keeps the tests the change did not touch.
-   `--recompile` writes the agent afresh from its spec; use it only when
+   `--recompile` writes the agent afresh from its source; use it only when
    the user asks for a new implementation.
-8. **Commit** the spec with its package. `*.cern binary` in
+8. **Commit** the source with its package. `*.cern binary` in
    `.gitattributes` marks the packages for git.
 
-Accounts and settings stay out of the spec. An agent that needs an
+Accounts and settings stay out of the source. An agent that needs an
 account asks for it on the first call that needs it, and
 `cernanto auth login <id>` answers the ask in the terminal. A value the
-operator sets is `cernanto config <agent> <name>=<value>`, and the spec says
+operator sets is `cernanto config <agent> <name>=<value>`, and the source says
 the agent reads it through `cernanto/config`. A deploy that ends
 `waiting for you` compiled the agent and names what its tests still
 need from a person, a login (`cernanto auth login ...`) or a setting of
@@ -134,12 +137,12 @@ it is not the ordinary kind. A task is the default and needs no line.
 
 What the agent works with is granted on the `Uses:` line, exactly,
 and the prose says only the work, never the agent that does it:
-another agent by its id; an npm package as `npm:<name>@<major>`
-(`npm:grammy@^1`); an MCP server as `mcp:<url>`, a local one as
+another agent by its id; an MCP server as `mcp:<url>`, a local one as
 `mcp:<the command that runs it>` with the environment it needs in
 front as `NAME=value` words,
-the last entry of its line; an OpenAPI document as `openapi:<url>`; a
-file beside the spec as `file:<path from the spec's folder>`, kept in
+the last entry of its line; an OpenAPI document as `openapi:<url>`; an
+npm package as `npm:<name>@<major>` (`npm:grammy@^1`); a
+file beside the source as `file:<path from the source's folder>`, kept in
 the folder named for the agent; `cernanto/auth` for an account, the
 prose saying what it is and what it must allow, never how to create
 it; a time zone when a procedure reads local time, since the plane's
@@ -150,13 +153,21 @@ no, one of these, a level, the ones that pass, best first),
 web, `cernanto/auth` for accounts, `cernanto/webhook` for deliveries
 from providers, `cernanto/config` for settings. An implementor names
 its interface on its `Implements:` line (`Implements:
-connectors/chat`); an API server names its document there
+interfaces/chat`); an API server names its document there
 (`Implements: openapi:orders/openapi.yaml`) and says in prose where it
 listens.
 
+To find what an agent can use for a service, run `cernanto search
+<service>` (`cernanto search stripe`): it reads the agents the plane
+runs, the registry's agents, MCP servers, OpenAPI documents and npm
+packages, and prints each as the entry to write on `Uses:` with its
+description, the lists in the order to reach for. `cernanto search
+mcp <service>` searches one list (`agents`, `registry`, `mcp`,
+`openapi`, `npm`), and `-o json` answers the same as data.
+
 ## The rules an assistant gets wrong by instinct
 
-- **No code in a spec.** No TypeScript, no pseudo-code, no endpoints,
+- **No code in a source.** No TypeScript, no pseudo-code, no endpoints,
   status codes or JSON shapes. An agent may name its own functions and
   say what each takes and answers, in prose; the compiler derives the
   contract from the sentences.
@@ -170,10 +181,10 @@ listens.
   to fall back on, an id that arrives as data.
 - **Say nothing the kind gives by default.** Retries, durability,
   resuming after a crash, running calls in parallel, scaling to zero
-  and the journal are the language's. A spec that explains them, or
+  and the journal are the language's. A source that explains them, or
   the design, is wrong.
 - **One job per agent.** Two jobs are two agents, one using the other.
-  A database, a vendor's API through an npm client, a socket or a
+  A database, a provider's API through an npm client, a socket or a
   command each lives in an agent of its own, one operation per
   function, and the business agent calls it.
 - **Positive sentences.** What the agent does, answers and refuses. Not
@@ -183,13 +194,13 @@ listens.
 - **A testing sentence only for what the tests cannot derive:** a
   specific case to pin, a fact only the tests need, a tool only the
   tests use. A test replaces a dependency with a mock only when the
-  spec says so: for a dependency whose real action a test must not
+  source says so: for a dependency whose real action a test must not
   cause, for a refusal or a partial failure the real one will not
   produce on cue, or for one unavailable or too expensive to exercise;
   every other dependency stays real, and a stand-in provider is never
   written.
 - **Nothing generated is written by hand.** No contract file, no test
-  file, no package, no edit under `.cern/`. A spec is changed by its
+  file, no package, no edit under `.cern/`. A source is changed by its
   words and deployed.
 - **A label is spelled exactly, once per section.** `Uses:`, not
   `uses:`, `Uses :` or `**Uses:**`; `## Tests`, not `## Testing`; one

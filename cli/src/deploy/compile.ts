@@ -12,7 +12,7 @@ import { cardOfPackage } from '../card.js';
 import { diagnosticsSummary } from '../diagnostics.js';
 import { cardText } from '../card-view.js';
 import type { CommandShell } from '../card-view.js';
-import { ensureCoder } from '../dev.js';
+import { ensureAssistant } from '../dev.js';
 import { currentPlane } from '../gateway-client.js';
 import { commandShell, fail, outputOf } from '../output.js';
 import { ServerClient } from '../server-client.js';
@@ -26,16 +26,16 @@ import {
   resolveAgentSelector,
   treePackages,
   workspaceAgentIds,
-  workspaceSpecOf,
+  workspaceSourceOf,
 } from './landing.js';
 import { watchedCompile } from './screen.js';
 
 // `cernanto compile`: stage one of the pipeline. The compiler amends
 // the package over the previous compile, gates it and writes it beside
-// the spec, unverified, and stops before the ship; the compile ends on
+// the source, unverified, and stops before the ship; the compile ends on
 // where each package landed and its card. A current package is
 // reported and left alone unless `--recompile`. A `deploy` of the same
-// spec after a `compile` reuses the compiled code: the compile cache is
+// source after a `compile` reuses the compiled code: the compile cache is
 // content-addressed, so the deploy re-gates the compiled bytes and goes
 // straight to the live tests.
 
@@ -66,14 +66,14 @@ export async function compileAction(targets: string[], options: CompileFlags): P
   if (agentIds.length === 0) {
     agentIds = workspaceAgentIds(agentsRoot);
     if (agentIds.length === 0) {
-      throw new Error(`no specs under ${agentsRoot}; write one and compile it`);
+      throw new Error(`no sources under ${agentsRoot}; write one and compile it`);
     }
   }
   for (const agentId of agentIds) {
-    if (workspaceSpecOf(agentsRoot, agentId) === undefined) {
+    if (workspaceSourceOf(agentsRoot, agentId) === undefined) {
       throw new CernantoError({
         kind: 'terminal',
-        message: `no spec for "${agentId}" under ${agentsRoot}; compile takes the workspace's own agents`,
+        message: `no source for "${agentId}" under ${agentsRoot}; compile takes the workspace's own agents`,
       });
     }
   }
@@ -121,7 +121,7 @@ export async function compileAction(targets: string[], options: CompileFlags): P
     if (json) process.stdout.write(`${JSON.stringify({ status: 'ok', agents: [] }, null, 2)}\n`);
     return;
   }
-  await ensureCoder(currentPlane());
+  await ensureAssistant(currentPlane());
   const written: { agentId: string; path: string; digest: string }[] = [];
   const watched = await watchedCompile(new ServerClient(), toCompile, {
     verify: false,
@@ -153,12 +153,12 @@ export async function compileAction(targets: string[], options: CompileFlags): P
       }),
     );
     // The compile ends on its diagnostics when it has any, as a
-    // compiler does: the size warning and the plan's spec issues, each
+    // compiler does: the size warning and the plan's source issues, each
     // on its line, then their count.
     const summary = diagnosticsSummary(watched.diagnostics);
     if (summary !== '') write(`\n${summary}`);
   }
-  if (report.status !== 'ok') process.exitCode = report.status === 'spec-gate-failure' ? 2 : 1;
+  if (report.status !== 'ok') process.exitCode = report.status === 'source-gate-failure' ? 2 : 1;
 }
 
 /**
@@ -202,11 +202,11 @@ export function registerCompile(program: Command): void {
     .command('compile')
     .argument(
       '[agent-ids...]',
-      'the agents to compile, by id, spec file or folder (none: the whole workspace)',
+      'the agents to compile, by id, source file or folder (none: the whole workspace)',
     )
     .option(
       '--recompile',
-      'compile again from the spec: the package beside it, the previous compile and the resume seed ignored',
+      'compile again from the source: the package beside it, the previous compile and the resume seed ignored',
     )
     .option(
       '--dry-run',
@@ -214,7 +214,7 @@ export function registerCompile(program: Command): void {
     )
     .option(
       '--contract <file>',
-      "use this declaration file as the one agent's contract, whether or not a previous package or row exists, with no judgment",
+      "use this declaration file as the one agent's contract, whether or not a previous package or a deployed agent exists, with no judgment",
     )
     .option(
       '--contracts <file>',
@@ -222,7 +222,7 @@ export function registerCompile(program: Command): void {
     )
     .option(
       '--new-contract',
-      'skip the compatibility judgment and the anchor: the session writes a new contract from the spec, and the dependents whose pinned contract breaks are recompiled in the same run',
+      'skip the compatibility judgment and the anchor: the session writes a new contract from the source, and the consumers whose pinned contract breaks are recompiled in the same run',
     )
     .option(
       '--no-ask',
@@ -230,11 +230,11 @@ export function registerCompile(program: Command): void {
     )
     .option(
       '-q, --quiet',
-      'the quiet form: what the compile read from each spec, a dot per record while it works, one verdict line per agent',
+      'the quiet form: what the compile read from each source, a dot per record while it works, one verdict line per agent',
     )
     .option('--utc', 'times in utc instead of local time')
     .option('-o, --output <format>', 'table or json')
-    .description('compile an agent and write its package beside the spec; nothing ships')
+    .description('compile an agent and write its package beside the source; nothing ships')
     .action(async (targets: string[], options: CompileFlags) => {
       try {
         await compileAction(targets, options);

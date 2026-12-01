@@ -45,7 +45,7 @@ export const CHILD_ENVIRONMENT_NAMES: readonly string[] = [
 
 /** The operator's own places and names. */
 export interface Operator {
-  /** The home folder, where the vendor tools keep their logins. */
+  /** The home folder, where the coding assistants keep their logins. */
   home: string;
   /** The account's name. */
   user: string;
@@ -124,7 +124,7 @@ export function setUnder(env: NodeJS.ProcessEnv, names: readonly string[]): Reco
 /** The basics by the one rule: every name of the list as set; the
  * home, the user, the temp folder and the search path the environment
  * names, and the system's own answer where it names none; a proxy from
- * either spelling, under the upper-case name a vendor's tool reads;
+ * either spelling, under the upper-case name a coding assistant reads;
  * and the certificate file under both its names when either is set. An
  * empty word is no word. A child started with these holds the
  * machine's basics whatever the starting process's own environment

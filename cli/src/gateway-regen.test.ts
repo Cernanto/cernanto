@@ -42,7 +42,7 @@ test('the committed gateway client is what the document generates', async () => 
       assert.equal(
         committed.get(name),
         text,
-        `src/gateway/${name} differs from a fresh generation; run: pnpm run regen:gateway`,
+        `src/gateway/${name} differs from one made afresh; run: pnpm run regen:gateway`,
       );
     }
   } finally {

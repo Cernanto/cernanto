@@ -66,11 +66,11 @@ test('ls shows workload resources and keeps unavailable measurements absent', as
     text,
     /finance\/quotes +task +ready +14m +45Mi +5.2Mi +14Ki +1234 +5 +2468 +2 +120 +-\n/,
   );
-  // A row the plane sent no active calls for reads as it reads a total
+  // A line the plane sent no active calls for reads as it reads a total
   // it was not sent.
   assert.match(text, /cernanto\/compile +job +ready +22m +128Mi +- +- +- +- +- +- +- +-\n/);
   assert.doesNotMatch(text, /RESTARTS|FAILED TOTAL|Running|~|caller telemetry|shared/);
-  // The rows come back by agent id, the json too.
+  // The lines come back by agent id, the json too.
   assert.equal(
     await getLs(client, { output: 'json' }),
     `${JSON.stringify({ ...body, agents: [body.agents[1], body.agents[0]] }, null, 2)}\n`,
@@ -79,7 +79,7 @@ test('ls shows workload resources and keeps unavailable measurements absent', as
   assert.doesNotMatch(bare, /plane {3}|AGENT|resources are included/);
 });
 
-test("a row's status is the plane's word in lower case", async () => {
+test("an agent's status is the plane's word in lower case", async () => {
   const body = {
     sampledAt: '2026-09-13T12:00:00Z',
     usageSince: '2026-09-13T11:55:00Z',
@@ -98,12 +98,12 @@ test("a row's status is the plane's word in lower case", async () => {
     ],
   };
   const client = fake({ ls: () => Promise.resolve(body) });
-  // The plane's status word, in lower case, is the row's.
+  // The plane's status word, in lower case, is the line's.
   assert.match(await getLs(client, {}), /ops\/mailer +task +ready /);
 });
 
 test('the active calls read as the copies answered: a sum, a partial sum, or unknown', async () => {
-  const row = (agentId: string, fields: Record<string, unknown>): Record<string, unknown> => ({
+  const line = (agentId: string, fields: Record<string, unknown>): Record<string, unknown> => ({
     agentId,
     type: 'task',
     status: 'Ready',
@@ -122,18 +122,18 @@ test('the active calls read as the copies answered: a sum, a partial sum, or unk
     metrics: false,
     agents: [
       // Every copy answered: the sums, a zero as a zero.
-      row('ops/all', { incomingActive: 5, outgoingActive: 0, copiesAsked: 2, copiesAnswered: 2 }),
+      line('ops/all', { incomingActive: 5, outgoingActive: 0, copiesAsked: 2, copiesAnswered: 2 }),
       // No copy runs, so none was asked: nothing is active.
-      row('ops/none', { incomingActive: 0, outgoingActive: 0, copiesAsked: 0, copiesAnswered: 0 }),
+      line('ops/none', { incomingActive: 0, outgoingActive: 0, copiesAsked: 0, copiesAnswered: 0 }),
       // One copy of three did not answer: the sums are at least these.
-      row('ops/partial', {
+      line('ops/partial', {
         incomingActive: 5,
         outgoingActive: 1,
         copiesAsked: 3,
         copiesAnswered: 2,
       }),
       // No copy answered: unknown, never zero.
-      row('ops/silent', {
+      line('ops/silent', {
         incomingActive: 0,
         outgoingActive: 0,
         copiesAsked: 1,
@@ -151,7 +151,7 @@ test('the active calls read as the copies answered: a sum, a partial sum, or unk
 });
 
 test('ls lists modules and interfaces beside the running agents', async () => {
-  const row = (fields: Record<string, unknown>): Record<string, unknown> => ({
+  const line = (fields: Record<string, unknown>): Record<string, unknown> => ({
     copies: 0,
     ready: '0/0',
     restarts: 0,
@@ -164,7 +164,7 @@ test('ls lists modules and interfaces beside the running agents', async () => {
     notices: [],
     metrics: true,
     agents: [
-      row({
+      line({
         agentId: 'finance/format',
         type: 'module',
         status: 'In 1 agent',
@@ -176,7 +176,7 @@ test('ls lists modules and interfaces beside the running agents', async () => {
         copiesAnswered: 1,
         totalsSince: '2026-09-01T00:00:00Z',
       }),
-      row({
+      line({
         agentId: 'finance/quotes',
         type: 'service',
         status: 'Ready',
@@ -190,7 +190,7 @@ test('ls lists modules and interfaces beside the running agents', async () => {
         outputTokens: 400,
         costUsd: 0.012,
       }),
-      row({
+      line({
         agentId: 'finance/source',
         type: 'interface',
         status: '2 implementors, 1 stale',
@@ -205,7 +205,7 @@ test('ls lists modules and interfaces beside the running agents', async () => {
         inputTokens: 2000,
         outputTokens: 400,
       }),
-      row({
+      line({
         agentId: 'cernanto/compile',
         type: 'job',
         status: 'Ready',
@@ -214,14 +214,14 @@ test('ls lists modules and interfaces beside the running agents', async () => {
         cpuMillicores: 22,
         memoryMi: 128,
       }),
-      row({
+      line({
         agentId: 'cernanto/compile/plan',
         type: 'module',
         status: 'In 1 agent',
         incomingTotal: 40,
         outgoingTotal: 12,
       }),
-      row({
+      line({
         agentId: 'cernanto/llm-prompt',
         type: 'interface',
         status: '2 implementors',
@@ -240,8 +240,8 @@ test('ls lists modules and interfaces beside the running agents', async () => {
   );
   assert.match(text, /finance\/quotes +service +ready +14m +45Mi/);
   assert.match(text, /cernanto\/compile +job +ready /);
-  // The platform's own modules and interfaces are rows like any other,
-  // listed with the rest; a row the plane sent no active calls for
+  // The platform's own modules and interfaces are lines like any other,
+  // listed with the rest; a line the plane sent no active calls for
   // reads `-`.
   assert.match(text, /cernanto\/compile\/plan +module +linked +- +- +- +- +40 +- +12 +-/);
   assert.match(text, /cernanto\/llm-prompt +interface +contract/);

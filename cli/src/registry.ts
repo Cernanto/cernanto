@@ -26,10 +26,9 @@ import {
   registryErrorSchema,
   registryIndexPath,
   registryStatsPath,
-  searchSummary,
   stampCernPackage,
   tokenCreatedSchema,
-  tokenRowSchema,
+  listedTokenSchema,
   readCernPackage,
 } from '@cernanto/package-format';
 import type {
@@ -37,7 +36,7 @@ import type {
   PackageIndex,
   PackagesSummary,
   PublishCommitResponse,
-  TokenRow,
+  ListedToken,
   TokenScopes,
 } from '@cernanto/package-format';
 
@@ -61,7 +60,7 @@ export interface RegistryEndpoints {
  * through the config agent; a plane without the function, or none at
  * all, leaves the hosts at their defaults. */
 export interface RegistrySettingsReader {
-  invoke?(agentId: string, fn: string, args: unknown): Promise<unknown>;
+  callAgent?(agentId: string, fn: string, args: unknown): Promise<unknown>;
 }
 
 /** The two hosts: the install module's settings
@@ -73,9 +72,11 @@ export async function registryEndpoints(
   plane?: RegistrySettingsReader,
 ): Promise<RegistryEndpoints> {
   const read = async (key: string): Promise<string | undefined> => {
-    if (plane?.invoke === undefined) return undefined;
+    if (plane?.callAgent === undefined) return undefined;
     try {
-      const answer = (await plane.invoke('cernanto/config', 'getAt', key)) as { value?: unknown };
+      const answer = (await plane.callAgent('cernanto/config', 'getAt', key)) as {
+        value?: unknown;
+      };
       return typeof answer.value === 'string' && answer.value !== '' ? answer.value : undefined;
     } catch {
       return undefined;
@@ -222,9 +223,9 @@ export class RegistryClient {
     return tokenCreatedSchema.parse(await this.gate('POST', '/v1/tokens', input));
   }
 
-  async listTokens(): Promise<TokenRow[]> {
+  async listTokens(): Promise<ListedToken[]> {
     const body = (await this.gate('GET', '/v1/tokens')) as { tokens: unknown[] };
-    return body.tokens.map((row) => tokenRowSchema.parse(row));
+    return body.tokens.map((token) => listedTokenSchema.parse(token));
   }
 
   async revokeToken(tokenId: string): Promise<void> {
@@ -347,13 +348,13 @@ export function resolveInIndex(
       `no version of ${parsed.name} satisfies "${parsed.range}"${available === '' ? ' (every version is yanked)' : `; available: ${available}`}`,
     );
   }
-  const row = live.find((version) => version.version === picked);
-  if (row === undefined) refuse(`the index lost ${parsed.name}@${picked} mid-read; retry`);
+  const found = live.find((version) => version.version === picked);
+  if (found === undefined) refuse(`the index lost ${parsed.name}@${picked} mid-read; retry`);
   return {
     name: parsed.name,
     version: picked,
-    url: row.url,
-    packageDigest: row.packageDigest,
+    url: found.url,
+    packageDigest: found.packageDigest,
     ...(index.deprecated === undefined ? {} : { deprecated: index.deprecated }),
     yankedOnly: live.length === 0,
   };
@@ -516,22 +517,6 @@ export async function registryTokenLogin(
   return { publisherId: who.publisherId, login: who.login };
 }
 
-/** One line per hit, ranked: the search verb's rendering. */
-export function renderSearch(hits: PackagesSummary['packages']): string {
-  if (hits.length === 0) return 'no packages matched\n';
-  const nameWidth = Math.max('PACKAGE'.length, ...hits.map((row) => row.name.length));
-  const versionWidth = Math.max('LATEST'.length, ...hits.map((row) => row.latest.length));
-  const lines = [
-    `${'PACKAGE'.padEnd(nameWidth)}  ${'LATEST'.padEnd(versionWidth)}  ${'DOWNLOADS'.padStart(9)}  ${'STARS'.padStart(5)}  DESCRIPTION`,
-  ];
-  for (const row of hits) {
-    lines.push(
-      `${row.name.padEnd(nameWidth)}  ${row.latest.padEnd(versionWidth)}  ${String(row.downloads).padStart(9)}  ${String(row.stars).padStart(5)}  ${row.description ?? ''}`.trimEnd(),
-    );
-  }
-  return `${lines.join('\n')}\n`;
-}
-
 /** Why a package may not be published as it is: it carries no verified
  * stamp, the live proof a deploy gives, and the registry's card would
  * say so to everyone; nothing when it is stamped, or when the
@@ -616,15 +601,15 @@ export async function registryLines(
     `registry ${index.latest === undefined ? 'no version to deploy' : `latest ${index.latest}`}, ${String(downloads)} download${downloads === 1 ? '' : 's'}, ${String(stars)} star${stars === 1 ? '' : 's'}`,
   ];
   if (index.deprecated !== undefined) lines.push(`DEPRECATED: ${index.deprecated}`);
-  for (const row of index.versions.slice(-5).reverse()) {
+  for (const listed of index.versions.slice(-5).reverse()) {
     lines.push(
-      `  ${row.version}  ${dateTime(row.publishedAt)}${row.yanked === true ? '  YANKED' : ''}`,
+      `  ${listed.version}  ${dateTime(listed.publishedAt)}${listed.yanked === true ? '  YANKED' : ''}`,
     );
   }
   // What a deploy lands beside the version: its dependencies and the
   // interfaces it implements; the ones the registry cannot resolve must
   // already be on the plane.
-  const described = index.versions.find((row) => row.version === version);
+  const described = index.versions.find((one) => one.version === version);
   const needs = [
     ...(described?.uses ?? []),
     ...Object.keys(described?.usesContracts ?? {}),
@@ -648,6 +633,17 @@ export function registerRegistry(program: Command): Command {
   const registry = program
     .command('registry')
     .description('the registry: sign-in, tokens, namespaces, and your packages');
+  // A word the registry does not have is a usage error that names it;
+  // its search is every list's search, at the root.
+  registry.on('command:*', (operands: string[]) => {
+    const word = operands[0] ?? '';
+    const hint =
+      word === 'search' ? '; the registry is searched with: cernanto search registry <text>' : '';
+    process.stderr.write(
+      `error: unknown command '${word}'${hint}\nsee: cernanto registry --help\n`,
+    );
+    process.exit(2);
+  });
   registry
     .command('login')
     .option('--token-stdin', 'for CI: a registry token read from standard input, no browser')
@@ -759,21 +755,6 @@ export function registerRegistry(program: Command): Command {
     });
 
   registry
-    .command('search')
-    .argument('<query...>', 'free text; keywords are categories by convention')
-    .description('search the registry, client-side over the static package summary')
-    .action(async (query: string[]) => {
-      try {
-        const { client: registry } = await registryClient(false);
-        const summary = await registry.summary();
-        const hits = searchSummary(summary, query.join(' '));
-        process.stdout.write(renderSearch(hits));
-      } catch (error) {
-        fail(error);
-      }
-    });
-
-  registry
     .command('yank')
     .argument('<ref>', 'name@version to yank')
     .option('--reason <reason>', 'why')
@@ -833,9 +814,9 @@ export function registerRegistry(program: Command): Command {
     .action(async () => {
       try {
         const { client: registryApi } = await registryClient(true);
-        for (const row of await registryApi.listTokens()) {
+        for (const token of await registryApi.listTokens()) {
           process.stdout.write(
-            `${row.tokenId}  ${row.name}  created ${dateTime(row.createdAt)}${row.expiresAt === undefined ? '' : `  expires ${dateTime(row.expiresAt)}`}\n`,
+            `${token.tokenId}  ${token.name}  created ${dateTime(token.createdAt)}${token.expiresAt === undefined ? '' : `  expires ${dateTime(token.expiresAt)}`}\n`,
           );
         }
       } catch (error) {
@@ -877,9 +858,9 @@ export function registerRegistry(program: Command): Command {
     .action(async () => {
       try {
         const { client: registryApi } = await registryClient(true);
-        for (const row of await registryApi.listNamespaces()) {
+        for (const claimed of await registryApi.listNamespaces()) {
           process.stdout.write(
-            `${row.namespace}  owners ${String(row.owners.length)}  publishers ${String(row.publishers.length)}\n`,
+            `${claimed.namespace}  owners ${String(claimed.owners.length)}  publishers ${String(claimed.publishers.length)}\n`,
           );
         }
       } catch (error) {

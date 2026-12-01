@@ -1,13 +1,13 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
 import { compareVersions, pickVersion, searchSummary } from '@cernanto/package-format/browser';
-import type { PackageIndex, PackagesSummary, SummaryRow } from '@cernanto/package-format/browser';
+import type { PackageIndex, PackagesSummary, SummaryEntry } from '@cernanto/package-format/browser';
 
 import { isPlatform } from './agent.js';
 
 // The registry as a screen lists it. The registry's search is made by
 // its client over one static summary, by the ranking the client kit
-// holds, so this screen and `cernanto registry search` answer a text
+// holds, so this screen and `cernanto search registry` answer a text
 // alike. What is added here is what a plane's reader needs beside it:
 // the platform's own packages apart, since every plane already runs
 // them, and how a package stands on this plane.
@@ -19,12 +19,12 @@ import { isPlatform } from './agent.js';
  *
  * @param platform - Whether the platform's own packages are listed too.
  */
-export function listed(summary: PackagesSummary, text: string, platform = false): SummaryRow[] {
-  const rows =
+export function listed(summary: PackagesSummary, text: string, platform = false): SummaryEntry[] {
+  const entries =
     text.trim() === ''
       ? [...summary.packages].sort((a, b) => a.name.localeCompare(b.name))
       : searchSummary(summary, text);
-  return platform ? rows : rows.filter((row) => !isPlatform(row.name));
+  return platform ? entries : entries.filter((entry) => !isPlatform(entry.name));
 }
 
 /** How a package of the registry stands on a plane. */
@@ -37,19 +37,19 @@ export type Standing =
   | { state: 'own' };
 
 /**
- * How a package of the registry stands on a plane, by the row the plane
- * holds under its id: a row with the package's mark is an installed
- * package, a row without it an agent deployed from its source.
+ * How a package of the registry stands on a plane, by the entry the plane
+ * holds under its id: an entry with the package's mark is an installed
+ * package, an entry without it an agent deployed from its source.
  *
- * @param row - The plane's row of the id: undefined when it holds none, its package's mark when it carries one.
+ * @param entry - The plane's entry of the id: undefined when it holds none, its package's mark when it carries one.
  */
 export function standingOf(
   latest: string,
-  row: { package?: { version?: string | undefined } | undefined } | undefined,
+  entry: { package?: { version?: string | undefined } | undefined } | undefined,
 ): Standing {
-  if (row === undefined) return { state: 'absent' };
-  if (row.package === undefined) return { state: 'own' };
-  const version = row.package.version;
+  if (entry === undefined) return { state: 'absent' };
+  if (entry.package === undefined) return { state: 'own' };
+  const version = entry.package.version;
   return {
     state: 'installed',
     version,

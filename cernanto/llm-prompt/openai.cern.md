@@ -33,8 +33,8 @@ whose url is a data URL of the content type and the bytes, for
 `filename` the label or `document-N.pdf`; then the prompt as a `text`
 part. Without attachments the message content is the prompt string.
 `web` is refused in words before any request: an OpenAI-compatible
-chat endpoint does not browse, and a search runs on the harness
-engine. An endpoint whose own words say the key is no good ("invalid
+chat endpoint does not browse, and a search runs on the coding
+assistant's engine. An endpoint whose own words say the key is no good ("invalid
 api key", a 401, "unauthorized") fails the turn terminal, naming the
 engine, quoting the first line of what it said, and naming what heals
 it: `cernanto config cernanto/llm-prompt/openai token=<api key>`.
@@ -47,7 +47,7 @@ Mocks: cernanto/config
 The tests serve an OpenAI-compatible endpoint of their own on a
 loopback port for their duration, answering every chat completion with
 the number 42 under the one field the request's schema names, and hand its url to this agent as its setting `endpoint` and a model name as
-its `model` through a shadow of cernanto/config answering those names. The picture the tests carry is drawn by the tests themselves, a
+its `model` through a mock of cernanto/config answering those names. The picture the tests carry is drawn by the tests themselves, a
 PNG of a few hundred pixels showing the digits 42 in a large font on
 white, and the question of text asks for a number whose answer is 42.
 

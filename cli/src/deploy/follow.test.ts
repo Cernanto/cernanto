@@ -14,8 +14,8 @@ function fake(overrides: Partial<Record<keyof FollowClient, unknown>>): FollowCl
 test('a worker follow stays silent until go, narrates the run, and closes when it ends', async () => {
   // The follow is created before the ship: records buffer while the
   // deploy prints its own lines, go() takes over, and the run's own
-  // handler record ends the story with the verdict and the trace
-  // handle. An old generation's dying record is passed over.
+  // function record ends the story with the verdict and the trace
+  // handle. An old version's dying record is passed over.
   const at = '2026-08-21T10:00:00.000Z';
   const base = { agentId: 'news/monitor', callId: 'run_1', at };
   const oldTail = {
@@ -25,14 +25,14 @@ test('a worker follow stays silent until go, narrates the run, and closes when i
     at: '2026-08-21T09:59:59.000Z',
     kind: 'log' as const,
     level: 'info' as const,
-    message: 'the old generation still talking',
+    message: 'the old version still talking',
   };
   const begin = {
     ...base,
     seq: 0,
     kind: 'begin' as const,
-    of: 'handler' as const,
-    handler: 'run',
+    of: 'function' as const,
+    function: 'run',
   };
   const log = {
     ...base,
@@ -46,8 +46,8 @@ test('a worker follow stays silent until go, narrates the run, and closes when i
     ...base,
     seq: 0,
     at: '2026-08-21T10:00:05.000Z',
-    kind: 'handler' as const,
-    handler: 'run',
+    kind: 'function' as const,
+    function: 'run',
     input: undefined,
     output: undefined,
     durationMs: 5000,
@@ -88,7 +88,7 @@ test('a worker follow stays silent until go, narrates the run, and closes when i
     now: () => Date.parse(at),
   });
   await follow.opened;
-  emit?.(oldTail, ['09:59:59  the old generation still talking']);
+  emit?.(oldTail, ['09:59:59  the old version still talking']);
   emit?.(begin, rendered.begin);
   emit?.(log, rendered.log);
   assert.equal(out, '');
@@ -119,29 +119,35 @@ test('a worker follow closes on a run keyed by the controller, the escaped id wh
   // `worker:<env>:<agent>:p<port>`, and the run's call id is that key
   // escaped, with every `~` spelled out: the follow roots every record
   // on the first `~` (a linked module's call id is `<host>~<ordinal>`)
-  // and closes only when the handler record's call id is the root it
+  // and closes only when the function record's call id is the root it
   // claimed, so a `~` left in the key would root the run to a prefix of
   // itself and the follow would stay open.
   const callId = 'chain_report:20002:k-worker=003adev=003achain=002freport=003ap20002';
   const at = '2026-09-18T04:25:53.040Z';
   const base = { agentId: 'chain/report', callId, at };
-  const begin = { ...base, seq: 0, kind: 'begin' as const, of: 'handler' as const, handler: 'run' };
+  const begin = {
+    ...base,
+    seq: 0,
+    kind: 'begin' as const,
+    of: 'function' as const,
+    function: 'run',
+  };
   const linked = {
     agentId: 'chain/middle',
     callId: `${callId}~1`,
     seq: 0,
     at,
     kind: 'begin' as const,
-    of: 'handler' as const,
-    handler: 'compareFoundings',
+    of: 'function' as const,
+    function: 'compareFoundings',
     callerAgentId: 'chain/report',
   };
   const end = {
     ...base,
     seq: 0,
     at: '2026-09-18T04:26:15.724Z',
-    kind: 'handler' as const,
-    handler: 'run',
+    kind: 'function' as const,
+    function: 'run',
     input: {},
     durationMs: 22684,
   };
@@ -185,15 +191,15 @@ test("a worker follow reports a failed run with the run's own error", async () =
     ...base,
     seq: 0,
     kind: 'begin' as const,
-    of: 'handler' as const,
-    handler: 'run',
+    of: 'function' as const,
+    function: 'run',
   };
   const end = {
     ...base,
     seq: 0,
     at: '2026-08-21T10:00:02.000Z',
-    kind: 'handler' as const,
-    handler: 'run',
+    kind: 'function' as const,
+    function: 'run',
     input: undefined,
     error: 'the feed answered 500',
     durationMs: 2000,
@@ -247,8 +253,8 @@ test('a worker follow narrates every attempt of the run: the attempt tells two r
       seq: 0,
       at: began,
       kind: 'begin' as const,
-      of: 'handler' as const,
-      handler: 'run',
+      of: 'function' as const,
+      function: 'run',
     },
     {
       ...base,
@@ -261,7 +267,7 @@ test('a worker follow narrates every attempt of the run: the attempt tells two r
     },
   ];
   // The first attempt died with its process; the second begins the
-  // handler again, its sequence starting over, and answers.
+  // function again, its sequence starting over, and answers.
   const records = [
     ...attemptOf('att-1', '2026-08-21T10:00:00.000Z', '2026-08-21T10:00:01.000Z'),
     ...attemptOf('att-2', '2026-08-21T10:00:03.000Z', '2026-08-21T10:00:04.000Z'),
@@ -270,8 +276,8 @@ test('a worker follow narrates every attempt of the run: the attempt tells two r
       attemptId: 'att-2',
       seq: 0,
       at: '2026-08-21T10:00:05.000Z',
-      kind: 'handler' as const,
-      handler: 'run',
+      kind: 'function' as const,
+      function: 'run',
       durationMs: 2000,
     },
   ];
@@ -344,23 +350,23 @@ test("a follow opened after the ship claims the run that began from the deploy's
     seq: 0,
     at: '2026-08-21T09:40:00.000Z',
     kind: 'begin' as const,
-    of: 'handler' as const,
-    handler: 'run',
+    of: 'function' as const,
+    function: 'run',
   };
   const begin = {
     ...base,
     seq: 0,
     at: '2026-08-21T10:00:20.000Z',
     kind: 'begin' as const,
-    of: 'handler' as const,
-    handler: 'run',
+    of: 'function' as const,
+    function: 'run',
   };
   const end = {
     ...base,
     seq: 0,
     at: '2026-08-21T10:00:25.000Z',
-    kind: 'handler' as const,
-    handler: 'run',
+    kind: 'function' as const,
+    function: 'run',
     input: undefined,
     output: undefined,
     durationMs: 5000,

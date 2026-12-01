@@ -12,7 +12,7 @@ import {
   writeCernPackage,
 } from '@cernanto/package-format';
 
-import type { FleetAgentRowWire, TraceRecord } from '../gateway/types.gen.js';
+import type { ShipEntryWire, TraceRecord } from '../gateway/types.gen.js';
 import { asHome } from '../home.fixture.js';
 import { classifyTarget, deployAction, fetchIntoTree } from './deploy.js';
 import type { DeployPlane } from './deploy.js';
@@ -21,22 +21,22 @@ import type { FakePlane } from './plane.fixture.js';
 // The tables render this machine's time; the proof reads them in utc.
 process.env['TZ'] = 'UTC';
 
-const specOf = (name: string): string => `# ${name}\n\n\nDoes its thing.\n`;
+const sourceOf = (name: string): string => `# ${name}\n\n\nDoes its thing.\n`;
 
 function packageOf(name: string, type: 'task' | 'worker' = 'task', verifiedAt?: string): Buffer {
-  const spec = specOf(name);
+  const source = sourceOf(name);
   const contract = 'export declare function run(): Promise<void>;\n';
   return writeCernPackage({
     manifest: composePackageManifest({
       name,
       version: '1.2.0',
       type,
-      spec,
+      source,
       contract,
-      handlers: ['run'],
+      functions: ['run'],
       provenance: verifiedAt === undefined ? {} : { verified: { at: verifiedAt } },
     }),
-    spec,
+    source,
     contract,
     code: { 'index.ts': Buffer.from('export async function run() {}\n') },
     tests: {},
@@ -46,17 +46,17 @@ function packageOf(name: string, type: 'task' | 'worker' = 'task', verifiedAt?: 
   });
 }
 
-/** The plane a deploy asks, over the compile fixture: the fleet's rows
+/** The plane a deploy asks, over the compile fixture: the plane's entries
  * and a call's read beside it. */
 function planeOf(script: Parameters<typeof fakeCompileClient>[0]): DeployPlane {
   return {
     ...fakeCompileClient(script),
-    rows: () => Promise.resolve([]),
+    entries: () => Promise.resolve([]),
     call: (callId: string) => Promise.resolve({ call: { callId }, records: [], calls: [] }),
   } as unknown as DeployPlane;
 }
 
-/** The plane a deploy asks, with the fleet a landing leaves: an entry
+/** The plane a deploy asks, with the plane's agents a landing leaves: an entry
  * per landed package, composed from its manifest as the plane composes
  * it. */
 function landingPlaneOf(script: Parameters<typeof fakeCompileClient>[0]): {
@@ -64,7 +64,7 @@ function landingPlaneOf(script: Parameters<typeof fakeCompileClient>[0]): {
   fake: FakePlane;
 } {
   const fake = fakeCompileClient(script);
-  const rows = (): Promise<FleetAgentRowWire[]> =>
+  const entries = (): Promise<ShipEntryWire[]> =>
     Promise.resolve(
       fake.landings.flatMap(({ body }) => {
         const targets = body.targets ?? (body.target === undefined ? [] : [body.target]);
@@ -76,8 +76,8 @@ function landingPlaneOf(script: Parameters<typeof fakeCompileClient>[0]): {
           return [
             {
               agentId: manifest.name,
-              artifact: target,
-              handlers: manifest.handlers,
+              digest: target,
+              functions: manifest.functions,
               uses: Object.keys(manifest.uses),
               type: manifest.type,
               ...(contract === undefined ? {} : { contract }),
@@ -89,19 +89,19 @@ function landingPlaneOf(script: Parameters<typeof fakeCompileClient>[0]): {
     );
   const plane = {
     ...fake,
-    rows,
+    entries,
     call: (callId: string) => Promise.resolve({ call: { callId }, records: [], calls: [] }),
   } as unknown as DeployPlane;
   return { plane, fake };
 }
 
 /** A workspace with one agent whose verified package is current for
- * its spec, so a deploy lands it as it is. */
+ * its source, so a deploy lands it as it is. */
 function workspaceWithCurrent(agentId: string): string {
   const root = mkdtempSync(join(tmpdir(), 'deploy-landed-'));
   const [folder, name] = agentId.split('/') as [string, string];
   mkdirSync(join(root, folder, '.cern'), { recursive: true });
-  writeFileSync(join(root, folder, `${name}.cern.md`), specOf(agentId));
+  writeFileSync(join(root, folder, `${name}.cern.md`), sourceOf(agentId));
   writeFileSync(
     join(root, folder, '.cern', `${name}.cern`),
     packageOf(agentId, 'task', '2026-08-21T10:00:00Z'),
@@ -118,7 +118,7 @@ test("a deploy target is the workspace's own agent, a registry reference, or a p
     kind: 'own',
     agentId: 'ops/greeter',
   });
-  // A version makes a registry reference; a plain id with no spec here
+  // A version makes a registry reference; a plain id with no source here
   // is looked up in the registry too (local first, then the registry).
   assert.deepEqual(classifyTarget('acme/mailer@^2', root), {
     kind: 'registry',
@@ -145,12 +145,12 @@ test("a package file is kept in the workspace root's .cern folder and named; one
   assert.ok(existsSync(kept));
   assert.equal(readFileSync(kept).toString('hex'), readFileSync(file).toString('hex'));
   assert.match(lines.join(''), /^acme\/mailer 1\.2\.0 from .*mailer\.cern, kept at /);
-  // An id with a spec in this workspace has one road, its spec.
+  // An id with a source in this workspace has one road, its source.
   mkdirSync(join(root, 'acme'), { recursive: true });
   writeFileSync(join(root, 'acme', 'mailer.cern.md'), '# Mailer\n');
   await assert.rejects(
     fetchIntoTree({ kind: 'file', path: file }, root, () => undefined),
-    /acme\/mailer already exists here as your local agent \(its spec is in this workspace\); deploy it from the spec: cernanto deploy acme\/mailer/,
+    /acme\/mailer already exists here as your local agent \(its source is in this workspace\); deploy it from the source: cernanto deploy acme\/mailer/,
   );
 });
 
@@ -160,7 +160,7 @@ test("a foreign package has a file of its own: two agents never share one, and a
   // A local agent at the root, whose package lives in the root's .cern
   // folder beside the foreign ones.
   mkdirSync(join(root, '.cern'), { recursive: true });
-  writeFileSync(join(root, 'acme-tool.cern.md'), specOf('acme-tool'));
+  writeFileSync(join(root, 'acme-tool.cern.md'), sourceOf('acme-tool'));
   const local = packageOf('acme-tool');
   writeFileSync(join(root, '.cern', 'acme-tool.cern'), local);
   for (const name of ['acme/tool', 'a/b-c', 'a-b/c']) {
@@ -176,7 +176,7 @@ test("a foreign package has a file of its own: two agents never share one, and a
   for (const kept of ['acme--tool.cern', 'a--b-c.cern', 'a-b--c.cern']) {
     assert.ok(existsSync(join(root, '.cern', kept)), kept);
   }
-  // A spec at the root that owns the very file is told so, in words.
+  // A source at the root that owns the very file is told so, in words.
   writeFileSync(join(root, 'acme--mailer.cern.md'), '# Mailer\n');
   const mailer = join(shared, 'mailer.cern');
   writeFileSync(mailer, packageOf('acme/mailer'));
@@ -189,7 +189,7 @@ test("a foreign package has a file of its own: two agents never share one, and a
 test('a deploy from a home folder is refused before the plane is asked or a file is kept', async () => {
   const home = mkdtempSync(join(tmpdir(), 'deploy-home-'));
   mkdirSync(join(home, 'examples', '.cern'), { recursive: true });
-  writeFileSync(join(home, 'examples', 'counter.cern.md'), specOf('counter'));
+  writeFileSync(join(home, 'examples', 'counter.cern.md'), sourceOf('counter'));
   writeFileSync(join(home, 'examples', '.cern', 'counter.cern'), packageOf('examples/counter'));
   const shared = mkdtempSync(join(tmpdir(), 'deploy-shared-'));
   const file = join(shared, 'mailer.cern');
@@ -207,7 +207,7 @@ test('a deploy from a home folder is refused before the plane is asked or a file
   ) as unknown as DeployPlane;
   const seams = { agentsRoot: home, client };
   await asHome(home, async () => {
-    // An agent of the folder by its id, a page run again from nothing,
+    // An agent of the folder by its id, a source run again from nothing,
     // the folder whole, and a package to keep: none is read or kept.
     for (const [targets, flags] of [
       [['examples/counter'], {}],
@@ -233,11 +233,11 @@ test('a flag for the compiler is refused on a package before anything is fetched
   writeFileSync(file, packageOf('acme/external'));
   await assert.rejects(
     deployAction([file], { dryRun: true }, { agentsRoot: root }),
-    /--dry-run applies to an agent compiled from its spec; .*external\.cern is a package and lands as it is: deploy it without --dry-run/,
+    /--dry-run applies to an agent compiled from its source; .*external\.cern is a package and lands as it is: deploy it without --dry-run/,
   );
   await assert.rejects(
     deployAction(['acme/mailer@^2'], { recompile: true, newContract: true }, { agentsRoot: root }),
-    /--recompile, --new-contract apply to an agent compiled from its spec; acme\/mailer@\^2 is a package/,
+    /--recompile, --new-contract apply to an agent compiled from its source; acme\/mailer@\^2 is a package/,
   );
   assert.ok(!existsSync(join(root, '.cern')), 'the workspace is as it was');
 });
@@ -245,7 +245,7 @@ test('a flag for the compiler is refused on a package before anything is fetched
 test("under -o json the output is the one document, and the deploy's lines ride the error stream", async () => {
   const root = mkdtempSync(join(tmpdir(), 'deploy-json-'));
   mkdirSync(join(root, 'ops'), { recursive: true });
-  writeFileSync(join(root, 'ops', 'greeter.cern.md'), specOf('ops/greeter'));
+  writeFileSync(join(root, 'ops', 'greeter.cern.md'), sourceOf('ops/greeter'));
   const run = async (output: string | undefined): Promise<{ out: string; err: string }> => {
     const out: string[] = [];
     const err: string[] = [];
@@ -257,16 +257,16 @@ test("under -o json the output is the one document, and the deploy's lines ride 
         agentsRoot: root,
         stdout: (text) => out.push(text),
         stderr: (text) => err.push(text),
-        coder: () => Promise.resolve(),
+        assistant: () => Promise.resolve(),
         asks: {},
       },
     );
     return { out: out.join(''), err: err.join('') };
   };
   const json = await run('json');
-  const report = JSON.parse(json.out) as { status: string; rows: { agentId: string }[] };
+  const report = JSON.parse(json.out) as { status: string; entries: { agentId: string }[] };
   assert.equal(report.status, 'ok');
-  assert.equal(report.rows[0]?.agentId, 'ops/greeter');
+  assert.equal(report.entries[0]?.agentId, 'ops/greeter');
   assert.match(json.err, /ops\/greeter: no package in the tree; compiling it/);
   assert.match(json.err, /deployed ops\/greeter: sha256:abc/);
   // A person's deploy reads the same lines on the output.
@@ -286,7 +286,7 @@ test('a package that lands as it is ends as a compiled one does: its deployed li
       agentsRoot: root,
       stdout: (text) => out.push(text),
       stderr: (text) => err.push(text),
-      coder: () => Promise.resolve(),
+      assistant: () => Promise.resolve(),
       asks: {},
     });
     assert.equal(fake.submitted.length, 0, 'a landing compiles nothing');
@@ -328,7 +328,7 @@ test('a deploy that names no agent lands the workspace and ends on its landed li
       agentsRoot: root,
       stdout: (text) => out.push(text),
       stderr: () => undefined,
-      coder: () => Promise.resolve(),
+      assistant: () => Promise.resolve(),
       asks: {},
     },
   );
@@ -341,7 +341,7 @@ test('a deploy that names no agent lands the workspace and ends on its landed li
 
 test('one deploy ends once for everything it shipped: the landed agent, then the compiled one', async () => {
   const root = workspaceWithCurrent('ops/echo');
-  writeFileSync(join(root, 'ops', 'greeter.cern.md'), specOf('ops/greeter'));
+  writeFileSync(join(root, 'ops', 'greeter.cern.md'), sourceOf('ops/greeter'));
   const { plane, fake } = landingPlaneOf({
     callId: 'inv-mixed',
     doneAfter: 1,
@@ -356,7 +356,7 @@ test('one deploy ends once for everything it shipped: the landed agent, then the
       agentsRoot: root,
       stdout: (text) => out.push(text),
       stderr: () => undefined,
-      coder: () => Promise.resolve(),
+      assistant: () => Promise.resolve(),
       asks: {},
     },
   );
@@ -378,7 +378,7 @@ test('one deploy ends once for everything it shipped: the landed agent, then the
 test('a dry run ends at its plan: nothing is said of a ship', async () => {
   const root = mkdtempSync(join(tmpdir(), 'deploy-plan-'));
   mkdirSync(join(root, 'ops'), { recursive: true });
-  writeFileSync(join(root, 'ops', 'greeter.cern.md'), specOf('ops/greeter'));
+  writeFileSync(join(root, 'ops', 'greeter.cern.md'), sourceOf('ops/greeter'));
   // A planned agent reads as compiled and ships nothing.
   const fake = fakeCompileClient({
     callId: 'inv-plan',
@@ -394,7 +394,7 @@ test('a dry run ends at its plan: nothing is said of a ship', async () => {
           costUsd: 0,
         },
       ],
-      rows: [],
+      entries: [],
     }),
   });
   const out: string[] = [];
@@ -402,32 +402,32 @@ test('a dry run ends at its plan: nothing is said of a ship', async () => {
     ['ops/greeter'],
     { dryRun: true },
     {
-      client: { ...fake, rows: () => Promise.resolve([]) } as unknown as DeployPlane,
+      client: { ...fake, entries: () => Promise.resolve([]) } as unknown as DeployPlane,
       agentsRoot: root,
       stdout: (text) => out.push(text),
       stderr: () => undefined,
-      coder: () => Promise.resolve(),
+      assistant: () => Promise.resolve(),
       asks: {},
     },
   );
   const said = out.join('');
   assert.equal(fake.submitted.length, 1);
   assert.equal(fake.landings.length, 0, 'a dry run lands nothing');
-  assert.doesNotMatch(said, /prepared module|nothing joined the fleet|deployed /);
+  assert.doesNotMatch(said, /prepared module|nothing joined the plane|deployed /);
 });
 
 test('--follow follows a worker whose current package lands with no compile', async () => {
   const root = mkdtempSync(join(tmpdir(), 'deploy-follow-'));
   mkdirSync(join(root, 'jobs', '.cern'), { recursive: true });
-  writeFileSync(join(root, 'jobs', 'tick.cern.md'), specOf('jobs/tick'));
+  writeFileSync(join(root, 'jobs', 'tick.cern.md'), sourceOf('jobs/tick'));
   writeFileSync(join(root, 'jobs', '.cern', 'tick.cern'), packageOf('jobs/tick', 'worker'));
   // The run the landing starts: its begin and its end, as the stream
   // delivers them.
   const at = new Date().toISOString();
   const base = { agentId: 'jobs/tick', callId: 'jobs_tick:20002:k-run', at };
   const stream = [
-    { ...base, seq: 0, kind: 'begin', of: 'handler', handler: 'run' },
-    { ...base, seq: 0, kind: 'handler', handler: 'run', durationMs: 5 },
+    { ...base, seq: 0, kind: 'begin', of: 'function', function: 'run' },
+    { ...base, seq: 0, kind: 'function', function: 'run', durationMs: 5 },
   ] as unknown as TraceRecord[];
   const client = planeOf({ callId: 'inv-follow', doneAfter: 1, stream });
   const out: string[] = [];
@@ -440,7 +440,7 @@ test('--follow follows a worker whose current package lands with no compile', as
       agentsRoot: root,
       stdout: (text) => out.push(text),
       stderr: () => undefined,
-      coder: () => Promise.resolve(),
+      assistant: () => Promise.resolve(),
       asks: {},
       exit: (code) => exits.push(code),
     },
@@ -457,7 +457,7 @@ test('--follow follows a worker whose current package lands with no compile', as
 test('--follow of a worker whose traces are off says so and waits for no run it cannot see', async () => {
   const root = mkdtempSync(join(tmpdir(), 'deploy-follow-'));
   mkdirSync(join(root, 'jobs', '.cern'), { recursive: true });
-  writeFileSync(join(root, 'jobs', 'tick.cern.md'), specOf('jobs/tick'));
+  writeFileSync(join(root, 'jobs', 'tick.cern.md'), sourceOf('jobs/tick'));
   writeFileSync(join(root, 'jobs', '.cern', 'tick.cern'), packageOf('jobs/tick', 'worker'));
   // The plane tells no record of the worker: its traces are off.
   const client = {
@@ -475,7 +475,7 @@ test('--follow of a worker whose traces are off says so and waits for no run it 
       agentsRoot: root,
       stdout: (text) => out.push(text),
       stderr: () => undefined,
-      coder: () => Promise.resolve(),
+      assistant: () => Promise.resolve(),
       asks: {},
       exit: (code) => exits.push(code),
     },
@@ -490,23 +490,23 @@ test('--follow of a worker whose traces are off says so and waits for no run it 
   assert.deepEqual(exits, [], 'no followed run ended the process: the deploy ends by itself');
 });
 
-test("a named worker's deploy runs its program again when its row did not roll, and --follow follows that run", async () => {
+test("a named worker's deploy runs its program again when its agent did not roll, and --follow follows that run", async () => {
   const root = mkdtempSync(join(tmpdir(), 'deploy-follow-'));
   mkdirSync(join(root, 'jobs', '.cern'), { recursive: true });
-  writeFileSync(join(root, 'jobs', 'tick.cern.md'), specOf('jobs/tick'));
+  writeFileSync(join(root, 'jobs', 'tick.cern.md'), sourceOf('jobs/tick'));
   writeFileSync(join(root, 'jobs', '.cern', 'tick.cern'), packageOf('jobs/tick', 'worker'));
   const at = new Date().toISOString();
   const base = { agentId: 'jobs/tick', callId: 'jobs_tick:20003:k-run', at };
   const stream = [
-    { ...base, seq: 0, kind: 'begin', of: 'handler', handler: 'run' },
-    { ...base, seq: 0, kind: 'handler', handler: 'run', durationMs: 5 },
+    { ...base, seq: 0, kind: 'begin', of: 'function', function: 'run' },
+    { ...base, seq: 0, kind: 'function', function: 'run', durationMs: 5 },
   ] as unknown as TraceRecord[];
   const started: string[] = [];
   const client = {
     ...planeOf({ callId: 'inv-follow-2', doneAfter: 1, stream }),
-    // The fleet does not move: the package landed as it was, and the
+    // The plane's agents do not move: the package landed as it was, and the
     // worker's program had ended.
-    generations: () => Promise.resolve([{ agentId: 'jobs/tick', gen: 1 }]),
+    versions: () => Promise.resolve([{ agentId: 'jobs/tick', version: 1 }]),
     agentStart: (agentId: string) => {
       started.push(agentId);
       return Promise.resolve({});
@@ -522,7 +522,7 @@ test("a named worker's deploy runs its program again when its row did not roll, 
       agentsRoot: root,
       stdout: (text) => out.push(text),
       stderr: () => undefined,
-      coder: () => Promise.resolve(),
+      assistant: () => Promise.resolve(),
       asks: {},
       exit: (code) => exits.push(code),
     },

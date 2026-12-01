@@ -2,12 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // The card's reader: an agent's contract (the certified declaration on
-// its fleet row) read into its functions, what each takes and answers,
+// its entry) read into its functions, what each takes and answers,
 // and every type in plain words (text, number, yes or no, one of, a
 // list, fields). The cli renders a card from it and reads a call's
 // arguments by it; the web UI lays a form out from it. The parser is
 // line-oriented over tsc's declaration emission, the one producer of
-// every fleet contract; a type it cannot translate keeps its own text.
+// every contract on a plane; a type it cannot translate keeps its own text.
 // It reads a form's layout and nothing that has to be right: it stops
 // at three levels of a type, so what is secret is never its to say.
 
@@ -39,7 +39,7 @@ export interface DeclaredAlias {
 
 export type Declared = DeclaredInterface | DeclaredAlias;
 
-/** One parameter of a handler, as its declaration names and types it. */
+/** One parameter of a function, as its declaration names and types it. */
 export interface ParameterView {
   name: string;
   /** The type text as written; empty when the declaration gives none. */
@@ -54,9 +54,9 @@ export interface ParameterReading extends ParameterView {
   plain: PlainType;
 }
 
-export interface HandlerView {
+export interface FunctionView {
   name: string;
-  /** The parameters in order, as declared; none for a handler that takes nothing. */
+  /** The parameters in order, as declared; none for a function that takes nothing. */
   parameters: ParameterView[];
   /** Set where the plane serves the function and the contract declares
    * no function of its name (a constant of a function type, say): what
@@ -68,7 +68,7 @@ export interface HandlerView {
 }
 
 export interface ParsedContract {
-  handlers: HandlerView[];
+  functions: FunctionView[];
   declared: Map<string, Declared>;
 }
 
@@ -224,7 +224,7 @@ export function docSections(lines: string[]): { description: string[]; returns: 
   return { description, returns };
 }
 
-/** Collects a JSDoc block starting at index; answers the block and
+/** Collects a JSDoc block starting at index; answers its lines and
  * the index after it. */
 function collectDoc(lines: string[], start: number): { block: string[]; next: number } {
   const block: string[] = [];
@@ -439,7 +439,7 @@ function sidesOf(type: string): string[] {
 
 /** Whether a signature answers a promise, as the runtime reads it: its
  * own return type is a `Promise` or a `PromiseLike`, or a union with
- * one. Such a function is a handler over the wire; any other is a
+ * one. Such a function is called over the wire; any other is a
  * helper, whatever its parameters hold. Only a signature whose
  * parameters the scan cannot delimit is read by its words. */
 function answersPromise(signature: string): boolean {
@@ -525,9 +525,9 @@ export function functionParameters(
     contract,
     served !== undefined && served.length > 0 ? served : undefined,
   );
-  const handler = parsed.handlers.find((candidate) => candidate.name === name);
-  if (handler === undefined || handler.unread === true) return undefined;
-  return handler.parameters.map((parameter) => ({
+  const fn = parsed.functions.find((candidate) => candidate.name === name);
+  if (fn === undefined || fn.unread === true) return undefined;
+  return fn.parameters.map((parameter) => ({
     ...parameter,
     plain: plainParameter(parameter, parsed.declared),
   }));
@@ -571,9 +571,9 @@ function constantFunction(declarator: string): { name: string; text: string } | 
 
 /** Parses a contract declaration file: every exported function,
  * declared as one or as a constant of a function type, and every
- * exported interface and type alias. The handlers are the functions
- * `served` names, when the plane names them; else the functions that
- * answer a promise. */
+ * exported interface and type alias. The agent's functions are the ones
+ * `served` names, when the plane names them; else the ones that answer
+ * a promise. */
 export function parseContract(dts: string, served?: readonly string[]): ParsedContract {
   const lines = dts.split('\n');
   const scan = blankedLines(lines);
@@ -680,15 +680,15 @@ export function parseContract(dts: string, served?: readonly string[]): ParsedCo
     if (trimmed !== '') pendingDoc = [];
     i++;
   }
-  // What the plane serves is a handler, and nothing else is. Where the
-  // plane names none, a handler answers a promise: a synchronous
+  // What the plane serves is a function, and nothing else is. Where the
+  // plane names none, a function answers a promise: a synchronous
   // declared function is a helper consumers call directly.
   const serves = (name: string, promise: boolean): boolean =>
     served === undefined ? promise : served.includes(name);
-  const handlers: HandlerView[] = [];
+  const functions: FunctionView[] = [];
   for (const [name, { text, promise }] of declaredFunctions) {
     if (!serves(name, promise)) continue;
-    handlers.push({
+    functions.push({
       name,
       parameters: parametersOf(text),
       resultType: awaitedResult(text),
@@ -699,10 +699,10 @@ export function parseContract(dts: string, served?: readonly string[]): ParsedCo
   // of is listed by its name alone, and marked: what it takes is not
   // read.
   for (const name of served ?? []) {
-    if (handlers.some((handler) => handler.name === name)) continue;
-    handlers.push({ name, parameters: [], unread: true, resultType: 'unknown', doc: [] });
+    if (functions.some((fn) => fn.name === name)) continue;
+    functions.push({ name, parameters: [], unread: true, resultType: 'unknown', doc: [] });
   }
-  return { handlers, declared };
+  return { functions, declared };
 }
 
 /** Splits a type text at top-level occurrences of the separator. */
@@ -908,15 +908,15 @@ export function plainParameter(
   return plainTypeOf(type === '' ? 'unknown' : type, declared, [], 0);
 }
 
-/** The fields of a handler whose one parameter is a record (the
+/** The fields of a function whose one parameter is a record (the
  * input is one thing, a mail, a request, a document); undefined for
  * every other parameter list. */
 export function recordParameter(
-  handler: HandlerView,
+  fn: FunctionView,
   declared: Map<string, Declared>,
 ): { kind: 'fields'; fields: PlainField[] } | undefined {
-  const [only] = handler.parameters;
-  if (handler.parameters.length !== 1 || only === undefined || only.rest) return undefined;
+  const [only] = fn.parameters;
+  if (fn.parameters.length !== 1 || only === undefined || only.rest) return undefined;
   const plain = plainParameter(only, declared);
   return plain.kind === 'fields' ? plain : undefined;
 }
@@ -945,14 +945,11 @@ function paramDocs(lines: string[]): Map<string, string[]> {
   return docs;
 }
 
-/** A handler's parameters as fields to render: each by its name, its
+/** A function's parameters as fields to render: each by its name, its
  * plain type and the words its `@param` line gives it. */
-export function parameterFields(
-  handler: HandlerView,
-  declared: Map<string, Declared>,
-): PlainField[] {
-  const docs = paramDocs(handler.doc);
-  return handler.parameters.map((parameter) => ({
+export function parameterFields(fn: FunctionView, declared: Map<string, Declared>): PlainField[] {
+  const docs = paramDocs(fn.doc);
+  return fn.parameters.map((parameter) => ({
     name: parameter.rest ? `...${parameter.name}` : parameter.name,
     optional: parameter.optional,
     type: plainParameter(parameter, declared),

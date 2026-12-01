@@ -13,16 +13,16 @@
 
 import { failureForRecord } from '../language/errors.js';
 import { serviceNameOf } from '../language/naming.js';
-import { END_LIFE_HANDLER, LIFE_HANDLER } from '../language/program.js';
-import { substrate } from './connection.js';
+import { END_LIFE_FUNCTION, LIFE_FUNCTION } from '../language/program.js';
+import { planeStore } from './connection.js';
 import type { CallEnvelope } from './envelope.js';
 import { endLife, lifeOf } from './lives.js';
-import { isLifeId } from './substrate.js';
+import { isLifeId } from './store.js';
 import type { PostedCall } from './units.js';
 
 /** Whether a request asks one of the life words. */
-export function asksLifeWord(handler: string): boolean {
-  return handler === LIFE_HANDLER || handler === END_LIFE_HANDLER;
+export function asksLifeWord(functionName: string): boolean {
+  return functionName === LIFE_FUNCTION || functionName === END_LIFE_FUNCTION;
 }
 
 /** Answers a life word in the post's own answer. */
@@ -34,7 +34,7 @@ export async function serveLifeWord(posted: PostedCall, envelope: CallEnvelope):
       outcome: {
         error: {
           kind: 'contract-violation',
-          message: `${envelope.handler} takes the agent as {agentId}`,
+          message: `${envelope.function} takes the agent as {agentId}`,
         },
       },
     });
@@ -42,8 +42,8 @@ export async function serveLifeWord(posted: PostedCall, envelope: CallEnvelope):
   }
   const service = serviceNameOf(agentId);
   try {
-    const handles = await substrate();
-    if (envelope.handler === LIFE_HANDLER) {
+    const handles = await planeStore();
+    if (envelope.function === LIFE_FUNCTION) {
       // The lives to end: one id, or a list of them.
       const asked = Array.isArray(args?.ending) ? (args.ending as unknown[]) : [args?.ending];
       const ending = asked.filter((life): life is string => isLifeId(life));
@@ -56,7 +56,7 @@ export async function serveLifeWord(posted: PostedCall, envelope: CallEnvelope):
         outcome: {
           error: {
             kind: 'contract-violation',
-            message: `${END_LIFE_HANDLER} takes {agentId, life}`,
+            message: `${END_LIFE_FUNCTION} takes {agentId, life}`,
           },
         },
       });
@@ -68,7 +68,7 @@ export async function serveLifeWord(posted: PostedCall, envelope: CallEnvelope):
       outcome: {
         error: {
           kind: 'retryable',
-          message: `the life of ${agentId} could not be ${envelope.handler === LIFE_HANDLER ? 'read' : 'ended'}: ${failureForRecord(error).error}`,
+          message: `the life of ${agentId} could not be ${envelope.function === LIFE_FUNCTION ? 'read' : 'ended'}: ${failureForRecord(error).error}`,
         },
       },
     });

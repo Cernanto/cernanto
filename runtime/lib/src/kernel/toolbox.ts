@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
 
-// The toolbox of a coder's shell, made in one place: a folder that is
+// The toolbox of a coding assistant's shell, made in one place: a folder that is
 // the shell's whole `PATH`, holding the programs of a list and nothing
 // else. It goes by what is there. Where the system's own folders hold
 // the programs, the toolbox is a folder of links to them. Where they
@@ -30,7 +30,7 @@ import { delimiter, dirname, join } from 'node:path';
 
 /** What a toolbox answers. */
 export interface Toolbox {
-  /** The `PATH` value a vendor's shell is handed: the real path of the
+  /** The `PATH` value a coding assistant's shell is handed: the real path of the
    * folder the programs stand in. */
   path: string;
   /** The programs of the list it holds, in the list's order. */
@@ -58,7 +58,7 @@ const USUAL_INSTALL = 'C:\\Program Files\\Git';
 const FSTAB = 'none / cygdrive binary,posix=0,noacl,user 0 0\n';
 
 /** The toolbox for a list of programs in a folder, made when absent
- * and kept current: asked for at every turn of a coder, by several
+ * and kept current: asked for at every turn of a coding assistant, by several
  * turns at once, so making it is idempotent, and several calls that
  * make it at the same moment each answer it whole. */
 export function makeToolbox(

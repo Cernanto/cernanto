@@ -2,7 +2,7 @@
 
 Uses:
 
-- connectors/chat
+- interfaces/chat
 - examples/workflows/helpdesk
 - examples/workflows/refund-desk
 - examples/workflows/order-status

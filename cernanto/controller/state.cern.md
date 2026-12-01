@@ -5,12 +5,12 @@ Type: module
 Uses: cernanto/documents, cernanto/packages
 
 Keep the plane's state, four records of this module's own among the
-plane's records, under the family `controller`: the fleet, the ports,
+plane's records, under the family `controller`: the agents record, the ports,
 the plane's record and the events. Read a record by key. Write one
 compare-and-set, against the exact text that was read. Mutate one
 under a decision applied afresh each round until the write lands.
-Append a note to the events. When a write of the fleet stops naming a
-package, ask the warehouse (cernanto/packages) to remove that package.
+Append a note to the events. When a write of the agents record stops naming a
+package, ask the packages agent (cernanto/packages) to remove that package.
 
 Every record is JSON text, read and written whole through
 cernanto/documents under the documents' compare-and-set discipline:
@@ -18,7 +18,7 @@ one attempt against the exact text a write rests on, null meaning the
 record does not exist. THE BINDING: cernanto/documents is bound with no
 name, so the plane binds its implementor, once at the first call and
 kept for the life of the process. A key as the controller's modules name it
-(`fleet`, `ports`, `plane`, `events`) is the record `controller/<the
+(`agents`, `ports`, `plane`, `events`) is the record `controller/<the
 key>`. Export three verbs every module of the controller goes through:
 reading a record by key (null when never written or removed); swapping
 it against the exact text read (null to say it must not exist yet,
@@ -34,43 +34,43 @@ failure in its words.
 Export the shape of each record as a type, spelled exactly; a field
 not named here rides untouched.
 
-The fleet, the record `fleet`: `{version: 1, deleting? (a boolean),
-bindings?, env?, agents: [], generations: [], ending?, removing?,
+The agents record, the record `agents`: `{version: 1, deleting? (a boolean),
+bindings?, env?, agents: [], versions: [], ending?, removing?,
 status?}`.
 `ending` is THE LIVES TO END, `[{agentId, life}]`: the lives of the
 agents deleted whose traces and journals the plane has yet to remove.
 `removing` is THE REMOVALS, `[{digest, claimed? (a boolean), at? (a
 number, the moment of the claim in milliseconds), by? (text, the token
 of the step that holds the claim), commit? (a number or null, the
-number of the package's commit the claim removes, as the warehouse
-answers it)}]`: the packages the fleet no longer names, on their way
-out of the warehouse (A package's end).
-`agents` rows are
-the certified rows exactly as shipped: `{agentId (text), artifact
+number of the package's commit the claim removes, as the packages agent
+answers it)}]`: the packages the agents record no longer names, on their way
+out of the plane's packages (A package's end).
+`agents` entries are
+the certified entries exactly as shipped: `{agentId (text), digest
 (text), type? ('service'|'task'|'job'|'worker'|'interface'|'module';
-absent means a service), handlers (a list of text), uses (a list of
+absent means a service), functions (a list of text), uses (a list of
 text), links? (a list of agent ids), verified? ({at}), package? (any
-value), contract? (text), specSha? (text), usesContracts? (a map of
-agent ids to sha256 hex), implements? (a list of `{id, contractSha}`),
+value), contract? (text), sourceHash? (text), usesContracts? (a map of
+agent ids to sha256 hex), implements? (a list of `{id, contractHash}`),
 contractCompatibleWith? (a list of sha256 hex), staging? (a boolean),
-built?, run? (a whole number, one more for every start the
+compiled?, run? (a whole number, one more for every start the
 operator asks; absent reads as zero), form? ('test'|'tester'|'standalone'), testOf?
-(text), owner? (text), testerArtifact? (text), composition? (a map of
-module agent ids to artifact digests, the modules the row's
-generations link, pinned at the row's ship), life? (text, THE LIFE:
+(text), owner? (text), testerDigest? (text), composition? (a map of
+module agent ids to package digests, the modules the agent's
+versions link, pinned at the entry's ship), life? (text, THE LIFE:
 the one span of the agent's deployment, from its admission to its
-delete, kept through every ship that replaces the row), lives? (a map
+delete, kept through every ship that replaces the entry), lives? (a map
 of module agent ids to their lives, pinned with the composition)}`.
-`generations` rows are `{agentId (text), gen (a number), port (a
-number), artifact (text), status ('pending'|'active'|'draining'),
+`versions` entries are `{agentId (text), version (a number), port (a
+number), digest (text), status ('pending'|'active'|'draining'),
 config? (text, a sha256 hex), worker? (a boolean), started? (a
 boolean), runHandle? (text, a started worker's run handle), run? (a
 number), finished? (a boolean, a worker whose run is over),
-composition? (a map of module agent ids to artifact digests), life?
+composition? (a map of module agent ids to package digests), life?
 (text, the life it runs under), lives? (a map of module agent ids to
-their lives), image? (text), slots? (a number),
-createdAt (text, ISO)}`: a port-addressed immutable snapshot of one
-agent, keeping what it was born with whatever the rows say by now. `status` is `{conditions: [{type, status
+their lives), release? (text), slots? (a number),
+createdAt (text, ISO)}`: a port-addressed immutable version of one
+agent, keeping what it was born with whatever the `agents` entries say by now. `status` is `{conditions: [{type, status
 ('True'|'False'), reason, message}], agentCount (a number),
 activeAgents (a number)}`. `env` and `bindings` ride untouched through
 every write here, `bindings` as `{accounts: {<name>: any value}}` when
@@ -81,7 +81,7 @@ The ports, the record `ports`: `{version: 1, cursor}`, starting at
 taken.
 
 The plane's record, `plane`: `{version: 1, deploys: [], release?:
-{version, url, sha256?, at}, storageOwners?: {<agent id>: {node, at}},
+{version, url, sha256?, at}, storageOwners?: {<agent id>: {host, at}},
 sources?: [{name, at}]}`. A
 write keeps the fields it does not own exactly as read and stamps its
 own `at`-family fields with the moment; `storageOwners` belongs to the
@@ -98,11 +98,11 @@ function answers nothing either way.
 
 ## A package's end
 
-A package lives while the fleet names it: every digest its `agents`
-rows carry as `artifact` or `testerArtifact`, and every digest its
-`generations` rows carry as `artifact` or as a value of `composition`.
+A package lives while the agents record names it: every digest its `agents`
+entries carry as `digest` or `testerDigest`, and every digest its
+`versions` entries carry as `digest` or as a value of `composition`.
 THE REMOVALS are this module's alone, whatever a write's caller hands
-it: every write of the fleet, through the swap or through the
+it: every write of the agents record, through the swap or through the
 mutation, carries in place of the caller's `removing` the list of the
 text it rests on, with every digest that text named and the written
 text does not added as `{digest}`, and every entry not marked claimed
@@ -119,14 +119,14 @@ and decides again as on a lost round, such rounds counting toward no
 lost round's limit; a claim it still meets ninety seconds after the
 first fails it retryable with the same words.
 
-THE STEP takes one entry of the list out, from the fleet's text as it
+THE STEP takes one entry of the list out, from the agents record's text as it
 stands:
 
-- An entry not yet claimed: ask the warehouse for the number of the
+- An entry not yet claimed: ask the packages agent for the number of the
   package's commit that stands, then mark the entry by a mutation that
-  marks it only while the fleet lists it unclaimed and names its digest
+  marks it only while the agents record lists it unclaimed and names its digest
   nowhere, `claimed: true` with `at` the moment, `by` a random token of
-  this step's own and `commit` that number, null when the warehouse
+  this step's own and `commit` that number, null when the packages agent
   answered none; the entry is left where that mutation finds it named,
   gone or claimed meanwhile.
 - An entry claimed a minute ago or more was left by a step cut short:
@@ -135,26 +135,26 @@ stands:
   `at` this step read, its `commit` kept as it stands. An entry claimed
   less than a minute ago is its claimant's, and the step leaves it.
 
-The step whose mark or takeover landed asks the warehouse to remove
-the digest's commit numbered the entry's `commit` (the warehouse's
+The step whose mark or takeover landed asks the packages agent to remove
+the digest's commit numbered the entry's `commit` (the packages agent's
 removal of one commit; null when the entry names none), and once the
-warehouse answers, removed, absent or named, a
+packages agent answers, removed, absent or named, a
 mutation takes the entry off the list only while it still carries this
-step's `by`. So a package leaves the warehouse only under a claim no
+step's `by`. So a package leaves the plane's packages only under a claim no
 write naming it passes, one step at a time holds a claim, and a
 removal that arrives late reaches only the commit its claim named,
 never a later commit of the same digest.
 
-THE STEPS are taken for the entries of a fleet text one at a time, in
-sorted order of their digests: on the text a write of the fleet wrote,
-once it landed, and on the text a mutation of the fleet found when its
+THE STEPS are taken for the entries of the list in an agents record's text one at a time, in
+sorted order of their digests: on the text a write of the agents record wrote,
+once it landed, and on the text a mutation of the agents record found when its
 decision left that text as it stood and nothing was written, a step's
 own writes and mutations aside; and for the digests a refused write
 names, as above. A
-step that fails (an ask of the warehouse, a mark, a takeover, a
+step that fails (an ask of the packages agent, a mark, a takeover, a
 removal or a taking off) leaves the entry to a later step, and the
 answer of the write or the mutation stays as it is either way. A null
-text names no digest, and a text that does not parse as a fleet takes
+text names no digest, and a text that does not parse as an agents record takes
 no step.
 
 ## Tests

@@ -8,7 +8,7 @@ import { elapsed } from '../output.js';
 // The live follow of a worker's run under `deploy --follow`: opened
 // before the ship so the run's first record is on the wire before the
 // controller starts it, silent until the deploy's own lines are
-// printed, done when the run's handler record ends the story. Each
+// printed, done when the run's function record ends the story. Each
 // record arrives with the lines the plane rendered it as (the trace
 // view's reading of one record of a live stream); this file decides
 // which records are the run's and when to print.
@@ -30,7 +30,7 @@ export interface WorkerFollow {
   opened: Promise<void>;
   /** Starts printing: the header, whatever buffered, then live. */
   go(): void;
-  /** Always resolves: when the run's own handler record closes the
+  /** Always resolves: when the run's own function record closes the
    * story, or when the patience for it to begin runs out. */
   done: Promise<WorkerCallOutcome>;
   /** Detach: stops the streams; the run continues on the plane. */
@@ -58,9 +58,9 @@ const DOT_EVERY_MS = 5000;
  * it, for the run-once/inline worker shape: opened before the ship
  * when the deploy names the worker, so the run's first record is on
  * the wire before the controller starts it, silent until `go()` (the
- * deploy's own lines print first), done when the run's handler record
- * ends the story. The run is told apart from an old generation's dying
- * one by its begin: a `run` handler of this agent that began from the
+ * deploy's own lines print first), done when the run's function record
+ * ends the story. The run is told apart from an old version's dying
+ * one by its begin: a `run` function of this agent that began from the
  * deploy's moment on (`since`, else the follow's own creation);
  * everything under that call id (a linked module's `<id>~n` included)
  * belongs to it. A broken stream reopens with a backlog and the dedupe
@@ -148,7 +148,7 @@ export function followWorkerRun(
     stopStream();
     resolveDone(outcome);
   };
-  // The run's own handler record ends the story: wait out the ship's
+  // The run's own function record ends the story: wait out the ship's
   // printing, give the stream its tail, read the stored copy (rendered
   // the same way) to close exactly, then the verdict line.
   const close = (error: string | undefined, callId: string): void => {
@@ -184,9 +184,9 @@ export function followWorkerRun(
     if (rootCallId !== undefined) return root === rootCallId;
     if (
       record.kind === 'begin' &&
-      record.of === 'handler' &&
+      record.of === 'function' &&
       record.agentId === agentId &&
-      record.handler === 'run' &&
+      record.function === 'run' &&
       Date.parse(record.at) >= shippedAt - 2000
     ) {
       rootCallId = root;
@@ -198,13 +198,13 @@ export function followWorkerRun(
   const deliverClaimed = (delivered: Delivered): void => {
     emit(delivered);
     const { record } = delivered;
-    if (record.kind === 'handler' && record.callId === rootCallId)
+    if (record.kind === 'function' && record.callId === rootCallId)
       close(record.error, record.callId);
   };
   const deliver = (record: TraceRecord, lines: string[] | undefined): void => {
     const before = rootCallId;
     if (!claim(record)) {
-      // Not the run (an old generation's tail, another caller); keep
+      // Not the run (an old version's tail, another caller); keep
       // a little memory in case the run's begin travels late.
       if (rootCallId === undefined) {
         pending.push({ record, lines });
@@ -225,7 +225,7 @@ export function followWorkerRun(
     setTimeout(resolve, 3000).unref();
   });
   // The stream reads from the deploy's own moment (a margin for the
-  // plane's clock): an old generation's runs are the past.
+  // plane's clock): an old version's runs are the past.
   const since = new Date(shippedAt - FOLLOW_SINCE_MARGIN_MS).toISOString();
   const connect = (backlog: number): void => {
     if (finished) return;

@@ -75,10 +75,10 @@ function retire(why: string): void {
 export class CallLifetime {
   readonly id: string = freshUUID();
   /** A lifetime the drain ends: a worker's run, which keeps its own
-   * time and resumes from its journal when its generation's process
+   * time and resumes from its journal when its version's process
    * comes back. Every other call finishes under the drain
    * (SIGTERM is a drain): a task's or a job's call is keyed by its
-   * generation, and a generation gone mid-call leaves its calls to the
+   * version, and a version gone mid-call leaves its calls to the
    * plane to hand on, with the journals it wrote. */
   abortOnDrain = false;
   readonly controller: AbortController = new AbortController();
@@ -293,7 +293,7 @@ const RESUME_ASKS = 5;
 const RESUME_FIRST_PAUSE_MS = 1000;
 
 /** Runs a resume-time ask until it settles or its asks run out: a
- * refusal the substrate may take back (a store out of reach for a
+ * refusal the store may take back (a store out of reach for a
  * moment, a busy file, a timeout) is asked again after a pause that
  * doubles; a terminal error, a fence (a newer holder owns the
  * journal: this copy stops), and the last refusal are thrown. */
@@ -311,7 +311,7 @@ export async function askingAgain<T>(what: string, ask: () => Promise<T>): Promi
   }
 }
 
-/** Whether an error is one the substrate may take back: not a terminal
+/** Whether an error is one the store may take back: not a terminal
  * refusal, and not a fence. */
 function askedAgain(error: unknown): boolean {
   if (!(error instanceof CernantoError)) return true;
@@ -335,7 +335,7 @@ export async function sleepMs(
   }
 }
 
-/** Stops waiting on a substrate promise when its local call ends. */
+/** Stops waiting on a store promise when its local call ends. */
 export async function untilAborted<T>(promise: PromiseLike<T>, signal: AbortSignal): Promise<T> {
   let abort: () => void = () => undefined;
   const ended = new Promise<never>((_, reject) => {
@@ -353,6 +353,6 @@ export async function untilAborted<T>(promise: PromiseLike<T>, signal: AbortSign
 }
 
 /** Ends the owners the drain ends: a worker's run. */
-export function abortInvocations(): void {
+export function abortCalls(): void {
   for (const owner of owners) if (owner.abortOnDrain) owner.abort();
 }

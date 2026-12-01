@@ -9,8 +9,8 @@ passed whole), plain helper functions, and process-local clients (a
 connection pool behind a `const`); it never holds business memory: a
 counter, a registry, a conversation. Data that must outlive a call
 lives in a dependency that owns storage, and an agent whose task is
-memory over time is a service agent (a spec that says it is one).
-Granted files are read inside the handler that needs them: a value
+memory over time is a service agent (a specification that says it is one).
+Granted files are read inside the function that needs them: a value
 computed from them at module scope (a map of their texts, a list of
 their names) is memory to the gate, whatever it is named. A task has
 no events: each call is on its own and may run in another process, so
@@ -19,7 +19,7 @@ something in another agent calls that agent's wait function and
 awaits it, for as long as it takes.
 
 The contract rules are the platform language's (The contract, below):
-every async function `src/index.ts` exports is a handler other agents
+every async function `src/index.ts` exports is a function other agents
 may call, and a synchronous export is a plain helper, never an
 operation.
 
@@ -62,7 +62,7 @@ export async function welcomeNext(name?: string, timeoutMs?: number): Promise<st
 ```
 
 A task may run a local command (`node:child_process`, awaited inside
-the handler) for deterministic file-in, file-out work that makes the
+the function) for deterministic file-in, file-out work that makes the
 call's own scratch again: such a command runs again on every replay and
 leaves no record, so a command whose output decides which calls the
 code makes next would change the journal's sequence on a replay and

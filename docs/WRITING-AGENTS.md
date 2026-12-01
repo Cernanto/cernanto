@@ -6,7 +6,10 @@ is the agent's id, so `payments/recovery.cern.md` is
 `payments/recovery`. The `# Title` is a heading for the
 reader, and the prose is the source: a deploy compiles it into
 verified, durable TypeScript, derives tests from the prose itself, and
-ships it. You describe behavior in plain English, and the source
+ships it. Open the prose with one sentence that says what the agent
+does: it is also the agent's description, the line the web UI, a
+search and the registry show beside its id. You describe behavior in
+plain English, and the source
 declares its premises with a handful of labels: the kind of agent
 when it is not a task (`Type:`), what it works with (`Uses:`), what
 it implements (`Implements:`), and, under a `## Tests` heading, the
@@ -52,12 +55,12 @@ person responsible for the work would give a colleague, and a rule
 only when it changes an outcome someone cares about; a sentence that
 has to be read twice is split or rewritten. Every branch you care
 about is a sentence (the happy path, the refusal, the duplicate);
-every branch you leave out, the code leaves out too. A spec grows with
+every branch you leave out, the code leaves out too. A source grows with
 the branches it cares about and can run long; what it never
 carries is two jobs, which is two agents, one using the other.
 
 Grant what the agent works with, and never say how to work with it. The
-coding assistant that compiles your spec, Claude Code or Codex, reads
+coding assistant that compiles your source, Claude Code or Codex, reads
 the dependency's contract, the
 tools of an MCP server, the operations of an OpenAPI document and the
 API of an npm package, and looks up a library's official docs on the
@@ -71,12 +74,12 @@ language, a time zone, a cadence.
 The test of a sentence: if a test could check it from outside, keep
 it; if only a reading of the code could confirm it, delete it. Every
 sentence is a promise the compile keeps: the tests prove it, a change
-to it is an amend, and a failure is judged against it. Forcing an
+to it edits the code, and a failure is judged against it. Forcing an
 implementation is legitimate only when two correct implementations
 would differ in a way someone outside can see (polling instead of a
 webhook, one reminder and never two), and most such choices are made
-by what you grant: a spec that grants no webhook polls, and one that
-grants the vendor's npm package and not its MCP server uses the SDK.
+by what you grant: a source that grants no webhook polls, and one that
+grants the provider's npm package and not its MCP server uses the SDK.
 
 The same agent twice. The first tells the coding assistant how to use
 a library it already reads; the second says what the agent does:
@@ -104,7 +107,7 @@ and the message's id.
 ```
 
 Grant an agent and stop there. Say `text/fact-check` answers whether a
-claim about the world is true, with the sources it read. This spec
+claim about the world is true, with the sources it read. This agent
 grants it once, on its `Uses:` line, and says only the work: the coding
 assistant reads the checker's contract and calls it where the work needs it, so
 the prose neither names it nor says how it is asked, and repeating
@@ -136,7 +139,7 @@ otherwise take the sentences for an order.
 
 ## Your project
 
-A workspace is a folder, usually a git repository: the specs, the
+A workspace is a folder, usually a git repository: the sources, the
 files they name beside them, and the compiled agents. An agent's id
 is its path from the workspace root. A `cernanto.json` file marks
 the root (`{"version": 1}`), so a command works from any folder
@@ -162,29 +165,29 @@ acme-payments/
     .cern/recovery.cern
     recovery/                       its folder, named for it
       notify.cern.md                payments/recovery/notify, a part of its own
-      prompts/judge.md              a file its spec names: recovery/prompts/judge.md
+      prompts/judge.md              a file its source names: recovery/prompts/judge.md
       .cern/notify.cern
 ```
 
 **The compiled agent is source.** A deploy writes each agent it compiled
-back as one `.cern` file in a `.cern/` folder beside the spec, and you
+back as one `.cern` file in a `.cern/` folder beside its `.cern.md`, and you
 commit the two together. A recompile costs minutes and money and never
 answers the same code twice, so the package is the record of what was
 verified: the code the model wrote, the tests that passed with it, its
 contract, and the pins of the world at compile time (every npm version and
 the lock of its closure, the hash of every agent contract it was
 compiled against, the documents behind the APIs it names). The next
-deploy starts from it: an unchanged spec lands from the package, with
-no compiler in the road, and an edited spec is amended from its code.
+deploy starts from it: an unchanged source lands from the package, with
+no compiler in the road, and an edited source has its code edited.
 Never edit a package and never ignore the folder; mark it binary for
 git (`*.cern binary` in `.gitattributes`).
 
 - **An agent's own files live in the folder named for it,** beside its
-  spec: the prompts and data it names, the OpenAPI document it
+  source: the prompts and data it names, the OpenAPI document it
   implements, and a part of its own (`payments/recovery/notify`),
-  whose id is its path. The spec stays beside the folder, named for the
+  whose id is its path. The source stays beside the folder, named for the
   agent, never `agent.cern.md` inside it. Files several agents share
-  live in a folder above them. An agent's id is its path, so a spec
+  live in a folder above them. An agent's id is its path, so a source
   moved to another folder is another agent: it compiles anew under its
   new id, its package left behind, and `cernanto delete` retires the
   old one.
@@ -195,7 +198,7 @@ git (`*.cern binary` in `.gitattributes`).
   `.cern/` folder and committed like your own, and so is every package
   the plane pulls from the registry for an agent of yours: a `Uses:`
   line that grants a published agent is enough, the deploy installs it. An id
-  with a spec in your workspace has one road, its spec.
+  with a source in your workspace has one road, its source.
 - **A published agent taken as source is yours:**
   `cernanto registry get <name>` lays its source beside its package in
   your workspace, with the files it names, and
@@ -251,7 +254,7 @@ What each kind means on the plane, for when you want the detail:
   cores and servers, down to zero when idle. A failure replays the
   call: its recorded calls are answered from the journal and
   everything else (a fetch, a query, a command) runs again. It fits
-  lookups, judgments, notifications, connectors to systems that
+  lookups, judgments, notifications, the reach of systems that
   remember for themselves, and deterministic tools (files in, files
   out). A task waits by calling a service's wait function, or holds a
   wait on the world (a provider's push, a poll, a moment) inside its
@@ -285,7 +288,7 @@ What each kind means on the plane, for when you want the detail:
   integration's details out of a busy service.
 - **interface**: a contract with no body that several agents
   implement, one per provider, so their callers need not know which
-  providers exist. A spec that grants `email/client` reaches email
+  providers exist. A source that grants `email/client` reaches email
   clients; one that names it on its `Implements:` line is one of
   them.
 
@@ -315,6 +318,21 @@ assistant reaches each grant where the work needs it:
   workspace or already running on the plane. One installed from the
   registry may carry a version (`acme/fact-check@^2`, the 2.x line). A
   worker is never granted, and an agent never grants itself.
+- **An MCP server**, by its url: `mcp:https://mcp.stripe.com`; its
+  tools become typed functions.
+- **A local MCP server**, by the command that runs it, the
+  environment it needs in front as `NAME=value` words:
+  `mcp:TG_API_HASH=abcd npx -y @chaindead/telegram-mcp`. A command
+  runs to the end of its line, so it is the last entry after the colon
+  or a bullet of its own. The agent runs the server as a child of its
+  own process and its tools become typed functions, as a remote
+  server's do. The values ride in the source as you write them, and the
+  server runs where the agent runs, so its program must be on every
+  machine of the plane.
+- **An OpenAPI document**, by its url:
+  `openapi:https://developer.godaddy.com/swagger.json`; its operations
+  become typed functions, and a document that authenticates asks the
+  operator for the account itself on the first call.
 - **An npm package**: `npm:grammy@^1`, `npm:pg`, `npm:dayjs`. Say the
   major: the code is written against one major's API. The version a
   compile installs rides the package with the lock of its closure, and
@@ -330,32 +348,31 @@ assistant reaches each grant where the work needs it:
   prose says what the account is and what it must allow (a restricted
   key that may write refunds; a bot allowed to post), never the
   provider's console steps: the compile reads the provider's own page
-  when it writes the ask, and steps written into a spec go stale. A
+  when it writes the ask, and steps written into a source go stale. A
   login is kept once the provider took it: one that fails in a deploy's
   tests before that is asked for once more, and one that worked stays
   while the compile repairs the code.
-- **An MCP server**, by its url: `mcp:https://mcp.stripe.com`; its
-  tools become typed functions.
-- **A local MCP server**, by the command that runs it, the
-  environment it needs in front as `NAME=value` words:
-  `mcp:TG_API_HASH=abcd npx -y @chaindead/telegram-mcp`. A command
-  runs to the end of its line, so it is the last entry after the colon
-  or a bullet of its own. The agent runs the server as a child of its
-  own process and its tools become typed functions, as a remote
-  server's do. The values ride in the spec as you write them, and the
-  server runs where the agent runs, so its program must be on every
-  machine of the plane.
-- **An OpenAPI document**, by its url:
-  `openapi:https://developer.godaddy.com/swagger.json`; its operations
-  become typed functions, and a document that authenticates asks the
-  operator for the account itself on the first call.
 - **A file or a folder** of your workspace: `file:prompts/judge.md`,
-  `file:notes/`, a path from the spec's folder, the agent's own folder
+  `file:notes/`, a path from the source's folder, the agent's own folder
   the usual place. A file several agents share is written by its path
   from the workspace root, with a leading `/`. It ships inside the
   agent and is read as files: prompts, templates, lookup tables,
   anything the code needs verbatim, kept out of the prose.
 - **The built-in agents** below, by their path like any agent.
+
+What to grant for a service is found by a search. `cernanto search`
+reads the agents your plane runs, the registry's agents, the MCP
+Registry, a directory of public OpenAPI documents and npm, and prints
+each thing it finds as the entry to write on `Uses:` with what it says
+of itself, the lists in the order above. An agent is found by its id
+and by its description, the first sentence of its source:
+
+```
+cernanto search stripe         every list, a few of each
+cernanto search mcp jira       one list: agents, registry, mcp, openapi or npm
+```
+
+The web UI's `Uses:` field searches the same lists.
 
 The compile prints the line before it writes anything:
 
@@ -406,7 +423,7 @@ them by granting them on its `Uses:` line, by their path:
   settle fails the call rather than guessing, so say what happens then
   when it matters ("when the handbook does not answer it, say so").
   Which engine decides, the language model or a decision model, is the
-  plane's binding, which the operator sets; a spec grants
+  plane's binding, which the operator sets; a source grants
   `cernanto/decision`, never names an engine and reads no setting for
   one.
 - **llm** (`cernanto/llm`): what only a language model does: a value
@@ -417,18 +434,18 @@ them by granting them on its `Uses:` line, by their path:
   judgment as it is.
 - **search** (`cernanto/search`): web-consulted answers, for
   questions needing current outside information.
-- **auth** (`cernanto/auth`): credentials are never in specs. Grant
+- **auth** (`cernanto/auth`): credentials are never in sources. Grant
   it, name the account in prose ("through Stripe", "on Telegram"), and
   the agent asks the operator for it on first use; the call parks until the operator
   answers. One account per provider needs no name; a second one is
-  named, and the spec says which ("the Google account named billing").
+  named, and the source says which ("the Google account named billing").
 - **webhook** (`cernanto/webhook`): the agent is its own endpoint. It
   asks for the url to hand the provider, waits for each delivery and
-  answers it with the reply the provider should see; your spec says
+  answers it with the reply the provider should see; your source says
   whose deliveries it takes, what each does and what to reply.
 - **config** (`cernanto/config`): the settings the operator writes for
   your agent, each under your agent's id, `<your agent id>/<name>`
-  (`cernanto config examples/workflows/helpdesk/bot channel=C01`). Your spec
+  (`cernanto config examples/workflows/helpdesk/bot channel=C01`). Your source
   names a setting by its bare name ("the channel the configuration
   names under `channel`"); the plane keeps it under your agent's id,
   and your agent reads nothing else. Its own durable state is its
@@ -448,7 +465,7 @@ deadline computed from it is the first run's and a time measured
 across a computation is real, and everything else (a fetch, a
 database query, a command) runs again. So the rest of the world is reached through an agent whose job
 is that reach: an npm package that talks to a database, a broker or a
-vendor's API, a socket, a command, each lives in an agent of its own,
+provider's API, a socket, a command, each lives in an agent of its own,
 and the agents that need it call that agent. Each exported function
 of such an agent does ONE operation against the world, so a retry
 repeats one operation, never a sequence. Such an agent is a task,
@@ -520,8 +537,8 @@ given, so asking twice writes once.
 ## Tests
 
 You usually write nothing about testing. The compiler derives the
-tests from the spec's own prose, runs them live against the deployed
-agent, and will not ship code that fails them: what your spec states
+tests from the source's own prose, runs them live against the deployed
+agent, and will not ship code that fails them: what your source states
 is the test plan, and a case that must be covered is a sentence under
 `## Tests`.
 
@@ -553,15 +570,15 @@ Refund the order once, however many times the request comes.
 The same request sent twice refunds once.
 ```
 
-Never use testing sentences to restate what the spec already says;
+Never use testing sentences to restate what the source already says;
 expectations that belong to the behavior are said as behavior, where
 they bind the code as well as the tests.
 
-**Testing a connector to a real service.** Its tests need what the
-spec must not carry: an address, a conversation, a project key. Put
+**Testing an agent that reaches a real service.** Its tests need what the
+source must not carry: an address, a conversation, a project key. Put
 those in the configuration at the tester's place, `<your agent
-id>/tests/<name>` (`connectors/jira/tests/project`), set once per
-plane by its operator, grant `cernanto/config` on the Tests section's
+id>/tests/<name>` (`examples/connections/jira/tests/project`), set once
+per plane by its operator, grant `cernanto/config` on the Tests section's
 `Uses:` line and say that the tests read them, by their bare names. A
 deploy whose tests read one that nobody set stops there, changes
 nothing, and prints the line that sets it (`cernanto config <your
@@ -569,7 +586,7 @@ agent id>/tests <name>=<value>`); the next deploy runs the tests as
 they were written. When the proof needs the other side (a mail
 received from another mailbox, a comment by another user), connect a
 second account of the same provider under the name `tester` and use
-it through the same account argument. A connector whose proof is
+it through the same account argument. An agent whose proof is
 complete alone (a query, a refund in test mode) needs one account.
 
 ### Mocks: when a dependency must not act, or must answer on cue
@@ -622,11 +639,11 @@ the whole named dependency, so one that both reads important data and
 writes may be better served by a test account; a mock needs a
 meaningful contract, so a dependency whose answers would need its
 private prompt or an undocumented format stays live; the platform's
-own agents are never mocked, with one exception, a shadow of
+agents are never mocked, with one exception, a mock of
 `cernanto/config` answering a test's own fixtures (a loopback endpoint,
 a model name), since its answers are the fixtures and nothing of the
 platform's behaviour hides behind them; and mocking an AI-backed agent
-tests its consumer, not the agent. A mock stands for an agent your spec
+tests its consumer, not the agent. A mock stands for an agent your source
 already uses, so a testing choice never widens what the production
 code may call, and the deploy says which mode proved the agent:
 verified live, or verified with mocks for the agents named.
@@ -650,7 +667,7 @@ Any agent can now grant `billing/invoice-pdf` and say "render the
 invoice".
 In that agent's tests the module's
 code runs for real, in process, as does every agent the service uses,
-unless the spec says the tests replace one with a mock.
+unless the source says the tests replace one with a mock.
 
 A module deploys on its own, like any agent, verified by its own
 tests. Deploying an agent that uses it compiles the module too when it
@@ -763,7 +780,7 @@ uses and implements nothing, and a worker cannot implement.
 A **consumer** grants the interface and says what it does with it:
 "send the mail". Which implementor serves is the interface's default, its one
 setting, set by the operator (`cernanto config email/client
-default=email/gmail`), and the spec need not say so. A spec may name an
+default=email/gmail`), and the source need not say so. A source may name an
 implementor to pin one ("send through email/gmail"), may take the
 name as data ("send through the provider named in the request"), and
 may name a fallback for a plane that binds none ("the sandbox inbox
@@ -784,6 +801,14 @@ process; every other implementor is reached over the wire.
   implementor and consumer recompiles when it changes, so keep
   interfaces small and write one when the second provider is truly
   coming.
+
+Two interfaces are published for every author: `interfaces/email` and
+`interfaces/chat`, the mail and the chat a process reaches people
+through. A workflow grants one and the plane binds the provider
+(`cernanto config interfaces/chat default=<an implementor>`); the
+examples' sandbox implements both, the Slack and Gmail examples
+implement them on the real services, and your own provider joins with
+a source that names one on its `Implements:` line.
 
 ## Implementing an OpenAPI document
 
@@ -813,14 +838,14 @@ document. Nothing about paths, statuses or shapes is written anywhere:
 they are the document's. The port, the protocol, the certificate and
 who is admitted are yours, in that one sentence, since the agent
 listens for itself, on the port you named, with the document's paths
-exactly as written; a certificate is a file beside the spec like any
-file a spec grants, or a setting of the configuration. A declared error
-answer is a refusal answered as the document declares; your spec says
+exactly as written; a certificate is a file beside the source like any
+file a source grants, or a setting of the configuration. A declared error
+answer is a refusal answered as the document declares; your source says
 which case gets which. Authentication is the agent's: the document's
 security scheme says what a request carries, your sentence says who is
 admitted, and the agent refuses the rest. A served request is a call
 of the agent, listed and traced like any other. An agent that listens
-keeps one copy up and never parks to zero. A task is the usual type for an
+keeps one copy up and never parks to zero. A task is the usual kind for an
 API; a service serves the operations beside its other calls. The
 document may also be named by a url, so an agent can implement an API
 someone else published.
@@ -858,9 +883,9 @@ exists, never from scratch, and does the least the change needs:
   agent is kept, in seconds.
 - The words moved but the meaning did not: one judgment reads the
   change, finds no code to change, and the package is refreshed with
-  the new spec.
+  the new source.
 - The prose moved, or a dependency was granted: one judgment reads both
-  specs, the diff and the code, and answers a plan of what the change
+  sources, the diff and the code, and answers a plan of what the change
   forces and where; the coding assistant modifies the previous code along that
   plan, and the tests are updated where the plan says they must.
 - A dependency's contract, an API document, a tool listing or a
@@ -868,9 +893,9 @@ exists, never from scratch, and does the least the change needs:
   new surface, and only a call site that broke gets a session.
 
 The plan can be asked for alone, the cheapest question to ask of an
-unclear edit. A recompile writes the agents you name from their specs
+unclear edit. A recompile writes the agents you name from their sources
 instead, as the first deploy did, and the plane says how many
-amendments separate the running code from its last full compile, which
+edits separate the running code from its last full compile, which
 is when a recompile is worth it. A compile does the same work and stops
 before the ship, for a package you want in the tree before anything
 runs.
@@ -930,7 +955,7 @@ Traces. A deploy keeps what was set, and a delete forgets it.
 The call totals and the active calls of `cernanto ls` are counted
 under all three. Off keeps no value private: an agent that calls one
 whose traces are off still stores what it sent it and what it
-answered. The plane's own agents, the ones its release installs, stand
+answered. The platform's agents, the ones a release installs, stand
 at off unless you set them, so a trace ends at the call your agent
 made of them; turn one on (`cernanto traces cernanto/gateway on`) to
 read what it did from then on. A few of them start at on, since the

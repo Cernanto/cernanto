@@ -25,13 +25,13 @@ export const PLATFORM_NAMESPACE = 'cernanto';
 export const PLATFORM_PUBLISHER = 'cernanto';
 
 /** THE REHEARSAL AGENTS of the platform: packages of the platform's
- * tree that no release carries. The rehearsal vendor answers a
+ * tree that no release carries. The rehearsal coding assistant answers a
  * compile's sessions from script files, with no model, so a proof's
  * plane runs whole compiles at no cost; a plane installed from a
- * release holds the real vendors alone, and a setting that names the
+ * release holds the real coding assistants alone, and a setting that names the
  * rehearsal one finds nothing to bind there. A plane run from the tree
  * holds them, as the tree does. */
-export const PLATFORM_REHEARSAL_AGENTS: readonly string[] = ['cernanto/harness/fake'];
+export const PLATFORM_REHEARSAL_AGENTS: readonly string[] = ['cernanto/assistant/fake'];
 
 /** Whether a package of the platform's tree is part of a release: every
  * one but the rehearsal agents. */
@@ -69,7 +69,7 @@ export const platformReleasePackageSchema = z.strictObject({
   version: z.string().regex(VERSION_PATTERN),
   /** The sha256 of the package's manifest: what names its blob. */
   packageDigest: z.string().regex(DIGEST_PATTERN),
-  /** The sha256 of the package file's bytes: what a plane's fleet names. */
+  /** The sha256 of the package file's bytes: what a plane's agents record names. */
   blobDigest: z.string().regex(DIGEST_PATTERN),
 });
 export type PlatformReleasePackage = z.infer<typeof platformReleasePackageSchema>;
@@ -168,7 +168,7 @@ export function isPlatformReleasePart(
 }
 
 /** A package of the workspace beside the platform's, as a release
- * weighs it: the catalog of connectors and the examples. */
+ * weighs it: the examples and the interfaces. */
 export interface ReleaseAgentCandidate {
   id: string;
   /** The agent's kind, as its package states it. */
@@ -242,8 +242,8 @@ export function releaseAgentsOf(
 
 /** The files of a platform folder, in the one layout a pull lays and a
  * pack of a release writes: the workspace marker at the root, the record
- * beside it, and each package at the place its id names, no spec beside
- * it (the spec rides inside the package, and a spec beside a package is
+ * beside it, and each package at the place its id names, no source beside
+ * it (the source rides inside the package, and a source beside a package is
  * the mark of an author's own agent). Paths are relative, with forward
  * slashes; the caller writes them under a root. */
 export function platformFolderEntries(

@@ -33,21 +33,21 @@ test('the summary is the lines then their count; error lines count as errors; a 
   assert.ok(colored(error, true).includes('\u001b[1;31merror:\u001b[0m'));
 });
 
-test('a spec issue is a diagnostic: the page, its line, the severity, the message, the remedy beneath; no code', () => {
+test('a source issue is a diagnostic: the source, its line, the severity, the message, the remedy beneath; no code', () => {
   const pathOf = (id: string): string | undefined =>
     id === 'demo/welcome' ? 'demo/welcome.cern.md' : undefined;
   const missing = issueDiagnostic(
     {
       severity: 'error',
       agentId: 'demo/welcome',
-      message: 'Uses names "acme/greeter" but no spec exists at that path under the agents root',
+      message: 'Uses names "acme/greeter" but no source exists at that path under the agents root',
       line: 7,
       hint: 'if it is a published package, deploy it first: cernanto deploy acme/greeter',
     },
     pathOf,
   );
   assert.deepEqual(missing, {
-    line: 'demo/welcome.cern.md:7: error: Uses names "acme/greeter" but no spec exists at that path under the agents root',
+    line: 'demo/welcome.cern.md:7: error: Uses names "acme/greeter" but no source exists at that path under the agents root',
     notes: ['if it is a published package, deploy it first: cernanto deploy acme/greeter'],
   });
   const other = issueDiagnostic(

@@ -2,33 +2,32 @@
 
 Type: service
 
-The waiting room of the plane's safe and the keeper of the
-asks the safe's calls wait on. `cernanto/auth` tells this agent when
+Keep the asks the auth agent's calls wait on. `cernanto/auth` tells this agent when
 something was stored under an account and when a provider calls an
-authorization back, and a call of the safe that must wait for one of
+authorization back, and a call of the auth agent that must wait for one of
 those waits here, so it wakes the moment the arrival lands. A wait an
 operator must answer carries its ask, and this agent shows the ask to
 the operator for as long as the wait is held.
 
 ## Who it serves
 
-Serve the safe alone. Read the calling agent from the call itself, at
+Serve the auth agent alone. Read the calling agent from the call itself, at
 the top of every function. An id that ends in
 `-tester-<compile>-r<round>` or `-under-test-<compile>-r<round>` is the
 id before that ending, a tester or a test form standing for its agent:
 read the caller's id so, and this agent's own id so as well, since
 while it is verified this agent runs under a test form's name itself.
-The safe is `cernanto/auth`, and this agent's own tester, a caller
+The auth agent is `cernanto/auth`, and this agent's own tester, a caller
 whose id read so is this agent's own id read so, is served beside it.
 Refuse every other caller, and a call with no calling agent, with
-exactly `the waiting room is the safe's alone`.
+exactly `the waits are the auth agent's alone`.
 
 ## What it is told
 
 `accountConnected` takes `{account, stored}`: the name of an account
-the safe stored something under, and what it stored, `fields` for the
+the auth agent stored something under, and what it stored, `fields` for the
 account's setup fields or `value` for its value. `oauthCalledBack`
-takes `{state, code, error}`, a provider's callback as the safe
+takes `{state, code, error}`, a provider's callback as the auth agent
 received it. Stamp each arrival with this agent's own clock in
 milliseconds, keep the newest 1024 arrivals of each kind, wake every
 call waiting for it, and answer `{at}`, the stamp.
@@ -52,9 +51,9 @@ it waits for.
 ## The asks
 
 AN ASK is what an operator reads to answer a call that waits, free of
-values, one record as the safe hands it: `{id, kind, agent, name,
+values, one record as the auth agent hands it: `{id, kind, agent, name,
 provider, agentId, callId, instructions?, fields?, helpUrl?, scopes?,
-authorizationUrl?, message?, refused?}`, `id` the safe's own word for
+authorizationUrl?, message?, refused?}`, `id` the auth agent's own word for
 the ask, `kind` one of `fields`, `oauth` and `display`, `agent` and
 `name` the account it is for, whose name as an arrival tells it is
 `<agent>#<name>`, and `fields` a list of `{name, label, secret?}`. Keep
@@ -105,7 +104,7 @@ otherwise.
 
 ## Tests
 
-The room is the live safe's, so the tests tell it about accounts and
+This agent is the live auth agent's, so the tests tell it about accounts and
 states of their own naming, each with a random suffix, and no real
 wait is answered by them. A wait taken with a mark before the telling
 answers that arrival, a wait for a name nothing tells about answers

@@ -15,9 +15,9 @@ security:
   - operatorToken: []
 tags:
   - name: plane
-    description: "The plane: its status, its version, the configuration's coder, the tokens, the release its hosts upgrade to, a host's drain."
+    description: "The plane: its status, its release, the configuration's coding assistant, the tokens, the release its hosts upgrade to, a host's drain."
   - name: agents
-    description: "The deployed agents: the fleet, one agent, its calls, its program."
+    description: "The deployed agents: the plane's agents, one agent, its calls, its program."
   - name: calls
     description: "The calls: the list, one call's records and tree, the live stream, the cancel."
   - name: deploy
@@ -29,7 +29,7 @@ tags:
   - name: documents
     description: The API's own description.
   - name: health
-    description: The probes and counters for the cluster and the scrapers.
+    description: The probes and counters for the operator's front and the scrapers.
   - name: ui
     description: "The web UI's own files: its document, its scripts and its stylesheets, open paths."
 paths:
@@ -38,17 +38,17 @@ paths:
       operationId: healthz
       tags:
         - health
-      summary: "Answers {ok: true} when the substrate behind the API answers."
+      summary: "Answers {ok: true} when the store behind the API answers."
       security: []
       responses:
         "200":
-          description: The substrate answered.
+          description: The store answered.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Healthz"
         "503":
-          description: "Exactly `the substrate did not answer within two seconds`, or `the substrate is unhealthy: <its words>` when the ask failed; kind retryable."
+          description: "Exactly `the store did not answer within two seconds`, or `the store is unhealthy: <its words>` when the ask failed; kind retryable."
           content:
             application/json:
               schema:
@@ -92,7 +92,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/UpgradeResult"
         "400":
-          description: "A version that is not a release name, or a plane of one machine: `{error: {kind: \"terminal\", message}}`, the backend's words."
+          description: "A name that is not a release name, or a plane of one machine: `{error: {kind: \"terminal\", message}}`, the execution module's words."
           content:
             application/json:
               schema:
@@ -119,7 +119,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/DrainHostResult"
         "400":
-          description: "A host no heartbeat names, or a plane of one machine: `{error: {kind: \"terminal\", message}}`, the backend's words."
+          description: "A host no heartbeat names, or a plane of one machine: `{error: {kind: \"terminal\", message}}`, the execution module's words."
           content:
             application/json:
               schema:
@@ -135,12 +135,12 @@ paths:
       operationId: ls
       tags:
         - agents
-      summary: "Every agent of the fleet: status, resources, journal, calls in and out, the calls active now, ai usage and cost; focused on one agent, its functions."
+      summary: "Every agent of the plane: status, resources, journal, calls in and out, the calls active now, ai usage and cost; focused on one agent, its functions."
       parameters:
         - $ref: "#/components/parameters/agentQ"
       responses:
         "200":
-          description: The rows; metrics says whether any row carries sampled figures.
+          description: The lines; metrics says whether any line carries sampled figures.
           content:
             application/json:
               schema:
@@ -156,10 +156,10 @@ paths:
       operationId: agents
       tags:
         - agents
-      summary: "The fleet's rows as shipped, its generations and its conditions."
+      summary: "The agents' entries as shipped, the plane's versions and its conditions."
       responses:
         "200":
-          description: The rows.
+          description: The entries.
           content:
             application/json:
               schema:
@@ -175,7 +175,7 @@ paths:
       operationId: describe
       tags:
         - agents
-      summary: "One agent: its row as shipped and its contract."
+      summary: "One agent: its entry as shipped and its contract."
       parameters:
         - $ref: "#/components/parameters/agentId"
       responses:
@@ -221,7 +221,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "409":
-          description: 'Nothing removed: `{error: {kind: "terminal", message: "deployed agents depend on \"<agentId>\": <the dependents, comma joined>"}, dependents}`.'
+          description: 'Nothing removed: `{error: {kind: "terminal", message: "deployed agents depend on \"<agentId>\": <the consumers, comma joined>"}, consumers}`.'
           content:
             application/json:
               schema:
@@ -230,13 +230,13 @@ paths:
           $ref: "#/components/responses/Unexpected"
         "503":
           $ref: "#/components/responses/Unavailable"
-  /v1/agents/{agentId}/invoke/{function}:
+  /v1/agents/{agentId}/call/{function}:
     post:
-      operationId: invoke
+      operationId: callAgent
       tags:
         - agents
       summary: "Calls one exported function of a deployed agent and waits for its answer, for as long as it works."
-      description: "The row gate (an id nothing is deployed as: 404; a module's function is called inside an agent that links the module, the one the body's `in` names, else by itself, in the module's standalone agent, which this call starts when the module is not started by itself; an interface is served by its default implementor, the gate judging that id, or refused when it has none: 400), then one call under the body's idempotency key, waited for until it answers. A target-unavailable failure (a deploy still converging) repeats the call every 300 milliseconds for up to sixty seconds before answering 503. A module's function is taken by a copy that links the module's package as deployed and by no other: while the agent called is rolling onto that package, a copy that still links the one before refuses the call before anything of it runs, and the call is repeated the same way until a copy that links it takes it."
+      description: "The entry gate (an id nothing is deployed as: 404; a module's function is called inside an agent that links the module, the one the body's `in` names, else by itself, in the module's standalone agent, which this call starts when the module is not started by itself; an interface is served by its default implementor, the gate judging that id, or refused when it has none: 400), then one call under the body's idempotency key, waited for until it answers. A target-unavailable failure (a deploy still converging) repeats the call every 300 milliseconds for up to sixty seconds before answering 503. A module's function is taken by a copy that links the module's package as deployed and by no other: while the agent called is rolling onto that package, a copy that still links the one before refuses the call before anything of it runs, and the call is repeated the same way until a copy that links it takes it."
       parameters:
         - $ref: "#/components/parameters/agentId"
         - $ref: "#/components/parameters/functionName"
@@ -245,16 +245,16 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/InvokeRequest"
+              $ref: "#/components/schemas/AgentCallRequest"
       responses:
         "200":
           description: "The function's answer and the call's id."
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/InvokeResponse"
+                $ref: "#/components/schemas/AgentCallResponse"
         "400":
-          description: "For a module, each exactly, where <the agents> are the module's composing agents, sorted, comma-separated: called with no `in` while it is not started by itself and cannot be, the controller's refusal of its start, in its words: `\"<agentId>\" carries no contract; a module is linked by its contract, so it is not started by itself`, `\"<agentId>\" is a compile's test form; it is not started by itself`, or `\"<agentId>-standalone\" is on the fleet and is not \"<agentId>\" started by itself; remove it first (cernanto delete <agentId>-standalone)`; with an `in` that is not one of them, `agent \"<agentId>\" does not run inside \"<in>\"; it runs inside <the agents, or \"no agent yet\">`; with an `in` that is a worker, `\"<in>\" is a worker and takes no call`; with an `in` held to another package of the module than the one deployed, `\"<in>\" links an earlier \"<agentId>\" than the one deployed; deploy \"<in>\" again to call it there (cernanto deploy <in>)`; where no copy of the agent called has the module's function as deployed while that agent is not rolling onto it, for an `in`, `\"<in>\" does not answer \"<agentId>.<function>\" in the generation it runs, as one started under an earlier release of the plane does not. A new generation of \"<in>\" answers it; or call \"<agentId>\" by itself (cernanto call <agentId> <function>)`, and for the module started by itself, `\"<agentId>\" is started by itself in a generation that does not answer \"<agentId>.<function>\"; delete it and call again (cernanto delete <agentId>-standalone)`. For an `in` on an agent that is no module, exactly `agent \"<agentId>\" is not a module; it is called as itself`. Or `agent \"<agentId>\" is an interface with no default implementor; it is implemented by <the implementors, sorted, comma-separated, or \"no agent yet\">`; or, for a body that names `contractSha` and an interface whose default implementor's row implements it under another contract, or names it under `implements` not at all, exactly `\"<the implementor>\" implements \"<agentId>\" under another contract than the one deployed; deploy \"<the implementor>\" again (cernanto deploy <the implementor>)`; else the callee's own terminal or contract-violation error."
+          description: "For a module, each exactly, where <the agents> are the module's composing agents, sorted, comma-separated: called with no `in` while it is not started by itself and cannot be, the controller's refusal of its start, in its words: `\"<agentId>\" carries no contract; a module is linked by its contract, so it is not started by itself`, `\"<agentId>\" is a compile's test form; it is not started by itself`, or `\"<agentId>-standalone\" is on the plane and is not \"<agentId>\" started by itself; remove it first (cernanto delete <agentId>-standalone)`; with an `in` that is not one of them, `agent \"<agentId>\" does not run inside \"<in>\"; it runs inside <the agents, or \"no agent yet\">`; with an `in` that is a worker, `\"<in>\" is a worker and takes no call`; with an `in` held to another package of the module than the one deployed, `\"<in>\" links an earlier \"<agentId>\" than the one deployed; deploy \"<in>\" again to call it there (cernanto deploy <in>)`; where no copy of the agent called has the module's function as deployed while that agent is not rolling onto it, for an `in`, `\"<in>\" does not answer \"<agentId>.<function>\" in the version it runs, as one started under an earlier release of the plane does not. A new version of \"<in>\" answers it; or call \"<agentId>\" by itself (cernanto call <agentId> <function>)`, and for the module started by itself, `\"<agentId>\" is started by itself in a version that does not answer \"<agentId>.<function>\"; delete it and call again (cernanto delete <agentId>-standalone)`. For an `in` on an agent that is no module, exactly `agent \"<agentId>\" is not a module; it is called as itself`. Or `agent \"<agentId>\" is an interface with no default implementor; it is implemented by <the implementors, sorted, comma-separated, or \"no agent yet\">`; or, for a body that names `contractHash` and an interface whose default implementor's entry implements it under another contract, or names it under `implements` not at all, exactly `\"<the implementor>\" implements \"<agentId>\" under another contract than the one deployed; deploy \"<the implementor>\" again (cernanto deploy <the implementor>)`; else the called agent's own terminal or contract-violation error."
           content:
             application/json:
               schema:
@@ -268,7 +268,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "409":
-          description: "For a body that names `contractSha` while the agent's row carries a contract of another text (its sha256 is another value; a contract the row lists as one it is compatible with is another contract to a call, whose arguments ride under their parameters' names), exactly `agent \"<agentId>\" was deployed again since this call was prepared, under another contract; read it again (cernanto contract <agentId>)`, of the kind `terminal`. Nothing was called."
+          description: "For a body that names `contractHash` while the agent's entry carries a contract of another text (its sha256 is another value; a contract the entry lists as one it is compatible with is another contract to a call, whose arguments ride under their parameters' names), exactly `agent \"<agentId>\" was deployed again since this call was prepared, under another contract; read it again (cernanto contract <agentId>)`, of the kind `terminal`. Nothing was called."
           content:
             application/json:
               schema:
@@ -282,18 +282,18 @@ paths:
         "500":
           $ref: "#/components/responses/Unexpected"
         "503":
-          description: "After sixty seconds of target-unavailable, or of a module's function refused by copies that link another package of the module than the one deployed while the agent called rolls onto it: `{error: {kind: \"retryable\", message: \"invoke <service>/<function> failed: <its message>\"}}`; a call that names `in`, or `contractSha`, while the fleet cannot be read: `{error: {kind: \"retryable\", message: \"the fleet cannot be read: <its message>\"}}`; else the callee's retryable error."
+          description: "After sixty seconds of target-unavailable, or of a module's function refused by copies that link another package of the module than the one deployed while the agent called rolls onto it: `{error: {kind: \"retryable\", message: \"the call of <service>/<function> failed: <its message>\"}}`; a call that names `in`, or `contractHash`, while the plane's agents cannot be read: `{error: {kind: \"retryable\", message: \"the plane's agents cannot be read: <its message>\"}}`; else the called agent's retryable error."
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-  /v1/agents/{agentId}/invoke/{function}/stream:
+  /v1/agents/{agentId}/call/{function}/stream:
     post:
-      operationId: invokeStream
+      operationId: callAgentStream
       tags:
         - agents
       summary: "Calls one exported function of a deployed agent and answers as server-sent events, opened by a `: stream open` comment line with a `: ping` comment every fifteen seconds: the call's id once a copy took it, each record as the copy makes it, then its answer or its failure."
-      description: "The row gate of `invoke` first, answered in its statuses before the stream opens; then one call under the body's idempotency key, followed from its acceptance by the copy that took it and joined with what the store holds, so every record of the call is told once, in the order of its runs and their places, and the stream ends with the call's answer."
+      description: "The entry gate of `callAgent` first, answered in its statuses before the stream opens; then one call under the body's idempotency key, followed from its acceptance by the copy that took it and joined with what the store holds, so every record of the call is told once, in the order of its runs and their places, and the stream ends with the call's answer."
       parameters:
         - $ref: "#/components/parameters/agentId"
         - $ref: "#/components/parameters/functionName"
@@ -306,7 +306,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/InvokeRequest"
+              $ref: "#/components/schemas/AgentCallRequest"
       responses:
         "200":
           description: "The stream; it ends with the call's answer or its failure, or when the client goes."
@@ -314,9 +314,9 @@ paths:
             text/event-stream:
               schema:
                 type: string
-                description: "Each data event is one InvokeStreamEvent as JSON."
+                description: "Each data event is one AgentCallStreamEvent as JSON."
         "400":
-          description: "As `invoke` answers it: a module that is called nowhere it runs, an `in` that does not fit, an agent no copy of which has the module's function, or an interface with no default implementor, named in the same words."
+          description: "As `callAgent` answers it: a module that is called nowhere it runs, an `in` that does not fit, an agent no copy of which has the module's function, or an interface with no default implementor, named in the same words."
           content:
             application/json:
               schema:
@@ -324,13 +324,13 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
-          description: "As `invoke` answers it: exactly `no agent \"<agentId>\"`, or exactly `agent \"<agentId>\" has no function \"<function>\"; cernanto contract <agentId> lists its functions`."
+          description: "As `callAgent` answers it: exactly `no agent \"<agentId>\"`, or exactly `agent \"<agentId>\" has no function \"<function>\"; cernanto contract <agentId> lists its functions`."
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "409":
-          description: "As `invoke` answers it: the agent was deployed again, under another contract, since the call was prepared."
+          description: "As `callAgent` answers it: the agent was deployed again, under another contract, since the call was prepared."
           content:
             application/json:
               schema:
@@ -356,7 +356,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/AgentStartResult"
         "400":
-          description: "The controller's refusal, in its words: `no agent \"<agentId>\" on the fleet`; `\"<agentId>\" is a <type>; only a worker's, a service's or a job's program starts`; for a module, `\"<agentId>\" is a module; a call of it starts it by itself (cernanto call <agentId> <function>)`; and for a module started by itself named by its standalone agent's id, `\"<agentId>\" is \"<the module>\" started by itself; delete it and the next call of \"<the module>\" starts it anew (cernanto delete <agentId>)`."
+          description: "The controller's refusal, in its words: `no agent \"<agentId>\" on the plane`; `\"<agentId>\" is a <type>; only a worker's, a service's or a job's program starts`; for a module, `\"<agentId>\" is a module; a call of it starts it by itself (cernanto call <agentId> <function>)`; and for a module started by itself named by its standalone agent's id, `\"<agentId>\" is \"<the module>\" started by itself; delete it and the next call of \"<the module>\" starts it anew (cernanto delete <agentId>)`."
           content:
             application/json:
               schema:
@@ -434,7 +434,7 @@ paths:
       operationId: history
       tags:
         - agents
-      summary: "Which package ran when, newest first: every generation of the fleet, or one agent's."
+      summary: "Which package ran when, newest first: every version on the plane, or one agent's."
       parameters:
         - $ref: "#/components/parameters/agentQ"
       responses:
@@ -598,7 +598,7 @@ paths:
       operationId: land
       tags:
         - deploy
-      summary: "Lands a package the plane holds into the fleet as its own row, with the packages it needs: the closure resolved through the registry, the admission, the rows shipped."
+      summary: "Lands a package the plane holds into the agents record as its own entry, with the packages it needs: the closure resolved through the registry, the admission, the entries shipped."
       requestBody:
         required: true
         content:
@@ -660,7 +660,7 @@ paths:
       operationId: deploy
       tags:
         - deploy
-      summary: "The whole road for the targets the landing handed over: the plane compiles, verifies when asked, ships the rows inside itself and the run answers when they converged."
+      summary: "The whole road for the targets the landing handed over: the plane compiles, verifies when asked, ships the entries inside itself and the run answers when they converged."
       requestBody:
         required: true
         content:
@@ -695,7 +695,7 @@ paths:
       operationId: packageGet
       tags:
         - deploy
-      summary: "The package whole, its slices joined and sha-verified."
+      summary: "The package whole, its slices joined and verified by its digest."
       parameters:
         - $ref: "#/components/parameters/digest"
       responses:
@@ -795,7 +795,7 @@ paths:
                 type: string
                 format: binary
         "400":
-          description: "The warehouse's own words for a name that is not a plain relative path; kind terminal."
+          description: "The packages agent's own words for a name that is not a plain relative path; kind terminal."
           content:
             application/json:
               schema:
@@ -851,7 +851,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
-          description: No such account, in the safe's words.
+          description: No such account, in the auth agent's words.
           content:
             application/json:
               schema:
@@ -882,7 +882,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/AuthLoggedIn"
         "400":
-          description: "Exactly `an authorization or a display completes on the agent's side`, or the ask is answered already, in the safe's words."
+          description: "Exactly `an authorization or a display completes on the agent's side`, or the ask is answered already, in the auth agent's words."
           content:
             application/json:
               schema:
@@ -890,7 +890,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
-          description: No such ask, in the safe's words.
+          description: No such ask, in the auth agent's words.
           content:
             application/json:
               schema:
@@ -1013,19 +1013,19 @@ paths:
           $ref: "#/components/responses/Unexpected"
         "503":
           $ref: "#/components/responses/Unavailable"
-  /v1/harness:
+  /v1/assistant:
     get:
-      operationId: harnessView
+      operationId: assistantView
       tags:
         - plane
-      summary: "The plane's AI coder."
+      summary: "The plane's coding assistant."
       responses:
         "200":
-          description: "The coder, or null when none is set."
+          description: "The coding assistant, or null when none is set."
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/HarnessViewResult"
+                $ref: "#/components/schemas/AssistantViewResult"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "500":
@@ -1033,25 +1033,25 @@ paths:
         "503":
           $ref: "#/components/responses/Unavailable"
     put:
-      operationId: harnessSet
+      operationId: assistantSet
       tags:
         - plane
-      summary: "Makes a vendor the plane's AI coder."
+      summary: "Makes a coding assistant the plane's."
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/HarnessSetBody"
+              $ref: "#/components/schemas/AssistantSetBody"
       responses:
         "200":
-          description: The stored row.
+          description: The stored choice.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/HarnessSetResult"
+                $ref: "#/components/schemas/AssistantSetResult"
         "400":
-          description: "A vendor or a mode off the list, refused by the document's validator naming the field before the operation runs."
+          description: "An assistant or a mode off the list, refused by the document's validator naming the field before the operation runs; or Bedrock asked for an assistant other than Claude Code, refused in words with nothing written."
           content:
             application/json:
               schema:
@@ -1299,7 +1299,7 @@ components:
       required: true
       schema:
         type: string
-      description: "A host's name, as the plane's nodes list it."
+      description: "A host's name, as the plane's hosts list it."
     digest:
       name: digest
       in: path
@@ -1353,7 +1353,7 @@ components:
       in: query
       schema:
         type: string
-      description: "One agent's id: keeps its rows, its calls or its history only."
+      description: "One agent's id: keeps its lines, its calls or its history only."
     take:
       name: take
       in: query
@@ -1484,7 +1484,7 @@ components:
           schema:
             $ref: "#/components/schemas/ErrorResponse"
     Unavailable:
-      description: "A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a substrate hiccup), the same shape; retry."
+      description: "A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry."
       content:
         application/json:
           schema:
@@ -1498,7 +1498,7 @@ components:
           const: agent-call
         target:
           type: string
-        handler:
+        function:
           type: string
         args: {}
         result: {}
@@ -1533,25 +1533,25 @@ components:
       required:
         - kind
         - target
-        - handler
+        - function
         - durationMs
         - agentId
         - callId
         - seq
         - at
     AgentDeleteConflict:
-      description: "Deployed agents depend on the one being removed: nothing was removed, and the dependents are named beside the error."
+      description: "Deployed agents depend on the one being removed: nothing was removed, and the consumers are named beside the error."
       type: object
       properties:
         error:
           $ref: "#/components/schemas/ErrorEnvelope"
-        dependents:
+        consumers:
           type: array
           items:
             type: string
       required:
         - error
-        - dependents
+        - consumers
     AgentDeleteResult:
       description: What an agent removal did.
       type: object
@@ -1559,34 +1559,34 @@ components:
         removed:
           type: string
           description: The agent that was removed, when one was.
-        fleet:
+        remaining:
           type: number
-          description: How many rows the fleet still carries.
-        dependents:
+          description: How many entries the agents record still carries.
+        consumers:
           type: array
           items:
             type: string
-          description: The rows whose uses name the agent.
+          description: The agents whose uses name the agent.
       required:
-        - dependents
-    AgentRow:
-      description: One fleet row as shipped.
+        - consumers
+    AgentEntry:
+      description: One agent's entry as shipped.
       allOf:
-        - $ref: "#/components/schemas/FleetAgentRowWire"
+        - $ref: "#/components/schemas/ShipEntryWire"
     AgentsResult:
-      description: "The fleet's agents, generations and judgments."
+      description: "The plane's agents, versions and judgments."
       type: object
       properties:
         agents:
           type: array
           items:
-            $ref: "#/components/schemas/AgentRow"
-          description: One row per fleet row, as shipped.
-        generations:
+            $ref: "#/components/schemas/AgentEntry"
+          description: One entry per agent, as shipped.
+        versions:
           type: array
           items:
-            $ref: "#/components/schemas/GenerationRow"
-          description: One row per generation.
+            $ref: "#/components/schemas/VersionSummary"
+          description: One summary per version.
         conditions:
           type: array
           items:
@@ -1594,7 +1594,7 @@ components:
           description: The document's judgments.
       required:
         - agents
-        - generations
+        - versions
         - conditions
     AgentStartResult:
       description: "An agent program's start."
@@ -1611,7 +1611,6 @@ components:
           description: "Absent: the call is a new version's own, and its id exists once that version's process has booted."
       required:
         - agentId
-        - fleet
     AgentTracesRequest:
       description: "What an agent's traces are set to."
       type: object
@@ -1664,19 +1663,19 @@ components:
       description: "The release the plane's hosts upgrade to."
       type: object
       properties:
-        version:
+        release:
           type: string
           description: "A release name: letters, digits, dots, dashes and underscores, a letter or digit first."
       required:
-        - version
+        - release
     UpgradeResult:
       description: "The release pointer as written."
       type: object
       properties:
-        version:
+        release:
           type: string
       required:
-        - version
+        - release
     DrainHostResult:
       description: "The host told to drain."
       type: object
@@ -1694,10 +1693,10 @@ components:
         of:
           type: string
           enum:
-            - handler
+            - function
             - step
             - call
-        handler:
+        function:
           type: string
         target:
           type: string
@@ -1794,12 +1793,12 @@ components:
           description: The digest of the previous compile this one descends from.
         detail:
           type: string
-        artifact:
+        digest:
           type: string
-          description: "The packed artifact's digest in the plane store, when the compile packed it: every shipped service, and every seeded agent, modules included."
+          description: "The digest of the packed package in the plane store, when the compile packed it: every shipped service, and every seeded agent, modules included."
         package:
           type: string
-          description: "The .cern package of the agent in the plane store: the bytes the client writes back beside the spec."
+          description: "The .cern package of the agent in the plane store: the bytes the client writes back beside the source."
       required:
         - agentId
         - status
@@ -1807,7 +1806,7 @@ components:
         - triageCount
         - costUsd
     CompileIssue:
-      description: One finding from the spec gates, on the wire.
+      description: One finding from the source gates, on the wire.
       type: object
       properties:
         code:
@@ -1944,8 +1943,8 @@ components:
             - updated
         package:
           type: string
-          description: "On an agent's end step: the digest of the stamped package the client writes beside the spec, stored the moment the agent ended."
-        spend:
+          description: "On an agent's end step: the digest of the stamped package the client writes beside the source, stored the moment the agent ended."
+        usage:
           type: object
           properties:
             inputTokens:
@@ -1980,7 +1979,7 @@ components:
       required:
         - ok
     Condition:
-      description: One judgment on the fleet.
+      description: One judgment on the plane.
       type: object
       properties:
         type:
@@ -2027,7 +2026,7 @@ components:
           description: The agent that owns the account.
         name:
           type: string
-          description: "The account's name: the one the agent's spec gave it, else the provider's word."
+          description: "The account's name: the one the agent's source gave it, else the provider's word."
         provider:
           type: string
           description: "The provider word (`example.com`, `mcp.example.com`, `postgres`)."
@@ -2163,14 +2162,14 @@ components:
         - name
         - forgotten
     DescribeResult:
-      description: "One agent, whole: its row as shipped with its live facts and the contract it runs."
+      description: "One agent, whole: its entry as shipped with its live facts and the contract it runs."
       type: object
       properties:
         agent:
-          $ref: "#/components/schemas/AgentRow"
+          $ref: "#/components/schemas/AgentEntry"
         contract:
           type: string
-          description: The contract text as the row recorded it; absent when the row carries none.
+          description: The contract text as the entry recorded it; absent when the entry carries none.
       required:
         - agent
     ErrorEnvelope:
@@ -2204,20 +2203,20 @@ components:
           $ref: "#/components/schemas/ErrorEnvelope"
       required:
         - error
-    GenerationRow:
-      description: "One generation of an agent: a port-addressed immutable snapshot of one package, and the calls still pinned to it."
+    VersionSummary:
+      description: "One version of an agent: one package, port-addressed and immutable, and the calls still pinned to it."
       type: object
       properties:
         agentId:
           type: string
-          description: The agent it snapshots.
-        gen:
+          description: The agent it is a version of.
+        version:
           type: number
-          description: The generation number.
+          description: The version number.
         port:
           type: number
           description: The port it answers on.
-        package:
+        digest:
           type: string
           description: The digest of the package it runs.
         status:
@@ -2237,18 +2236,18 @@ components:
           description: When it was planned.
       required:
         - agentId
-        - gen
+        - version
         - port
-        - package
+        - digest
         - status
         - createdAt
-    HandlerRecord:
+    FunctionRecord:
       type: object
       properties:
         kind:
           type: string
-          const: handler
-        handler:
+          const: function
+        function:
           type: string
         input: {}
         output: {}
@@ -2281,71 +2280,71 @@ components:
           type: string
       required:
         - kind
-        - handler
+        - function
         - durationMs
         - agentId
         - callId
         - seq
         - at
-    HarnessRow:
-      description: The plane's AI coder, as the configuration keeps it.
+    AssistantChoice:
+      description: The plane's coding assistant, as the configuration keeps it.
       type: object
       properties:
-        vendor:
+        assistant:
           type: string
-          description: "The vendor: claude-code, codex or openai."
+          description: "The coding assistant: claude-code, codex or openai."
         mode:
           type: string
           description: "How it is credentialed: plan (the machine's own login), api-key, or bedrock."
       required:
-        - vendor
+        - assistant
         - mode
-    HarnessSetBody:
+    AssistantSetBody:
       type: object
       properties:
-        vendor:
+        assistant:
           type: string
           enum:
             - claude-code
             - codex
-          description: The vendor to compile on.
+          description: The coding assistant to compile on.
         mode:
           type: string
           enum:
             - plan
             - api-key
             - bedrock
-          description: "How the vendor is credentialed: plan (the machine's own login), api-key, or bedrock."
+          description: "How the coding assistant is credentialed: plan (the machine's own login), api-key, or bedrock."
       required:
-        - vendor
+        - assistant
         - mode
-    HarnessSetResult:
-      description: The connected AI coder.
+    AssistantSetResult:
+      description: The connected coding assistant.
       type: object
       properties:
-        harness:
+        assistant:
           allOf:
-            - $ref: "#/components/schemas/HarnessRow"
-          description: The stored row.
+            - $ref: "#/components/schemas/AssistantChoice"
+          description: The stored choice.
       required:
-        - harness
-    HarnessView:
-      description: The plane's AI coder.
+        - assistant
+    AssistantView:
+      description: The plane's coding assistant.
       type: object
       properties:
-        vendor:
+        assistant:
           type: string
-          description: "The vendor: claude-code, codex or openai."
+          description: "The coding assistant: claude-code, codex or openai."
         mode:
           type: string
           description: "How it is credentialed: plan, api-key or bedrock."
-        source:
+        origin:
           type: string
           description: Whether it was chosen from a machine login or connected.
       required:
-        - vendor
+        - assistant
         - mode
-        - source
+        - origin
     ConfigGetBody:
       type: object
       properties:
@@ -2388,17 +2387,17 @@ components:
           description: "One place's mapping from names to values, or every place's mapping."
       required:
         - configuration
-    HarnessViewResult:
-      description: What the plane's AI coder is.
+    AssistantViewResult:
+      description: What the plane's coding assistant is.
       type: object
       properties:
-        harness:
+        assistant:
           anyOf:
             - type: "null"
-            - $ref: "#/components/schemas/HarnessView"
-          description: The harness, or null when none is connected.
+            - $ref: "#/components/schemas/AssistantView"
+          description: The coding assistant, or null when none is connected.
       required:
-        - harness
+        - assistant
     Healthz:
       type: object
       properties:
@@ -2408,22 +2407,22 @@ components:
       required:
         - ok
     HistoryEntry:
-      description: One generation of an agent, as the history lists it.
+      description: One version of an agent, as the history lists it.
       type: object
       properties:
         at:
           type: string
-          description: When the generation was planned.
+          description: When the version was planned.
         agentId:
           type: string
-        gen:
+        version:
           type: number
-        package:
+        digest:
           type: string
           description: The digest of the package it ran.
-        version:
+        packageVersion:
           type: string
-          description: "The package's version, when its row was installed from a package with one."
+          description: "The package's version, when its entry was installed from a package with one."
         status:
           type: string
           enum:
@@ -2433,8 +2432,8 @@ components:
       required:
         - at
         - agentId
-        - gen
-        - package
+        - version
+        - digest
         - status
     HistoryResult:
       description: Which package ran when.
@@ -2444,10 +2443,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/HistoryEntry"
-          description: The generations, newest first.
+          description: The versions, newest first.
       required:
         - entries
-    InvokeRequest:
+    AgentCallRequest:
       description: "The arguments of one call. Absent args call the function with no arguments at all."
       type: object
       properties:
@@ -2459,14 +2458,14 @@ components:
         in:
           type: string
           description: "For a module's function: the agent to run it inside, one of the agents that link the module. The call is that agent's own, with the module's memory in the copy that takes it. Absent, the call runs the module by itself, in its standalone agent, which the call starts when the module is not started by itself."
-        contractSha:
+        contractHash:
           type: string
           description: "The contract the arguments were read against: the sha256 hex of its text, as `describe` answered it. Given, the call is refused when the agent's contract is of any other text now, and, for an interface, when the implementor it is called through implements it under another contract, so arguments shaped for one contract never reach another. Absent, the call is made as it is."
-    InvokeResponse:
+    AgentCallResponse:
       type: object
       properties:
         result:
-          description: What the handler answered, as it is.
+          description: What the function answered, as it is.
         callId:
           type: string
           description: "The id of the call's request, under which its records are kept: the call's handle with the request's own part after one more colon."
@@ -2476,7 +2475,7 @@ components:
       required:
         - result
         - callId
-    InvokeStreamEvent:
+    AgentCallStreamEvent:
       description: "One event of a call that answers as a stream: `accepted` once a copy took the call, naming the id its traces are filed under; then a `record` as the copy makes each (with its `lines` under a view); then the call's `result`, or its `error`, which ends the stream."
       type: object
       properties:
@@ -2502,7 +2501,7 @@ components:
         error:
           $ref: "#/components/schemas/ErrorEnvelope"
     LandRequest:
-      description: "Packages to land into the fleet as their own rows, with the packages they need: ones the plane already holds, by their digests, or ones the registry serves, by their references; one target, or a list landed as one landing (one closure, one admission, one ship, so every carrier rolls once)."
+      description: "Packages to land into the agents record as their own entries, with the packages they need: ones the plane already holds, by their digests, or ones the registry serves, by their references; one target, or a list landed as one landing (one closure, one admission, one ship, so every carrier rolls once)."
       type: object
       properties:
         target:
@@ -2518,7 +2517,7 @@ components:
           description: Land what was given even when a dependency cannot be resolved from the registry.
         installed:
           type: boolean
-          description: "The packages are a third party's, from their files or the registry: their rows carry the package mark, and the author's own agents refuse them. Absent, the packages are the author's own from the author's tree; a package a reference names is a third party's whatever it says."
+          description: "The packages are a third party's, from their files or the registry: their entries carry the package mark, and the author's own agents refuse them. Absent, the packages are the author's own from the author's tree; a package a reference names is a third party's whatever it says."
     LandedPackage:
       description: One package the landing landed.
       type: object
@@ -2635,12 +2634,12 @@ components:
           additionalProperties:
             type: string
           description: Agents-root-relative path to base64 content.
-        coder:
+        assistant:
           type: string
           enum:
             - claude-code
             - codex
-        runtimeHarness:
+        runtimeAssistant:
           type: string
           enum:
             - claude-code
@@ -2651,7 +2650,7 @@ components:
           description: "Run the live tester on the plane after the compile; it means something on a deploy, since a verified package needs a live run and a compile alone never verifies."
         newContract:
           type: boolean
-          description: "Skip the compatibility judgment and the anchor: the session writes a new contract from the specification, and the dependents whose pinned contract breaks recompile in the same run."
+          description: "Skip the compatibility judgment and the anchor: the session writes a new contract from the source, and the consumers whose pinned contract breaks recompile in the same run."
         cascade:
           type: boolean
         recompile:
@@ -2677,7 +2676,7 @@ components:
                 type: object
                 additionalProperties:
                   type: string
-              coder:
+              assistant:
                 type: object
                 properties:
                   name:
@@ -2692,12 +2691,12 @@ components:
                   - name
             required:
               - files
-          description: "Reviewed coder sources per target agent (workspace `src/` relative path to base64 content), written as if a session wrote them: no session opens for a seeded agent, its tests are off and the cache is skipped, and a gate failure fails it with the gate's words. `coder` names the vendor that wrote the source, carried into the artifact's provenance. Every seeded agent's artifact is packed into the plane store and named in its report, modules included, its layer linking the platform libraries at the release's shared location; a seeded agent is never answered as a fleet row."
+          description: "Reviewed code files per target agent (workspace `src/` relative path to base64 content), written as if a session wrote them: no session opens for a seeded agent, its tests are off and the cache is skipped, and a gate failure fails it with the gate's words. `assistant` names the coding assistant that wrote the code, carried into the package's provenance. Every seeded agent's package is packed into the plane store and named in its report, modules included, its layer linking the platform libraries at the release's shared location; a seeded agent is never answered as an entry."
         packages:
           type: object
           additionalProperties:
             type: string
-          description: "The workspace's own package per agent id: the sha256 digest of the .cern file beside its spec, already in the plane store."
+          description: "The workspace's own package per agent id: the sha256 digest of the .cern file beside its source, already in the plane store."
       required:
         - protocol
         - op
@@ -2705,7 +2704,7 @@ components:
         - targets
         - files
     PlaneCompileResponse:
-      description: "What a plane compile answers: the report, the shippable rows (modules ride inside their consumers and never appear), and the workspace write-backs (path to base64) the client writes beside its specs."
+      description: "What a plane compile answers: the report, the shippable entries (modules ride inside their consumers and never appear), and the workspace write-backs (path to base64) the client writes beside its sources."
       type: object
       properties:
         protocol:
@@ -2714,7 +2713,7 @@ components:
           type: string
           enum:
             - ok
-            - spec-gate-failure
+            - source-gate-failure
             - compile-failure
         issues:
           type: array
@@ -2724,10 +2723,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/CompileAgentReport"
-        rows:
+        entries:
           type: array
           items:
-            $ref: "#/components/schemas/FleetAgentRowWire"
+            $ref: "#/components/schemas/ShipEntryWire"
         shipped:
           $ref: "#/components/schemas/Shipped"
       required:
@@ -2735,9 +2734,9 @@ components:
         - status
         - issues
         - agents
-        - rows
+        - entries
     Shipped:
-      description: "What the plane's own ship of the rows did on a deploy: where they landed, who shipped, whether every one runs a newer active generation, and the plane's notes while it waited."
+      description: "What the plane's own ship of the entries did on a deploy: where they landed, who shipped, whether every one runs a newer active version, and the plane's notes while it waited."
       type: object
       properties:
         agents:
@@ -2747,7 +2746,7 @@ components:
           description: The agent ids shipped.
         converged:
           type: boolean
-          description: Whether every shipped agent runs a newer active generation.
+          description: Whether every shipped agent runs a newer active version.
         notes:
           type: array
           items:
@@ -2757,14 +2756,14 @@ components:
         - agents
         - converged
         - notes
-    FleetAgentRowWire:
+    ShipEntryWire:
       type: object
       properties:
         agentId:
           type: string
-        artifact:
+        digest:
           type: string
-        handlers:
+        functions:
           type: array
           items:
             type: string
@@ -2781,6 +2780,9 @@ components:
             - worker
             - module
             - interface
+        description:
+          type: string
+          description: "What the agent does, in one sentence: its package's own description, the first sentence of its source."
         links:
           type: array
           items:
@@ -2794,12 +2796,12 @@ components:
             properties:
               id:
                 type: string
-              contractSha:
+              contractHash:
                 type: string
             required:
               - id
-              - contractSha
-        specSha:
+              - contractHash
+        sourceHash:
           type: string
         usesContracts:
           type: object
@@ -2809,7 +2811,7 @@ components:
           type: array
           items:
             type: string
-        image:
+        release:
           type: string
         base:
           type: string
@@ -2831,10 +2833,10 @@ components:
               type: string
           required:
             - digest
-        built:
+        compiled:
           type: object
           properties:
-            harness:
+            assistant:
               type: object
               properties:
                 name:
@@ -2855,29 +2857,29 @@ components:
               type: string
             amendDepth:
               type: number
-        testerArtifact:
+        testerDigest:
           type: string
-          description: Reusable tester artifact stored with this agent; it does not imply a tester deployment.
+          description: Reusable tester package stored with this agent; it does not imply a tester deployment.
         form:
           type: string
           enum:
             - test
             - tester
             - standalone
-          description: "The form the row's package takes. A verification pair row's: the package itself with the mocks its tests wrote linked in place of the mocked edges (test), or its tests as a task with one function run (tester). Or a module started by itself (standalone): a service that links the module and has no function of its own."
+          description: "The form the entry's package takes. For an entry of a verification pair: the package itself with the mocks its tests wrote linked in place of the mocked edges (test), or its tests as a task with one function run (tester). Or a module started by itself (standalone): a service that links the module and has no function of its own."
         testOf:
           type: string
-          description: "A tester row's target: the id its tests call."
+          description: "A tester entry's target: the id its tests call."
         target:
           type: string
-          description: "For a verification pair row, the agent the pair verifies; for a standalone row, the module it links."
+          description: "For an entry of a verification pair, the agent the pair verifies; for a standalone entry, the module it links."
         owner:
           type: string
-          description: "The handle of the compile call that shipped a verification pair row; the plane removes the pair when that compile is gone."
+          description: "The handle of the compile call that shipped an entry of a verification pair; the plane removes the pair when that compile is gone."
       required:
         - agentId
-        - artifact
-        - handlers
+        - digest
+        - functions
         - uses
     CallResponse:
       description: "One call and one page of its records: what it is, the page's records in order, the calls it caused as calls, `next` when records remain after the page, and when `view=live` was asked the trace view's reading of the page's records."
@@ -2925,7 +2927,7 @@ components:
           type: string
         agentId:
           type: string
-        handler:
+        function:
           type: string
         at:
           type: string
@@ -2947,7 +2949,7 @@ components:
       required:
         - callId
         - agentId
-        - handler
+        - function
         - at
         - durationMs
         - status
@@ -3089,7 +3091,7 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/TokenSummary"
-          description: One row per token, hashes never included.
+          description: One summary per token, hashes never included.
       required:
         - tokens
     TokenSummary:
@@ -3124,7 +3126,7 @@ components:
         agents:
           type: array
           items:
-            $ref: "#/components/schemas/LsRow"
+            $ref: "#/components/schemas/LsLine"
         metrics:
           type: boolean
         sampledAt:
@@ -3145,7 +3147,7 @@ components:
         - usageSince
         - notices
         - callsComplete
-    LsRow:
+    LsLine:
       type: object
       properties:
         agentId:
@@ -3175,10 +3177,10 @@ components:
           type: number
         snapshotMi:
           type: number
-          description: "The parked image the plane holds of the agent, what a restart loads, in exact mebibytes (the bytes over 1048576), summed over its generation copies; absent when the plane holds none or the holdings could not be read."
+          description: "The parked snapshot the plane holds of the agent, what a restart loads, in exact mebibytes (the bytes over 1048576), summed over the copies of its versions; absent when the plane holds none or the holdings could not be read."
         journalMi:
           type: number
-          description: "What the plane journaled for the agent since its image, what a restart replays, in exact mebibytes; absent when the holdings could not be read."
+          description: "What the plane journaled for the agent since its snapshot, what a restart replays, in exact mebibytes; absent when the holdings could not be read."
         incomingTotal:
           type: number
           description: Observed logical incoming starts since totalsSince, independent of trace retention. Replay is deduplicated.
@@ -3187,13 +3189,13 @@ components:
           description: Observed child call starts since totalsSince. New job attempts can create new child calls.
         incomingActive:
           type: number
-          description: "The calls made of the agent that it holds now and has not answered, summed over the copies that answered when the listing asked them. For a module, the calls into it in flight inside the copies it is linked into; for an interface, the sum over its implementors' rows."
+          description: "The calls made of the agent that it holds now and has not answered, summed over the copies that answered when the listing asked them. For a module, the calls into it in flight inside the copies it is linked into; for an interface, the sum over its implementors' lines."
         outgoingActive:
           type: number
           description: "The calls the agent's code made and still waits on, summed the same way."
         copiesAsked:
           type: number
-          description: "How many running copies the listing asked for the agent's active calls: its own copies; for a module, the copies it is linked into; for an interface, the sum over its implementors' rows."
+          description: "How many running copies the listing asked for the agent's active calls: its own copies; for a module, the copies it is linked into; for an interface, the sum over its implementors' lines."
         copiesAnswered:
           type: number
           description: "How many of them answered in time. Fewer than copiesAsked leaves the two sums partial; none of some leaves them unknown."
@@ -3235,7 +3237,7 @@ components:
     TraceRecord:
       description: One trace record of any kind.
       anyOf:
-        - $ref: "#/components/schemas/HandlerRecord"
+        - $ref: "#/components/schemas/FunctionRecord"
         - $ref: "#/components/schemas/AgentCallRecord"
         - $ref: "#/components/schemas/StepRecord"
         - $ref: "#/components/schemas/SleepRecord"

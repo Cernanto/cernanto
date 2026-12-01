@@ -1,9 +1,9 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
 import type {
+  AgentCallStreamEvent,
   CallStreamEvent,
   ErrorEnvelope,
-  InvokeStreamEvent,
   LiveRecord,
   TraceRecord,
 } from '../gateway/types.gen.js';
@@ -211,10 +211,10 @@ export async function sendCall(
     /** The contract the arguments were laid out against, the sha256 hex
      * of its text: the plane refuses the call when the agent was
      * deployed again since under a contract this one does not fit. */
-    contractSha?: string | undefined;
+    contractHash?: string | undefined;
     onAccepted?: (callId: string) => void;
     /** Hears the module's standalone agent when this call started the
-     * module by itself: the fleet has one agent more from that moment. */
+     * module by itself: the plane has one agent more from that moment. */
     onStarted?: (standaloneId: string) => void;
     onRecord?: (record: TraceRecord, lines: string[]) => void;
   },
@@ -225,14 +225,14 @@ export async function sendCall(
   const body = {
     ...(args === undefined ? {} : { args }),
     ...(options.in === undefined ? {} : { in: options.in }),
-    ...(options.contractSha === undefined ? {} : { contractSha: options.contractSha }),
+    ...(options.contractHash === undefined ? {} : { contractHash: options.contractHash }),
   };
   let callId: string | undefined;
   const withCall = (): { callId?: string } => (callId === undefined ? {} : { callId });
   let response: Response;
   try {
     response = await askPlane(
-      `${PLANE_ORIGIN}/v1/agents/${enc(agentId)}/invoke/${enc(fn)}/stream?${query.toString()}`,
+      `${PLANE_ORIGIN}/v1/agents/${enc(agentId)}/call/${enc(fn)}/stream?${query.toString()}`,
       {
         method: 'POST',
         headers: { 'content-type': 'application/json', accept: 'text/event-stream' },
@@ -247,7 +247,7 @@ export async function sendCall(
   let outcome: SendOutcome | undefined;
   try {
     await readEvents(response, (data) => {
-      const event = data as InvokeStreamEvent;
+      const event = data as AgentCallStreamEvent;
       if (event.accepted !== undefined) {
         callId = event.accepted.callId;
         if (event.accepted.started !== undefined) options.onStarted?.(event.accepted.started);

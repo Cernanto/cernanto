@@ -4,8 +4,8 @@ The accounts payable clerk's three-way match and approval chasing. An
 invoice arrives by mail with a PDF attached; the desk reads it out of
 the document's text in code (a vendor's invoice states its number, its
 order, its dates, its total and a table of the lines it bills, and the
-spec says so), converts a foreign total at the day's euro rate through
-`connectors/frankfurter`, finds the purchase order and its goods
+source says so), converts a foreign total at the day's euro rate through
+`examples/connections/frankfurter`, finds the purchase order and its goods
 receipts, and matches in code: a second
 invoice under a number the ledger already holds for the vendor is a
 duplicate and posts nothing; every invoiced line must name goods the
@@ -19,11 +19,11 @@ for the answer, reminds once when the window passes, and escalates to
 the controller when it passes again. The answer says what happened:
 matched, approved, rejected, escalated or duplicate.
 
-The spec is `../invoice-approval.cern.md`; `approvers.json` beside this
+The source is `../invoice-approval.cern.md`; `approvers.json` beside this
 file is the approver by amount band, the controller, and the
 tolerance. The desk reads the billing mailbox, the account the
 configuration names under `examples/workflows/invoice-approval/email` (`billing` when it names
-none), on the mail provider under `connectors/email/default` (the sandbox inbox
+none), on the mail provider under `interfaces/email/default` (the sandbox inbox
 when it names none); the approval window is two days, or the minutes
 a call gives, or the minutes under `examples/workflows/invoice-approval/approval-window-minutes`.
 
@@ -201,9 +201,9 @@ examples/workflows/invoice-approval` shows the tests.
 
 ## Make it yours
 
-The desk is the spec, its folder (`approvers.json`, this README) and
+The desk is the source, its folder (`approvers.json`, this README) and
 the package under `examples/workflows/.cern/`. They are yours to change
-where they are: edit, deploy, and the compile amends what the change
+where they are: edit, deploy, and the compile edits what the change
 touches.
 
 - **The data.** `approvers.json` is the approver table: the amount
@@ -211,10 +211,10 @@ touches.
   deploy.
 - **The settings.** The approval window is the `approvalWindowMinutes`
   a call gives, else `examples/workflows/invoice-approval/approval-window-minutes`, else two days;
-  the mailbox `examples/workflows/invoice-approval/email`, the providers `connectors/email/default` and
-  `connectors/chat/default`; read at each call.
-- **The policy.** The sentences of the spec. Escalate as soon as the
-  window passes, with no reminder, and deploy: an amend. Then the third
+  the mailbox `examples/workflows/invoice-approval/email`, the providers `interfaces/email/default` and
+  `interfaces/chat/default`; read at each call.
+- **The policy.** The sentences of the source. Escalate as soon as the
+  window passes, with no reminder, and deploy: the compile edits the code. Then the third
   sample again, the one nobody answers (it was never posted, so it is
   not a duplicate): one window instead of two.
 
@@ -246,12 +246,12 @@ $                                                       # the first terminal ans
   next invoice mail arrives and answers what happened to it, so a
   system calls it in a loop.
 
-A project of your own starts from the same files: the spec, its folder
+A project of your own starts from the same files: the source, its folder
 and its package, in a workspace of your own outside this repository,
 keeping the `examples/workflows/` path. `cernanto registry get
 examples/workflows/invoice-approval`, run in that folder, brings them.
 The id is the path, so it deploys the same agent your plane already
-runs; a second desk beside it is the spec under another name (the file
+runs; a second desk beside it is the source under another name (the file
 and, for its `file:` grants, its folder), a fresh compile under the new
 id, and `cernanto delete <id>` retires the old one.
 
@@ -261,11 +261,11 @@ Mail from Gmail, chat on Slack, purchasing in a database. The mail and
 the chat are settings; purchasing is a grant.
 
 **The mail.** The desk reads the mailbox `examples/workflows/invoice-approval/email` names
-(`billing` when it names none) on the provider `connectors/email/default`
+(`billing` when it names none) on the provider `interfaces/email/default`
 names, so Gmail is one setting:
 
 ```
-$ cernanto config connectors/email default=connectors/google/gmail
+$ cernanto config interfaces/email default=examples/connections/google/gmail
 ```
 
 The next call parks on the Google client's ask: a Google Cloud
@@ -273,20 +273,20 @@ project's OAuth client, then the browser sign-in of the account named
 `billing`. With one Google account, log that account in as `billing`:
 
 ```
-$ cernanto auth login connectors/google/client billing
+$ cernanto auth login examples/connections/google/client billing
 ```
 
 With two, the office account is the default, logged in when any Google
-connector first asks for it, and the billing mailbox is its own
+example first asks for it, and the billing mailbox is its own
 account, logged in as `billing` when this desk asks; `cernanto
 auth list` shows both under the client's id. The Google Cloud steps
-are in `connectors/google/README.md`.
+are in `examples/connections/google/README.md`.
 
-**The chat.** `cernanto config connectors/chat default=connectors/slack`,
+**The chat.** `cernanto config interfaces/chat default=examples/connections/slack`,
 and the approvers' conversations in `approvers.json` become their
 Slack user ids (`U…`): the desk asks each approver in a direct message.
 Log the Slack app in when the desk first asks; its steps are in
-`connectors/slack/README.md`.
+`examples/connections/slack/README.md`.
 
 **Purchasing.** The sandbox store becomes a PostgreSQL database with
 the purchasing tables, `purchasing.sql` beside this README: the
@@ -302,11 +302,11 @@ $ psql "$DATABASE_URL" -f examples/workflows/invoice-approval/purchasing.sql
 ```diff
  Uses:
 
- - connectors/email
- - connectors/chat
- - connectors/frankfurter
+ - interfaces/email
+ - interfaces/chat
+ - examples/connections/frankfurter
 -- examples/sandbox/purchasing
-+- connectors/postgres
++- examples/connections/postgres
 +- file:invoice-approval/purchasing.sql
  - file:invoice-approval/approvers.json
  - npm:pdf-parse
@@ -335,21 +335,21 @@ database:
 -- examples/sandbox/inbox
 -- examples/sandbox/chat
 -- examples/sandbox/purchasing
-+- connectors/google/gmail
-+- connectors/slack
-+- connectors/postgres
- - connectors/frankfurter
++- examples/connections/google/gmail
++- examples/connections/slack
++- examples/connections/postgres
+ - examples/connections/frankfurter
  - cernanto/config
  - npm:pdf-lib
 ```
 
 and the prose changed where it names the sandbox: the invoice mail is
-sent to the billing account's own address, which the Gmail connector
+sent to the billing account's own address, which the Gmail example
 answers, from the account connected under the name `tester`; the
 approver named for amounts under a thousand euros answers in his
 direct message as the second Slack app; a purchase order the tests
 need is read from the database. Then `cernanto deploy
-examples/workflows/invoice-approval`: the amend adapts the purchasing calls to
+examples/workflows/invoice-approval`: the compile adapts the purchasing calls to
 the database and the tests run on the real mailbox, workspace and
 database, each account asked for on its first use, the database url on
 the first read.

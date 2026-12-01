@@ -7,11 +7,11 @@
 // other reason.
 
 import { emitFact } from '../traces/trace.js';
-import { isSecretHandler } from '../language/core.js';
+import { isSecretFunction } from '../language/core.js';
 import { processFacts } from './facts.js';
 import { storyOfLog } from './log.js';
 import type { Outcome, RequestAck } from './log.js';
-import type { RunStory } from './handler-run.js';
+import type { RunStory } from './function-run.js';
 import type { ServedUnit } from './units.js';
 
 /** The story a run of a request is kept under: its id and its parent's,
@@ -33,9 +33,9 @@ export function storyOfRun(
     ...(caller?.story === undefined ? {} : { parentId: caller.story }),
     runOf: run.runOf,
     began: new Date(ack.at).toISOString(),
-    ...(facts.generationPort === undefined || facts.copy === undefined
+    ...(facts.versionPort === undefined || facts.copy === undefined
       ? {}
-      : { copy: { generation: facts.generationPort, copy: facts.copy } }),
+      : { copy: { version: facts.versionPort, copy: facts.copy } }),
     ...(callerModuleId === undefined ? {} : { callerModuleId }),
   };
 }
@@ -44,8 +44,8 @@ export function storyOfRun(
  * request's own end, never an attempt's. A call kept out of the records
  * (a secret's) states nothing. */
 export function stateOver(unit: ServedUnit, log: string, ack: RequestAck, outcome: Outcome): void {
-  const fn = unit.handlers[ack.handler];
-  if (fn !== undefined && isSecretHandler(fn)) return;
+  const fn = unit.functions[ack.function];
+  if (fn !== undefined && isSecretFunction(fn)) return;
   emitFact({
     story: storyOfLog(log, ack.request),
     attempt: '',

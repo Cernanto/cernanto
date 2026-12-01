@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 // The release's own packages as a release carries them: every `.cern`
-// under the release's agent tree (`cernanto/`), each beside its spec
+// under the release's agent tree (`cernanto/`), each beside its source
 // under `.cern/`. The materialize reads them for a seed dependency's
-// facts (its type, its handlers, its contract) and the host job boots the
+// facts (its type, its functions, its contract) and the host job boots the
 // plane's first processes from them.
 
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';

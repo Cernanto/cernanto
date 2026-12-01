@@ -2,7 +2,7 @@ node_modules/
 dist/
 pnpm-lock.yaml
 
-# The platform's agent trees, whole: the specs are prose for the coder,
+# The platform's agent trees, whole: the sources are prose for the coding assistant,
 # never reflowed (a reflow drops the spaces beside inline code at line
 # ends), the granted files beside them are data the agent reads
 # verbatim, and the packages are certified bytes.

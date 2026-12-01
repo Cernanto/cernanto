@@ -13,17 +13,17 @@ import { cx, IconButton, Quiet } from '../../../components/ui.js';
 import { useFileView, ViewSwitch } from '../../../components/view-switch.js';
 import { functionCards, typeWord } from '../../../model/contract.js';
 import type { FunctionCard, PlainField } from '../../../model/contract.js';
-import type { FleetAgent } from '../../../model/fleet.js';
+import type { PlaneAgent } from '../../../model/plane-agents.js';
 import {
   CONTRACT,
   packageOf,
-  useGenerationGone,
-  useGenerations,
+  useVersionGone,
+  useVersions,
   usePackage,
 } from '../../../model/package.js';
 import { copyText } from '../../../state/save.js';
 import { FileBar } from '../code/file-bar.js';
-import { GenerationChoice, GenerationGone } from '../code/generation.js';
+import { VersionChoice, VersionGone } from '../code/version.js';
 import { CopyButton } from '../trace/body.js';
 
 const route = getRouteApi('/agents/$');
@@ -125,33 +125,33 @@ function FunctionReading({ card, agentId }: { card: FunctionCard; agentId: strin
  * declarations a caller is compiled against, with the names of their
  * types and the examples of their comments, to copy or to save. A
  * switch the browser remembers chooses, as on the Source tab. */
-export function ContractTab({ agent }: { agent: FleetAgent }): ReactNode {
+export function ContractTab({ agent }: { agent: PlaneAgent }): ReactNode {
   const search = route.useSearch();
   const navigate = useNavigate();
   const [view, setView] = useFileView('contract.view');
-  const generations = useGenerations(agent.id);
-  const gone = useGenerationGone(agent.id, search.gen);
-  const digest = packageOf(agent, generations, search.gen);
+  const versions = useVersions(agent.id);
+  const gone = useVersionGone(agent.id, search.version);
+  const digest = packageOf(agent, versions, search.version);
   const pack = usePackage(digest);
   const contract = usePackageFile(digest, CONTRACT);
   const cards = useMemo(
     () =>
-      contract.data === undefined ? [] : functionCards(contract.data, pack.manifest?.handlers),
+      contract.data === undefined ? [] : functionCards(contract.data, pack.manifest?.functions),
     [contract.data, pack.manifest],
   );
-  const generation =
-    search.gen === undefined
-      ? (generations.find((entry) => entry.status === 'active') ?? generations[0])
-      : generations.find((entry) => entry.gen === search.gen);
+  const version =
+    search.version === undefined
+      ? (versions.find((entry) => entry.status === 'active') ?? versions[0])
+      : versions.find((entry) => entry.version === search.version);
 
-  if (gone && search.gen !== undefined) {
+  if (gone && search.version !== undefined) {
     return (
-      <GenerationGone
-        gen={search.gen}
+      <VersionGone
+        version={search.version}
         onCurrent={() => {
           void navigate({
             to: '.',
-            search: (previous) => patched(previous, { gen: undefined }),
+            search: (previous) => patched(previous, { version: undefined }),
             replace: true,
           });
         }}
@@ -178,16 +178,16 @@ export function ContractTab({ agent }: { agent: FleetAgent }): ReactNode {
           answers.
         </span>
         <span className="flex-1" />
-        {/* The cli's button stays beside the generation, never on a line by itself. */}
+        {/* The cli's button stays beside the version, never on a line by itself. */}
         <div className="flex items-center gap-3">
-          <GenerationChoice
-            generations={generations}
-            chosen={generation?.gen}
-            label="The generation whose contract is shown"
-            onChoose={(gen) => {
+          <VersionChoice
+            versions={versions}
+            chosen={version?.version}
+            label="The version whose contract is shown"
+            onChoose={(version) => {
               void navigate({
                 to: '.',
-                search: (previous) => patched(previous, { gen }),
+                search: (previous) => patched(previous, { version }),
                 replace: true,
               });
             }}

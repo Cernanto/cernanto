@@ -7,10 +7,10 @@ import { CernantoError } from '../language/errors.js';
 import { RECORDING_SHAPE } from './facts.js';
 import type { CallLifetime } from './lifetime.js';
 
-// The one execution context of a process: what the running handler
+// The one execution context of a process: what the running function
 // carries, identity, journal, lifetime, the recording flag and its own
 // trace counter, in one async-local scope. The runtime's own work
-// around a handler raises its flag on the same scope (an unrecorded
+// around a function raises its flag on the same scope (an unrecorded
 // run), and a linked module runs in a child context sharing the
 // call's journal and lifetime with a counter of its own.
 
@@ -65,14 +65,14 @@ export interface CallContext {
   shape?: number;
 }
 
-/** The record numbers of one call: from zero at handler entry, so a
+/** The record numbers of one call: from zero at function entry, so a
  * replay reproduces identical numbers and each of its records is a
  * version of the first run's, under the same position. */
 export interface TraceCounter {
   seq: number;
 }
 
-/** Everything a running handler carries. */
+/** Everything a running function carries. */
 export interface Execution {
   backend: Backend;
   context: CallContext;
@@ -81,7 +81,7 @@ export interface Execution {
   trace: TraceCounter;
 }
 
-/** The scope of the process: the execution a handler runs in, when
+/** The scope of the process: the execution a function runs in, when
  * one does, and the flag the runtime raises around it. */
 interface Scope {
   execution?: Execution;
@@ -114,12 +114,12 @@ function current(): Scope {
 }
 
 /** Runs a function with the execution active, the scope's flag kept:
- * the serve wrapper enters a handler's, a linked call its module's. */
+ * the serve wrapper enters a function's, a linked call its module's. */
 export function runWithExecution<T>(execution: Execution, fn: () => T): T {
   return scope.run({ ...current(), execution }, fn);
 }
 
-/** The active execution when inside a handler, undefined outside. */
+/** The active execution when inside a function, undefined outside. */
 export function currentExecution(): Execution | undefined {
   return current().execution;
 }
@@ -130,13 +130,14 @@ export function getCallContext(): CallContext | undefined {
 }
 
 /** The active execution. Calling a facade function outside a served
- * handler is a programming error and says so. */
+ * function is a programming error and says so. */
 export function requireExecution(): Execution {
   const execution = current().execution;
   if (execution === undefined) {
     throw new CernantoError({
       kind: 'terminal',
-      message: 'this function only works inside a running agent handler; it was called outside one',
+      message:
+        'this function only works inside a running function of an agent; it was called outside one',
     });
   }
   execution.owner?.assertActive();
@@ -146,7 +147,7 @@ export function requireExecution(): Execution {
 /** Runs the machine's own work outside the execution: the work is the
  * kernel's, apart from any call's journal and identity. The kernel's
  * loops run this way between two calls, so each call the loop takes
- * starts clear of the last handler's context. */
+ * starts clear of the last function's context. */
 export function outsideExecution<T>(fn: () => T): T {
   const { unrecorded } = current();
   return scope.run({ ...(unrecorded === undefined ? {} : { unrecorded }) }, fn);

@@ -53,10 +53,10 @@ export interface CallStory {
 export function storyOf(records: TraceRecord[], earlier?: CallStory): CallStory {
   const story: CallStory = earlier === undefined ? { answered: false } : { ...earlier };
   for (const record of records) {
-    if (record.kind === 'begin' && record.of === 'handler' && 'input' in record) {
+    if (record.kind === 'begin' && record.of === 'function' && 'input' in record) {
       story.input = record.input;
     }
-    if (record.kind === 'handler') {
+    if (record.kind === 'function') {
       story.answered = true;
       if ('output' in record) story.output = record.output;
       if (story.input === undefined && 'input' in record) story.input = record.input;

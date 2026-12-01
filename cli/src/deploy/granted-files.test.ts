@@ -14,13 +14,13 @@ import { makesLinks } from '../machine.fixture.js';
 
 import { packageCurrency, treePackages } from './landing.js';
 
-// A package is current for the files its spec grants when it carries
+// A package is current for the files its source grants when it carries
 // them all as the tree holds them: the files the code is granted, the
 // document the agent implements and the files the tests are granted.
 // The proofs compile a workspace and a package of its agent on disk, move
 // one file at a time and read the cli's judgement.
 
-const sha = (text: string): string => createHash('sha256').update(text).digest('hex');
+const hashOf = (text: string): string => createHash('sha256').update(text).digest('hex');
 
 /** Writes a file under a root, its folders made. */
 function put(root: string, path: string, text: string): void {
@@ -28,10 +28,10 @@ function put(root: string, path: string, text: string): void {
   writeFileSync(join(root, path), text);
 }
 
-/** A package of `ops/greeter` compiled from a spec, carrying the granted
+/** A package of `ops/greeter` compiled from a source, carrying the granted
  * files and the tests' files given, each by its path in its folder. */
 function packageOf(
-  spec: string,
+  source: string,
   carried: {
     files?: Record<string, string>;
     assets?: Record<string, string>;
@@ -47,9 +47,9 @@ function packageOf(
       name: 'ops/greeter',
       version: '1.0.0',
       type: 'task',
-      spec,
+      source,
       contract,
-      handlers: ['greet'],
+      functions: ['greet'],
       files: Object.keys(carried.files ?? {}),
       ...(carried.implements === undefined ? {} : { implements: carried.implements }),
       ...(tests
@@ -61,7 +61,7 @@ function packageOf(
                 ? {}
                 : {
                     assets: Object.fromEntries(
-                      Object.entries(assets).map(([path, text]) => [path, sha(text)]),
+                      Object.entries(assets).map(([path, text]) => [path, hashOf(text)]),
                     ),
                   }),
             },
@@ -69,7 +69,7 @@ function packageOf(
         : {}),
       provenance: {},
     }),
-    spec,
+    source,
     contract,
     code: { 'index.ts': Buffer.from('export async function greet() { return "hello"; }\n') },
     tests: tests
@@ -88,10 +88,10 @@ function packageOf(
   });
 }
 
-/** A workspace holding `ops/greeter` with its spec and its package. */
-function workspaceOf(spec: string, pack: Buffer): string {
+/** A workspace holding `ops/greeter` with its source and its package. */
+function workspaceOf(source: string, pack: Buffer): string {
   const root = mkdtempSync(join(tmpdir(), 'granted-'));
-  put(root, 'ops/greeter.cern.md', spec);
+  put(root, 'ops/greeter.cern.md', source);
   mkdirSync(join(root, 'ops', '.cern'), { recursive: true });
   writeFileSync(join(root, 'ops', '.cern', 'greeter.cern'), pack);
   return root;
@@ -120,7 +120,7 @@ const GRANTED = {
   'terms.md': 'terms',
 };
 
-/** The workspace of the granting spec, its files as the package has them. */
+/** The workspace of the granting source, its files as the package has them. */
 function grantingWorkspace(): string {
   const root = workspaceOf(GRANTING, packageOf(GRANTING, { files: GRANTED }));
   put(root, 'ops/greeter/prompts/first.md', 'first');
@@ -130,7 +130,7 @@ function grantingWorkspace(): string {
   return root;
 }
 
-test('a package is current when it carries every granted file as the tree holds it: a folder under its name, a file under its own, from the spec or from the root', () => {
+test('a package is current when it carries every granted file as the tree holds it: a folder under its name, a file under its own, from the source or from the root', () => {
   const root = grantingWorkspace();
   assert.equal(judged(root), 'current');
   // What a granted folder never gives a package changes nothing: a dot
@@ -205,7 +205,7 @@ const TESTED = [
   '',
 ].join('\n');
 
-/** The workspace of the tested spec, with the package given. */
+/** The workspace of the tested source, with the package given. */
 function testedWorkspace(pack: Buffer): string {
   const root = workspaceOf(TESTED, pack);
   put(root, 'ops/greeter/prompts/first.md', 'first');
@@ -250,7 +250,7 @@ test('the document an agent implements is a granted file when it lies in the tre
     packageOf(local.join('\n'), {
       files: { 'openapi.yaml': 'openapi: 3.1.0' },
       implements: [
-        { id: 'openapi:./greeter/openapi.yaml', specHash: 'one', file: 'files/openapi.yaml' },
+        { id: 'openapi:./greeter/openapi.yaml', documentHash: 'one', file: 'files/openapi.yaml' },
       ],
     }),
   );
@@ -276,7 +276,7 @@ test('the document an agent implements is a granted file when it lies in the tre
       implements: [
         {
           id: 'openapi:https://example.com/greeter.yaml',
-          specHash: 'one',
+          documentHash: 'one',
           file: 'files/document.yaml',
         },
       ],

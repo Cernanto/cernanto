@@ -8,8 +8,8 @@ target price the CRM holds is accepted, a quote above it gets one
 counter at the target and a second wait; the outcome, renewed at a
 price, declined, or no answer, is recorded on the contract and the
 owner is told on the renewals channel. The conversation an agent
-starts, in order: send, wait, follow up, in the spec and in the code.
-The spec is `../renewal-desk.cern.md`.
+starts, in order: send, wait, follow up, in the source and in the code.
+The source is `../renewal-desk.cern.md`.
 
 Everything below runs from the `agents/` folder against the dev
 plane, on the sandbox CRM, inbox and chat, with no account.
@@ -69,7 +69,7 @@ post.
 
 ## 2. Interrupt it
 
-The waits are the mail connector's own, and the call parks on them,
+The waits are the mail provider's own, and the call parks on them,
 so a restart of the plane during the week-long wait changes nothing: the
 answer that arrives after the plane is back resumes the call where it
 parked, with the quote request sent once and the quote read once.
@@ -85,13 +85,13 @@ $ cernanto call examples/sandbox/inbox deliverMail --args '{...the quote at the 
 The reply window is `examples/workflows/renewal-desk/reply-window-minutes` (a week when
 unset), the notice days `examples/workflows/renewal-desk/notice-days` (thirty), the renewals
 channel `examples/workflows/renewal-desk/channel` (`#renewals`), the mail provider
-`connectors/email/default` and the chat provider `connectors/chat/default`.
+`interfaces/email/default` and the chat provider `interfaces/chat/default`.
 
 ## The real forms
 
-The company's: `connectors/email/default` to `connectors/google/gmail`,
-`connectors/chat/default` to `connectors/slack`, and the CRM to
-`connectors/hubspot` behind the contracts. The homelab's: the
+The company's: `interfaces/email/default` to `examples/connections/google/gmail`,
+`interfaces/chat/default` to `examples/connections/slack`, and the CRM to
+`examples/connections/hubspot` behind the contracts. The homelab's: the
 contracts are the person's subscriptions and insurances in a granted
 JSON file, and the owner is told on their phone through
-`connectors/ntfy`.
+`examples/connections/ntfy`.

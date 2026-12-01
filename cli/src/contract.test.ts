@@ -19,7 +19,7 @@ import { contractOfAgent, contractOfFile, contractOfRegistry, contractTarget } f
 process.env['TZ'] = 'UTC';
 
 test('the contract of a package names its kind from the manifest', () => {
-  const page =
+  const source =
     '# Notice\n\nType: service\n\nUses: connectors/ntfy\n\nAnnounce an incident with connectors/ntfy.\n';
   const agentsRoot = mkdtempSync(join(tmpdir(), 'cli-contract-kind-'));
   const file = join(agentsRoot, 'notice.cern');
@@ -30,13 +30,13 @@ test('the contract of a package names its kind from the manifest', () => {
         name: 'ops/notice',
         version: '0.0.0',
         type: 'service',
-        spec: page,
+        source,
         contract: CONTRACT,
-        handlers: ['greet'],
+        functions: ['greet'],
         uses: { 'connectors/ntfy': { type: 'task' } },
         provenance: {},
       }),
-      spec: page,
+      source,
       contract: CONTRACT,
       code: { 'index.ts': CODE },
       tests: {},
@@ -60,12 +60,12 @@ test('the contract of a file prints its card, one line per fact, and verifies it
   );
   assert.match(
     text,
-    /\ncompiled by {2}cernanto\/harness\/claude-code 2\.1\.250, model claude-opus-5 at medium effort, cernanto 0\.4\.0, doctrine 36\.0\.0\n/,
+    /\ncompiled by {2}cernanto\/assistant\/claude-code 2\.1\.250, model claude-opus-5 at medium effort, cernanto 0\.4\.0, doctrine 36\.0\.0\n/,
   );
   assert.match(text, /\n {2}call it: cernanto call ops\/greeter greet name=\.\.\.\n/);
   assert.match(text, /\nversion 0\.0\.0\npackage digest sha256:[0-9a-f]{64}\n/);
   assert.match(text, /\ncontent digest sha256:[0-9a-f]{64}\n/);
-  assert.match(text, /\nGreeter\. Greets whoever asks, by name\.\n/);
+  assert.match(text, /\nGreets whoever asks, by name\.\n/);
   assert.match(text, /\nlicense MIT\ncopyright 2026 Acme\n/);
   assert.match(text, /\nnpm left-pad@1\.3\.0 \(asked as \^1\)\n/);
   assert.ok(text.endsWith('\nrecord verified: 5 files\n'), text);
@@ -79,8 +79,8 @@ test('the contract of a file prints its card, one line per fact, and verifies it
   assert.throws(() => contractOfFile(join(agentsRoot, 'edited.cern'), {}), /corrupt or edited/);
 });
 
-test('the contract of a deployed agent renders its contract with its docs, and json is the row', async () => {
-  const row = {
+test('the contract of a deployed agent renders its contract with its docs, and json is the entry', async () => {
+  const entry = {
     agentId: 'domains/godaddy-check',
     uses: ['cernanto/auth'],
     verified: { at: '2026-08-20T10:00:00Z' },
@@ -95,15 +95,15 @@ test('the contract of a deployed agent renders its contract with its docs, and j
     ].join('\n'),
   };
   const client = fakePlane({
-    describe: () => Promise.resolve({ agent: row }),
-    rows: () => Promise.resolve([]),
+    describe: () => Promise.resolve({ agent: entry }),
+    entries: () => Promise.resolve([]),
     history: () =>
       Promise.resolve([
         {
           agentId: 'domains/godaddy-check',
-          gen: 2,
+          version: 2,
           status: 'active',
-          package: 'sha256:abcd',
+          digest: 'sha256:abcd',
           at: '2026-08-20T10:05:00Z',
         },
       ]),
@@ -129,15 +129,15 @@ test('the contract of a deployed agent renders its contract with its docs, and j
   );
   assert.equal(
     await contractOfAgent(client, 'domains/godaddy-check', { output: 'json' }),
-    `${JSON.stringify(row, null, 2)}\n`,
+    `${JSON.stringify(entry, null, 2)}\n`,
   );
 });
 
-test("the contract lists the functions the agent's row says the plane serves", async () => {
-  const row = {
+test("the contract lists the functions the agent's entry says the plane serves", async () => {
+  const entry = {
     agentId: 'ops/greeter',
     uses: [],
-    handlers: ['greet'],
+    functions: ['greet'],
     contract: [
       'export declare function greet(input: { name: string }): Promise<string>;',
       'export declare function isName(x: unknown): x is string | Promise<string>;',
@@ -146,8 +146,8 @@ test("the contract lists the functions the agent's row says the plane serves", a
     ].join('\n'),
   };
   const client = fakePlane({
-    describe: () => Promise.resolve({ agent: row }),
-    rows: () => Promise.resolve([]),
+    describe: () => Promise.resolve({ agent: entry }),
+    entries: () => Promise.resolve([]),
   });
   const card = await contractOfAgent(client, 'ops/greeter', {});
   assert.match(card, /call it: cernanto call ops\/greeter greet /);
@@ -160,7 +160,7 @@ test('the contract explains a missing agent and an agent without a recorded cont
       Promise.reject(
         new CernantoError({ kind: 'terminal', message: 'no agent "text/word-count"' }),
       ),
-    rows: () => Promise.resolve([]),
+    entries: () => Promise.resolve([]),
   });
   await assert.rejects(
     contractOfAgent(missing, 'text/word-count', {}),
@@ -168,13 +168,13 @@ test('the contract explains a missing agent and an agent without a recorded cont
   );
   const bare = fakePlane({
     describe: () => Promise.resolve({ agent: { agentId: 'ops/old' } }),
-    rows: () => Promise.resolve([]),
+    entries: () => Promise.resolve([]),
   });
   await assert.rejects(contractOfAgent(bare, 'ops/old', {}), /no recorded contract for "ops\/old"/);
 });
 
-test("the contract lists an interface's implementors and its users from the fleet, and an agent that takes deliveries reads as any other", async () => {
-  const row = {
+test("the contract lists an interface's implementors and its users from the plane, and an agent that takes deliveries reads as any other", async () => {
+  const entry = {
     agentId: 'email/client',
     type: 'interface',
     uses: [],
@@ -189,20 +189,20 @@ test("the contract lists an interface's implementors and its users from the flee
     ].join('\n'),
   };
   const client = fakePlane({
-    describe: () => Promise.resolve({ agent: row }),
-    rows: () =>
+    describe: () => Promise.resolve({ agent: entry }),
+    entries: () =>
       Promise.resolve([
         {
           agentId: 'email/gmail',
-          artifact: `sha256:${'a'.repeat(64)}`,
-          handlers: ['send'],
+          digest: `sha256:${'a'.repeat(64)}`,
+          functions: ['send'],
           uses: [],
-          implements: [{ id: 'email/client', contractSha: 'b'.repeat(64) }],
+          implements: [{ id: 'email/client', contractHash: 'b'.repeat(64) }],
         },
         {
           agentId: 'text/chaser',
-          artifact: `sha256:${'c'.repeat(64)}`,
-          handlers: ['chase'],
+          digest: `sha256:${'c'.repeat(64)}`,
+          functions: ['chase'],
           uses: ['email/client'],
         },
       ]),
@@ -213,7 +213,7 @@ test("the contract lists an interface's implementors and its users from the flee
   const asked: unknown[] = [];
   const consumer = fakePlane({
     describe: (agentId: string) => {
-      asked.push(['fleet', agentId]);
+      asked.push(['plane', agentId]);
       return Promise.resolve({
         agent: {
           agentId: 'ops/sms-responder',
@@ -223,20 +223,20 @@ test("the contract lists an interface's implementors and its users from the flee
         },
       });
     },
-    rows: () => Promise.resolve([]),
+    entries: () => Promise.resolve([]),
   });
   const consumerCard = await contractOfAgent(consumer, 'ops/sms-responder', {});
   assert.ok(consumerCard.includes('handleDelivery'), consumerCard);
-  assert.deepEqual(asked, [['fleet', 'ops/sms-responder']]);
+  assert.deepEqual(asked, [['plane', 'ops/sms-responder']]);
 });
 
 test("the contract of a file names who uses it among the workspace's packages; a package without a stamp is not verified", () => {
   // A workspace: the marker at the root, greeter's package beside its
-  // spec, and a caller whose package names greeter among its uses.
+  // source, and a caller whose package names greeter among its uses.
   const { agentsRoot, file } = treeWith();
   writeFileSync(join(agentsRoot, 'cernanto.json'), '{}\n');
-  const callerSpec = '# Caller\n\nUses: ops/greeter\n\nGreets through ops/greeter.\n';
-  writeFileSync(join(agentsRoot, 'ops', 'caller.cern.md'), callerSpec);
+  const callerSource = '# Caller\n\nUses: ops/greeter\n\nGreets through ops/greeter.\n';
+  writeFileSync(join(agentsRoot, 'ops', 'caller.cern.md'), callerSource);
   const callerFile = join(agentsRoot, 'ops', '.cern', 'caller.cern');
   writeFileSync(
     callerFile,
@@ -245,13 +245,13 @@ test("the contract of a file names who uses it among the workspace's packages; a
         name: 'ops/caller',
         version: '0.0.0',
         type: 'task',
-        spec: callerSpec,
+        source: callerSource,
         contract: CONTRACT,
-        handlers: ['greet'],
+        functions: ['greet'],
         uses: { 'ops/greeter': { type: 'task' } },
         provenance: {},
       }),
-      spec: callerSpec,
+      source: callerSource,
       contract: CONTRACT,
       code: { 'index.ts': CODE },
       tests: {},
@@ -275,7 +275,7 @@ test('the contract of a registry package resolves the name, verifies the downloa
     lines[0],
     'Greeter   ops/greeter   agent   in the registry   verified live 2026-09-17 00:00:00',
   );
-  assert.match(lines[1] ?? '', /^compiled by {2}cernanto\/harness\/claude-code/);
+  assert.match(lines[1] ?? '', /^compiled by {2}cernanto\/assistant\/claude-code/);
   assert.ok(card.includes('\n  call it: cernanto call ops/greeter greet name=...\n'), card);
   assert.ok(card.includes('\nversion 0.0.0\n'), card);
   assert.ok(card.includes('\nlicense MIT\n'), card);
@@ -313,15 +313,15 @@ test('the contract of a registry package resolves the name, verifies the downloa
 });
 
 test("an installed agent's card says the registry's newer version, read quietly; none when the index has none or the latest is older", async () => {
-  const row = {
+  const entry = {
     agentId: 'ops/greeter',
     uses: [],
     contract: CONTRACT,
     package: { digest: 'sha256:aa', version: '0.0.0', publisher: 'acme' },
   };
   const plane = fakePlane({
-    describe: () => Promise.resolve({ agent: row }),
-    rows: () => Promise.resolve([]),
+    describe: () => Promise.resolve({ agent: entry }),
+    entries: () => Promise.resolve([]),
   });
   const newer = await contractOfAgent(
     plane,
@@ -338,15 +338,15 @@ test("an installed agent's card says the registry's newer version, read quietly;
   const unknown = registryOf();
   const other = await contractOfAgent(
     fakePlane({
-      describe: () => Promise.resolve({ agent: { ...row, agentId: 'ops/other' } }),
-      rows: () => Promise.resolve([]),
+      describe: () => Promise.resolve({ agent: { ...entry, agentId: 'ops/other' } }),
+      entries: () => Promise.resolve([]),
     }),
     'ops/other',
     {},
     unknown.client,
   );
   assert.equal(other.split('\n')[1], 'installed  0.0.0, published by acme');
-  // Without a registry at hand the line stays as the row says.
+  // Without a registry at hand the line stays as the entry says.
   const offline = await contractOfAgent(plane, 'ops/greeter', {});
   assert.equal(offline.split('\n')[1], 'installed  0.0.0, published by acme');
 });
@@ -356,7 +356,7 @@ test("the contract resolves one argument in the deploy's order: the plane, then 
   const notDeployed = fakePlane({
     describe: () =>
       Promise.reject(new CernantoError({ kind: 'terminal', message: 'no agent "ops/greeter"' })),
-    rows: () => Promise.resolve([]),
+    entries: () => Promise.resolve([]),
   });
   const registry = registryOf({ latest: '0.1.0' });
   const seams = {
@@ -393,7 +393,7 @@ test("the contract resolves one argument in the deploy's order: the plane, then 
   const nowhere = fakePlane({
     describe: () =>
       Promise.reject(new CernantoError({ kind: 'terminal', message: 'no agent "ops/nothing"' })),
-    rows: () => Promise.resolve([]),
+    entries: () => Promise.resolve([]),
   });
   await assert.rejects(
     contractTarget('ops/nothing', {}, { ...elsewhere, plane: () => nowhere }),
@@ -404,7 +404,7 @@ test("the contract resolves one argument in the deploy's order: the plane, then 
   const broken = fakePlane({
     describe: () =>
       Promise.reject(new CernantoError({ kind: 'retryable', message: 'the plane is rolling' })),
-    rows: () => Promise.resolve([]),
+    entries: () => Promise.resolve([]),
   });
   await assert.rejects(
     contractTarget('ops/greeter', {}, { ...seams, plane: () => broken }),

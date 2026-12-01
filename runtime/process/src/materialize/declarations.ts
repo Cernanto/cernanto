@@ -3,10 +3,10 @@
 
 // The declared surface of a contract (`contract.d.ts`), read with the
 // TypeScript parser alone: which exported functions answer a promise
-// (the wire handlers a stub wraps), which are synchronous helpers
+// (the wire functions a stub wraps), which are synchronous helpers
 // (re-exported plainly from a linked module), and which names are
 // constants. The compiler reads a contract the same way when it writes
-// the coder's twins; the glue the materialize writes must agree with
+// the coding assistant's twins; the glue the materialize writes must agree with
 // those twins name for name.
 
 import ts from 'typescript';
@@ -19,7 +19,7 @@ export interface DeclaredFunction {
   async: boolean;
   /** Whether the name is declared both ways, with a promise for its
    * answer and with a plain one (its overloads differ). Over the wire
-   * it is a handler like any other, every answer there being a
+   * it is a function like any other, every answer there being a
    * promise; linked in process it can be neither a traced call, which
    * answers a promise every time, nor a helper passed straight
    * through, which runs outside the module's own call. */
@@ -34,7 +34,7 @@ export interface DeclaredFunction {
   rest?: boolean;
   /** Whether a parameter or the answer is marked `Secret<T>`: the
    * caller records neither the arguments nor the result, and the
-   * callee's call runs unrecorded. */
+   * called agent's call runs unrecorded. */
   secret: boolean;
   /** Where the dates and the bytes lie in the function's argument and
    * answer, read from the contract's own declarations (a `Date` or a
@@ -45,7 +45,7 @@ export interface DeclaredFunction {
 }
 
 export interface WireShapes {
-  /** The one argument's shape (a wire handler takes one). */
+  /** The one argument's shape (a wire function takes one). */
   argument?: WireShape;
   /** The shape of each declared parameter when the function takes
    * several (or a rest parameter, whose list is the last): the wire
@@ -74,7 +74,7 @@ function endsInRest(parameters: readonly ts.ParameterDeclaration[]): boolean {
 }
 
 /** One function read from two declarations of its name (its overloads):
- * a promise from either makes it a handler, a promise from one and a
+ * a promise from either makes it a function, a promise from one and a
  * plain answer from another mark it declared both ways, a secret in
  * either makes it one, and a shape stands where both name the same.
  * Two signatures that take as many plain parameters keep the first
@@ -461,7 +461,7 @@ function shapesEntry(shapes: WireShapes | undefined): { shapes?: WireShapes } {
   return shapes === undefined ? {} : { shapes };
 }
 
-/** The wire shapes of the handlers that carry dates or bytes, by name. */
+/** The wire shapes of the functions that carry dates or bytes, by name. */
 export function wireShapesOfSurface(surface: DeclaredSurface): Record<string, WireShapes> {
   const shapes: Record<string, WireShapes> = {};
   for (const entry of surface.functions) {
@@ -470,19 +470,19 @@ export function wireShapesOfSurface(surface: DeclaredSurface): Record<string, Wi
   return shapes;
 }
 
-/** The handlers whose arguments or answer are secrets. */
-export function secretHandlersOf(surface: DeclaredSurface): string[] {
+/** The functions whose arguments or answer are secrets. */
+export function secretFunctionsOf(surface: DeclaredSurface): string[] {
   return surface.functions
     .filter((entry) => entry.async && entry.secret)
     .map((entry) => entry.name);
 }
 
-/** The promise-returning functions alone: the wire handlers. */
-export function handlersOf(surface: DeclaredSurface): string[] {
+/** The promise-returning functions alone: the ones called over the wire. */
+export function functionsOf(surface: DeclaredSurface): string[] {
   return surface.functions.filter((entry) => entry.async).map((entry) => entry.name);
 }
 
-/** What a stub declares for each wire handler: its parameter names in
+/** What a stub declares for each wire function: its parameter names in
  * order and whether the last is a rest parameter. The rule every road
  * follows: one plain parameter rides a call as itself, several or a
  * rest parameter ride it as one array, spread back on the served side. */
@@ -490,7 +490,7 @@ export type WireParameters = Readonly<
   Record<string, Pick<DeclaredFunction, 'parameters' | 'rest'>>
 >;
 
-/** The wire parameters of a surface's handlers, by name. */
+/** The wire parameters of a surface's functions, by name. */
 export function wireParametersOf(
   surface: DeclaredSurface,
 ): Record<string, Pick<DeclaredFunction, 'parameters' | 'rest'>> {

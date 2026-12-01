@@ -100,7 +100,7 @@ same, as one request with no tokens and no price.
 ## The errors
 
 The SDK's errors, classified: an authentication or permission failure
-(401, 403) is terminal in the vendor's words, naming what heals it,
+(401, 403) is terminal in the provider's words, naming what heals it,
 `cernanto config cernanto/decision/jev token=<api key>`; a rate limit or a
 server failure (429, 5xx) that outlives the SDK's own retries, and a
 connection or timeout failure, are retryable; a bad request or an

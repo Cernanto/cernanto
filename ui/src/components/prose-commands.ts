@@ -117,7 +117,7 @@ function words(state: EditorState, range: { from: number; to: number }): Selecti
  */
 export function toggleMark(state: EditorState, mark: string): TransactionSpec {
   const size = mark.length;
-  const spec = state.changeByRange((whole) => {
+  const change = state.changeByRange((whole) => {
     const range = words(state, whole);
     const chosen = state.sliceDoc(range.from, range.to);
     const before = state.sliceDoc(Math.max(0, range.from - size), range.from);
@@ -145,7 +145,7 @@ export function toggleMark(state: EditorState, mark: string): TransactionSpec {
       range: EditorSelection.range(range.from + size, range.to + size),
     };
   });
-  return { ...spec, scrollIntoView: true, userEvent: 'input' };
+  return { ...change, scrollIntoView: true, userEvent: 'input' };
 }
 
 const HEADING = /^(\s{0,3})(#{1,6})(?:[ \t]+|$)/;

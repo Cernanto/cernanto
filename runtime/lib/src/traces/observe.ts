@@ -73,7 +73,7 @@ function renderConsoleArgs(args: unknown[]): string {
 }
 
 /**
- * Routes console output produced inside a running handler into the
+ * Routes console output produced inside a running function into the
  * call's trace. Installed once per process; output outside any call,
  * and all output of a process with no sink, passes through to the
  * process streams untouched.
@@ -125,7 +125,7 @@ export function installConsoleCapture(): void {
 }
 
 /**
- * Routes raw stream writes made inside a running handler into the
+ * Routes raw stream writes made inside a running function into the
  * call's trace, the way console methods already are. This is what
  * catches npm dependencies that bypass console and write to
  * process.stdout or process.stderr directly (debug loggers, library
@@ -145,7 +145,7 @@ let originalStderr: ((chunk: string, written?: () => void) => boolean) | undefin
 
 /** Says a word of the kernel's own (the copy's rest, a park, a resume,
  * an ask made again) on the process's error stream, past the trace
- * capture, so it reaches whoever reads the process (an instance's log,
+ * capture, so it reaches whoever reads the process (a server's log,
  * a laptop's host log); the boot call's trace keeps it too. */
 export function kernelSay(text: string, written?: () => void): void {
   if (streamsInstalled && traceSinkInstalled() && bootCallOpen() && !consoleWriting) {

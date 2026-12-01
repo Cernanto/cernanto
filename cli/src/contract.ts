@@ -11,7 +11,7 @@ import { readSeams, readTarget, registryPackage } from './agent-package.js';
 import type { ReadPlane, ReadSeams } from './agent-package.js';
 import { cardOfPackage, cardOnPlane, workspaceRootOf } from './card.js';
 import { cardLines, cardText } from './card-view.js';
-import type { AgentRow } from './gateway/types.gen.js';
+import type { AgentEntry } from './gateway/types.gen.js';
 import { asNotDeployed, commandShell, fail, outputOf } from './output.js';
 import type { OutputOptions } from './output.js';
 import { registryLines } from './registry.js';
@@ -81,7 +81,7 @@ export async function contractOfAgent(
   options: OutputOptions,
   registry?: Pick<RegistryClient, 'packageIndex'>,
 ): Promise<string> {
-  let agent: AgentRow;
+  let agent: AgentEntry;
   let contract: string | undefined;
   try {
     const described = await client.describe(agentId);
@@ -91,8 +91,8 @@ export async function contractOfAgent(
     throw asNotDeployed(error, agentId);
   }
   if (options.output === 'json') {
-    const row = { ...agent, ...(contract === undefined ? {} : { contract }) };
-    return `${JSON.stringify(row, null, 2)}\n`;
+    const entry = { ...agent, ...(contract === undefined ? {} : { contract }) };
+    return `${JSON.stringify(entry, null, 2)}\n`;
   }
   if (contract === undefined) {
     throw new CernantoError({
@@ -100,13 +100,13 @@ export async function contractOfAgent(
       message: `no recorded contract for "${agentId}"`,
     });
   }
-  // The card: the row as the plane described it, its relations off
-  // the fleet, the running version's start off the history and the
-  // accounts off the safe; what the plane cannot answer leaves its
+  // The card: the entry as the plane described it, its relations off
+  // the plane's agents, the running version's start off the history and the
+  // accounts off the auth agent; what the plane cannot answer leaves its
   // lines off rather than failing the read.
   const shell = commandShell();
   const card = await cardOnPlane(client, agentId, {
-    known: { row: agent, contract },
+    known: { entry: agent, contract },
     shell,
   });
   // An installed package's card says when the registry holds a newer

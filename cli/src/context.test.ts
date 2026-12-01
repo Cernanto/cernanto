@@ -34,7 +34,7 @@ test('contexts save, switch, and list with the current one marked', () => {
   ]);
   const switched = useContext('prod', file);
   assert.equal(switched.server, 'https://prod.example.com');
-  assert.ok(listContexts(file).find((row) => row.name === 'prod')?.current);
+  assert.ok(listContexts(file).find((one) => one.name === 'prod')?.current);
   assert.equal(currentContextName(file), 'prod');
   assert.throws(() => useContext('ghost', file), /no context named "ghost"/);
   // Nothing saved: no context, and the caller falls back to the plane

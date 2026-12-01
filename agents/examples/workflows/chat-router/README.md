@@ -8,12 +8,12 @@ or an exchange goes to the refund desk and the thread follows it
 from then on; a question the handbook answers goes to the helpdesk;
 anything else goes to a person on the triage channel. One judgment
 per conversation, and none once a conversation follows a desk. The
-spec is `../chat-router.cern.md`, the worker `desk.cern.md` beside
+source is `../chat-router.cern.md`, the worker `desk.cern.md` beside
 this file.
 
 At launch this is the internal team's router: it follows Slack when
-`connectors/chat/default` names `connectors/slack`, and reaches a solo
-operator's customers when a customer chat connector exists. Until
+`interfaces/chat/default` names `examples/connections/slack`, and reaches a solo
+operator's customers when an agent for a customer chat exists. Until
 then the sandbox chat plays the workspace.
 
 Everything below runs from the `agents/` folder against the dev
@@ -78,7 +78,7 @@ answer, the post.
 
 The desk reads its settings when it starts: the conversations it
 follows are `examples/workflows/chat-router/desk/channels` (`#help` when unset), the chat
-provider `connectors/chat/default`, the triage channel
+provider `interfaces/chat/default`, the triage channel
 `examples/workflows/chat-router/triage-channel` (`#triage`), the idle window
 `examples/workflows/chat-router/idle-minutes` (and the desk's `examples/workflows/chat-router/desk/idle-minutes`) (sixty). `cernanto deploy
 examples/workflows/chat-router/desk` after a change runs the router again. To put the router on
@@ -93,12 +93,12 @@ $ cernanto deploy examples/workflows/chat-router/desk
 ## 3. Grow it
 
 Add a handler: one `Uses:` line and one sentence in the router's
-spec, say `examples/workflows/renewal-desk` and "a mail from the insurer goes
+source, say `examples/workflows/renewal-desk` and "a mail from the insurer goes
 to the renewal desk". Change the default: the last sentence of the
 routing paragraph. Deploy the desk again; the amend keeps the rest.
 
 ## The real form
 
-Set `connectors/chat/default` to `connectors/slack` and restart the desk; the
-router is not recompiled. The shop becomes `connectors/postgres` behind
+Set `interfaces/chat/default` to `examples/connections/slack` and restart the desk; the
+router is not recompiled. The shop becomes `examples/connections/postgres` behind
 the order-status handler and the refund desk.

@@ -15,7 +15,7 @@ import { processFacts, setProcessFacts } from './facts.js';
 import { lifeOf } from './lives.js';
 import { TRACE_RETENTION_RECORD } from './seam.js';
 import type { LifeOf } from '../traces/trace.js';
-import type { Substrate } from './substrate.js';
+import type { Store } from './store.js';
 
 /** The retention when the plane's settings name none: a day. */
 const DEFAULT_RETENTION_MINUTES = 1440;
@@ -129,10 +129,10 @@ export function retentionMs(): number {
 }
 
 /** The trace agent's retention setting, as the config agent's record
- * of it holds it (the seam names the record, and the config spec states
+ * of it holds it (the seam names the record, and the config source states
  * it): the value's JSON text, nothing when the record does not stand or
  * does not read. */
-async function retentionSetting(handles: Substrate): Promise<unknown> {
+async function retentionSetting(handles: Store): Promise<unknown> {
   const read = await handles.records.read(TRACE_RETENTION_RECORD);
   if (read.value === null) return undefined;
   try {
@@ -156,9 +156,9 @@ function retentionOfSetting(minutes: unknown): number {
  * Resolves the lives this process's traces are kept under and reads
  * the setting they need, once, at boot: the agent's life (the launch's,
  * else the name's), each composed module's, and the retention. The
- * release's agents are the block's to hand at every launch.
+ * release's agents are `cernanto-agent`'s to hand at every launch.
  */
-export async function resolveTraceFacts(handles: Substrate): Promise<void> {
+export async function resolveTraceFacts(handles: Store): Promise<void> {
   const facts = processFacts();
   const agentId = facts.agentId;
   if (agentId === undefined) return;

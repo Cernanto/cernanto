@@ -16,7 +16,7 @@ import { pipeIo, terminalIo } from './terminal.js';
 
 // `cernanto auth list|login|logout`: the agents' accounts. An account
 // belongs to the agent whose code asked for it and has a name (the
-// one its spec gave it, else the provider's word); the agent is the
+// one its source gave it, else the provider's word); the agent is the
 // only one that starts a login, and these verbs show what is waiting
 // and answer it. `cernanto login` is the operator's own sign-in to the
 // plane; this group is the agents' sign-in to their providers.
@@ -70,8 +70,8 @@ export async function authLogoutCommand(plane: Plane, agent: string, name: strin
     );
   } catch (error) {
     const listing = await authListCommand(plane, agent).catch(() => undefined);
-    const held = (row: { agent: string; name: string }): boolean =>
-      row.agent === agent && row.name === name;
+    const held = (account: { agent: string; name: string }): boolean =>
+      account.agent === agent && account.name === name;
     if (listing === undefined || listing.accounts.some(held)) throw error;
     const nothing = `${agent} has no account "${name}" logged in, so there is nothing to log out`;
     throw new CernantoError({

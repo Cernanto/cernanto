@@ -20,9 +20,9 @@ of its tester through the live cycle, each failure triaged and
 repaired until the tester passes, the operator is waited for, or the
 cap is reached. The target module (which links this module) hands in
 the phases' inputs and results and keeps what comes back; the
-coordinator above it owns the compile. Every path handed in is
+compile agent above it owns the compile. Every path handed in is
 absolute. The shapes its functions take and answer (the judge
-settings, the phases' inputs and results, the sources and facts, the
+settings, the phases' inputs and results, the package's inputs and facts, the
 rounds' outcome) are declared in its own contract, whatever module
 they came from.
 
@@ -47,33 +47,33 @@ module's own, so the words of a repair can be read without a repair.
 ## The triage
 
 THE TRIAGE asks the judge who is at fault, records the verdict and
-keeps the history. It is given the spec's prose, the implementation
-and test file names (the workspace module's coder files of the code
+keeps the history. It is given the source's prose, the implementation
+and test file names (the workspace module's coding assistant's files of the code
 workspace and test files of the tester workspace, by name), the
 failure output, the implemented and dependency contracts, the npm
 declarations (each granted package's entry declaration through the
 npm module, one that answers nothing left out) and the available live
-evidence (the callee traces by name). Its judge root (`<the target's
+evidence (the called agents' traces by name). Its judge root (`<the target's
 folder>/triage`, made by the workspace module) exposes `agent/src`,
 `tester/src`, their `node_modules` and the code workspace's
-`platform.d.ts`, with `spec.md`, `failure.txt`, `trace-tester.txt`,
+`platform.d.ts`, with `source.md`, `failure.txt`, `trace-tester.txt`,
 `trace-agent.txt` and per-test evidence slices under their names. The
 returned live traces are written verbatim and their slices and failed
-callee traces carried into the judgment; test source is not a trace.
+called agents' traces carried into the judgment; test code is not a trace.
 The available slice names are mentioned at the end of the failure
 output (`evidence slices: <the names joined ", ">` after a blank
 line). Record (through the target's progress port) triage begin `who
 is at fault`, end naming the side (`the platform`, `the interface`,
 `the code and the tests`, `the code` or `the tests`) with its duration
-and spend, and each judgment's duration and spend as `<side>
+and usage, and each judgment's duration and usage as `<side>
 finished`. The judgment runs on the compile's model and effort (the
-judge settings handed in: the harness, the sessions road, the model
-and the effort). THE HARNESS IS THE COMPILE'S VENDOR, `claude-code`,
+judge settings handed in: the coding assistant, the sessions road, the model
+and the effort). THE CODING ASSISTANT IS THE COMPILE'S, `claude-code`,
 `codex` or `fake`, and absent when the compile has none: the `fake`
-vendor is a vendor like the others, its sessions scripted for the
-proofs, and a round or a triage under it runs as under any vendor;
-only a compile with no vendor at all (the harness absent) asks no
-judgment and no repair. The judgment's spend is folded into the
+coding assistant is a coding assistant like the others, its sessions scripted for the
+proofs, and a round or a triage under it runs as under any coding assistant;
+only a compile with no coding assistant at all (the coding assistant absent) asks no
+judgment and no repair. The judgment's usage is folded into the
 target's report.
 
 ## The type-check triage
@@ -110,18 +110,18 @@ and the analysis. An interface verdict fails with `the failure traces
 to the interface` (`interfaces` above one) followed by ` this agent
 implements (<ids joined ", ">): the interface's own description is
 ambiguous or wrong, and no fix to the code or the tests here can settle
-it. Fix the interface specification and recompile the family.`, then
+it. Fix the interface's source and recompile the family.`, then
 `Triage analysis:` and the analysis. Separate that analysis block with
 a blank line.
 
 The answer of the type-check triage: the code result and the test
 result as they stand after it, each with its cumulative attempts and
-spend, the current contract and coder, and the triage count; a
+usage, the current contract and coding assistant, and the triage count; a
 failure is in the words above, the words the target reports.
 
 ## The live rounds
 
-THE LIVE ROUNDS run the live cycle once per round with THE SOURCES of
+THE LIVE ROUNDS run the live cycle once per round with THE INPUTS of
 the target's package and THE PACKAGE FACTS of the target as the target
 module assembles them, the target's id and type, the compile's id,
 the round's folder under the target's folder, the mocked ids on every
@@ -175,7 +175,7 @@ platform verdict's retry does: the round's first call asks the
 operator afresh. A later such round keeps them, and the failure output
 handed to the triage gains, after a blank line, one line per account,
 `the account <agent> <name> was given twice and its provider never
-accepted it`. WHENEVER THE ROUNDS END IN ONE OF THIS PAGE'S OWN
+accepted it`. WHENEVER THE ROUNDS END IN ONE OF THIS SOURCE'S OWN
 FAILURES (a platform fault's words, the platform's and the interface's
 verdicts, the tester that still fails, a repair that fails), the
 accounts of the agent that still stand unaccepted are forgotten before
@@ -226,8 +226,8 @@ passes the gates after a triage fix:`. Append failed gates as `<gate>:
 <output>`, newline joined and cut to 4000 characters. Missing-contract
 details are respectively `the contract could not be read back after
 the fix` and `the tester contract could not be read back after the
-fix`. The phases' updated state and spend are preserved before another
-round, and the sources of the next round are assembled again by the
+fix`. The phases' updated state and usage are preserved before another
+round, and the inputs of the next round are assembled again by the
 target module from the repaired code, its contract and the tests (a
 function of the target's the rounds are handed and call after every
 repair). A code repair is not ready for another live round until the
@@ -236,13 +236,13 @@ retained tester has passed its gates against its current contract.
 A final non-ok outcome that is not waiting fails with `the tester
 still fails after <cycles> cycles:` and its output cut to 4000
 characters on the next line; so does a failing round of a compile with
-no vendor, whatever the cap allows.
+no coding assistant, whatever the cap allows.
 
 The answer of the live rounds: `verified` with the verifying round's
 outcome (its deployed digests, its pair and its number) and the
-sources it verified with, or `waiting` with the accounts; the code and
-test results, the contract and the coder as they stand after the
-repairs, each spend cumulative; the rounds run and the repairs made.
+inputs it verified with, or `waiting` with the accounts; the code and
+test results, the contract and the coding assistant as they stand after the
+repairs, each usage cumulative; the rounds run and the repairs made.
 The final ship of a verified round and the removal of its pair are the
 target module's.
 
@@ -259,7 +259,7 @@ first failing round; a retried attempt starts its count at the rounds
 recorded. The budget words' fallbacks (`the run outlived its budget`,
 `the run is parked on a credential ask` when the doctrine has no
 section), triage, the repairs and the rounds themselves are proven by
-the coordinator's own compiles.
+the compile agent's own compiles.
 
 ## License
 

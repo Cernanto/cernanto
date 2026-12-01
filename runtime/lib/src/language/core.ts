@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 import { durableBackend } from '../kernel/durable-backend.js';
 import { CernantoError, failureForRecord, markSecretFailure } from './errors.js';
-import { substrateConfigured } from '../kernel/connection.js';
+import { storeConfigured } from '../kernel/connection.js';
 import { agentDeployed } from '../kernel/transport.js';
 import { countTotals, emitPointer, emitTrace } from '../traces/trace.js';
 import { linkedStoryOf } from '../traces/story.js';
@@ -18,32 +18,32 @@ import {
   runUnrecorded,
   traceCounter,
 } from '../kernel/execution.js';
-import type { AgentStub, InterfaceBinding } from './handler-types.js';
+import type { AgentStub, InterfaceBinding } from './function-types.js';
 import type { CallContext, TraceCounter } from '../kernel/execution.js';
 
 import { processFacts } from '../kernel/facts.js';
 import { planeBinding } from '../kernel/fit.js';
 import { SEAM } from '../kernel/seam.js';
 import type { ReadsOf, SendsOf } from '../kernel/seam.js';
-import { regionInvoke, regionWireCall, runAsLinkedModule, servingIdentity } from './serving.js';
+import { regionCallNamed, regionWireCall, runAsLinkedModule, servingIdentity } from './serving.js';
 import { wallElapsedMs, wallNowIso } from '../kernel/clock.js';
-import { openHandlerRecords, recordedInput, runUnderExecution } from '../kernel/handler-run.js';
+import { openFunctionRecords, recordedInput, runUnderExecution } from '../kernel/function-run.js';
 
-/** A defined agent: its kind and its handlers, ready to serve or to run
- * under the test harness. The agent id comes from the spec path at
+/** A defined agent: its kind and its functions, ready to serve or to run
+ * under a proof's own plane. The agent id comes from the source path at
  * registration. */
 export interface Definition {
   kind: 'service' | 'task' | 'job' | 'worker' | 'module';
-  /** The exported functions, each typed as the coder wrote it: the
+  /** The exported functions, each typed as the coding assistant wrote it: the
    * entry the compiler emits and the glue the runtime writes name
    * them as they are, and the runtime hands each one the call's json
-   * (`HandlerFn`) at serve time. */
-  handlers: Record<string, AgentFunction>;
+   * (`AgentFunction`) at serve time. */
+  functions: Record<string, AgentFunction>;
 }
 
 /**
- * An exported agent function as the coder wrote it: its own declared
- * parameters and one promised answer. The wire hands a handler one
+ * An exported agent function as the coding assistant wrote it: its own declared
+ * parameters and one promised answer. The wire hands a function one
  * argument, the call's json, which the function parses (exports are
  * the API); a module's helpers take their parameters in process from
  * the code that links them. `never` in the parameter positions accepts
@@ -73,25 +73,25 @@ export async function call<TArgs, TResult>(
   // Outside any call the code is in the real world, whether the
   // serving region has opened or not: a module-scope reach (a standing
   // channel resolving its configuration and bearer at load, before
-  // anything serves) and a region handler take the same road, one plain
-  // wire call whose callee journals itself.
+  // anything serves) and a region function take the same road, one plain
+  // wire call whose called agent journals itself.
   if (currentExecution() === undefined) {
     // Outside the serving region too (module load), but only in a
-    // process the plane actually runs: the substrate address must be
+    // process the plane actually runs: the store address must be
     // explicit there, or importing an agent's module in a test or a
     // tool would silently dial whatever listens on the default port.
     // The region itself is entered only in a served process and keeps
     // its default.
-    if (!substrateConfigured()) {
+    if (!storeConfigured()) {
       throw new CernantoError({
         kind: 'terminal',
         message:
-          `${stub.agentId}.${stub.handler} was called outside any call in a process the plane does not ` +
-          'run (no substrate): a call made at module scope is served on the plane alone',
+          `${stub.agentId}.${stub.function} was called outside any call in a process the plane does not ` +
+          'run (no store): a call made at module scope is served on the plane alone',
       });
     }
     // A process that belongs to a run (a tester's suite child) speaks
-    // as that run: the callee's records name it as their parent, and
+    // as that run: the called agent's records name it as their parent, and
     // the call's boundary is recorded under it like a journaled call's,
     // in this process's own sequence (the parent files the records the
     // child hands up under the run's). Any other process's call from
@@ -99,15 +99,15 @@ export async function call<TArgs, TResult>(
     const run = processFacts().callId;
     const bound = stub.bound === undefined ? {} : { bound: stub.bound };
     if (run === undefined) {
-      return (await regionWireCall(stub.agentId, stub.handler, args, bound)) as TResult;
+      return (await regionWireCall(stub.agentId, stub.function, args, bound)) as TResult;
     }
     const identity = { agentId: servingIdentity(), callId: run };
     const secret = stub.secret === true;
     return recordedBoundary(
       { context: identity, trace: plainTrace },
-      { target: stub.agentId, handler: stub.handler, args, secret },
+      { target: stub.agentId, function: stub.function, args, secret },
       () =>
-        regionWireCall(stub.agentId, stub.handler, args, {
+        regionWireCall(stub.agentId, stub.function, args, {
           identity,
           ...bound,
         }) as Promise<TResult>,
@@ -115,25 +115,29 @@ export async function call<TArgs, TResult>(
   }
   const execution = requireExecution();
   const { backend, context } = execution;
-  const { agentId, handler } = stub;
+  const { agentId, function: functionName } = stub;
   // A secret's call (the contract's mark): the caller's boundary omits
   // the arguments and the result, and the call rides like any other.
   const secret = stub.secret === true;
-  return recordedBoundary(execution, { target: agentId, handler, args, secret }, async () => {
-    const result = (await backend.callAgent(agentId, handler, args, context.callId, {
-      ...(stub.bound === undefined ? {} : { bound: stub.bound }),
-    })) as TResult;
-    return result;
-  });
+  return recordedBoundary(
+    execution,
+    { target: agentId, function: functionName, args, secret },
+    async () => {
+      const result = (await backend.callAgent(agentId, functionName, args, context.callId, {
+        ...(stub.bound === undefined ? {} : { bound: stub.bound }),
+      })) as TResult;
+      return result;
+    },
+  );
 }
 
-/** What `invoke` takes beside the call, from a caller that asks for the
+/** What `call` takes beside the call, from a caller that asks for the
  * call itself. */
-interface InvokeOptions {
+interface CallOptions {
   /** Names the call: the same key is the same call while it runs and
    * until its answer is delivered. */
   idempotencyKey?: string;
-  /** `false` starts the call and answers once the callee has accepted
+  /** `false` starts the call and answers once the called agent has accepted
    * it, durably: nobody is sent the call's answer. */
   wait?: boolean;
   /** The host the call goes to: it is delivered to the copy of the
@@ -148,19 +152,19 @@ interface InvokeOptions {
   accepted?: (call: Accepted) => void;
 }
 
-/** A call as `invoke` tells it at its acceptance. */
+/** A call as `call` tells it at its acceptance. */
 export interface Accepted {
   callId: string;
   requestId: string;
   copy: { key: string; epoch?: number; address: { host: string; port: number } };
 }
 
-/** A call as `invoke` answers it to a caller that asked for the call
+/** A call as `call` answers it to a caller that asked for the call
  * itself: its id, which `cancel` takes, and its result when the caller
  * waited. The id of a call that was waited for names the version that
  * ran it, and is the id its records are filed under; the id of a call
  * nobody waited for names no version yet. */
-export interface Invoked {
+export interface CallAnswer {
   callId: string;
   /** The id of the request the call's records are kept under: the
    * call's id with its request in it; absent for a call nobody
@@ -173,33 +177,37 @@ export interface Invoked {
  * Calls an agent named at run time: the same journaled call a
  * generated dependency module makes, for a target the code learns
  * only when it runs (a tester by its id, a consumer a delivery names).
- * The handler's answer comes back as the call's result; a refused or
- * failed call throws in the callee's words.
+ * The function's answer comes back as the call's result; a refused or
+ * failed call throws in the called agent's words.
  *
  * With options the call itself comes back, its id beside its result.
- * `wait: false` starts the call and answers once the callee has
- * accepted it, durably, over HTTP: the callee runs it, nobody is sent
+ * `wait: false` starts the call and answers once the called agent has
+ * accepted it, durably, over HTTP: the called agent runs it, nobody is sent
  * its answer, and nothing of it is kept for a later question. Started
  * from a journal, such a call is started at least once: a caller that
  * dies between the post and its own record of it posts again, which the
- * callee takes as the call it already holds while that call's journal
+ * called agent takes as the call it already holds while that call's journal
  * stands, and which runs the call again once the call has ended and its
  * journal is gone.
  */
-export async function invoke(agentId: string, handler: string, args: unknown): Promise<unknown>;
-export async function invoke(
+export async function callNamed(
   agentId: string,
-  handler: string,
+  functionName: string,
   args: unknown,
-  options: InvokeOptions,
-): Promise<Invoked>;
-export async function invoke(
+): Promise<unknown>;
+export async function callNamed(
   agentId: string,
-  handler: string,
+  functionName: string,
   args: unknown,
-  options?: InvokeOptions,
+  options: CallOptions,
+): Promise<CallAnswer>;
+export async function callNamed(
+  agentId: string,
+  functionName: string,
+  args: unknown,
+  options?: CallOptions,
 ): Promise<unknown> {
-  if (options === undefined) return call(stub<unknown, unknown>(agentId, handler), args);
+  if (options === undefined) return call(stub<unknown, unknown>(agentId, functionName), args);
   const asked = {
     idempotencyKey: options.idempotencyKey,
     wait: options.wait !== false,
@@ -208,17 +216,17 @@ export async function invoke(
   };
   // The caller's record of a call nobody waits for holds the call's id
   // in place of an answer.
-  const recorded = (invoked: Invoked): unknown =>
-    asked.wait ? invoked.result : { callId: invoked.callId };
+  const recorded = (answered: CallAnswer): unknown =>
+    asked.wait ? answered.result : { callId: answered.callId };
   if (currentExecution() === undefined) {
     requirePlaneIngress(agentId);
     const run = processFacts().callId;
-    if (run === undefined) return regionInvoke(agentId, handler, args, asked);
+    if (run === undefined) return regionCallNamed(agentId, functionName, args, asked);
     const identity = { agentId: servingIdentity(), callId: run };
     return recordedBoundary(
       { context: identity, trace: plainTrace },
-      { target: agentId, handler, args },
-      () => regionInvoke(agentId, handler, args, { ...asked, identity }),
+      { target: agentId, function: functionName, args },
+      () => regionCallNamed(agentId, functionName, args, { ...asked, identity }),
       recorded,
     );
   }
@@ -226,35 +234,35 @@ export async function invoke(
   const { backend, context } = execution;
   return recordedBoundary(
     execution,
-    { target: agentId, handler, args },
-    () => backend.invokeAgent(agentId, handler, args, asked, context.callId),
+    { target: agentId, function: functionName, args },
+    () => backend.callNamed(agentId, functionName, args, asked, context.callId),
     recorded,
   );
 }
 
 /**
  * A call of an operation of an implemented document, made by its server
- * from outside any call: `invoke` waited for, whose arguments at the
+ * from outside any call: `call` waited for, whose arguments at the
  * `credentials` paths are credentials the call's records name without
- * their values. Inside a call it is `invoke` itself.
+ * their values. Inside a call it is `call` itself.
  */
-export async function invokeOperation(
+export async function callOperation(
   agentId: string,
-  handler: string,
+  functionName: string,
   args: unknown,
   credentials: string[],
-): Promise<Invoked> {
-  if (currentExecution() !== undefined) return invoke(agentId, handler, args, {});
+): Promise<CallAnswer> {
+  if (currentExecution() !== undefined) return callNamed(agentId, functionName, args, {});
   requirePlaneIngress(agentId);
   const asked = { wait: true, ...(credentials.length === 0 ? {} : { credentials }) };
   const run = processFacts().callId;
-  if (run === undefined) return regionInvoke(agentId, handler, args, asked);
+  if (run === undefined) return regionCallNamed(agentId, functionName, args, asked);
   const identity = { agentId: servingIdentity(), callId: run };
   return recordedBoundary(
     { context: identity, trace: plainTrace },
-    { target: agentId, handler, args: recordedInput(args, credentials) },
-    () => regionInvoke(agentId, handler, args, { ...asked, identity }),
-    (invoked: Invoked) => invoked.result,
+    { target: agentId, function: functionName, args: recordedInput(args, credentials) },
+    () => regionCallNamed(agentId, functionName, args, { ...asked, identity }),
+    (answered: CallAnswer) => answered.result,
   );
 }
 
@@ -269,7 +277,7 @@ export async function invokeOperation(
  * stream, taken by no process and waited for by nobody, is removed and
  * never starts. Answers whether the call was reached; a call that
  * already ended, or that nobody runs, answers false. Inside a durable
- * handler the ask is journaled (a replay answers what the first attempt
+ * function the ask is journaled (a replay answers what the first attempt
  * saw).
  */
 export async function cancel(callId: string): Promise<boolean> {
@@ -292,17 +300,17 @@ function machineContext(): CallContext {
 
 /** The plain wire is only for a process the plane runs. */
 function requirePlaneIngress(subject: string): void {
-  if (!substrateConfigured()) {
+  if (!storeConfigured()) {
     throw new CernantoError({
       kind: 'terminal',
       message:
         `${subject} was reached outside any call in a process the plane does not ` +
-        'run (no substrate): module-scope calls serve only on the plane',
+        'run (no store): module-scope calls serve only on the plane',
     });
   }
 }
 
-/** Who called this handler, as the transport stamped it: the calling
+/** Who called this function, as the transport stamped it: the calling
  * agent's id and its call id, absent for plain and
  * root calls, and, when the caller is a verification form, the
  * agent it stands for (`target`): a caller whose id is the target is
@@ -331,24 +339,24 @@ export function agentId(): string {
   if (id === undefined) {
     throw new CernantoError({
       kind: 'terminal',
-      message: 'agentId() was asked outside a served agent: no generation names this process',
+      message: 'agentId() was asked outside a served agent: no version names this process',
     });
   }
   return id;
 }
 
 /**
- * This process's own package digest, `sha256:<hex>`, as the fleet
- * names the generation's artifact: what a process stamps when it says
+ * This process's own package digest, `sha256:<hex>`, as the agents record
+ * names the version's package: what a process stamps when it says
  * which bytes it is, the way the compiler stamps its own identity on
  * a compile. A fact of the process.
  */
-export function artifact(): string {
-  const digest = processFacts().artifact;
+export function digest(): string {
+  const digest = processFacts().digest;
   if (digest === undefined) {
     throw new CernantoError({
       kind: 'terminal',
-      message: 'artifact() was asked outside a served agent: no generation names this process',
+      message: 'digest() was asked outside a served agent: no version names this process',
     });
   }
   return digest;
@@ -357,7 +365,7 @@ export function artifact(): string {
 /**
  * The modules this process composes: each linked module's id to the
  * package digest it runs, empty when it composes none. A fact of the
- * process, the generation's composition as the fleet planned it.
+ * process, the version's composition as the controller planned it.
  */
 export function composition(): Record<string, string> {
   return { ...(processFacts().composition ?? {}) };
@@ -371,13 +379,13 @@ export function composition(): Record<string, string> {
  * them; the os module the compile renders keeps the name and its
  * answer.
  */
-export function substrateUrl(): string {
-  const url = processFacts().substrateUrl;
+export function storeUrl(): string {
+  const url = processFacts().storeUrl;
   if (url === undefined || url === '') {
     throw new CernantoError({
       kind: 'terminal',
       message:
-        'substrateUrl() was asked outside a served agent: this process was booted without a substrate',
+        'storeUrl() was asked outside a served agent: this process was booted without a store',
     });
   }
   return url;
@@ -490,7 +498,7 @@ async function recordedBoundary<T>(
   caller: { context: Pick<CallContext, 'agentId' | 'callId' | 'attemptId'>; trace: TraceCounter },
   boundary: {
     target: string;
-    handler: string;
+    function: string;
     args: unknown;
     secret?: boolean | undefined;
     linked?: boolean | undefined;
@@ -500,7 +508,7 @@ async function recordedBoundary<T>(
   resultOf: (result: T) => unknown = (result) => result,
 ): Promise<T> {
   const { context } = caller;
-  const { target, handler, args } = boundary;
+  const { target, function: functionName, args } = boundary;
   const secret = boundary.secret === true;
   const linked = boundary.linked === true ? { linked: true as const } : {};
   const startedAt = wallElapsedMs();
@@ -513,7 +521,7 @@ async function recordedBoundary<T>(
     kind: 'begin',
     of: 'call',
     target,
-    handler,
+    function: functionName,
     ...(secret ? {} : { args }),
     ...linked,
   });
@@ -524,7 +532,7 @@ async function recordedBoundary<T>(
     at: wallNowIso(),
     kind: 'agent-call' as const,
     target,
-    handler,
+    function: functionName,
     ...(secret ? {} : { args }),
     ...linked,
     ...(boundary.mocked === true ? { mocked: true } : {}),
@@ -547,22 +555,22 @@ async function recordedBoundary<T>(
  * Runs one linked module function in-process and records the call the
  * way a wire call is recorded, on both sides. The function executes
  * inside the caller's call, as the module. A module is an agent,
- * so the call into it is a call node of its own (a handler record
+ * so the call into it is a call node of its own (a function record
  * under the module's id and a call id derived from the host's,
  * parented to the host), and everything the module does while running,
  * its judgments, its wire calls, its steps, its console lines, its
  * asks, is attributed to the module and nested under that node. The
  * caller keeps its own record of the link, so both conversations show
- * the exchange. Outside a handler the function just runs.
+ * the exchange. Outside an agent's function the linked one just runs.
  */
 export async function linkedCall<TArgs, TResult>(
   agentId: string,
-  handler: string,
+  functionName: string,
   args: TArgs,
   fn: (args: TArgs) => Promise<TResult>,
   options?: {
     /** The linked code is a mock the tests wrote in place of the agent
-     * (a tester's shadow of the agent under test links one per listed
+     * (a tester's mock of the agent under test links one per listed
      * id): the caller's record says so, and the trace reads `(mock)`. */
     mocked?: boolean;
     /** The function's arguments or answer are secrets (the contract's
@@ -575,7 +583,7 @@ export async function linkedCall<TArgs, TResult>(
   const { context } = execution;
   const secret = options?.secret === true;
   // The link's ordinal in the host call is deterministic across
-  // replays (the sequence resets when the handler starts), so the
+  // replays (the sequence resets when the function starts), so the
   // module's call id is the same each time the journal replays. The
   // ordinal is the link's own begin/end sequence, taken by the
   // recorded call below, so it is read here without consuming.
@@ -606,7 +614,14 @@ export async function linkedCall<TArgs, TResult>(
   const letGo = holdLinkedCall(agentId, context.agentId);
   const linked = recordedBoundary(
     execution,
-    { target: agentId, handler, args, secret, linked: true, mocked: options?.mocked === true },
+    {
+      target: agentId,
+      function: functionName,
+      args,
+      secret,
+      linked: true,
+      mocked: options?.mocked === true,
+    },
     async () => {
       // The link is a call into the module, counted as a call over the
       // wire is: in under the module's own life, out under its caller's,
@@ -628,11 +643,11 @@ export async function linkedCall<TArgs, TResult>(
         });
       // A secret's input stays out of every record, the module's own
       // included.
-      const records = openHandlerRecords(
+      const records = openFunctionRecords(
         {
           agentId,
           callId: moduleContext.callId,
-          handler,
+          function: functionName,
           ...(secret ? {} : { input: args }),
           parentCallId: context.callId,
           callerAgentId: context.agentId,
@@ -688,22 +703,22 @@ export async function linkedCall<TArgs, TResult>(
   }
 }
 
-/** Makes a typed stub for a dependency handler. Generated code gets
+/** Makes a typed stub for a dependency function. Generated code gets
  * these from the compiler; hand-written agents make them directly. */
 export function stub<TArgs, TResult>(
   agentId: string,
-  handler: string,
+  functionName: string,
   options?: { secret?: boolean; bound?: InterfaceBinding },
 ): AgentStub<TArgs, TResult> {
   return {
     agentId,
-    handler,
+    function: functionName,
     ...(options?.secret === true ? { secret: true } : {}),
     ...(options?.bound === undefined ? {} : { bound: options.bound }),
   };
 }
 
-const SECRET_HANDLER = Symbol.for('cernanto.secret-handler');
+const SECRET_FUNCTION = Symbol.for('cernanto.secret-function');
 
 /**
  * Marks a served function whose arguments or answer are secrets (the
@@ -711,15 +726,15 @@ const SECRET_HANDLER = Symbol.for('cernanto.secret-handler');
  * flag forwarded to every call it makes, so the value stays out of
  * every trace.
  */
-export function secretHandler<T extends (...args: never[]) => unknown>(fn: T): T {
-  Object.defineProperty(fn, SECRET_HANDLER, { value: true, enumerable: false });
+export function secretFunction<T extends (...args: never[]) => unknown>(fn: T): T {
+  Object.defineProperty(fn, SECRET_FUNCTION, { value: true, enumerable: false });
   return fn;
 }
 
 /** Whether a served function carries the secret mark. */
-export function isSecretHandler(fn: unknown): boolean {
+export function isSecretFunction(fn: unknown): boolean {
   return (
-    typeof fn === 'function' && (fn as unknown as Record<symbol, unknown>)[SECRET_HANDLER] === true
+    typeof fn === 'function' && (fn as unknown as Record<symbol, unknown>)[SECRET_FUNCTION] === true
   );
 }
 
@@ -760,7 +775,7 @@ export async function boundImplementor(
   const answer = (await call(
     stub<SendsOf<typeof defaultOf>, ReadsOf<typeof defaultOf>>(
       defaultOf.agentId,
-      defaultOf.handler,
+      defaultOf.function,
       { secret: defaultOf.secret === true },
     ),
     interfaceId,
@@ -784,7 +799,7 @@ export async function boundImplementor(
 
 /**
  * The generated bind module's accessor calls this with the interface
- * id and contract sha baked at its consumer's compile, plus the
+ * id and contract hash baked at its consumer's compile, plus the
  * implementor agent id the caller named at run time. The call itself
  * is the judge of the implementor (a mismatched one fails at its first
  * call); what is refused here is binding yourself: the static rule
@@ -813,9 +828,9 @@ export async function boundInterface(binding: {
   // (its order stands) and passes. A replay skips the question: the
   // bind held when the call first ran.
   if (execution.backend.replayMoment() !== undefined) return;
-  // A process with no substrate (a proof's, a foreign one) skips the
+  // A process with no store (a proof's, a foreign one) skips the
   // question: the call that follows says so in its own words.
-  if (!substrateConfigured()) return;
+  if (!storeConfigured()) return;
   if (!(await agentDeployed(binding.agent))) {
     throw new CernantoError({
       kind: 'terminal',

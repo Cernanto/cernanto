@@ -5,7 +5,7 @@ Type: worker
 Uses:
 
 - examples/workflows/mail-router
-- connectors/email
+- interfaces/email
 - cernanto/config
 
 Follow the company's mailbox: the account the configuration names

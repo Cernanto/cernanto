@@ -1,28 +1,28 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
 
-// The copy's own record on the plane, `copies/<generation>/<n>`: what
+// The copy's own record on the plane, `copies/<version>/<n>`: what
 // a process says of itself to whoever runs it. Whether it serves, its
 // listeners, its call server's address, a worker's exit, when it
 // resumed, and the attempt it was launched under, written when one of
 // them changes and never on a clock. Written by compare-and-set over
 // what stands (the host job's fields stay), asked again while the
-// substrate refuses; a record whose epoch moved past this copy's is
+// store refuses; a record whose epoch moved past this copy's is
 // left alone. At the process's clean exit the record says the copy
 // stopped.
 
 import { processFacts } from './facts.js';
 import type { ListenerFact } from './listeners.js';
-import { substrate } from './connection.js';
+import { planeStore } from './connection.js';
 import { copyRecordOf, recordFieldsOf } from './copy-record.js';
-import { copyKey } from './substrate.js';
+import { copyKey } from './store.js';
 import { isDraining } from './admission.js';
 import { kernelSay } from '../traces/observe.js';
 
 /** The entry as the record holds it, among the record's other fields. */
 export interface CopyEntry {
   agentId: string;
-  generation: number;
+  version: number;
   copy: number;
   attempt?: string | undefined;
   /** The life the copy runs under: a request names it, and a copy takes
@@ -54,25 +54,20 @@ let again = false;
 let forgotten = false;
 
 /** The key this process's record lives under, when the process is a
- * copy of a generation; nothing in a process the plane does not run. */
+ * copy of a version; nothing in a process the plane does not run. */
 export function ownEntryKey(): string | undefined {
-  const { agentId, generationPort, copy } = processFacts();
-  if (
-    agentId === undefined ||
-    generationPort === undefined ||
-    generationPort === 0 ||
-    copy === undefined
-  )
+  const { agentId, versionPort, copy } = processFacts();
+  if (agentId === undefined || versionPort === undefined || versionPort === 0 || copy === undefined)
     return undefined;
-  return copyKey(generationPort, copy);
+  return copyKey(versionPort, copy);
 }
 
 function entryNow(): CopyEntry | undefined {
-  const { agentId, generationPort, copy, attempt, life } = processFacts();
-  if (agentId === undefined || generationPort === undefined || copy === undefined) return undefined;
+  const { agentId, versionPort, copy, attempt, life } = processFacts();
+  if (agentId === undefined || versionPort === undefined || copy === undefined) return undefined;
   return {
     agentId,
-    generation: generationPort,
+    version: versionPort,
     copy,
     ...(attempt === undefined ? {} : { attempt }),
     ...(life === undefined ? {} : { life }),
@@ -98,7 +93,7 @@ async function writeNow(): Promise<void> {
   const key = ownEntryKey();
   const entry = entryNow();
   if (key === undefined || entry === undefined || forgotten) return;
-  const { records } = await substrate();
+  const { records } = await planeStore();
   const holder = processFacts().holder;
   const epoch = holder?.epoch;
   for (let round = 1; round <= WRITE_ROUNDS; round += 1) {
@@ -180,7 +175,7 @@ export async function forgetEntry(): Promise<void> {
   await entrySaid();
   forgotten = true;
   try {
-    const { records } = await substrate();
+    const { records } = await planeStore();
     const read = await records.read(key);
     const standing = recordFieldsOf(read.value);
     if (standing === undefined) return;

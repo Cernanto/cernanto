@@ -16,7 +16,7 @@ import type { CernPackage, PackageIndex } from '@cernanto/package-format';
 
 import type { CardPlane } from './card.js';
 import { agentsRootOf, resolveAgentSelector, treePackages } from './deploy/landing.js';
-import type { AgentRow } from './gateway/types.gen.js';
+import type { AgentEntry } from './gateway/types.gen.js';
 import { asNotDeployed } from './output.js';
 import type { OutputOptions } from './output.js';
 import { RegistryClient, fetchPackage, registryEndpoints, resolveInIndex } from './registry.js';
@@ -32,10 +32,10 @@ import { ServerClient } from './server-client.js';
 /** The plane surface the reading verbs read; the gateway client
  * satisfies it. */
 export interface ReadPlane extends CardPlane {
-  rows(): Promise<AgentRow[]>;
-  describe(agentId: string): Promise<{ agent: AgentRow; contract?: string }>;
-  generations: ServerClient['generations'];
-  /** The agent's generations with their starts, for when the running version began. */
+  entries(): Promise<AgentEntry[]>;
+  describe(agentId: string): Promise<{ agent: AgentEntry; contract?: string }>;
+  versions: ServerClient['versions'];
+  /** The agent's versions with their starts, for when the running version began. */
   history?: ServerClient['history'];
   packageGet(digest: string): Promise<Buffer>;
   /** The agent's accounts and asks; absent in the proofs. */
@@ -131,14 +131,14 @@ export async function readTarget<T>(
   }
 }
 
-/** The package a deployed agent runs, read back by the digest its row
+/** The package a deployed agent runs, read back by the digest its entry
  * names. */
 export async function deployedPackage(
   client: Pick<ReadPlane, 'packageGet'>,
-  row: { artifact?: string },
+  entry: { digest?: string },
   agentId: string,
 ): Promise<CernPackage> {
-  const digest = row.artifact;
+  const digest = entry.digest;
   if (digest === undefined) {
     throw new CernantoError({
       kind: 'terminal',
@@ -155,10 +155,10 @@ export async function deployedPackage(
   }
 }
 
-/** The package the plane runs for an agent: the row the plane
- * describes, then the package that row names. */
+/** The package the plane runs for an agent: the entry the plane
+ * describes, then the package that entry names. */
 async function planePackage(client: ReadPlane, agentId: string): Promise<CernPackage> {
-  let agent: AgentRow;
+  let agent: AgentEntry;
   try {
     agent = (await client.describe(agentId)).agent;
   } catch (error) {
