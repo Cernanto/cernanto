@@ -2,13 +2,13 @@
 
 Uses: cernanto/config, cernanto/documents, cernanto/auth/waits
 
-The safe of the agents' accounts. Keep the sealed values, setup fields
+The agents' accounts. Keep the sealed values, setup fields
 and auth states those accounts hold once logged in, in the plane's
 shared documents, and carry every ask an agent parks on to the
 operator and back. A call that holds (until an account is logged in,
-a value stored, a provider's callback received) holds in the safe's
-waiting room, `cernanto/auth/waits`, which keeps the asks: tell the
-waiting room what was stored, and wait there, the ask handed in with
+a value stored, a provider's callback received) holds in this agent's
+waits, `cernanto/auth/waits`, which keeps the asks: tell the
+waits what was stored, and wait there, the ask handed in with
 the wait. The plane's operator tokens, the bearers its API admits, are
 kept here too, served to the gateway.
 
@@ -27,8 +27,8 @@ PROVIDER WORD is
 what the operator reads beside the account, the host of the
 provider's url or a short word for a provider with none
 (`example.com`, `mcp.example.com`, `postgres`, `ssh`). The account's
-KEY WORD, wherever a document is named by it and whenever the waiting
-room is told it, is the agent's id, a `#` and the name
+KEY WORD, wherever a document is named by it and whenever the waits
+are told it, is the agent's id, a `#` and the name
 (`acme/orders-db#postgres`, `acme/mail#billing`); refuse a name that
 carries a `#` in words. A call with no calling agent is refused in
 words: an account belongs to the agent whose code calls.
@@ -50,17 +50,17 @@ one`.
 
 ## How a call holds
 
-Every call that holds does it the same way: take the waiting room's
+Every call that holds does it the same way: take the waits'
 mark, look in the documents for what it holds for, and when that is
-missing wait in the waiting room, after that mark, for the account's
+missing wait in the waits, after that mark, for the account's
 key word (or, for an authorization, for the callback of its pinned
-state); after every answer of the waiting room look again with a new
+state); after every answer of the waits look again with a new
 mark. The documents are the truth of what an account holds; the
-waiting room says when to look again. A wait an operator must answer
-carries its ask, which the waiting room shows the operator for as long
+waits say when to look again. A wait an operator must answer
+carries its ask, which the waits show the operator for as long
 as the wait is held (THE ASKS below). Whatever writes what a call may
 hold for (storing a value, storing an account's setup fields,
-answering an ask) tells the waiting room the account's key word and
+answering an ask) tells the waits the account's key word and
 what was stored, its setup fields or its value, once the documents are
 written.
 
@@ -70,14 +70,14 @@ call that must know its own earlier write draws its random word before
 it reads, and takes a record that carries that word as its own work,
 going on from there in place of refusing: the claim of a pinned state
 and the mint of a token below are written so. What a call asked of the
-waiting room it is answered the same again, and what it told is told
+waits it is answered the same again, and what it told is told
 once.
 
 ## The asks
 
 When a running agent reaches something that needs an account it does
 not hold yet, it asks here, and its call answers only when the
-operator has answered: asking hands the waiting room an ask with the
+operator has answered: asking hands the waits an ask with the
 wait, and then answers what the operator gave, so the asker's code
 reads as one plain call. An ask carries everything the operator needs
 to answer it, free of values: an `id` of its own, a fresh random word
@@ -103,7 +103,7 @@ three kinds:
   authorization url to open and the scopes it must grant;
 - something the operator reads and acts on: the message to show.
 
-THE WAITING ROOM KEEPS THE ASKS, and the documents hold none. Every
+THE WAITS KEEP THE ASKS, and the documents hold none. Every
 call that asks hands in an ask of its own, and the operator is shown
 one for an account and a kind. A FIELDS ask rides the wait for the
 account's setup fields: an account whose setup fields are stored
@@ -113,15 +113,15 @@ logged in, handed in with no mark so that only a store of fields after
 it answers it, and its answer replaces what is stored. An
 AUTHORIZATION ask rides the wait for the callback of its pinned state
 and is answered by that callback, a code or a refusal alike. A DISPLAY
-ask is handed to the waiting room with no wait and stands until the
+ask is handed to the waits with no wait and stands until the
 caller's own store, whatever the account holds: an operator is needed
 every time. Storing setup fields answers the account's fields asks,
 and storing a value ends its display asks and takes its authorization
 asks from the operator's eyes while their calls go on waiting for
-their callbacks: the waiting room does both once it is told what was
+their callbacks: the waits do both once they are told what was
 stored, so every call parked on the account wakes. Listing answers the
-asks the waiting room shows, each with everything it carries, its
-`status` `pending` and its `requestedAt` the waiting room's: exactly
+asks the waits show, each with everything it carries, its
+`status` `pending` and its `requestedAt` the waits': exactly
 what the operator's terminal shows.
 
 ## What the operator gave
@@ -136,7 +136,7 @@ that carries no mark is accepted.
 
 ## What the contract teaches its consumers
 
-The contract is the only manual a consumer's coder reads. Its
+The contract is the only manual a consumer's coding assistant reads. Its
 documentation says, for every function, what it answers, what it
 records, whether it waits and for what, and shows one example in the
 caller's shoes: an agent asking for its `postgres` account with
@@ -154,7 +154,7 @@ once the first request answered as authorized; an agent that needs an
 oauth authorization completes it in one call; an agent that just
 needs a stored value waits for it by name, or for the current access
 token of a stored oauth payload; the plain, non-waiting reads answer
-null for absence. It tells the consumer's coder to write an ask's
+null for absence. It tells the consumer's coding assistant to write an ask's
 onboarding steps from the provider's own page, searched for and
 opened as it stands that day, naming the menus, buttons and values
 as the page names them. It states the two rules every caller
@@ -166,7 +166,7 @@ timeout is handled in the caller's own words). It says that every
 answer, listing and announcement is free of values, and that an
 announcement carries the account's key word alone.
 
-## The safe
+## The sealed values
 
 A stored value is keyed like its account and has a kind (a short
 label saying how it authenticates, chosen by whoever stores it:
@@ -214,14 +214,14 @@ and the name:
   and the scopes, pins a fresh state against the account's key and
   appends it to the url, holds for the callback of its pinned state
   alone, the authorization ask carrying the url handed in with that
-  wait (a timeout of the waiting room is one more wait), and answers
+  wait (a timeout of the waits is one more wait), and answers
   the code; a provider refusal is an error carrying the provider's
   words. A caller that pinned the state itself with `pin` passes it as
   `state` with a url that already carries it, and the url is then used
   as it is; a state handed that is pinned for another account, or for
   none, or more than a day ago, is refused in words saying to pin it
-  first, whether or not it was claimed since, and a state the waiting
-  room answers was used before this call began is refused in words
+  first, whether or not it was claimed since, and a state the waits
+  answer was used before this call began is refused in words
   saying to pin a new one. A caller may hand a PKCE code
   verifier (`codeVerifier`, a secret), which is sealed beside the
   pinned state; the code comes back with the verifier, the one handed
@@ -231,7 +231,7 @@ and the name:
   challenge was made from. The mark is taken before the state is
   pinned, so a callback landing right after the
   pin still answers the call.
-- `display` hands the waiting room a display ask (the name else the
+- `display` hands the waits a display ask (the name else the
   provider word, the provider word, the message the operator reads and
   acts on, and optional instructions) and answers its id; the caller
   stores the account's value when its own road completes, which logs
@@ -239,7 +239,7 @@ and the name:
 - `store` seals a value under the account (the name else the provider
   word, the provider word, the kind, the value: a secret) and LOGS
   THE ACCOUNT IN: the moment and the operator (`by`, when the gateway
-  passes one) are recorded on it, and the waiting room is told its key
+  passes one) are recorded on it, and the waits are told its key
   word and that a value was stored. Storing replaces any previous
   value.
 - `read` answers the stored value by the name (a secret; null when
@@ -260,7 +260,7 @@ and the name:
 - `saveFields` stores the setup fields (a secret) sealed as one object
   under the account with the provider word, records the field names
   and unions the requested scopes into the account's requirement set,
-  and logs the account in as `store` does, telling the waiting room
+  and logs the account in as `store` does, telling the waits
   that setup fields were stored; `fields` answers them (a
   secret; null when never stored), the scopes the provider actually
   granted and the requested union (required scopes named by the
@@ -283,12 +283,12 @@ and the name:
   field names, when it was logged in and by whom: an account with
   setup fields alone lists with the kind `fields`, and
   an account with both a value and fields with the value's kind and
-  the later of the two logins) and the asks the waiting room shows,
+  the later of the two logins) and the asks the waits show,
   for every agent or for the one named, with everything each carries;
   a calling agent that is neither the gateway
   nor the compile family lists its own accounts alone. `answer` takes
   a pending fields ask's id, the operator's filled fields (a secret)
-  and `by`, asks the waiting room what stands of that ask, stores the
+  and `by`, asks the waits what stands of that ask, stores the
   fields under the ask's account as `saveFields`
   does (the ask's provider word and scopes riding along), the account
   marked `unaccepted` in the same write, and answers
@@ -368,10 +368,10 @@ The callback arrives as a call to `oauthCallback` carrying `{state,
 code, error}`, made by the gateway after it has already redeemed the
 state: `code` the authorization code (empty when the provider
 refused), `error` the provider's `error_description`, else its
-`error`, else empty. Announce the callback: tell the waiting room
+`error`, else empty. Announce the callback: tell the waits
 those same fields (an absent code or error as an empty string), and
 answer `{announced: true}`; the authorization that holds asked the
-waiting room for the callback of its pinned state alone, a non-empty
+waits for the callback of its pinned state alone, a non-empty
 `error` is the refusal to raise, and otherwise the `code` is the
 answer, with the sealed verifier the caller handed in. Redeeming a
 state (`oauthTake`) claims it exactly once and answers its account,
@@ -386,11 +386,11 @@ answers null, which is how a forged or replayed callback ends. The
 claimed record stays where it is.
 
 `describe` answers the wire protocol number, `1`, and this agent's
-role, the word `custody`.
+role, the word `auth`.
 
 ## The records road
 
-Every document of the safe is a record of the plane's under the
+Every document of this agent is a record of the plane's under the
 family `auth`, this agent's own, reached through cernanto/documents,
 bound with no name, so the plane binds its implementor: read a document
 by reading its key, list the documents of one kind by one listing of
@@ -419,7 +419,7 @@ or a token's name is handed to the documents exactly as it reads, the
 (`auth/account/acme/mail#billing`), and a prefix the same way. So two
 names are two keys, whatever characters they carry.
 
-## The safe on the documents
+## This agent on the documents
 
 - `auth/key` holds the sealing key, base64 of its raw bytes,
   written once with a create-only swap the first time it is needed; a
@@ -468,12 +468,12 @@ names are two keys, whatever characters they carry.
   by `createdAt`, and the check of a bearer reads them for the one
   whose `sha256` is the digest.
 
-A custody document whose text is not a JSON object fails the call in
+An `auth` document whose text is not a JSON object fails the call in
 words naming the document, the document left as it is.
 
 ## The runtime's seam
 
-The runtime's lanes reach the safe through these functions and speak
+The runtime's lanes reach this agent through these functions and speak
 their parameters in this order, a recompile keeping them: `read` takes
 the account name, then optionally the agent; `store` takes the
 provider, the kind, the value, then optionally the name, the agent and

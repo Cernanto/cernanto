@@ -95,14 +95,14 @@ export const tokenCreatedSchema = z.looseObject({
 });
 export type TokenCreated = z.infer<typeof tokenCreatedSchema>;
 
-export const tokenRowSchema = z.looseObject({
+export const listedTokenSchema = z.looseObject({
   tokenId: z.string().min(1),
   name: z.string().min(1),
   createdAt: z.string().min(1),
   expiresAt: z.string().min(1).optional(),
   scopes: tokenScopesSchema.optional(),
 });
-export type TokenRow = z.infer<typeof tokenRowSchema>;
+export type ListedToken = z.infer<typeof listedTokenSchema>;
 
 export const memberRequestSchema = z.object({
   login: z.string().min(1),
@@ -171,11 +171,11 @@ export const indexVersionSchema = z.looseObject({
   /** The contract hash each dependency was built against, by id:
    * what an install's closure walk resolves a dependency by. */
   usesContracts: z.record(z.string(), z.string()).optional(),
-  /** The interfaces the package implements, with the contract sha
-   * each was held to: an implementor's interface is a dependency of
-   * its install too. */
+  /** The interfaces the package implements, each with the contract
+   * hash it was held to where the entry states one: an implementor's
+   * interface is a dependency of its install too. */
   implements: z
-    .array(z.looseObject({ id: z.string().min(1), contractSha: z.string().min(1) }))
+    .array(z.looseObject({ id: z.string().min(1), contractHash: z.string().min(1).optional() }))
     .optional(),
   /** The previous contracts this version is additive over: a
    * consumer pinned to any of them installs it without a recompile. */
@@ -194,7 +194,7 @@ export const packageIndexSchema = z.looseObject({
 });
 export type PackageIndex = z.infer<typeof packageIndexSchema>;
 
-export const summaryRowSchema = z.looseObject({
+export const summaryEntrySchema = z.looseObject({
   name: z.string().min(1),
   description: z.string().min(1).optional(),
   keywords: z.array(z.string().min(1)).default([]),
@@ -205,47 +205,97 @@ export const summaryRowSchema = z.looseObject({
   stars: z.number().int().nonnegative().default(0),
   publishedAt: z.string().min(1),
 });
-export type SummaryRow = z.infer<typeof summaryRowSchema>;
+export type SummaryEntry = z.infer<typeof summaryEntrySchema>;
 
 export const packagesSummarySchema = z.looseObject({
   indexFormat: z.literal(1),
   generatedAt: z.string().min(1),
-  packages: z.array(summaryRowSchema).default([]),
+  packages: z.array(summaryEntrySchema).default([]),
 });
 export type PackagesSummary = z.infer<typeof packagesSummarySchema>;
 
-/** Ranks summary rows for a free-text query: token hits over name,
+/** Ranks the summaries for a free-text query: token hits over name,
  * keywords and description, then popularity, then recency. Search is
  * client-side over the static summary by design; this matcher is the
  * one ranking every client shares. */
-export function searchSummary(summary: PackagesSummary, query: string): SummaryRow[] {
-  const tokens = query
-    .toLowerCase()
-    .split(/[^a-z0-9]+/)
-    .filter((token) => token.length > 0);
+export function searchSummary(summary: PackagesSummary, query: string): SummaryEntry[] {
+  const tokens = tokensOf(query);
   if (tokens.length === 0) return [];
-  const scored = summary.packages.flatMap((row) => {
-    const name = row.name.toLowerCase();
-    const keywords = row.keywords.map((keyword) => keyword.toLowerCase());
-    const description = (row.description ?? '').toLowerCase();
-    let score = 0;
-    for (const token of tokens) {
-      if (name === token || name.endsWith(`/${token}`)) score += 8;
-      else if (name.includes(token)) score += 5;
-      if (keywords.includes(token)) score += 3;
-      else if (keywords.some((keyword) => keyword.includes(token))) score += 2;
-      // A description hit needs a word, not a particle: "it" is in
-      // every description.
-      if (token.length >= 3 && description.includes(token)) score += 1;
-    }
-    return score > 0 ? [{ row, score }] : [];
+  const scored = summary.packages.flatMap((entry) => {
+    const score = hitsOf(tokens, entry.name, entry.keywords, entry.description);
+    return score > 0 ? [{ entry, score }] : [];
   });
   scored.sort(
     (a, b) =>
       b.score - a.score ||
-      b.row.downloads - a.row.downloads ||
-      b.row.stars - a.row.stars ||
-      b.row.publishedAt.localeCompare(a.row.publishedAt),
+      b.entry.downloads - a.entry.downloads ||
+      b.entry.stars - a.entry.stars ||
+      b.entry.publishedAt.localeCompare(a.entry.publishedAt),
   );
-  return scored.map((entry) => entry.row);
+  return scored.map((one) => one.entry);
+}
+
+/** The words of a query a search counts hits of. */
+function tokensOf(query: string): string[] {
+  return query
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((token) => token.length > 0);
+}
+
+/** How well a name, its keywords and its description answer a query's
+ * words: a hit in the name counts most, one in the description least. */
+function hitsOf(
+  tokens: readonly string[],
+  named: string,
+  keyworded: readonly string[],
+  described: string | undefined,
+): number {
+  const name = named.toLowerCase();
+  const keywords = keyworded.map((keyword) => keyword.toLowerCase());
+  const description = (described ?? '').toLowerCase();
+  let score = 0;
+  for (const token of tokens) {
+    if (name === token || name.endsWith(`/${token}`)) score += 8;
+    else if (name.includes(token)) score += 5;
+    if (keywords.includes(token)) score += 3;
+    else if (keywords.some((keyword) => keyword.includes(token))) score += 2;
+    // A description hit needs a word, not a particle: "it" is in
+    // every description.
+    if (token.length >= 3 && description.includes(token)) score += 1;
+  }
+  return score;
+}
+
+/** An agent a plane runs, as a search reads it: its id and what its
+ * package says it does. */
+export interface SearchedAgent {
+  id: string;
+  description?: string | undefined;
+}
+
+/**
+ * Ranks a plane's agents for a free-text query, as the registry's
+ * packages are ranked: a hit in an agent's id before a hit in its
+ * description, the agents that answer alike in the order given.
+ *
+ * @param agents - The agents to search, in the order a tie keeps.
+ * @param query - What is searched for.
+ * @returns The agents that answer the query, the best first; none for a query with no word.
+ * @example
+ * searchAgents([{ id: 'shop/counter', description: 'Hands out queue numbers.' }], 'queue');
+ * // => [{ id: 'shop/counter', description: 'Hands out queue numbers.' }]
+ */
+export function searchAgents<Agent extends SearchedAgent>(
+  agents: readonly Agent[],
+  query: string,
+): Agent[] {
+  const tokens = tokensOf(query);
+  if (tokens.length === 0) return [];
+  const scored = agents.flatMap((agent, place) => {
+    const score = hitsOf(tokens, agent.id, [], agent.description);
+    return score > 0 ? [{ agent, score, place }] : [];
+  });
+  scored.sort((a, b) => b.score - a.score || a.place - b.place);
+  return scored.map((one) => one.agent);
 }

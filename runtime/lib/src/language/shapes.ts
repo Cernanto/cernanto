@@ -7,7 +7,7 @@
 // JSON). The contract says where they are, and both sides of a call
 // hold the same contract, so the materialize reads the shape of each
 // function's argument and answer from the declaration file and the glue
-// revives the text on the side that receives it: the served handler's
+// revives the text on the side that receives it: the served function's
 // argument before it runs, the stub's answer before it returns, on a
 // fresh call and on a replay from the journal alike.
 
@@ -83,7 +83,7 @@ export function reviveWire<T>(value: T, shape: WireShape | undefined): T {
 /** A served function whose argument carries dates or bytes: the
  * call's json is revived by the contract's shape before the function
  * runs. */
-export function wiredHandler<T extends (...args: never[]) => unknown>(fn: T, shape: WireShape): T {
+export function wiredFunction<T extends (...args: never[]) => unknown>(fn: T, shape: WireShape): T {
   const run = fn as unknown as (input: unknown) => unknown;
   const wrapped = (input: unknown): unknown => run(reviveWire(input, shape));
   return wrapped as unknown as T;

@@ -16,12 +16,12 @@ import { retryAfterMsOf, statusMayPass } from '../trouble.js';
 // memory for exactly one execution.
 
 /** A resolved credential, already placed where the scheme wants it. */
-interface OpenApiAuth {
+interface RequestAuth {
   header?: { name: string; value: string };
   query?: { name: string; value: string };
 }
 
-/** One ready-to-send request. `describe` is the safe display form
+/** One ready-to-send request. `describe` is the auth agent display form
  * (method and path, query stripped) used in every error message, so an
  * api key riding a query parameter stays out of every journal and
  * trace a failure text reaches. */
@@ -44,7 +44,7 @@ interface OpenApiHttpRequest {
 export function openApiAuthOf(
   binding: OpenApiOperationBinding,
   secret: string | undefined,
-): OpenApiAuth {
+): RequestAuth {
   const security = binding.security;
   if (security === undefined) return {};
   if (secret === undefined || secret === '') {
@@ -85,7 +85,7 @@ function queryValueOf(value: unknown): string {
 
 /** The bearer value of a stored secret: an oauth token payload yields
  * its access token, anything else is the token itself, so a static
- * bearer key and a custody-refreshed oauth account both just work. */
+ * bearer key and an oauth account the auth agent refreshes both just work. */
 export function bearerOf(secret: string): string {
   try {
     const parsed = JSON.parse(secret) as { access_token?: string };
@@ -107,7 +107,7 @@ export function bearerOf(secret: string): string {
 export function openApiRequestOf(
   rawBinding: OpenApiOperationBinding,
   rawArgs: OpenApiCallArgs,
-  auth: OpenApiAuth,
+  auth: RequestAuth,
 ): OpenApiHttpRequest {
   // The literals a generated module carries are validated here, once,
   // so a malformed binding is refused before any execution.
@@ -164,7 +164,7 @@ export function openApiRequestOf(
 
 /**
  * Runs one attempt: transient troubles (network failures, timeouts,
- * 408/425/429, every 5xx) throw retryable so the substrate retries;
+ * 408/425/429, every 5xx) throw retryable so the store retries;
  * everything else lands in the journal as a value, success and
  * terminal refusals alike.
  */

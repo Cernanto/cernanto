@@ -7,7 +7,7 @@ decision and the reply to send. The policy is code, the words come
 from the template `reply.md`, and two judgments read the customer's
 message: what they ask for, and whether they say the item is unused.
 
-The spec is `../refund-desk.cern.md`; the document it implements is
+The source is `../refund-desk.cern.md`; the document it implements is
 `openapi.yaml` beside this file, which the desk serves itself on port 8085.
 
 ```
@@ -64,17 +64,17 @@ four roads. `cernanto tests examples/workflows/refund-desk` shows them.
 
 ## Make it yours
 
-The desk is the spec, its folder (`openapi.yaml`, `reply.md`, this
+The desk is the source, its folder (`openapi.yaml`, `reply.md`, this
 README) and the package under `examples/workflows/.cern/`. They are yours
-to change where they are: edit, deploy, and the compile amends what the
+to change where they are: edit, deploy, and the compile edits what the
 change touches.
 
 - **The words and the document.** `reply.md` is the template every
   reply is drafted on; `openapi.yaml` is the API your storefront calls,
-  and the spec implements whatever it says.
+  and the source implements whatever it says.
 - **The settings.** The channel a person is told on is
-  `examples/workflows/refund-desk/channel`, the chat provider `connectors/chat/default`.
-- **The policy.** The sentences of the spec. Sixty days instead of
+  `examples/workflows/refund-desk/channel`, the chat provider `interfaces/chat/default`.
+- **The policy.** The sentences of the source. Sixty days instead of
   thirty: place a fresh order in the shop, delivered forty-five days
   ago, and ask for its refund before the change and after it.
 
@@ -127,19 +127,19 @@ $ curl -s -X POST -H 'content-type: application/json' -d "{\"orderId\":\"$ORDER\
 - **Your application** is the storefront, and the document is its
   road: it posts to the mount as the calls above do.
 
-A project of your own starts from the same files: the spec, its folder
+A project of your own starts from the same files: the source, its folder
 and its package, in a workspace of your own outside this repository,
 keeping the `examples/workflows/` path. `cernanto registry get
 examples/workflows/refund-desk`, run in that folder, brings them. The id
 is the path, so it deploys the same agent your plane already runs; a
-second desk beside it is the spec under another name (the file and, for
+second desk beside it is the source under another name (the file and, for
 the files it names, its folder), a fresh compile under the new id, and
 `cernanto delete <id>` retires the old one.
 
 ## The real form
 
 The refund goes to Stripe and the orders live in a database; the chat
-is a setting, `connectors/chat/default`, as the support desk's README shows.
+is a setting, `interfaces/chat/default`, as the support desk's README shows.
 
 **The orders.** `orders.sql` beside this README holds the shop's
 tables, the orders with the payment each paid with, their invoices and
@@ -155,20 +155,20 @@ $ psql "$DATABASE_URL" -f examples/workflows/refund-desk/orders.sql
 **The refund.** The desk refunds the order's payment through Stripe
 with the order id as the key, so the same order is refunded once
 however often the storefront asks, and records the refund on the
-order. The spec changes its grants, the database and its schema where
+order. The source changes its grants, the database and its schema where
 the sandbox shop was and Stripe beside them:
 
 ```diff
  Uses:
 
 -- examples/sandbox/orders
-+- connectors/postgres
++- examples/connections/postgres
 +- file:refund-desk/orders.sql
-+- connectors/stripe
++- examples/connections/stripe
  - cernanto/decision
  - cernanto/llm
  - file:refund-desk/reply.md
- - connectors/chat
+ - interfaces/chat
  - cernanto/config
 ```
 
@@ -195,7 +195,7 @@ and that the refund is recorded on the order:
 
 The tests set each case up in the database instead of the shop, paid
 with the test-mode payment the configuration names under
-`connectors/stripe/tests/payment`, and keep the amounts to a few cents so that
+`examples/connections/stripe/tests/payment`, and keep the amounts to a few cents so that
 payment lasts:
 
 ```diff
@@ -204,7 +204,7 @@ payment lasts:
  Uses:
 
 -- examples/sandbox/orders
-+- connectors/postgres
++- examples/connections/postgres
 +- cernanto/config
 
 -The same request sent twice refunds once. A refund asked for an item
@@ -217,7 +217,7 @@ payment lasts:
 -the policy covers and earlier for one it does not.
 +Each test case is set up in the database: insert the order, a few
 +cents in total and paid with the test-mode payment the configuration
-+names under `connectors/stripe/tests/payment`, delivered on the date
++names under `examples/connections/stripe/tests/payment`, delivered on the date
 +the case needs, within thirty days for a request the policy covers and
 +earlier for one it does not.
 ```
@@ -225,12 +225,12 @@ payment lasts:
 The compile prints the labels back:
 
 ```
-examples/workflows/refund-desk  plan  reads Uses: connectors/postgres, file:refund-desk/orders.sql, connectors/stripe, cernanto/decision, cernanto/llm, file:refund-desk/reply.md, connectors/chat, cernanto/config
+examples/workflows/refund-desk  plan  reads Uses: examples/connections/postgres, file:refund-desk/orders.sql, examples/connections/stripe, cernanto/decision, cernanto/llm, file:refund-desk/reply.md, interfaces/chat, cernanto/config
 examples/workflows/refund-desk  plan  reads Implements: openapi:refund-desk/openapi.yaml
-examples/workflows/refund-desk  plan  reads the tests; Uses: connectors/postgres, cernanto/config
+examples/workflows/refund-desk  plan  reads the tests; Uses: examples/connections/postgres, cernanto/config
 ```
 
 Then `cernanto deploy examples/workflows/refund-desk`: the Stripe key is
 asked for on the first refund, the database url on the first read;
-the connectors' steps are in `connectors/stripe/README.md` and
-`connectors/postgres/README.md`.
+the examples' steps are in `examples/connections/stripe/README.md` and
+`examples/connections/postgres/README.md`.

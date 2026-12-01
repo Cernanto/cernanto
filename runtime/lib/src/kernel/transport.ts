@@ -3,18 +3,18 @@
 
 // The road between agents: HTTP from copy to copy, and nothing of a
 // call in the store but the two logs. A caller chooses one live copy of
-// the callee before its first send and keeps it through every resend
+// the called agent before its first send and keeps it through every resend
 // (the logical destination, named in the request and in the caller's
 // record); it posts the request to that copy's current address, read
 // off the copy's record, and the copy's answer to the post is the ack,
-// with the response beside it when one stands already. The callee posts
+// with the response beside it when one stands already. The called agent posts
 // the response to the inbox the request names, and the caller's answer
 // to that post is the ack. Each side resends what it wrote until the
 // other side acked it, every ten seconds, for as long as anything
-// stands unacked: a request while the callee exists, a response for
+// stands unacked: a request while the called agent exists, a response for
 // five minutes; each copy is posted to by itself, so one that is silent
 // holds back nothing owed to another. A destination whose record is gone is answered for by a
-// live sibling of its service from the dead log. A callee no copy of
+// live sibling of its service from the dead log. A called agent no copy of
 // which is live is asked for from the controller (`need`), and the
 // request waits for a copy. A plain caller (no journal: the cli through
 // the gateway, a trace sink, the host job's words) keeps its request in
@@ -24,16 +24,23 @@ import { freshUUID } from './entropy.js';
 import { debuglog } from 'node:util';
 
 import { sleepMs, untilAborted } from './lifetime.js';
-import { CernantoError } from '../language/errors.js';
+import { CernantoError, markRoadAnswer, retriesAttempt } from '../language/errors.js';
 import { CONTROL_WAIT_MS, formTarget, processFacts } from './facts.js';
 import { serviceNameOf } from '../language/naming.js';
-import { ownInbox, stableInbox, substrate, substrateClosed } from './connection.js';
+import { ownInbox, stableInbox, planeStore, storeClosed } from './connection.js';
 import { wallElapsedMs } from './clock.js';
 import { callServerAddress, ensureCallServer, holdCallServer } from './call-server.js';
 import type { CallMessage, HandedMessage, PostAnswer } from './call-server.js';
 import { encodeJson } from './json.js';
 import type { CallEnvelope } from './envelope.js';
-import { RESEND_EVERY_MS, callIdOfRequest, failureIn, logNameOf, requestIdFor } from './log.js';
+import {
+  RESEND_EVERY_MS,
+  callIdOfRequest,
+  failureIn,
+  logNameOf,
+  requestIdFor,
+  saysAgain,
+} from './log.js';
 import type {
   Destination,
   Outcome,
@@ -44,7 +51,7 @@ import type {
 } from './log.js';
 import { errorFromRecord } from './journal.js';
 import type { Journal } from './journal.js';
-import { COPIES_PREFIX, agentKey, copyKey, lifeKey, lifeOfRecord } from './substrate.js';
+import { COPIES_PREFIX, agentKey, copyKey, lifeKey, lifeOfRecord } from './store.js';
 import {
   agentOfCopy,
   hostFoundGone,
@@ -56,18 +63,18 @@ import {
 import type { CopyRead } from './copy-record.js';
 import {
   CONTROLLER_AGENT,
-  HAND_ON_HANDLER,
+  HAND_ON_FUNCTION,
   HOST_AGENT,
   ORDERS_PREFIX,
   SEAM,
   handOnAsked,
 } from './seam.js';
 import type { OrderRecord, SeamFunction } from './seam.js';
-import type { Records } from './substrate.js';
+import type { Records } from './store.js';
 import { crashAt, faultAt } from './faults.js';
 import { storyOf } from '../traces/story.js';
 
-/** The identity a call carries, read by the callee for attribution. */
+/** The identity a call carries, read by the called agent for attribution. */
 export interface CallIdentity {
   agentId: string;
   callId: string;
@@ -81,9 +88,9 @@ export interface CallIdentity {
   /** The agent a model request made under the call is charged to. */
   charge?: { agentId: string; life: string } | undefined;
   /** The paths of the arguments that are credentials, which the
-   * callee's records name without their values. */
+   * called agent's records name without their values. */
   credentials?: string[] | undefined;
-  /** The interface the call is bound through, which the callee checks
+  /** The interface the call is bound through, which the called agent checks
    * it implements. */
   bound?: { interface: string; sha: string } | undefined;
 }
@@ -98,12 +105,12 @@ export type CallOutcome =
       error: { kind: string; message: string; status?: number; body?: unknown; secret?: true };
     };
 
-/** What a request answers: the callee's answer, or its failure. */
-/** A wire reply: the result or the error, and the generation of the
+/** What a request answers: the called agent's answer, or its failure. */
+/** A wire reply: the result or the error, and the version of the
  * copy the request was sent to, which the handle a waiting caller is
  * handed names. */
 export type WireReply = ({ result: unknown } | { error: RecordedError }) & {
-  generation?: string;
+  version?: string;
   /** The story the call's records are kept under. */
   story?: string;
 };
@@ -160,7 +167,7 @@ interface CopyFound {
 type CopiesByAgent = Map<string, CopyFound[]>;
 
 /** The listing that has not begun yet, and the one under way. A copy's
- * record names its generation and never its agent in its key, so an
+ * record names its version and never its agent in its key, so an
  * agent's copies are found among every copy's record, and every choice
  * of a copy reads them all. EVERY CHOICE IS MADE ON A LISTING THAT
  * BEGAN AFTER IT WAS ASKED, so a copy that came to serve is seen by
@@ -252,7 +259,7 @@ async function deployedAmong(
  * is not, and neither is an id whose orders and copies are of a life
  * its name no longer stands under. */
 export async function deployedLife(agentId: string): Promise<string | undefined> {
-  const { records } = await substrate();
+  const { records } = await planeStore();
   return deployedAmong(records, agentId, await copiesOfAgent(records, agentId));
 }
 
@@ -354,8 +361,8 @@ class ReplyDesk {
   private readonly waiting = new Map<string, (arrived: ArrivedResponse) => void>();
   private onWord: WordServer | undefined;
 
-  words(handler: WordServer | undefined): void {
-    this.onWord = handler;
+  words(server: WordServer | undefined): void {
+    this.onWord = server;
   }
 
   /** Resolves once this process can be answered: its call server
@@ -373,15 +380,15 @@ class ReplyDesk {
    * response, or a word to the copy. */
   hand(message: HandedMessage): void {
     if (message.kind === 'word') {
-      const handler = this.onWord;
-      if (handler === undefined) {
+      const server = this.onWord;
+      if (server === undefined) {
         message.release(1000);
         return;
       }
       const from = message.from;
       const id = message.id;
       try {
-        handler({
+        server({
           body: message.body,
           answer: (reply) => {
             if (from === '') return;
@@ -420,8 +427,9 @@ class ReplyDesk {
    * sent the request records it under the request, and the call that
    * waits for an answer is handed the outcome. Nobody waits for a
    * publish's end: its record is all of it. */
-  async take(request: string, end: ResponseAck['outcome']): Promise<void> {
+  async take(request: string, ended: ResponseAck['outcome']): Promise<void> {
     const journal = journalOfRequest(request);
+    const end = journal === undefined ? ended : asWritten(ended, journal.sentOf(request)?.sent);
     if (journal !== undefined) {
       crashAt('response ack:before');
       await journal.ackResponse(request, end);
@@ -460,6 +468,29 @@ class ReplyDesk {
 
 const desk = new ReplyDesk();
 
+/** WHAT IS AN ANSWER IS WRITTEN AS ONE, in the journal of the caller
+ * and nowhere else. An end that says again by its kind and is the
+ * answer to what was asked stands in the log under a final kind, the
+ * kind the code reads kept beside it: the called function's own
+ * declared answer, which the runner's one test takes for final; what a
+ * host that was named said; and what a copy said of a word of the
+ * kernel's. The wire carries it as it always did, and no record
+ * written before reads another way. */
+function asWritten(
+  end: ResponseAck['outcome'],
+  sent: RequestSent | undefined,
+): ResponseAck['outcome'] {
+  const failed = failureIn(end);
+  if (failed === undefined || sent === undefined || !saysAgain(end)) return end;
+  const answer =
+    !retriesAttempt(errorFromRecord(failed)) ||
+    sent.host !== undefined ||
+    sent.function.startsWith('#');
+  if (!answer) return end;
+  const standing: RecordedError = { ...failed, kind: 'terminal', said: failed.kind };
+  return 'accepted' in end ? { accepted: false, error: standing } : { error: standing };
+}
+
 /** The outcome a value spells, when it spells one. */
 function outcomeOf(value: unknown): Outcome | undefined {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined;
@@ -491,8 +522,8 @@ export function deliverToDesk(message: HandedMessage): void {
 }
 
 /** Hands the words to this copy to whoever serves it. */
-export function onWord(handler: WordServer | undefined): void {
-  desk.words(handler);
+export function onWord(server: WordServer | undefined): void {
+  desk.words(server);
 }
 
 /** Takes the end a post brought of a request this process sent, as the
@@ -583,7 +614,7 @@ function liveAmong(
     const ofLife = lifeOfCopy(record);
     if (life !== undefined && ofLife !== undefined && ofLife !== life) continue;
     // A copy on a host found gone is chosen by nobody, except by a call
-    // named to that very host (the host job's words, the block's ring of
+    // named to that very host (the host job's words, `cernanto-agent`'s ring of
     // its serve): the host is gone until its host job takes a word
     // again, and one come back serves on that ring and beats, which
     // clears the mark.
@@ -604,7 +635,7 @@ function liveAmong(
       address,
       destination: {
         service,
-        generation: String(named.generation),
+        version: String(named.version),
         copy: named.copy,
         ...(names === undefined ? {} : { life: names }),
       },
@@ -616,7 +647,7 @@ function liveAmong(
 /** The live copies of an agent that can take a post now, of a life when
  * one is named, as the records hold them now. */
 async function liveCopies(agentId: string, host?: string, life?: string): Promise<LiveCopy[]> {
-  const { records } = await substrate();
+  const { records } = await planeStore();
   return liveAmong(await copiesOfAgent(records, agentId), serviceNameOf(agentId), host, life);
 }
 
@@ -653,7 +684,7 @@ async function chooseLive(
 
 /** What a post asks of its agent: the function and its arguments. */
 interface Asked {
-  handler: string;
+  function: string;
   args?: unknown;
 }
 
@@ -665,17 +696,17 @@ const turns = new Map<string, number>();
 /** The copies that may take what a post asks. Any copy may take a call
  * of its agent's own function. THE HAND-ON IS ASKED OF A COPY THAT CAN
  * TAKE IT, never of a copy it hands on, which is gone whatever its
- * record still says of it: the logs of a whole generation go to a copy
+ * record still says of it: the logs of a whole version go to a copy
  * of another, and the log of the one dead copy it names with its owner
- * goes to a sibling of that copy's own generation, under whose code its
+ * goes to a sibling of that copy's own version, under whose code its
  * unfinished calls run on. */
 function takersOf(asked: Asked | undefined): (key: string) => boolean {
-  const on = asked?.handler === HAND_ON_HANDLER ? handOnAsked(asked.args) : undefined;
+  const on = asked?.function === HAND_ON_FUNCTION ? handOnAsked(asked.args) : undefined;
   if (on === undefined) return () => true;
   return (key) => {
     const named = copyOfKey(key);
     if (named === undefined) return false;
-    const sibling = String(named.generation) === on.generation;
+    const sibling = String(named.version) === on.version;
     return on.copy === undefined ? !sibling : sibling && named.copy !== on.copy;
   };
 }
@@ -715,16 +746,16 @@ async function agentIdOfService(records: Records, service: string): Promise<stri
   }
 }
 
-/** The generation and the copy a name ends with: a copy's record key,
- * `copies/<generation>/<n>`, and a copy's own inbox,
- * `<service>/<generation>/<n>`. */
-function copyOfKey(key: string): { generation: number; copy: number } | undefined {
+/** The version and the copy a name ends with: a copy's record key,
+ * `copies/<version>/<n>`, and a copy's own inbox,
+ * `<service>/<version>/<n>`. */
+function copyOfKey(key: string): { version: number; copy: number } | undefined {
   const parts = key.split('/');
   if (parts.length < 3) return undefined;
-  const generation = Number(parts[parts.length - 2]);
+  const version = Number(parts[parts.length - 2]);
   const copy = Number(parts[parts.length - 1]);
-  if (!Number.isSafeInteger(generation) || !Number.isSafeInteger(copy)) return undefined;
-  return { generation, copy };
+  if (!Number.isSafeInteger(version) || !Number.isSafeInteger(copy)) return undefined;
+  return { version, copy };
 }
 
 /** A host as a url spells it: an IPv6 address in brackets. */
@@ -761,7 +792,7 @@ export async function chooseDestination(
     asked?: Asked | undefined;
   } = {},
 ): Promise<Destination> {
-  const { records } = await substrate();
+  const { records } = await planeStore();
   let life = options.life;
   let looked = wallElapsedMs();
   let needed: number | undefined;
@@ -770,10 +801,20 @@ export async function chooseDestination(
     if (life === undefined) {
       life = await deployedAmong(records, agentId, copies);
       if (life === undefined)
-        throw new CernantoError({
-          kind: 'target-unavailable',
-          message: `agent "${agentId}" is not deployed yet; the call retries until it arrives`,
-        });
+        throw markRoadAnswer(
+          new CernantoError({
+            kind: 'target-unavailable',
+            message: `agent "${agentId}" is not deployed yet`,
+          }),
+        );
+    } else if (options.life !== undefined) {
+      // A request of a life the call is of already (one made again, one
+      // handed on) goes to no copy of a life the agent is no longer
+      // deployed under, however ready such a copy still stands: the
+      // agent's name is read on every poll, the one that chooses the
+      // copy among them.
+      if ((await deployedAmong(records, agentId, copies)) !== life)
+        throw markRoadAnswer(errorFromRecord(targetGone(agentId)));
     }
     const chosen = await chooseLive(records, agentId, {
       host: options.host,
@@ -787,10 +828,12 @@ export async function chooseDestination(
     });
     if (chosen !== undefined) return chosen.destination;
     if (options.host !== undefined && round >= 5)
-      throw new CernantoError({
-        kind: 'target-unavailable',
-        message: `no copy of agent "${agentId}" is placed on host ${options.host}: a call named to a host reaches the copy there alone`,
-      });
+      throw markRoadAnswer(
+        new CernantoError({
+          kind: 'target-unavailable',
+          message: `no copy of agent "${agentId}" is placed on host ${options.host}: a call named to a host reaches the copy there alone`,
+        }),
+      );
     if (
       agentId !== CONTROLLER_AGENT &&
       (needed === undefined || wallElapsedMs() - needed >= NEED_RENEW_MS)
@@ -807,7 +850,8 @@ export async function chooseDestination(
     await sleepMs(Math.min(100 * 2 ** Math.min(round - 1, 5), ASK_PAUSE_MAX_MS), options.signal);
     if (wallElapsedMs() - looked >= LANE_SEEN_MS) {
       looked = wallElapsedMs();
-      if (!(await stillDeployed(agentId, life))) throw errorFromRecord(targetGone(agentId));
+      if (!(await stillDeployed(agentId, life)))
+        throw markRoadAnswer(errorFromRecord(targetGone(agentId)));
     }
   }
 }
@@ -815,7 +859,7 @@ export async function chooseDestination(
 // --- The posts ----------------------------------------------------------
 
 /** What a post of a request came to: acked (with the response when one
- * stood), refused in words (the callee serves no such handler: the
+ * stood), refused in words (the called agent serves no such function: the
  * request's outcome), or not taken (the copy busy, draining, stale,
  * silent), with the pause it asks for. */
 type RequestPost =
@@ -874,20 +918,24 @@ export function pauseAfter(posted: RequestPost): number {
  * beside the ack, and goes on waiting for its answer when none did. A
  * publish ends there, taken, whatever stood beside the ack: nobody
  * waits for its answer, and what becomes of a publish a copy took is
- * the callee's side to see to (a copy that ends one at its drain as
+ * the called agent's side to see to (a copy that ends one at its drain as
  * replaced hands the call on first), so that word read as the
  * publish's own end would publish a second time what a copy took.
  *
- * No copy takes it, in words: the agent serves no such handler, or is
+ * No copy takes it, in words: the agent serves no such function, or is
  * no longer deployed under the call's life. The request ends with the
  * refusal.
  *
- * Its own destination is leaving and recorded nothing of it. A request
- * `pinned` in a log cannot move, so it ends as asked again, which
- * closes the pair, and the code's next attempt chooses a copy afresh;
- * a sender that keeps no log moves its pin and posts again. A busy
- * copy takes the request once it has room, and a sibling that declines
- * a request named to a gone copy proves nothing of that copy's log:
+ * Its own destination is leaving and recorded nothing of it. A REQUEST
+ * `pinned` IN A LOG STAYS WITH ITS COPY: it ends nothing and goes
+ * nowhere else, and the same request is posted again until the copy
+ * is back and takes it, or a sibling answers for the copy's log once
+ * the copy is gone. One request, one log that may take it, so no post
+ * of it, however late, runs it a second time. A request named to a
+ * host alone ends there, since what that host said is its answer; a
+ * sender that keeps no log moves its pin and posts again. A busy copy
+ * takes the request once it has room, and a sibling that declines a
+ * request named to a gone copy proves nothing of that copy's log:
  * either way the request stands. */
 export function endOfPost(
   posted: RequestPost,
@@ -896,15 +944,16 @@ export function endOfPost(
 ): ResponseAck['outcome'] | undefined {
   const waits = sent.replyTo !== undefined;
   if (posted.acked) return waits ? posted.response?.outcome : { accepted: true };
-  const refused = posted.refused ?? (pinned ? leavingDecline(posted, sent) : undefined);
+  const refused =
+    posted.refused ??
+    (pinned && sent.host !== undefined ? leavingDecline(posted, sent) : undefined);
   if (refused === undefined) return undefined;
   return waits ? { error: refused } : { accepted: false, error: refused };
 }
 
-/** What a request pinned in a log is refused with when its own
- * destination declined it because the copy is leaving: the copy
- * recorded nothing of the request and never will take it, so the
- * request is asked again of another. */
+/** What a request named to a host is refused with when the copy there
+ * declined it because it is leaving: the copy recorded nothing of the
+ * request and never will take it, and no other copy may. */
 function leavingDecline(
   posted: Extract<RequestPost, { acked: false }>,
   sent: RequestSent,
@@ -916,7 +965,7 @@ function leavingDecline(
     return undefined;
   return {
     kind: 'retryable',
-    message: `the copy ${String(sent.to.copy)} of ${sent.to.service}/${sent.to.generation} is leaving and took no call; the call is asked again of another`,
+    message: `the copy ${String(sent.to.copy)} of ${sent.to.service}/${sent.to.version}${sent.host === undefined ? '' : ` on host ${sent.host}`} is leaving and took no call; a call named to a host reaches the copy there alone`,
   };
 }
 
@@ -930,8 +979,8 @@ async function anotherCopy(
   host: string | undefined,
   asked: Asked,
 ): Promise<Destination | undefined> {
-  const key = copyKey(Number(than.generation), than.copy);
-  const { records } = await substrate();
+  const key = copyKey(Number(than.version), than.copy);
+  const { records } = await planeStore();
   const other = await chooseLive(records, agentId, {
     host,
     life: than.life,
@@ -939,6 +988,13 @@ async function anotherCopy(
     asked,
   });
   return other?.destination;
+}
+
+/** The end the log holds of a request sent from here, when it holds
+ * one: the one reading of how the request ended, whichever post
+ * brought it. */
+export function endRecorded(request: string): ResponseAck['outcome'] | undefined {
+  return journalOfRequest(request)?.sentOf(request)?.ack?.outcome;
 }
 
 /** Posts one message to a call server; a copy is named by its record's
@@ -1012,7 +1068,7 @@ function requestMessage(sent: RequestSent): CallMessage {
     v: 1,
     request: sent.request,
     callId: callIdOfRequest(sent.request),
-    handler: sent.handler,
+    function: sent.function,
     args: sent.args,
     to: sent.to,
     ...(sent.caller === undefined
@@ -1037,7 +1093,7 @@ function requestMessage(sent: RequestSent): CallMessage {
     ...(sent.replyTo === undefined ? {} : { replyTo: sent.replyTo }),
   };
   // The body rides as the kernel's JSON spells it, bytes as base64
-  // text: the callee revives every field by the handler's shape.
+  // text: the called agent revives every field by the function's shape.
   const body: unknown = JSON.parse(encodeJson(envelope));
   return {
     id: sent.request,
@@ -1059,9 +1115,9 @@ export async function postRequest(
   sent: RequestSent,
   options: { holdMs?: number | undefined } = {},
 ): Promise<RequestPost> {
-  const { records } = await substrate();
+  const { records } = await planeStore();
   const message = requestMessage(sent);
-  const key = copyKey(Number(sent.to.generation), sent.to.copy);
+  const key = copyKey(Number(sent.to.version), sent.to.copy);
   const read = await records.read(key);
   let candidates: LiveCopy[] = [];
   let gone = false;
@@ -1189,7 +1245,7 @@ export function tellAcceptance(
   return onAccepted(sent.request, (copy) => {
     const callId = callIdOfRequest(sent.request);
     accepted({
-      callId: `${copy.destination.service}:${copy.destination.generation}:${callId}`,
+      callId: `${copy.destination.service}:${copy.destination.version}:${callId}`,
       requestId: storyOf(copy.destination, sent.request),
       copy: {
         key: copy.key,
@@ -1259,8 +1315,8 @@ async function postToCopy(
 ): Promise<boolean> {
   const copy = copyOfKey(copyInbox);
   if (copy === undefined) return false;
-  const { records } = await substrate();
-  const key = copyKey(copy.generation, copy.copy);
+  const { records } = await planeStore();
+  const key = copyKey(copy.version, copy.copy);
   const record = readCopyRecord((await records.read(key)).value);
   if (record === undefined) return false;
   if (record.state === 'parked' || record.park === true) return false;
@@ -1295,25 +1351,25 @@ export async function forwardRequest(
 ): Promise<PostAnswer> {
   const copy = copyOfKey(holderInbox);
   if (copy === undefined) return { acked: false };
-  const { records } = await substrate();
-  const key = copyKey(copy.generation, copy.copy);
+  const { records } = await planeStore();
+  const key = copyKey(copy.version, copy.copy);
   const record = readCopyRecord((await records.read(key)).value);
   if (record?.address === undefined) return { acked: false };
   const service = serviceNameOf(holderInbox.split('/').slice(0, -2).join('/'));
   return postTo(record.address, '/call', key, record.epoch, { inbox: service, message });
 }
 
-/** The inboxes of the live, ready copies of an agent, every generation
+/** The inboxes of the live, ready copies of an agent, every version
  * of it: where a word to the agent goes. */
 export async function liveCopyInboxes(agentId: string): Promise<string[]> {
-  const { records } = await substrate();
+  const { records } = await planeStore();
   const service = serviceNameOf(agentId);
   const inboxes: string[] = [];
   for (const { key, record } of await copiesOfAgent(records, agentId)) {
     if (!saysServing(record)) continue;
     const named = copyOfKey(key);
     if (named !== undefined)
-      inboxes.push(`${service}/${String(named.generation)}/${String(named.copy)}`);
+      inboxes.push(`${service}/${String(named.version)}/${String(named.copy)}`);
   }
   return inboxes;
 }
@@ -1352,20 +1408,20 @@ class ResendLoop {
    * process leaves. A round under way is waited for first, since it
    * began before whatever is owed now was written. */
   async tickNow(): Promise<void> {
-    if (substrateClosed()) return;
+    if (storeClosed()) return;
     if (this.timer !== undefined) {
       clearTimeout(this.timer);
       this.timer = undefined;
     }
     const under = this.round;
     if (under !== undefined) await under.catch(() => undefined);
-    if (substrateClosed()) return;
+    if (storeClosed()) return;
     await this.tick();
   }
 
   /** Looks at the journals: a tick is armed when anything is unacked. */
   consider(): void {
-    if (this.timer !== undefined || substrateClosed()) return;
+    if (this.timer !== undefined || storeClosed()) return;
     if (!this.anythingUnacked()) return;
     this.timer = setTimeout(() => {
       this.timer = undefined;
@@ -1423,7 +1479,7 @@ class ResendLoop {
         next += 1;
         if (copy === undefined) return;
         for (const post of owed.get(copy) ?? []) {
-          if (substrateClosed()) return;
+          if (storeClosed()) return;
           if (await post()) continue;
           silent.add(copy);
           break;
@@ -1493,7 +1549,7 @@ export function postOwedNow(): Promise<void> {
  * by the post's answer or by the desk. The signal ends the wait. */
 export async function wireRequest(options: {
   agentId: string;
-  handler: string;
+  function: string;
   args: unknown;
   callId: string;
   identity?: CallIdentity | undefined;
@@ -1521,7 +1577,7 @@ export async function wireRequest(options: {
     ordinal: 0,
     to,
     ...(options.host === undefined ? {} : { host: options.host }),
-    handler: options.handler,
+    function: options.function,
     args: options.args,
     replyTo: replyInbox(),
     ...(identity === undefined
@@ -1571,7 +1627,7 @@ export async function wireRequest(options: {
       } else if (!posted.acked && options.host !== undefined && silent >= 5) {
         throw new CernantoError({
           kind: 'target-unavailable',
-          message: `the copy of agent "${options.agentId}" on host ${options.host} does not take the call ${options.handler}: its host does not answer`,
+          message: `the copy of agent "${options.agentId}" on host ${options.host} does not take the call ${options.function}: its host does not answer`,
         });
       } else if (!posted.acked && destinationDeclined(posted)) {
         // The destination declined and recorded nothing: the next post
@@ -1592,7 +1648,7 @@ export async function wireRequest(options: {
         told();
         return {
           ...replyOf(arrived.outcome),
-          generation: sent.to.generation,
+          version: sent.to.version,
           story: storyOf(sent.to, request),
         };
       }
@@ -1616,7 +1672,7 @@ function replyOf(outcome: Outcome): WireReply {
  * posted until a copy acks it. */
 export async function wireStart(options: {
   agentId: string;
-  handler: string;
+  function: string;
   args: unknown;
   callId: string;
   identity?: CallIdentity | undefined;
@@ -1638,7 +1694,7 @@ export async function wireStart(options: {
     ordinal: 0,
     to,
     ...(options.host === undefined ? {} : { host: options.host }),
-    handler: options.handler,
+    function: options.function,
     args: options.args,
     ...(identity === undefined
       ? {}
@@ -1684,7 +1740,7 @@ export async function tellHostJob<Sends>(
 ): Promise<boolean> {
   const reply = await wireRequest({
     agentId: entry.agentId,
-    handler: entry.handler,
+    function: entry.function,
     args: sends,
     callId: `c-${freshUUID()}`,
     host,
@@ -1701,7 +1757,7 @@ export async function tellController<Sends>(
   entry: SeamFunction<Sends, unknown>,
   sends: Sends,
 ): Promise<boolean> {
-  const { handler } = entry;
+  const { function: functionName } = entry;
   const args: unknown = sends;
   // Every live copy of the controller is tried until one acks, this
   // host's first: a copy's record stands live on a host that is gone
@@ -1721,7 +1777,7 @@ export async function tellController<Sends>(
       parent: 'plain',
       ordinal: 0,
       to: chosen.destination,
-      handler,
+      function: functionName,
       args,
       at: Date.now(),
     };
@@ -1815,7 +1871,7 @@ export async function liveCopyByAttempt(
   service: string,
   attempt: string,
 ): Promise<string | undefined> {
-  const { records } = await substrate();
+  const { records } = await planeStore();
   for (const { key, record } of await copiesOfAgent(records, service)) {
     if (!saysServing(record)) continue;
     // A copy on a host the plane found gone holds nothing a request
@@ -1823,7 +1879,7 @@ export async function liveCopyByAttempt(
     if (hostFoundGone(record)) continue;
     if (record.attempt !== attempt && record.process?.attempt !== attempt) continue;
     const named = copyOfKey(key);
-    if (named !== undefined) return `${service}/${String(named.generation)}/${String(named.copy)}`;
+    if (named !== undefined) return `${service}/${String(named.version)}/${String(named.copy)}`;
   }
   return undefined;
 }

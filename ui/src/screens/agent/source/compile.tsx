@@ -7,7 +7,7 @@ import { wordsOf } from '../../../api/plane.js';
 import { Button, cx, ErrorLine, Moment } from '../../../components/ui.js';
 import type { CompileAgentReport } from '../../../gateway/types.gen.js';
 import {
-  BUILD_TABLE_HEADERS,
+  COMPILE_TABLE_HEADERS,
   compileRows,
   doneLine,
   findingsCount,
@@ -28,6 +28,7 @@ import {
 } from '../../../state/compiles.js';
 import type { CompileRun } from '../../../state/compiles.js';
 import { useClock } from '../../../state/prefs.js';
+import { AskVibe } from '../../vibe/ask.js';
 import { Running } from '../trace/message.js';
 
 /** What the area says it shows. A plan-only compile goes by the cli's name for it, the dry run. */
@@ -105,7 +106,7 @@ function Summary({ rows }: { rows: string[][] }): ReactNode {
     // A narrow column reads the table by moving it sideways, as a terminal does.
     <div className="mt-5 overflow-x-auto">
       <div className="mono grid w-max grid-cols-[repeat(6,max-content)] gap-x-[2ch] leading-5 text-ink-secondary">
-        {BUILD_TABLE_HEADERS.map((head) => (
+        {COMPILE_TABLE_HEADERS.map((head) => (
           <span key={head}>{head}</span>
         ))}
         {rows.flatMap((cells, at) =>
@@ -306,15 +307,29 @@ export function CompileArea({
           </Button>
         ) : (
           ended && (
-            <Button
-              small
-              look="quiet"
-              onClick={() => {
-                dismissCompile(run.agentId);
-              }}
-            >
-              Close
-            </Button>
+            <>
+              {/* A compile that failed offers the coding assistant, with the
+                  agent and the compile's own call as what is asked about. */}
+              {failed && (
+                <AskVibe
+                  words
+                  about={{
+                    agent: run.agentId,
+                    tab: 'Source',
+                    ...(run.callId === undefined ? {} : { call: run.callId }),
+                  }}
+                />
+              )}
+              <Button
+                small
+                look="quiet"
+                onClick={() => {
+                  dismissCompile(run.agentId);
+                }}
+              >
+                Close
+              </Button>
+            </>
           )
         )}
       </div>
@@ -401,7 +416,7 @@ export function CompileArea({
             ))}
             {answer.shipped !== undefined && !answer.shipped.converged && (
               <div className="text-xs text-ink-muted">
-                The new generation was shipped and had not begun to serve when the deploy answered.
+                The new version was shipped and had not begun to serve when the deploy answered.
               </div>
             )}
           </div>

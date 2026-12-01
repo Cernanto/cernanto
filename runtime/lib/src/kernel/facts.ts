@@ -3,14 +3,14 @@
 
 // What a process knows about itself, and the rules it runs under. A
 // process's facts are handed to it once, before any agent module loads,
-// by whoever boots it (the block reads them off the copy's record on
+// by whoever boots it (`cernanto-agent` reads them off the copy's record on
 // the plane; a proof hands the world it builds its own), and a rule is
 // a constant here.
 
 import { freshUUID } from './entropy.js';
 
-import { CUSTODY_AGENT } from './seam.js';
-import type { SubstrateName } from './substrate.js';
+import { AUTH_AGENT } from './seam.js';
+import type { StoreName } from './store.js';
 
 /**
  * The seam: the agents the runtime reaches by a standard contract call.
@@ -18,8 +18,8 @@ import type { SubstrateName } from './substrate.js';
  * may hand another.
  */
 export interface SeamFacts {
-  /** The custody agent a lane module asks for its credentials. */
-  custody: { agent: string };
+  /** The auth agent a lane module asks for its credentials. */
+  auth: { agent: string };
 }
 
 /** The facts of the process this runtime runs in: its identity and
@@ -27,12 +27,12 @@ export interface SeamFacts {
  * serves (its sinks, its working folder) is the serve call's
  * own options. */
 export interface ProcessFacts {
-  /** The substrate implementor this process speaks: the laptop's files
+  /** The store implementor this process speaks: the laptop's files
    * and SQLite, or the cloud's stores. Absent in a process the plane
    * does not run (a test, a tool), where a call outside any call
    * is refused in words. */
-  substrate?: SubstrateName | undefined;
-  /** The root of the plane's files, the files substrate's: the journals,
+  store?: StoreName | undefined;
+  /** The root of the plane's files, the files store's: the journals,
    * the objects and the database live under it. */
   root?: string | undefined;
   /** The plane around the process when it runs on the cloud's store:
@@ -44,10 +44,10 @@ export interface ProcessFacts {
         region?: string | undefined;
       }
     | undefined;
-  /** The place of the plane as the block was handed it, until the block
+  /** The place of the plane as `cernanto-agent` was handed it, until `cernanto-agent`
    * hands the facts above: a `file:` url names the root of the files
-   * substrate. */
-  substrateUrl?: string | undefined;
+   * store. */
+  storeUrl?: string | undefined;
   /** The one agent this process serves: the identity of a call made
    * outside any call. */
   agentId?: string | undefined;
@@ -58,7 +58,7 @@ export interface ProcessFacts {
   callId?: string | undefined;
   /** The id this process calls out as when it is not its own: a test
    * form serves under a compile's own id and calls its dependencies as
-   * the agent it is the form of, so a callee that judges by the
+   * the agent it is the form of, so a called agent that judges by the
    * caller's id (the store's key families) serves it as it serves the
    * agent. */
   callsAs?: string | undefined;
@@ -72,7 +72,7 @@ export interface ProcessFacts {
   testOf?: string | undefined;
   /** The agent a verification form stands for, by its canonical id: a
    * test form's own, a tester's target. Stated on every call the form
-   * makes beside the caller's id, so a callee that keeps a place per
+   * makes beside the caller's id, so a called agent that keeps a place per
    * agent (the config agent) reads the target's place for the test
    * form and `<target>/tests` for the tester, with no rule over a
    * minted id's shape. Absent in every other process. */
@@ -80,23 +80,23 @@ export interface ProcessFacts {
   /** The interfaces this agent implements, each by its id and the
    * contract hash its compile stamped: a call bound through an
    * interface is answered only when it is among them at the caller's
-   * hash. Absent in a process the block did not start, which checks
+   * hash. Absent in a process `cernanto-agent` did not start, which checks
    * nothing. */
-  implements?: readonly { id: string; contractSha: string }[] | undefined;
-  /** The generation's package digest, `sha256:<hex>`: the process's own
-   * artifact as the fleet names it; absent in a process the plane does
+  implements?: readonly { id: string; contractHash: string }[] | undefined;
+  /** The version's package digest, `sha256:<hex>`: the process's own
+   * package as the agents record names it; absent in a process the plane does
    * not run. */
-  artifact?: string | undefined;
+  digest?: string | undefined;
   /** The modules this process composes, each id to the package digest
    * it links; absent when it composes none. */
   composition?: Record<string, string> | undefined;
-  /** The generation's own identity: the plane-wide port every journal,
+  /** The version's own identity: the plane-wide port every journal,
    * service program and worker run of it is keyed by. */
-  generationPort?: number | undefined;
-  /** The handler calls held in flight at once; absent or zero
+  versionPort?: number | undefined;
+  /** The function calls held in flight at once; absent or zero
    * is unbounded. */
   slots?: number | undefined;
-  /** This process among the copies of its generation: the number the
+  /** This process among the copies of its version: the number the
    * plane gave it and gives it again when it comes back. A journal is
    * owned by the copy that accepted its call, and only that copy
    * resumes it. Absent in a process the plane does not run. */
@@ -127,7 +127,7 @@ export interface ProcessFacts {
    * in a process nobody issued one for, which issues its own at boot. */
   launch?: number | undefined;
   /** The life of the agent this process serves: its journal and its
-   * traces are kept under it. Named by the generation's launch; a
+   * traces are kept under it. Named by the version's launch; a
    * process whose launch names none asks the name's record for it at
    * boot. */
   life?: string | undefined;
@@ -138,12 +138,12 @@ export interface ProcessFacts {
   /** The release's own agents, the ids of the release's packages: a
    * call made by one of them passes on the agent it was called to
    * charge, and the traces of one of them are off where the launch
-   * names no setting for it. Handed by the block at every launch. */
+   * names no setting for it. Handed by `cernanto-agent` at every launch. */
   releaseAgents?: readonly string[] | undefined;
   /** What the traces of the agent this process serves were set to:
    * `on`, its calls with their details and the console's lines;
    * `debug`, the same with the agent's debug lines; `off`, nothing
-   * stored. Named by the generation's launch; an agent whose launch
+   * stored. Named by the version's launch; an agent whose launch
    * names none is off when it is one of the release's and on
    * otherwise. */
   traces?: 'on' | 'debug' | 'off' | undefined;
@@ -164,7 +164,7 @@ export interface HolderFacts {
    * more at every claim, so a record with a higher epoch is a newer
    * holder's. */
   epoch: number;
-  /** The record's key: `<generation>/<copy>`. */
+  /** The record's key: `<version>/<copy>`. */
   slot: string;
   leaseMs: number;
   /** Whether this copy is the host job itself. */
@@ -174,7 +174,7 @@ export interface HolderFacts {
 /** The plane's seam: the agents the runtime reaches, the same on every
  * plane. */
 export const DEFAULT_SEAM: SeamFacts = {
-  custody: { agent: CUSTODY_AGENT },
+  auth: { agent: AUTH_AGENT },
 };
 
 // The record is the process's, kept on the global object under a
@@ -185,12 +185,12 @@ export const DEFAULT_SEAM: SeamFacts = {
 const SLOT = Symbol.for('cernanto.process-facts');
 const slot = globalThis as { [SLOT]?: ProcessFacts };
 
-/** Hands the process its facts, whole: the block before any agent
+/** Hands the process its facts, whole: `cernanto-agent` before any agent
  * module loads, a proof before it serves. */
 export function setProcessFacts(next: ProcessFacts): void {
   slot[SLOT] = { ...next };
   // The identity follows the facts: a process that spoke the plane
-  // before it was handed its copy (the block's ask of the materialize)
+  // before it was handed its copy (`cernanto-agent`'s ask of the materialize)
   // took a random one, and the copy's own is what its claims are owned
   // by across its lives.
   processIdentityValue = undefined;
@@ -208,7 +208,7 @@ export function processFacts(): Readonly<ProcessFacts> {
 export const LEASE_MS = 30_000;
 
 /** How long the closers of a draining process get after the drain
- * budget (the trace sinks' last send, the substrate let go): a
+ * budget (the trace sinks' last send, the store let go): a
  * program that outlives the drain must not hold the process open until
  * the plane kills it. */
 export const CLOSE_MS = 5_000;
@@ -218,13 +218,13 @@ export const CONTROL_WAIT_MS = 10_000;
 
 /** The code a worker's process leaves with when a signal's drain cut
  * its run, the one a process ended by SIGTERM carries: the run is not
- * over, its journal waits for the generation's next process, and a
+ * over, its journal waits for the version's next process, and a
  * plane that reads the code starts that process. */
 export const RUN_CUT_EXIT = 143;
 
 /** How long a closing call waits for its body and its cleanups
  * before its process retires: an owner that cannot let go is a wedged
- * handler, and the retirement is the way out. */
+ * function, and the retirement is the way out. */
 export const LIFETIME_CLOSE_MS = 25_000;
 
 /** How long a child process a call spawned may take to end
@@ -244,10 +244,13 @@ export const STEP_MAX_ATTEMPTS = 50;
  * inside a body: every take names it, and a body taken under another
  * is not replayed by the code whose records changed. Whoever changes
  * what the runtime records inside a body raises it, and asks it where
- * the changed code begins, by the shape its own change began with. */
-export const RECORDING_SHAPE = 3;
+ * the changed code begins, by the shape its own change began with.
+ * Shape 4: an answer of the road stands in the caller's log under a
+ * final kind, the kind the code reads beside it. Every record written
+ * before reads as it was written, so the shape is asked nowhere new. */
+export const RECORDING_SHAPE = 4;
 
-/** The shape from which the safe is asked between a secured
+/** The shape from which the auth agent is asked between a secured
  * operation's recorded steps: a body taken under an earlier one is
  * ended at such an operation. */
 export const SECURED_STEPS_SHAPE = 2;
@@ -261,20 +264,20 @@ export const SITES_BY_PLACE_SHAPE = 3;
 /** The shape of a take that names none: the first. */
 export const FIRST_RECORDING_SHAPE = 1;
 
-/** The journal bound: the entries since the last image past which the
- * copy takes its image once it is idle. */
-export const JOURNAL_IMAGE_AFTER_ENTRIES = 100;
+/** The journal bound: the entries since the last snapshot past which the
+ * copy takes its snapshot once it is idle. */
+export const JOURNAL_SNAPSHOT_AFTER_ENTRIES = 100;
 
-/** The journal's upper bound: the entries since the last image past
- * which the copy takes its image whatever it is doing, at the next
+/** The journal's upper bound: the entries since the last snapshot past
+ * which the copy takes its snapshot whatever it is doing, at the next
  * settled moment. */
-export const JOURNAL_IMAGE_FORCED_AT_ENTRIES = 500;
+export const JOURNAL_SNAPSHOT_FORCED_AT_ENTRIES = 500;
 
-/** This process among the copies of its generation: the copy number the
+/** This process among the copies of its version: the copy number the
  * plane gave it and gives it again when it comes back (the facts'
  * `copy`), so a journal's owner is told by name and a copy resumes
  * only its own; a process the plane runs without a copy or a process
- * outside the plane takes a random identity and is its generation's
+ * outside the plane takes a random identity and is its version's
  * only process. Read when first needed: the facts are set after this
  * module loads. */
 let processIdentityValue: string | undefined;

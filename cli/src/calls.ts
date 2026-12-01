@@ -4,7 +4,7 @@ import type { Command } from 'commander';
 
 import { resolveAgentSelector } from './deploy/landing.js';
 import type { CallSummary, TraceRecord } from './gateway/types.gen.js';
-import { dateTime, elapsed, fail, outputOf, render, spokenHandler } from './output.js';
+import { dateTime, elapsed, fail, outputOf, render, spokenFunction } from './output.js';
 import type { OutputOptions } from './output.js';
 import { ServerClient } from './server-client.js';
 import { offSinceWords, offWords, tracesOff } from './traces.js';
@@ -36,8 +36,8 @@ export function oneLine(value: unknown): string {
 }
 
 /** What a call's records say of its input and its answer: the input of
- * its handler's begin, the output of its last handler record, and
- * whether a handler record was there at all (a call whose records are
+ * its function's begin, the output of its last function record, and
+ * whether a function record was there at all (a call whose records are
  * beyond the traces' retention has neither). */
 export interface CallStory {
   input?: unknown;
@@ -50,11 +50,11 @@ export interface CallStory {
 export function storyOf(records: TraceRecord[]): CallStory {
   const story: CallStory = { answered: false, callsOut: 0 };
   for (const record of records) {
-    if (record.kind === 'begin' && record.of === 'handler' && 'input' in record) {
+    if (record.kind === 'begin' && record.of === 'function' && 'input' in record) {
       story.input = record.input;
     }
     if (record.kind === 'begin' && record.of === 'call') story.callsOut += 1;
-    if (record.kind === 'handler') {
+    if (record.kind === 'function') {
       story.answered = true;
       if ('output' in record) story.output = record.output;
     }
@@ -65,17 +65,17 @@ export function storyOf(records: TraceRecord[]): CallStory {
 /** How long a call took, in the table's words: milliseconds under a
  * second, then the elapsed form; a call still running says how long
  * so far. */
-function took(row: CallSummary, now: number): string {
-  if (row.status === 'running') {
-    const began = Date.parse(row.at);
+function took(call: CallSummary, now: number): string {
+  if (call.status === 'running') {
+    const began = Date.parse(call.at);
     return Number.isFinite(began) ? `${elapsed(Math.max(0, now - began))} so far` : 'so far';
   }
-  return row.durationMs < 1000 ? `${String(row.durationMs)}ms` : elapsed(row.durationMs);
+  return call.durationMs < 1000 ? `${String(call.durationMs)}ms` : elapsed(call.durationMs);
 }
 
-function answerOf(row: CallSummary, story: { output?: unknown; answered: boolean }): string {
-  if (row.status === 'running') return 'running';
-  if (row.status === 'error') return oneLine(`error: ${row.error ?? ''}`);
+function answerOf(call: CallSummary, story: { output?: unknown; answered: boolean }): string {
+  if (call.status === 'running') return 'running';
+  if (call.status === 'error') return oneLine(`error: ${call.error ?? ''}`);
   if (!story.answered) return '-';
   return story.output === undefined ? 'Done' : oneLine(story.output);
 }
@@ -93,28 +93,28 @@ export async function getCalls(
   // brought none or the ones stored before.
   const { ls } = client;
   const agent = filter.agent;
-  const [runs, off] = await Promise.all([
+  const [calls, off] = await Promise.all([
     client.calls(filter),
     agent === undefined || ls === undefined
       ? Promise.resolve(false)
       : tracesOff({ ls: (one) => ls.call(client, one) }, agent),
   ]);
   if (off && agent !== undefined) {
-    note(`${runs.length === 0 ? offWords(agent) : offSinceWords(agent)}\n`);
+    note(`${calls.length === 0 ? offWords(agent) : offSinceWords(agent)}\n`);
   }
   // Each call's input and answer come off its own records, read side by
   // side; a call that cannot be read shows neither.
   const stories = await Promise.all(
-    runs.map(async (row) => {
+    calls.map(async (call) => {
       try {
-        return storyOf((await client.call(row.callId)).records);
+        return storyOf((await client.call(call.callId)).records);
       } catch {
         return { answered: false, callsOut: 0 };
       }
     }),
   );
-  const told = runs.map((row, index) => ({
-    ...row,
+  const told = calls.map((call, index) => ({
+    ...call,
     ...(stories[index]?.input === undefined ? {} : { input: stories[index].input }),
     ...(stories[index]?.output === undefined ? {} : { answer: stories[index].output }),
     ...(stories[index] === undefined
@@ -137,15 +137,15 @@ export async function getCalls(
         'CALLS OUT',
         'CALL',
       ],
-      rows: runs.map((row, index) => [
-        spokenHandler(row.handler),
-        ...(oneAgent ? [] : [row.agentId]),
+      rows: calls.map((call, index) => [
+        spokenFunction(call.function),
+        ...(oneAgent ? [] : [call.agentId]),
         stories[index]?.input === undefined ? '-' : oneLine(stories[index].input),
-        answerOf(row, stories[index] ?? { answered: false }),
-        dateTime(row.at),
-        took(row, now()),
+        answerOf(call, stories[index] ?? { answered: false }),
+        dateTime(call.at),
+        took(call, now()),
         String(stories[index]?.callsOut ?? 0),
-        row.callId,
+        call.callId,
       ]),
     },
     options,
@@ -156,7 +156,7 @@ export function registerCalls(program: Command): void {
   program
     .command('calls')
     .argument('[agent-id]', "an agent's calls; none for the plane's")
-    .option('--limit <n>', 'row limit', '20')
+    .option('--limit <n>', 'how many calls to list', '20')
     .option('-o, --output <format>', 'table or json')
     .option('--no-headers', 'omit the header row')
     .description("the recent calls, newest first: the plane's, or one agent's")

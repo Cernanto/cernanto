@@ -13,12 +13,12 @@ import { dirname, join, resolve } from 'node:path';
 // time; the map of the layout, the releases installed and the highest
 // one are the launcher's and the host job's.
 
-/** The block: the one command that runs a package, `cernanto-agent`. */
+/** The one command that runs a package, `cernanto-agent`. */
 export const AGENT_BIN = 'runtime/process/dist/agent/bin.js';
 
 /** The release a program of the release runs from: four folders over
  * the program's own folder (`<release>/runtime/process/dist/agent/`),
- * by the program's path as it was invoked, since an installed release
+ * by the program's path as it was started, since an installed release
  * is a view of links and the program's real path lies outside it. */
 export function releaseOfProgram(program: string): string {
   return resolve(dirname(program), '..', '..', '..', '..');
@@ -34,7 +34,7 @@ export const MATERIALIZE_DIR = 'runtime/process/dist/materialize';
  * glue, and one laid out under another release links that release's
  * runtime, which an upgrade's pruning takes away (the host job's
  * folder outlives releases, since the host job does not roll), so a boot
- * that finds a different identity materializes the generation again. */
+ * that finds a different identity materializes the version again. */
 export function materializerIdentity(release: string): string {
   const hash = createHash('sha256');
   hash.update(release);

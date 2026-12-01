@@ -5,10 +5,12 @@ Uses:
 - examples/sandbox/crm
 - cernanto/decision
 - file:support-follow-up/teams.json
-- connectors/chat
+- interfaces/chat
 - cernanto/config
 
-Given the id of a new support ticket, read it and classify its message
+Follow up on a new support ticket, given its id: tell the team that
+handles it, and remind that team once when nobody responds in time.
+Read the ticket and classify its message
 as billing, technical or account access. When the message does not say
 which, post it to the triage channel for a person to sort, and stop
 there. Otherwise record the category and the team on the ticket, tell

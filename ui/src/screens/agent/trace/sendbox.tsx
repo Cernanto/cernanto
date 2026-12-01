@@ -21,7 +21,7 @@ import {
   typeWord,
 } from '../../../model/contract.js';
 import type { Draft, FunctionCard, PlainField, PlainType } from '../../../model/contract.js';
-import { BY_ITSELF } from '../../../model/fleet.js';
+import { BY_ITSELF } from '../../../model/plane-agents.js';
 import { composing } from '../../../model/keys.js';
 import { isPlayground, planeLabel } from '../../../model/plane.js';
 import { usePlane } from '../../../state/plane.js';
@@ -305,7 +305,7 @@ function FieldRows({
 
 /** A call loaded into the box: its function and what it was asked. */
 export interface Loaded {
-  handler: string;
+  function: string;
   args: unknown;
   /** Changes at every loading, so the same call can be loaded twice. */
   stamp: number;
@@ -348,7 +348,7 @@ const placeWords = (place: string): string => (place === BY_ITSELF ? 'by itself'
 export function SendBox({
   agentId,
   kind,
-  contractSha,
+  contractHash,
   cards,
   onSend,
   inside,
@@ -364,9 +364,9 @@ export function SendBox({
    * text. What is typed is typed against it, stays with it until the
    * reader chose the function again, and is sent under it, so the plane
    * refuses what was typed against a contract the agent has no more. */
-  contractSha: string | undefined;
+  contractHash: string | undefined;
   cards: FunctionCard[];
-  onSend: (card: FunctionCard, args: unknown, contractSha: string | undefined) => void;
+  onSend: (card: FunctionCard, args: unknown, contractHash: string | undefined) => void;
   inside?: Inside | undefined;
   loaded?: Loaded | undefined;
   /** Hears that a loading was taken, so that it is taken once. */
@@ -401,7 +401,7 @@ export function SendBox({
   // A loading the box did not take, the agent no longer having the
   // function: said under the box, with what the call was asked, until
   // the reader closes the line or the box takes another loading.
-  const [notLoaded, setNotLoaded] = useState<Pick<Loaded, 'handler' | 'args'> | undefined>(
+  const [notLoaded, setNotLoaded] = useState<Pick<Loaded, 'function' | 'args'> | undefined>(
     undefined,
   );
   const box = useRef<HTMLDivElement>(null);
@@ -424,10 +424,10 @@ export function SendBox({
   const found = useMemo(() => cards.find((entry) => entry.name === picked), [cards, picked]);
   const laidOut = useRef(found);
   const laidKind = useRef(kind);
-  const laidSha = useRef(contractSha);
+  const laidHash = useRef(contractHash);
   const held = heldBecause(
-    { kind: laidKind.current, contractSha: laidSha.current },
-    { kind, contractSha, found: found !== undefined },
+    { kind: laidKind.current, contractHash: laidHash.current },
+    { kind, contractHash, found: found !== undefined },
     !nothingTyped,
   );
   const gone = held === 'gone';
@@ -439,7 +439,7 @@ export function SendBox({
   if (held === undefined) {
     if (found !== undefined) laidOut.current = found;
     laidKind.current = kind;
-    laidSha.current = contractSha;
+    laidHash.current = contractHash;
   }
   const card = laidOut.current;
   /** The box sends nothing: what stands in it is not this function's to take as it is. */
@@ -463,14 +463,14 @@ export function SendBox({
   // what it did not take.
   useEffect(() => {
     if (loaded === undefined) return;
-    const target = cards.find((entry) => entry.name === loaded.handler);
+    const target = cards.find((entry) => entry.name === loaded.function);
     if (target !== undefined) {
       const faithful = loaded.args === undefined || formHolds(target, loaded.args);
       // The fields are filled for the function as it is laid out now,
       // against the agent as it is read now.
       laidOut.current = target;
       laidKind.current = kind;
-      laidSha.current = contractSha;
+      laidHash.current = contractHash;
       pick(target.name);
       setDrafts(faithful ? draftsOf(target, loaded.args) : {});
       setAsJson(!faithful);
@@ -478,7 +478,9 @@ export function SendBox({
       setError(undefined);
       setEntered(true);
     }
-    setNotLoaded(target === undefined ? { handler: loaded.handler, args: loaded.args } : undefined);
+    setNotLoaded(
+      target === undefined ? { function: loaded.function, args: loaded.args } : undefined,
+    );
     onLoaded?.();
     // Only a new loading fills the box.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -552,7 +554,7 @@ export function SendBox({
     const carried = withheld ? typedJson() : undefined;
     laidOut.current = cards.find((entry) => entry.name === name) ?? laidOut.current;
     laidKind.current = kind;
-    laidSha.current = contractSha;
+    laidHash.current = contractHash;
     pick(name);
     setDrafts({});
     setAsJson(carried !== undefined);
@@ -593,7 +595,7 @@ export function SendBox({
     history.current.set(card.name, [...held, args].slice(-20));
     setRecalled(-1);
     // Sent under the contract it was typed against.
-    onSend(card, args, laidSha.current);
+    onSend(card, args, laidHash.current);
     setDrafts({});
     setJsonText('');
   };
@@ -910,7 +912,7 @@ export function SendBox({
           <div role="alert" className="flex items-start gap-1 px-1.5 pt-1.5 text-xs">
             <div className="min-w-0 flex-1">
               <p className="text-bad">
-                {spoken(notLoaded.handler)} is no longer a function of this agent. Nothing was
+                {spoken(notLoaded.function)} is no longer a function of this agent. Nothing was
                 loaded: the box calls {card.spoken}, as before.
               </p>
               {notLoaded.args !== undefined && (

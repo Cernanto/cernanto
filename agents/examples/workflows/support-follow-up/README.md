@@ -3,7 +3,7 @@
 The entry tutorial: first-line routing of support tickets. Given a
 ticket, the desk classifies it, tells the team on its channel, waits
 for a person to respond on the ticket, and reminds the team once if
-nobody does. The spec is `../support-follow-up.cern.md`; the teams by
+nobody does. The source is `../support-follow-up.cern.md`; the teams by
 category are `teams.json` beside it, a table the code reads and the
 prose never repeats.
 
@@ -100,7 +100,7 @@ Support Follow Up · Follow up  ok  1m07s  examples_workflows_support_follow_up:
 
 </details>
 
-The desk's tests, written by the compile from the spec, drive the same
+The desk's tests, written by the compile from the source, drive the same
 three roads through the sandbox: a ticket answered, a ticket reminded
 after the window, a message that names no category sent to triage.
 `cernanto tests examples/workflows/support-follow-up` shows them.
@@ -109,8 +109,8 @@ after the window, a message that names no category sent to triage.
 
 Add a clause to the first paragraph, "tell the team assigned to that
 category on its channel, naming the order the message is about when it
-names one", and deploy again. The log is an amend against the previous
-compile, not a rewrite: the change judged in words, the code amended in
+names one", and deploy again. The log is an edit of the previous
+compile, not a rewrite: the change judged in words, the code edited in
 seconds, the tests updated because the promise moved, the live run.
 
 ```
@@ -127,22 +127,22 @@ minutes.
 
 ## 3. Switch the provider without regenerating the desk
 
-`cernanto config connectors/chat default=connectors/slack`, then invoke
-again: the call parks on the Slack connector's ask for its account, and
-the log prints the exact `cernanto auth login connectors/slack`
+`cernanto config interfaces/chat default=examples/connections/slack`, then call
+again: the call parks on the Slack example's ask for its account, and
+the log prints the exact `cernanto auth login examples/connections/slack`
 line; log in from another terminal, with the app's bot token and
 signing secret the ask describes, and the parked call resumes, the post
 arriving in the real channel. Nothing was recompiled.
 
 ## 4. Recompile the same source with another model
 
-`cernanto dev --coder codex`, then `cernanto deploy
+`cernanto dev --assistant codex`, then `cernanto deploy
 examples/workflows/support-follow-up --recompile`: the kept tests run against the
 new implementation.
 
 ## 5. Interrupt a waiting call
 
-Invoke with the one-minute window, and twenty seconds in kill the
+Call with the one-minute window, and twenty seconds in kill the
 desk's process (its folder is `examples-workflows-support-follow-up`
 and a port):
 
@@ -165,19 +165,19 @@ on schedule.
 
 ## 6. Make it yours
 
-The desk is three files: the spec, its folder (`teams.json`, this
+The desk is three files: the source, its folder (`teams.json`, this
 README) and the package beside it under `.cern/`. They are yours to
 change where they are, from the outside in:
 
 - **The data.** The teams and their channels are `teams.json`: edit it
-  and deploy; the spec does not change.
+  and deploy; the source does not change.
 - **The settings.** The response window is the `responseWindowMinutes`
   a call gives, else `examples/workflows/support-follow-up/response-window-minutes` in the
   configuration (`cernanto config examples/workflows/support-follow-up response-window-minutes=60`),
-  else two days; the chat provider is `connectors/chat/default`; a setting is
+  else two days; the chat provider is `interfaces/chat/default`; a setting is
   read at each call, no deploy.
-- **The policy.** The sentences of the spec. Tell the triage channel
-  when a reminder went out, and deploy: an amend, the tests updated
+- **The policy.** The sentences of the source. Tell the triage channel
+  when a reminder went out, and deploy: the code edited, the tests updated
   where the promise moved, two or three minutes.
 
 <!-- lab edit examples/workflows/support-follow-up.cern.md
@@ -204,7 +204,7 @@ $ cernanto call examples/sandbox/chat read chat="#triage"
 <!-- lab exercise -->
 
 ```
-$ curl -s -X POST "http://127.0.0.1:7434/v1/agents/examples%2Fworkflows%2Fsupport-follow-up/invoke/followUp" \
+$ curl -s -X POST "http://127.0.0.1:7434/v1/agents/examples%2Fworkflows%2Fsupport-follow-up/call/followUp" \
     -H 'content-type: application/json' -d '{"args":{"ticketId":"T-7004"}}'
 {"result":{"category":"billing","team":"Finance","channel":"#finance","outcome":"reminder"},"callId":"examples_workflows_support_follow_up:20031:c-6d1f..."}
 ```
@@ -214,7 +214,7 @@ of your own outside this repository, keeping the `examples/workflows/`
 path (an agent's id is its path from the workspace root). `cernanto
 registry get examples/workflows/support-follow-up`, run in that folder,
 brings them. The id is the path, so it deploys the same agent your plane
-already runs; a second desk beside it is the spec under another name
+already runs; a second desk beside it is the source under another name
 (the file and, for the files it names, its folder), a fresh compile under
 the new id, and `cernanto delete <id>` retires the old one.
 
@@ -224,28 +224,28 @@ Two changes take this desk from the sandbox to Slack and Jira: a
 setting and a grant.
 
 **The chat is a setting.** The desk posts on the provider
-`connectors/chat/default` names, so Slack is one line and no recompile:
+`interfaces/chat/default` names, so Slack is one line and no recompile:
 
 ```
-$ cernanto config connectors/chat default=connectors/slack
+$ cernanto config interfaces/chat default=examples/connections/slack
 ```
 
-The next call parks on the Slack connector's ask for its account, the
+The next call parks on the Slack example's ask for its account, the
 bot token and the signing secret of a Slack app the ask tells you how
 to create; log it in from another terminal and the call goes on:
 
 ```
-$ cernanto auth login connectors/slack
+$ cernanto auth login examples/connections/slack
 ```
 
 The teams' channels in `teams.json` become Slack channel ids
 (`C0123ABCDEF`, from a channel's details); edit the table and deploy,
-the spec unchanged. The app must be invited to each channel. The app's
-steps are in `connectors/slack/README.md`.
+the source unchanged. The app must be invited to each channel. The app's
+steps are in `examples/connections/slack/README.md`.
 
 **The tickets are a grant.** The sandbox CRM holds the tickets today
-and Jira holds them in the real form, so the spec changes one line of
-its `Uses:` and the amend adapts the calls behind it: the ticket by
+and Jira holds them in the real form, so the source changes one line of
+its `Uses:` and the compile adapts the calls behind it: the ticket by
 its key, the category and the team recorded as a comment, a person's
 response as the next comment by someone other than the desk.
 
@@ -253,10 +253,10 @@ response as the next comment by someone other than the desk.
  Uses:
 
 -- examples/sandbox/crm
-+- connectors/jira
++- examples/connections/jira
  - cernanto/decision
  - file:support-follow-up/teams.json
- - connectors/chat
+ - interfaces/chat
  - cernanto/config
 ```
 
@@ -271,8 +271,8 @@ answers as a person, and the second Slack app reads the team's channel.
 
 -- examples/sandbox/crm
 -- examples/sandbox/chat
-+- connectors/jira
-+- connectors/slack
++- examples/connections/jira
++- examples/connections/slack
  - cernanto/config
 
 -To prove the desk, open each ticket the way a customer would and follow
@@ -283,7 +283,7 @@ answers as a person, and the second Slack app reads the team's channel.
 -give with the request, a minute; a message that says nothing about
 -billing, technical or account access goes to the triage channel.
 +To prove the desk, open each ticket in the project the configuration
-+names under `connectors/jira/tests/project`, as the second user, the
++names under `examples/connections/jira/tests/project`, as the second user, the
 +account connected under the name `tester`, and follow the desk on the
 +team's channel, read as the second Slack app, the account connected
 +under the name `tester`: it shows the post; a comment by the second
@@ -294,16 +294,16 @@ answers as a person, and the second Slack app reads the team's channel.
 +billing, technical or account access goes to the triage channel.
 ```
 
-The compile prints the labels back, the Jira connector where the CRM
+The compile prints the labels back, the Jira example where the CRM
 was, for the desk and for its tests:
 
 ```
-examples/workflows/support-follow-up  plan  reads Uses: connectors/jira, cernanto/decision, file:support-follow-up/teams.json, connectors/chat, cernanto/config
-examples/workflows/support-follow-up  plan  reads the tests; Uses: connectors/jira, connectors/slack, cernanto/config
+examples/workflows/support-follow-up  plan  reads Uses: examples/connections/jira, cernanto/decision, file:support-follow-up/teams.json, interfaces/chat, cernanto/config
+examples/workflows/support-follow-up  plan  reads the tests; Uses: examples/connections/jira, examples/connections/slack, cernanto/config
 ```
 
-Then `cernanto deploy examples/workflows/support-follow-up`: the desk is
-amended against the Jira connector's contract and verified on the real
+Then `cernanto deploy examples/workflows/support-follow-up`: the desk's
+code is edited against the Jira example's contract and verified on the real
 site and the real workspace, each account asked for on its first use,
-the Jira sign-in in the browser. The connectors' steps are in
-`connectors/jira/README.md` and `connectors/slack/README.md`.
+the Jira sign-in in the browser. The examples' steps are in
+`examples/connections/jira/README.md` and `examples/connections/slack/README.md`.

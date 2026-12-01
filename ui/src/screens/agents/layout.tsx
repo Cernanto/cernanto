@@ -4,8 +4,9 @@ import { Outlet, useParams } from '@tanstack/react-router';
 import { useCallback, useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 
-import { useFleet } from '../../model/fleet.js';
+import { usePlaneAgents } from '../../model/plane-agents.js';
 import { usePref } from '../../state/prefs.js';
+import { useListBeside } from '../../state/vibe.js';
 import { AgentList } from './list.js';
 
 /** The list's width, and how far it is pulled. */
@@ -17,7 +18,7 @@ const WIDTH = { at: 320, least: 260, most: 420 };
  * narrow window the two become one at a time, the list and then the
  * agent, with back between them. */
 export function AgentsLayout(): ReactNode {
-  const fleet = useFleet();
+  const planeAgents = usePlaneAgents();
   const params = useParams({ strict: false });
   const chosen =
     typeof params._splat === 'string' && params._splat !== '' ? params._splat : undefined;
@@ -52,23 +53,32 @@ export function AgentsLayout(): ReactNode {
   }, [onMove]);
 
   const clamped = Math.min(WIDTH.most, Math.max(WIDTH.least, width));
+  // The list and the agent stand side by side where the window has room
+  // for both beside whatever else is open, and one at a time otherwise.
+  const beside = useListBeside();
   return (
     <div className="flex h-full min-w-0 flex-1">
       <aside
         aria-label="The agents"
         style={{ '--list-width': `${String(clamped)}px` } as React.CSSProperties}
         className={
-          chosen === undefined
-            ? 'relative w-full shrink-0 border-r md:w-[var(--list-width)]'
-            : 'relative hidden w-[var(--list-width)] shrink-0 border-r md:block'
+          beside
+            ? 'relative w-[var(--list-width)] shrink-0 border-r'
+            : chosen === undefined
+              ? 'relative w-full shrink-0 border-r'
+              : 'hidden'
         }
       >
-        <AgentList fleet={fleet} chosen={chosen} />
+        <AgentList planeAgents={planeAgents} chosen={chosen} />
         <div
           role="separator"
           aria-orientation="vertical"
           aria-label="Pull to change the list's width"
-          className="absolute top-0 right-[-3px] z-10 hidden h-full w-[6px] cursor-col-resize hover:bg-line-strong md:block"
+          className={
+            beside
+              ? 'absolute top-0 right-[-3px] z-10 h-full w-[6px] cursor-col-resize hover:bg-line-strong'
+              : 'hidden'
+          }
           onPointerDown={() => {
             dragging.current = true;
             document.body.style.cursor = 'col-resize';
@@ -79,9 +89,7 @@ export function AgentsLayout(): ReactNode {
           }}
         />
       </aside>
-      <section
-        className={chosen === undefined ? 'hidden min-w-0 flex-1 md:flex' : 'flex min-w-0 flex-1'}
-      >
+      <section className={chosen === undefined && !beside ? 'hidden' : 'flex min-w-0 flex-1'}>
         <Outlet />
       </section>
     </div>

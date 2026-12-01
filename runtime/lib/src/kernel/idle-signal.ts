@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
 
-// The one word the kernel's books say when they change: a handler
+// The one word the kernel's books say when they change: a function
 // admitted or released, a record appended, a wait armed or fired. The
 // idle report (idle.ts) listens; the books themselves import nothing of
 // it, so the admission, the journal and the lifetime stay leaves.

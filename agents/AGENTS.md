@@ -3,9 +3,9 @@
 This folder is a Cernanto workspace: `cernanto.json` marks the root, and
 an agent is a file `<id>.cern.md`, its id its path from here.
 The author's guide is `../docs/WRITING-AGENTS.md`; these are its rules in
-brief, for a coding agent working here.
+brief, for a coding assistant working here.
 
-- **A spec is instructions to the agent**, one to three short sentences
+- **A source is instructions to the agent**, one to three short sentences
   most of the time: what it is given, what it does, what it answers,
   what it refuses. Never how the code does it, never a dependency's
   functions, never a contract. A sentence a test could check from
@@ -19,12 +19,12 @@ brief, for a coding agent working here.
   contract others implement. The prose still says what the kind means
   for the work ("one count this agent keeps for everyone who calls
   it"). The compile prints the line back (`reads a service, from the
-Type: label`, `reads a task`); a spec without the line is a task.
-- **A spec grants what its agent works with on its `Uses:` line**,
+Type: label`, `reads a task`); a source without the line is a task.
+- **A source grants what its agent works with on its `Uses:` line**,
   exactly, and the prose says only the work, never the agent that does it:
   another agent by its id, an npm package as `npm:<name>@<major>`, an
   MCP server or an OpenAPI document as `mcp:<url>` or
-  `openapi:<url>`, a file or a folder as `file:<path from the spec's
+  `openapi:<url>`, a file or a folder as `file:<path from the source's
 folder>`, and the built-in agents under `cernanto/` (`decision`,
   `llm`, `search`, `config`, `auth`, `webhook`). The interface it is
   one of, or the API document it serves, is its `Implements:` line.
@@ -32,24 +32,24 @@ folder>`, and the built-in agents under `cernanto/` (`decision`,
   anything; read them after every edit, and a label spelled nearly
   right is refused with the spelling meant.
 - **A sentence about testing lives under `## Tests`** and carries
-  only what the tests cannot derive: a fact the spec does not carry, a
+  only what the tests cannot derive: a fact the source does not carry, a
   case to pin, what only the tests use (the section's `Uses:`), a
   dependency the tests replace with a mock (the section's `Mocks:`).
   Nothing else.
-- **Every spec ends with its terms**: `Copyright: 2026 Cernanto` and
+- **Every source ends with its terms**: `Copyright: 2026 Cernanto` and
   `License: Apache-2.0` under a `## License` heading.
 - **An agent's own files live in the folder named for it**, beside its
-  spec, and a part of its own is a spec inside that folder
+  source, and a part of its own is a source inside that folder
   (`examples/workflows/helpdesk/bot.cern.md` is `examples/workflows/helpdesk/bot`).
   Never `agent.cern.md` inside a folder: a file is found by its name.
-- **The package under `.cern/` beside each spec is source**: never edit
-  it, never ignore it, commit it with its spec. `cernanto deploy <id>`
+- **The package under `.cern/` beside each `.cern.md` is source**: never edit
+  it, never ignore it, commit the two together. `cernanto deploy <id>`
   compiles a stale package and lands a current one; deploy the top agent
   and everything beneath it follows.
-- **A folder README is an index**: one row per spec with the id, the
-  type, what it does and what it shows. The spec itself carries no
+- **A folder README is an index**: one row per agent with the id, the
+  kind, what it does and what it shows. The source itself carries no
   commentary, since it is what a reader copies.
 - **Run every command from this folder**: `cernanto deploy`,
   `call`, `trace`, `contract`, `source`, `compiled`, `tests`, `ls`.
-- **An id is a path, so a spec moved or renamed is another agent**: it
+- **An id is a path, so a source moved or renamed is another agent**: it
   compiles anew under its new id, and its old package is removed.

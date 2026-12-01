@@ -1,6 +1,6 @@
 *.cern binary
 *.cern diff=cern
-# A package is current for its spec by the spec's bytes: a spec keeps
+# A package is current for its source by the source's bytes: a source keeps
 # its line endings on every system.
 *.cern*.md text eol=lf
 # The web UI's bundle is the bytes the UI agent's package was compiled

@@ -9,9 +9,9 @@ Uses:
 - file:plan/assets/
 
 Decide everything a compile settles before a model is involved: what
-the agents root holds, the spec gates, the compile order and scope,
+the agents root holds, the source gates, the compile order and scope,
 the granted files, the pins and the derived tester of an agent. The
-engine parses every spec with the grammar and hands the parsed shapes
+engine parses every source with the grammar and hands the parsed shapes
 in, as data to the helpers and as the path of a JSON file to the
 operations, so the compile's trace records paths. A file or
 directory an operation cannot read is a terminal failure naming the
@@ -26,15 +26,15 @@ rules below call a warning.
 
 ## The workspace scan
 
-`scanWorkspace` walks the agents root for its spec files, without
+`scanWorkspace` walks the agents root for its source files, without
 parsing any:
 1. Every directory under the root is walked, the root first; an entry
    whose name starts with `.`, or is `node_modules`, is skipped
    whatever it is; a directory is walked; a file is a
-   candidate when its name ends with the spec suffix `.cern.md`; any
+   candidate when its name ends with the source suffix `.cern.md`; any
    other file is passed over without a word (plain markdown is
    documentation).
-2. A candidate's kind is its page's, read by the grammar's parse (a
+2. A candidate's kind is its source's, read by the grammar's parse (a
    `Type:` line, else a task): the scan states none. Its id is the
    grammar's agent id of its root-relative path (posix): the path
    minus the suffix, `agent` naming its directory; a candidate with no
@@ -47,9 +47,9 @@ parsing any:
 
 `resolveWorkspace` reads the parsed candidates (a JSON file holding
 the candidates as the engine parsed them: each with its shape when
-the spec parsed, else its parse issues) and settles what the
+the source parsed, else its parse issues) and settles what the
 workspace is:
-1. THE GRANTED FILES. For every candidate whose spec parsed, each
+1. THE GRANTED FILES. For every candidate whose source parsed, each
    `file` grant of its Uses and of its Tests section resolves by the
    GRANT RULE below to a root-relative path; each is recorded with
    the candidate's file as the granter.
@@ -58,15 +58,15 @@ workspace is:
    DIFFERENT candidate's file, is data: dropped.
 3. THE IDS. In candidate order, the first candidate with an id takes
    it; a later candidate with the same id is dropped and the first
-   gains the parse issue `two spec files claim agent "<id>": <the
+   gains the parse issue `two source files claim agent "<id>": <the
    first's root-relative path> and <the later's root-relative path>;
    keep one` (no line).
 4. THE WORKSPACE: `root`, and `agents` keyed by id in locale order,
-   each `agentId`, `file`, `type` (the parsed spec's; `task` when the
-   spec did not parse), `spec` when the spec parsed (the shape as the
+   each `agentId`, `file`, `type` (the parsed source's; `task` when the
+   source did not parse), `source` when the source parsed (the shape as the
    engine parsed it, whole: its type, grants, implements, Tests section
    and prose, and its notice labels, the license expression and the
-   copyright holders, when the spec states them, so a reader of the
+   copyright holders, when the source states them, so a reader of the
    workspace sees the notice the agent's package must carry), and
    `parseIssues` (every issue, each `message` and `line` when one is
    known). THE PARSED SHAPE has these members and no other: `type`,
@@ -79,23 +79,23 @@ workspace is:
 
 THE GRANT RULE: a written path starting with `/` resolves from the
 root (the root followed by the path); any other resolves from the
-spec file's folder; the result is made root-relative, posix; a result
+source file's folder; the result is made root-relative, posix; a result
 that is empty, is `..`, starts with `../` or is absolute escapes the
 root and resolves to nothing.
 
 ## The operations over the workspace
 
-`runSpecGates`, `planCompile` and `compileScope` read the workspace JSON
+`runSourceGates`, `planCompile` and `compileScope` read the workspace JSON
 at the path given and first drop every id listed in `exclude`.
 
-## The spec gates
+## The source gates
 
-`runSpecGates` runs every deterministic gate, in this order, and
+`runSourceGates` runs every deterministic gate, in this order, and
 answers the findings sorted by agent id (locale order), errors before
 warnings within an agent, then by code (locale order):
 
-Step 1, ROW CYCLES, only when `remoteUses` was given: for each agent
-in the workspace's order whose spec parsed, for each `agent` grant of
+Step 1, AGENT CYCLES, only when `remoteUses` was given: for each agent
+in the workspace's order whose source parsed, for each `agent` grant of
 its Uses (the Tests section's grants are left out) whose id is not in
 the workspace and is a key of `remoteUses`: the ids are searched
 breadth-first from that grant through `remoteUses` (each id's list,
@@ -104,7 +104,7 @@ the slots `agentId`, `path` (the grant) and `loop` (the agent's id,
 then every id of the path from the grant to the agent's id inclusive,
 joined by ` -> `).
 
-Step 2, SERVICE NAMES: the substrate's name for an agent is its id
+Step 2, SERVICE NAMES: the store's name for an agent is its id
 with every character outside `A-Za-z0-9` replaced by `_`, and two ids
 may share one. Over the ids in plain sorted order, the first id with a
 name holds it; a later id with the same name is `CE161` (slots
@@ -113,21 +113,21 @@ name holds it; a later id with the same name is `CE161` (slots
 Step 3, EACH AGENT, in the workspace's order:
 - Each parse issue is `CE100` with the issue's own message and line.
 - An id among `installedAgents` is `CE162` (slot `agentId`).
-- THE GRANTS, when the spec parsed: over the `agent` grants of the
-  Uses (scope spec), then of the Tests section (scope tests), in
-  order, with a set of the spec-scope ids seen so far:
-  - a spec-scope grant of the agent's own id: `CE102` (slot `agentId`),
+- THE GRANTS, when the source parsed: over the `agent` grants of the
+  Uses (scope source), then of the Tests section (scope tests), in
+  order, with a set of the source-scope ids seen so far:
+  - a source-scope grant of the agent's own id: `CE102` (slot `agentId`),
     and nothing more for that grant;
-  - a spec-scope grant seen before: `CE103`, A WARNING (slot `path`),
+  - a source-scope grant seen before: `CE103`, A WARNING (slot `path`),
     and the checks below still run for it;
-  - a spec-scope grant joins the seen set;
+  - a source-scope grant joins the seen set;
   - a grant of an id absent from the workspace: nothing when it is
     among `remoteAgents`; else `CE101` (slot `path`) with the hint
     `did you mean "<the closest id>"?` when a closest workspace id
     exists (the helper below), else no hint; nothing more;
   - a grant of a workspace agent whose type is `worker`: `CE104`
     (slot `path`).
-- THE IMPLEMENTS, when the spec parsed and its Implements names
+- THE IMPLEMENTS, when the source parsed and its Implements names
   anything: a worker is `CE181` (no slots) and nothing more; else the
   entries split into the INTERFACE IDS and the OPENAPI TARGETS (the
   entries starting with `openapi:`). For the openapi targets: a second
@@ -141,48 +141,48 @@ Step 3, EACH AGENT, in the workspace's order:
   root-relative path), and anything but a regular file is `CE190` with
   the reason `<rel> is not a regular file`. For each interface id:
   the agent's own id is `CE180` (slot `agentId`); a workspace agent
-  whose spec parsed and is not an interface is `CE180` with the words
-  of `CE180.2` (slots `target`, `type`); a workspace agent whose spec
+  whose source parsed and is not an interface is `CE180` with the words
+  of `CE180.2` (slots `target`, `type`); a workspace agent whose source
   did not parse is nothing (its own issues report); an absent id
   among `remoteAgents` or `installedAgents` is nothing; any other absent id is `CE180` with the words of `CE180.3`
   (slot `target`) and the hint `did you mean "<the closest id>"?`
-  when a closest workspace id exists, else `write the interface spec
+  when a closest workspace id exists, else `write the interface's source
   first, or deploy it: cernanto deploy <target>`.
-- THE MOCKS, when the spec parsed and its Tests section lists any
+- THE MOCKS, when the source parsed and its Tests section lists any
   (`tests.mocks`), each id in order, with THE REACH of the agent
   computed once: the ids the agent's OWN Uses grants name (the Tests
   section's grants are not in it), agents and interfaces alike, and
   nothing deeper:
   - the agent's own id is `CE237` (slots `agentId`, `reason` = `the
     agent itself`) and nothing more for it;
-  - an id that is no workspace agent whose spec parsed, not among
+  - an id that is no workspace agent whose source parsed, not among
     `installedAgents` and not among `remoteAgents` is `CE243` (slot
     `agentId`) with the hint `did you mean "<the closest id>"?` when a
     closest workspace id exists (the helper below), else `a mock stands
-    for an agent the tests could reach: a spec in this workspace, an
-    installed package, or a row of the fleet`;
+    for an agent the tests could reach: a source in this workspace, an
+    installed package, or an agent on this plane`;
   - an id that is NOT in the reach, whether a workspace agent, an
-    installed one or a row, is `CE243` with the hint `it is not among
+    installed one or one on the plane, is `CE243` with the hint `it is not among
     the agents this agent uses: <the reach in sorted order joined ", ",
     or "none">`;
   - an id listed twice is the grammar's problem, reported there.
-- THE FILE GRANTS, when the spec parsed: the grants of the Uses, then
+- THE FILE GRANTS, when the source parsed: the grants of the Uses, then
   of the Tests section, each list located (the assets section, with
-  the agent's file as the spec file); every problem is a finding with
+  the agent's file as the source file); every problem is a finding with
   the problem's code, message and hint.
-- THE TYPE, when the spec parsed: a worker with a Tests section is
+- THE TYPE, when the source parsed: a worker with a Tests section is
   `CE152`; an interface with any grant is `CE182`, with any implements
   `CE183`, with a Mocks label in its Tests section `CE238` (an
   interface's family section is fed to implementors whose edges it
   cannot know), and with a `file` grant in its Tests section `CE184` with
   the message `an interface's ## Tests section may not grant files:
   the section applies at every implementor's compile, where a file path
-  of this spec means nothing` and the hint `name the fact in the prose
+  of this source means nothing` and the hint `name the fact in the prose
   (a configuration key, a url) or move the file to each implementor`.
-- THE HARNESS, when `runtimeHarness` was given and the spec parsed:
+- THE CODING ASSISTANT, when `runtimeAssistant` was given and the source parsed:
   each `agent` grant of `cernanto/search` in the Uses is `CE160`
-  (slots `agentId`, `capability` = `search`, `runtimeHarness`) unless
-  the harness is `claude-code`, `codex` or `fake`.
+  (slots `agentId`, `capability` = `search`, `runtimeAssistant`) unless
+  the coding assistant is `claude-code`, `codex` or `fake`.
 
 THE CLOSEST ID (`closestAgentId`): the candidate at the least
 Levenshtein distance from the target (the first among equals, in the
@@ -191,23 +191,23 @@ and a third of the target's length rounded down; else nothing.
 
 ## The planner
 
-`dependenciesOf` of an agent: nothing when it is absent or its spec
+`dependenciesOf` of an agent: nothing when it is absent or its source
 did not parse; else, in order and without repeats, the `agent` grants
 of its Uses, the interface ids it implements (an openapi target is a
 document, and stays out), and the `agent` grants of its Tests section
-except the agent's own id. `dependentsOf`: every other id of the
+except the agent's own id. `consumersOf`: every other id of the
 workspace whose dependencies include the agent, sorted.
 
 `planCompile`, for the targets given and the deployed implementors
 (each interface id to the deployed agents stamped as implementing it;
 empty when no deployed agents were read):
 1. An agent's TIER: 0 for a module or an interface, 2 for a worker, 1
-   for anything else (an unparsed spec included).
+   for anything else (an unparsed source included).
 2. THE REACHABLE set: the targets and, transitively, their
    dependencies that are workspace ids; then THE IMPLEMENTORS THE
    TESTS NEED: for each reachable interface id that a reachable id
    grants (a Uses grant), when no reachable id implements it and no
-   deployed implementor is given for it, every workspace id whose spec
+   deployed implementor is given for it, every workspace id whose source
    implements it joins the reachable set, with its own dependencies
    transitively (a consumer's live tests go through an implementor:
    one deployed already is used as it is, else the workspace brings
@@ -228,10 +228,10 @@ empty when no deployed agents were read):
 
 `compileScope`: the scope starts as the targets closed downwards over
 the dependencies that are workspace ids; with the cascade on, for
-each target in order, each of its dependents (sorted) not yet in the
+each target in order, each of its consumers (sorted) not yet in the
 scope joins it only when it is a target itself or among
 `deployedAgents`, and then its own dependencies close downwards and
-its own dependents are considered the same way; the answer is the
+its own consumers are considered the same way; the answer is the
 scope sorted.
 
 ## The assets
@@ -247,11 +247,11 @@ located so far and a map of the export names taken:
    `written`, `folder` = `a symlink` for a link and `not a regular
    file or folder` otherwise, `rel`).
 3. A path located before is skipped silently.
-4. The artifact path is the last segment of the root-relative path.
+4. The grant's asset path is the last segment of the root-relative path.
    A directory's files are walked: entries in locale order, an entry
    whose name starts with `.` or is `node_modules` skipped, a
-   directory recursed, a regular file listed with its artifact path
-   (the prefix, `/`, the name), its absolute source and its size, and
+   directory recursed, a regular file listed with its own asset path
+   (the prefix, `/`, the name), its absolute path on disk and its size, and
    anything else skipped. A file is listed alone. No file at all is
    `CE172` with the words of `CE172.2` (slots `written`, `rel`).
 5. A file over 64 MiB (67108864 bytes) is `CE174` (slots `sep` = the
@@ -263,22 +263,22 @@ located so far and a map of the export names taken:
    `written`, `holder` = the earlier grant as written, `name`), and
    the grant is dropped; else the grant is recorded: the grant as
    written, the name, the kind (`file` or `folder`), the root-relative
-   path, the artifact path and the files.
+   path, its asset path and the files.
 The answer lists the grants, every file once in grant order, and the
 problems (each with its code, the grant as written, the message and
 the hint). `hashAssets` answers the sha256 hex digest of each file's
-bytes by artifact path, the paths in locale order.
+bytes by its asset path, the paths in locale order.
 
 ## The pins
 
 A compile's pins are what its agents observed of the world outside the
 workspace: `{doctrine, mcp, openapi, npm}`, the doctrine version, `mcp`
 a map of server (a remote server's url, or a local server's command)
-to `{schemaHash}`, `openapi` a map of url to
-`{specHash}`, `npm` a map of package name to the version installed. A
+to `{listingHash}`, `openapi` a map of url to
+`{documentHash}`, `npm` a map of package name to the version installed. A
 compile starts its pins from the previous compile of each agent (the
-slice its artifact recorded, handed in by the coordinator) and from
-the pins its grants write, and records them in each artifact's
+slice its package recorded, handed in by the compile agent) and from
+the pins its grants write, and records them in each package's
 provenance. `emptyPins` takes `doctrineVersion` and answers
 `{doctrine: <the version>, mcp: {}, openapi: {}, npm: {}}`.
 `grantPins` takes the pins and the grants and answers the pins with
@@ -295,20 +295,20 @@ version the pins do not hold yet or hold as a range (`validRange`
 answers the entry and `valid` does not: the installed version takes
 the range's place; a version that is empty or `missing` is skipped;
 an exact pin stays, and so does an entry that is neither a version
-nor a range, a `file:` spec) and answers whether any was added or
+nor a range, a `file:` local path) and answers whether any was added or
 replaced. `lockSliceFor` answers `{doctrine, mcp, openapi, npm}`: the
 pins' doctrine and, for the grants given in order, each granted mcp
 server, openapi url and npm package the pins hold, with its pin.
 
 ## The derived tester
 
-`testerSpec` derives the tester of an agent from its parsed spec:
+`testerSource` derives the tester of an agent from its parsed source:
 1. THE GRANT WORDS of the Tests section, each grant as a Uses line
    writes it: `npm:<package>`, `mcp:<server>` (its url, or a local
    server's command), `openapi:<url>`, `file:<path>`, and an agent's
    path as is.
 2. THE AI GRANT (`testAiGrant`): `cernanto/decision/llm, cernanto/llm`
-   when the spec has NO
+   when the source has NO
    TESTS PROSE (no Tests section, or a section whose prose is empty:
    labels alone, a `Mocks:` line for one) and the closure is
    AI-powered; nothing otherwise.
@@ -317,7 +317,7 @@ server, openapi url and npm package the pins hold, with its pin.
    without repeats (the first occurrence kept), joined by `, `.
 4. THE MARKDOWN, these lines joined by newlines: `# <the display name
    of the id> Tester`; an empty line; the line `Type: worker`, since
-   the tester is a worker and the page is where a kind is stated; an
+   the tester is a worker and the source is where a kind is stated; an
    empty line; the Uses label, `Uses: <the
    list>`, or, when the list holds a local server's command (a grant
    word that starts with `mcp:` and whose rest is no remote url, which
@@ -332,7 +332,7 @@ server, openapi url and npm package the pins hold, with its pin.
    test's name and a message saying what was expected and what came
    back. A failing test is a result, never an error.`; an empty line;
    the contract module's tester prose marker; an empty line; the
-   spec's prose; then, only when the spec's Tests section has prose,
+   source's prose; then, only when the source's Tests section has prose,
    an empty line, `What the tests must cover:`, an empty line and the
    section's prose; and a final empty line (the text ends with a
    newline).
@@ -374,15 +374,15 @@ sorted, the direct ids left out of it.
 Uses: npm:fs-extra
 
 Every operation works on an agents root the test lays out in a
-temporary folder with the granted file package: spec files named
+temporary folder with the granted file package: source files named
 `<id>.cern.md` with a `Type:` line when they are not tasks,
 directory agents as `<dir>/agent.cern.md`,
 granted files beside them, symbolic links and oversized files where
 a case needs them. The parsed candidates a test hands to the
 resolution, and the workspace JSON it writes for the gates, the plan
 and the scope, are what the grammar reads: each grant as a kind with
-its one field, the prose as the spec's body text, the Tests section
-with its own grants and prose; a spec that did not parse carries its
+its one field, the prose as the source's body text, the Tests section
+with its own grants and prose; a source that did not parse carries its
 issues instead. The words of a finding are read from the granted
 catalog and compared whole after filling their slots. A registry
 module for the identity helpers is a directory the test writes with

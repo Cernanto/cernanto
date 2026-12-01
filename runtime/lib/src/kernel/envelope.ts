@@ -18,7 +18,7 @@ const callerSchema = z.object({
   hostAgentId: z.string().min(1).optional(),
   hostCallId: z.string().min(1).optional(),
   /** The agent a verification form stands for, stated by the two forms
-   * alone: a callee keeping a place per agent reads the target's for a
+   * alone: a called agent keeping a place per agent reads the target's for a
    * caller whose id is the target (the test form) and `<target>/tests`
    * for any other (the tester). */
   target: z.string().min(1).optional(),
@@ -30,12 +30,12 @@ const callerSchema = z.object({
   charge: z.object({ agentId: z.string().min(1), life: z.string().min(1) }).optional(),
 });
 
-/** The logical destination of a request: one copy of the callee, and
+/** The logical destination of a request: one copy of the called agent, and
  * the life it runs under, when the caller read one: a copy takes a
  * request for its own life alone. */
 const destinationSchema = z.object({
   service: z.string().min(1),
-  generation: z.string().min(1),
+  version: z.string().min(1),
   copy: z.number().int().nonnegative(),
   life: z.string().min(1).optional(),
 });
@@ -46,19 +46,19 @@ const callEnvelopeSchema = z.object({
    * once by the caller. */
   request: z.string().min(1),
   callId: z.string().min(1),
-  handler: z.string().min(1),
-  /** The handler's one argument; absent when the caller passed nothing
+  function: z.string().min(1),
+  /** The function's one argument; absent when the caller passed nothing
    * (JSON carries no undefined). */
   args: z.unknown().optional(),
   /** The copy the request is for: the one chosen before the first send. */
   to: destinationSchema,
   caller: callerSchema.optional(),
   /** The paths, in the arguments, of the values that are credentials
-   * (`header.authorization`): the callee's records name the path and
+   * (`header.authorization`): the called agent's records name the path and
    * never the value. */
   credentials: z.array(z.string().min(1)).optional(),
-  /** The interface the caller binds the callee through, by its id and
-   * its contract's hash: the callee answers only when it implements it
+  /** The interface the caller binds the called agent through, by its id and
+   * its contract's hash: the called agent answers only when it implements it
    * there. */
   bound: z.object({ interface: z.string().min(1), sha: z.string() }).optional(),
   /** Where the caller waits for the response; absent for a call nobody

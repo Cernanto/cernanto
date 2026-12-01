@@ -6,7 +6,7 @@ import { fail } from './output.js';
 import { ServerClient } from './server-client.js';
 
 // `cernanto config`: the plane's configuration, server-side and live
-// for every node (the client's own settings are its contexts, kept by
+// for every host (the client's own settings are its contexts, kept by
 // `context`). A setting stands under the agent that reads it, which
 // reads it by its name alone, and an interface's one setting is its
 // `default`, the implementor a consumer gets when it names none. The

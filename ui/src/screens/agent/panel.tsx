@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
 import { Link } from '@tanstack/react-router';
-import { ChevronDown, ChevronRight, X } from 'lucide-react';
+import { ChevronDown, ChevronRight, PanelRight } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
@@ -10,14 +10,15 @@ import { useHistory } from '../../api/queries.js';
 import { TypeWord } from '../../components/agent-type.js';
 import { AssistantWord } from '../../components/assistant.js';
 import { partyKind, PartyPicture } from '../../components/party.js';
-import { AgentName, Avatar, cx, IconButton, Moment } from '../../components/ui.js';
+import { AgentName, Avatar, cx, Moment } from '../../components/ui.js';
 import { dotOf } from '../../model/agent.js';
 import { activeWord, costWord, countWord, cpuWord, mebibytesWord } from '../../model/figures.js';
-import { usersOf } from '../../model/fleet.js';
-import type { Fleet, FleetAgent } from '../../model/fleet.js';
-import { codeWord, MODIFIED_WORDS, useGenerations } from '../../model/package.js';
+import { usersOf } from '../../model/plane-agents.js';
+import type { PlaneAgents, PlaneAgent } from '../../model/plane-agents.js';
+import { codeWord, MODIFIED_WORDS, useVersions } from '../../model/package.js';
 import { factMoment, tableMoment } from '../../model/time.js';
 import { useClock, usePref } from '../../state/prefs.js';
+import { Column } from '../column.js';
 import { CopyButton } from './trace/body.js';
 import { Running } from './trace/message.js';
 
@@ -84,11 +85,11 @@ const COLLEAGUES_SHOWN = 8;
 function Colleagues({
   title,
   ids,
-  fleet,
+  planeAgents,
 }: {
   title: string;
   ids: string[];
-  fleet: Fleet;
+  planeAgents: PlaneAgents;
 }): ReactNode {
   const [whole, setWhole] = useState(false);
   if (ids.length === 0) return null;
@@ -101,7 +102,7 @@ function Colleagues({
       </div>
       <ul className="-mx-1.5 flex flex-col">
         {shown.map((id) => {
-          const other = fleet.byId.get(id);
+          const other = planeAgents.byId.get(id);
           const line = (
             <>
               {/* An agent of the plane's is drawn as itself here, the gateway among them:
@@ -164,7 +165,8 @@ function Colleagues({
 }
 
 /**
- * The side panel: how the agent stands, beside the work. It is the
+ * The agent's info, one of the two things the right column holds: how
+ * the agent stands, beside the work. It is the
  * agent's, so it follows the agent chosen in the list, whichever tab is
  * open in the middle. What a person gives the agent, its settings, its
  * accounts and the logins that wait for them, needs the width and
@@ -173,82 +175,77 @@ function Colleagues({
  */
 export function SidePanel({
   agent,
-  fleet,
+  planeAgents,
   onClose,
 }: {
-  agent: FleetAgent;
-  fleet: Fleet;
+  agent: PlaneAgent;
+  planeAgents: PlaneAgents;
   onClose: () => void;
 }): ReactNode {
   const [clock] = useClock();
-  const row = agent.ls;
-  const shipped = agent.row;
+  const line = agent.ls;
+  const shipped = agent.entry;
   // Said only of code that was modified; code written whole is said nothing of.
-  const modified = codeWord(shipped?.built?.amendDepth ?? 0);
-  const generations = useGenerations(agent.id);
+  const modified = codeWord(shipped?.compiled?.amendDepth ?? 0);
+  const versions = useVersions(agent.id);
   const history = useHistory(agent.id);
-  const active = generations.find((entry) => entry.status === 'active');
+  const active = versions.find((entry) => entry.status === 'active');
   const uses = (shipped?.uses ?? []).filter((id) => id !== agent.id);
-  const usedBy = usersOf(agent.id, fleet);
-  const implementors = fleet.agents
-    .filter((other) => other.row?.implements?.some((entry) => entry.id === agent.id) === true)
+  const usedBy = usersOf(agent.id, planeAgents);
+  const implementors = planeAgents.agents
+    .filter((other) => other.entry?.implements?.some((entry) => entry.id === agent.id) === true)
     .map((other) => other.id);
-  const runs = row.type !== 'module' && row.type !== 'interface';
-  const [ready, wanted] = row.ready.split('/');
+  const runs = line.type !== 'module' && line.type !== 'interface';
+  const [ready, wanted] = line.ready.split('/');
   const partial =
-    (row.copiesAsked ?? 0) > 0 &&
-    (row.copiesAnswered ?? row.copiesAsked ?? 0) < (row.copiesAsked ?? 0);
+    (line.copiesAsked ?? 0) > 0 &&
+    (line.copiesAnswered ?? line.copiesAsked ?? 0) < (line.copiesAsked ?? 0);
 
   return (
-    <aside
-      aria-label={`About ${agent.id}`}
-      className="flex h-full w-[340px] max-w-full shrink-0 flex-col border-l bg-surface max-lg:absolute max-lg:inset-y-0 max-lg:right-0 max-lg:z-30 max-lg:shadow-sheet"
-    >
-      <div className="flex h-[52px] shrink-0 items-center gap-3 border-b pr-2 pl-4">
-        <Avatar agentId={agent.id} size={32} dot={dotOf(row)} status={row.status} />
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1">
-            <span className="mono min-w-0 truncate text-xs text-ink" title={agent.id}>
-              {agent.id}
-            </span>
-            <CopyButton text={agent.id} label="Copy the id" className="size-5" size={11} />
-          </div>
-          <div className="flex items-center gap-1.5 text-xs text-ink-muted">
-            <TypeWord type={row.type} />
-            <span aria-hidden="true">·</span>
-            <span className={cx(row.status === 'Failed' && 'text-bad')}>{row.status}</span>
+    <Column label="Agent info" icon={<PanelRight size={18} />} title="Agent info" onClose={onClose}>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {/* Whose info it is: the agent, by its picture, its id and how it stands. */}
+        <div className="flex items-center gap-3 px-4 pt-3 pb-1">
+          <Avatar agentId={agent.id} size={32} dot={dotOf(line)} status={line.status} />
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1">
+              <span className="mono min-w-0 truncate text-xs text-ink" title={agent.id}>
+                {agent.id}
+              </span>
+              <CopyButton text={agent.id} label="Copy the id" className="size-5" size={11} />
+            </div>
+            <div className="flex items-center gap-1.5 text-xs text-ink-muted">
+              <TypeWord type={line.type} />
+              <span aria-hidden="true">·</span>
+              <span className={cx(line.status === 'Failed' && 'text-bad')}>{line.status}</span>
+            </div>
           </div>
         </div>
-        <IconButton label="Close the side panel" onClick={onClose}>
-          <X size={16} />
-        </IconButton>
-      </div>
-      <div className="min-h-0 flex-1 overflow-y-auto">
         <Part name="now" title="Now">
           <Facts
             rows={[
-              ['Status', row.status],
+              ['Status', line.status],
               ...(runs
                 ? ([
                     ['Copies', `${ready ?? '0'} ready of ${wanted ?? '0'}`],
                     [
-                      'Generation',
+                      'Version',
                       active === undefined ? (
                         'none active'
                       ) : (
                         <>
-                          {active.gen}, active for <Running since={active.createdAt} />
+                          {active.version}, active for <Running since={active.createdAt} />
                         </>
                       ),
                     ],
-                    ['Restarts', String(row.restarts)],
-                    ['CPU', row.cpuMillicores === undefined ? '-' : cpuWord(row.cpuMillicores)],
-                    ['RAM', row.memoryMi === undefined ? '-' : mebibytesWord(row.memoryMi)],
+                    ['Restarts', String(line.restarts)],
+                    ['CPU', line.cpuMillicores === undefined ? '-' : cpuWord(line.cpuMillicores)],
+                    ['RAM', line.memoryMi === undefined ? '-' : mebibytesWord(line.memoryMi)],
                     [
                       'Snapshot',
-                      row.snapshotMi === undefined ? '-' : mebibytesWord(row.snapshotMi),
+                      line.snapshotMi === undefined ? '-' : mebibytesWord(line.snapshotMi),
                     ],
-                    ['Journal', row.journalMi === undefined ? '-' : mebibytesWord(row.journalMi)],
+                    ['Journal', line.journalMi === undefined ? '-' : mebibytesWord(line.journalMi)],
                   ] satisfies [string, ReactNode][])
                 : []),
             ]}
@@ -257,57 +254,60 @@ export function SidePanel({
 
         {(uses.length > 0 || usedBy.length > 0 || implementors.length > 0) && (
           <Part name="colleagues" title="Colleagues">
-            <Colleagues title="Uses" ids={uses} fleet={fleet} />
-            <Colleagues title="Used by" ids={usedBy} fleet={fleet} />
-            <Colleagues title="Served by" ids={implementors} fleet={fleet} />
+            <Colleagues title="Uses" ids={uses} planeAgents={planeAgents} />
+            <Colleagues title="Used by" ids={usedBy} planeAgents={planeAgents} />
+            <Colleagues title="Served by" ids={implementors} planeAgents={planeAgents} />
           </Part>
         )}
 
         <Part name="calls" title="Calls">
           <Facts
             rows={[
-              ['Calls in', row.incomingTotal === undefined ? '-' : countWord(row.incomingTotal)],
-              ['Active in', activeWord(row, row.incomingActive)],
-              ['Calls out', row.outgoingTotal === undefined ? '-' : countWord(row.outgoingTotal)],
-              ['Active out', activeWord(row, row.outgoingActive)],
+              ['Calls in', line.incomingTotal === undefined ? '-' : countWord(line.incomingTotal)],
+              ['Active in', activeWord(line, line.incomingActive)],
+              ['Calls out', line.outgoingTotal === undefined ? '-' : countWord(line.outgoingTotal)],
+              ['Active out', activeWord(line, line.outgoingActive)],
             ]}
           />
-          {row.totalsSince !== undefined && (
+          {line.totalsSince !== undefined && (
             <p className="mt-2 text-xs text-ink-muted">
               Counted since{' '}
-              <Moment at={row.totalsSince}>{tableMoment(row.totalsSince, clock)}</Moment>.
+              <Moment at={line.totalsSince}>{tableMoment(line.totalsSince, clock)}</Moment>.
             </p>
           )}
           {partial && (
             <p className="mt-1 text-xs text-ink-muted">
-              {row.copiesAnswered ?? 0} of {row.copiesAsked ?? 0} copies answered for what they hold
-              now, so the two active figures are partial.
+              {line.copiesAnswered ?? 0} of {line.copiesAsked ?? 0} copies answered for what they
+              hold now, so the two active figures are partial.
             </p>
           )}
         </Part>
 
-        {(row.inputTokens !== undefined || row.costUsd !== undefined) && (
+        {(line.inputTokens !== undefined || line.costUsd !== undefined) && (
           <Part name="ai" title="AI">
             <Facts
               rows={[
-                ['Tokens in', row.inputTokens === undefined ? '-' : countWord(row.inputTokens)],
-                ['Tokens out', row.outputTokens === undefined ? '-' : countWord(row.outputTokens)],
-                ['Cost', row.costUsd === undefined ? '-' : costWord(row.costUsd)],
+                ['Tokens in', line.inputTokens === undefined ? '-' : countWord(line.inputTokens)],
+                [
+                  'Tokens out',
+                  line.outputTokens === undefined ? '-' : countWord(line.outputTokens),
+                ],
+                ['Cost', line.costUsd === undefined ? '-' : costWord(line.costUsd)],
               ]}
             />
           </Part>
         )}
 
         {runs && (
-          <Part name="generations" title="Generations" count={generations.length}>
-            {generations.length === 0 ? (
-              <div className="text-[13px] text-ink-muted">No generation runs.</div>
+          <Part name="versions" title="Versions" count={versions.length}>
+            {versions.length === 0 ? (
+              <div className="text-[13px] text-ink-muted">No version runs.</div>
             ) : (
               <ul className="flex flex-col gap-2">
-                {generations.map((entry) => (
-                  <li key={entry.gen} className="text-[13px]">
+                {versions.map((entry) => (
+                  <li key={entry.version} className="text-[13px]">
                     <div className="flex items-baseline gap-2">
-                      <span className="font-medium text-ink">Generation {entry.gen}</span>
+                      <span className="font-medium text-ink">Version {entry.version}</span>
                       <span className="text-xs text-ink-muted">{entry.status}</span>
                       <span className="flex-1" />
                       <Link
@@ -315,15 +315,15 @@ export function SidePanel({
                         search={(previous) => ({
                           ...previous,
                           tab: 'code' as const,
-                          gen: entry.gen,
+                          version: entry.version,
                         })}
                         className="text-xs text-accent-text hover:underline"
                       >
                         its compiled code
                       </Link>
                     </div>
-                    <div className="mono truncate text-[11px] text-ink-muted" title={entry.package}>
-                      {entry.package.replace('sha256:', '').slice(0, 16)}
+                    <div className="mono truncate text-[11px] text-ink-muted" title={entry.digest}>
+                      {entry.digest.replace('sha256:', '').slice(0, 16)}
                     </div>
                     <div className="text-xs text-ink-muted">
                       Planned{' '}
@@ -344,15 +344,18 @@ export function SidePanel({
         <Part name="history" title="History" count={history.data?.length}>
           {history.data === undefined || history.data.length === 0 ? (
             <div className="text-[13px] text-ink-muted">
-              {history.isError ? wordsOf(history.error) : 'No generation is recorded.'}
+              {history.isError ? wordsOf(history.error) : 'No version is recorded.'}
             </div>
           ) : (
             <ul className="flex flex-col gap-1 text-[13px]">
               {history.data.slice(0, 12).map((entry) => (
-                <li key={`${String(entry.gen)}:${entry.at}`} className="flex items-baseline gap-2">
-                  <span className="text-ink">Generation {entry.gen}</span>
-                  {entry.version !== undefined && (
-                    <span className="text-xs text-ink-muted">{entry.version}</span>
+                <li
+                  key={`${String(entry.version)}:${entry.at}`}
+                  className="flex items-baseline gap-2"
+                >
+                  <span className="text-ink">Version {entry.version}</span>
+                  {entry.packageVersion !== undefined && (
+                    <span className="text-xs text-ink-muted">{entry.packageVersion}</span>
                   )}
                   <span className="text-xs text-ink-muted">{entry.status}</span>
                   <span className="flex-1" />
@@ -368,7 +371,7 @@ export function SidePanel({
         <Part name="about" title="About">
           <Facts
             rows={[
-              ['Type', <TypeWord key="type" type={row.type} />],
+              ['Type', <TypeWord key="type" type={line.type} />],
               [
                 'Live tests',
                 shipped?.verified === undefined ? (
@@ -382,16 +385,19 @@ export function SidePanel({
                   </span>
                 ),
               ],
-              ...(shipped?.built?.harness === undefined
+              ...(shipped?.compiled?.assistant === undefined
                 ? []
                 : ([
                     [
                       'Coding assistant',
-                      <AssistantWord key="assistant" harness={shipped.built.harness.name} />,
+                      <AssistantWord key="assistant" assistant={shipped.compiled.assistant.name} />,
                     ],
-                    ...(shipped.built.harness.model === undefined
+                    ...(shipped.compiled.assistant.model === undefined
                       ? []
-                      : ([['Model', shipped.built.harness.model]] satisfies [string, ReactNode][])),
+                      : ([['Model', shipped.compiled.assistant.model]] satisfies [
+                          string,
+                          ReactNode,
+                        ][])),
                     ...(modified === undefined
                       ? []
                       : ([
@@ -423,6 +429,6 @@ export function SidePanel({
           )}
         </Part>
       </div>
-    </aside>
+    </Column>
   );
 }

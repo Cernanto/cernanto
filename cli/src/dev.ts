@@ -46,7 +46,7 @@ import {
 import { accepted, gatewayClients, unread, unwrap, whenLoopbackDown } from './gateway-client.js';
 import type { Plane } from './gateway-client.js';
 import * as gateway from './gateway/sdk.gen.js';
-import type { HarnessView } from './gateway/types.gen.js';
+import type { AssistantView } from './gateway/types.gen.js';
 import { fail, interactive } from './output.js';
 import { CLI_VERSION } from './version.js';
 import { RegistryClient } from './registry.js';
@@ -104,29 +104,29 @@ export const ROOT_WORDS =
 // lands the platform's packages once the gateway answers and waits for
 // the plane. The host is the plane's one host: it writes the bring-up
 // set's orders as every host does, starts the controller like every
-// other copy, and brings every generation the plane ordered back at the
+// other copy, and brings every version the plane ordered back at the
 // next start. Nothing starts a host that died: the next command says so
 // and starts the plane.
 
 /** The deployer's record of its plane, `dev.json` at the plane's root:
  * the release, the gateway's port, and the host this verb started last:
  * its pid with its start and the boot's identity beside it, the three
- * the block answered when the host was started, so a pid the system
+ * `cernanto-agent` answered when the host was started, so a pid the system
  * gave again, or one of an earlier boot, is nobody's. */
 interface DevRecord {
-  version: 4;
+  version: 6;
   id: string;
   release: string;
   /** The gateway's port. */
   ports: { gateway: number };
   pids?: { host?: number | undefined };
-  /** The start and the boot of the host's process, as the block told
+  /** The start and the boot of the host's process, as `cernanto-agent` told
    * them; absent while they are not told yet. */
   host?: { started: string; boot: string } | undefined;
 }
 const RECORD_FILE = 'dev.json';
 /** The operator token, minted once and kept under the root's secrets;
- * the block links the folder into every platform generation's, where the
+ * `cernanto-agent` links the folder into every platform version's, where the
  * gateway reads it. */
 const OPERATOR_TOKEN_FILE = 'secrets/operator-token';
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -165,7 +165,7 @@ async function newRecord(root: string, release: string, gatewayPort: number): Pr
   if (readdirSync(root).some((name) => name !== 'logs'))
     throw new NativeDevFault('a new local plane requires an empty data directory');
   const record: DevRecord = {
-    version: 4,
+    version: 6,
     id: randomUUID(),
     release,
     ports: { gateway: gatewayPort === 0 ? await availablePort() : gatewayPort },
@@ -257,14 +257,14 @@ function savedPlane(root: string): DevRecord | undefined {
   } catch {
     saved = undefined;
   }
-  if (isRecord(saved) && saved['version'] !== 4) {
+  if (isRecord(saved) && saved['version'] !== 6) {
     const version = saved['version'];
     const theirs =
       typeof version === 'number' || typeof version === 'string'
         ? `its record is version ${String(version)}`
         : 'its record names no version';
     throw new UnreadPlaneFault(
-      `the local plane at ${root} was made by another version of cernanto (${theirs}; this one writes version 4) and cannot be carried over`,
+      `the local plane at ${root} was made by another version of cernanto (${theirs}; this one writes version 6) and cannot be carried over`,
     );
   }
   const ports = isRecord(saved) ? saved['ports'] : undefined;
@@ -284,7 +284,7 @@ function savedPlane(root: string): DevRecord | undefined {
   const host = isRecord(saved['host']) ? saved['host'] : {};
   const { started, boot } = host;
   return {
-    version: 4,
+    version: 6,
     id: saved['id'],
     release: saved['release'],
     ports: { gateway: ports['gateway'] },
@@ -333,7 +333,7 @@ function processExists(pid: number): boolean {
   }
 }
 
-/** What the block's read says of a recorded process: the same, another,
+/** What `cernanto-agent`'s read says of a recorded process: the same, another,
  * gone or unknown, and the start the read tells of the pid. */
 interface Measured {
   answer: 'same' | 'another' | 'gone' | 'unknown';
@@ -341,8 +341,8 @@ interface Measured {
   boot: string;
 }
 
-/** Asks the release's block about the host this verb recorded: the
- * block's `--measure`, handed the pid with the start and the boot the
+/** Asks the release's `cernanto-agent` about the host this verb recorded:
+ * its `--measure`, handed the pid with the start and the boot the
  * record has. The pid never goes alone where the record has the three;
  * a record without them is answered unknown while a process is at the
  * pid. */
@@ -370,7 +370,7 @@ async function measured(root: string, saved: DevRecord, pid: number): Promise<Me
     processes: { answer: Measured['answer']; started?: string }[];
   };
   const [one] = answer.processes;
-  if (one === undefined) throw new NativeDevFault('the block answered no process');
+  if (one === undefined) throw new NativeDevFault('cernanto-agent answered no process');
   return {
     answer: one.answer,
     boot: answer.boot,
@@ -415,7 +415,7 @@ async function gatewayAnswers(gateway: string): Promise<boolean> {
 }
 
 /** The one host of a second plane on this machine, by the proofs'
- * convention; the block reads it from the proofs' file. */
+ * convention; `cernanto-agent` reads it from the proofs' file. */
 const LAPTOP_HOST = 'laptop';
 
 /** The proofs' file of a second plane on this machine, in the plane's
@@ -423,7 +423,7 @@ const LAPTOP_HOST = 'laptop';
  * under it), its gateway on the loopback at the
  * record's port where the plane has no word of its own yet. The
  * machine's own plane has none: every process of it reads the
- * conventions, and the block is handed nothing. */
+ * conventions, and `cernanto-agent` is handed nothing. */
 const MACHINE_FILE = 'machine.json';
 const MACHINE_FILE_ENV = 'CERNANTO_MACHINE';
 
@@ -448,22 +448,22 @@ function writeMachineFile(root: string, saved: DevRecord): string | undefined {
   return file;
 }
 
-/** The host's words: the block's error stream, appended across starts. */
+/** The host's words: `cernanto-agent`'s error stream, appended across starts. */
 const HOST_LOG = join('logs', 'host.log');
 
-/** The block's program in a release: `cernanto-agent`. */
+/** The program `cernanto-agent` in a release. */
 function blockProgram(release: string): string {
   return join(release, 'runtime/process/dist/agent/bin.js');
 }
 
-/** The id of the host job, the agent the block runs as this machine's
+/** The id of the host job, the agent `cernanto-agent` runs as this machine's
  * host. */
 const HOST_AGENT = 'cernanto/host';
 
-/** The environment the block runs in: this command's; a second plane's
+/** The environment `cernanto-agent` runs in: this command's; a second plane's
  * block is handed the proofs' file in the one switch. */
 function hostEnvironment(root: string): NodeJS.ProcessEnv {
-  // The agent's debug section is a test run's alone (the block turns it
+  // The agent's debug section is a test run's alone (`cernanto-agent` turns it
   // on for a compile's verification pair): the host job records no
   // debug line.
   const env: NodeJS.ProcessEnv = { ...process.env };
@@ -474,7 +474,7 @@ function hostEnvironment(root: string): NodeJS.ProcessEnv {
   return { ...env, [MACHINE_FILE_ENV]: join(root, MACHINE_FILE) };
 }
 
-/** Starts the host, detached: the block running the host job, its
+/** Starts the host, detached: `cernanto-agent` running the host job, its
  * words into the plane's log file; answers the child, whose early exit
  * says the plane did not come up. */
 async function startHost(root: string, saved: DevRecord): Promise<ChildProcess> {
@@ -500,7 +500,7 @@ async function startHost(root: string, saved: DevRecord): Promise<ChildProcess> 
 }
 
 /** Writes the start and the boot of the host just started beside its
- * pid, as the block reads them while this verb still holds the host by
+ * pid, as `cernanto-agent` reads them while this verb still holds the host by
  * its handle, so the pid asked about is the host's own. A start the
  * system does not tell leaves the record with the pid alone. */
 async function recordIdentity(
@@ -510,7 +510,7 @@ async function recordIdentity(
 ): Promise<DevRecord> {
   const pid = child.pid;
   if (pid === undefined) return saved;
-  // The record without a start of its own: the block is asked what the
+  // The record without a start of its own: `cernanto-agent` is asked what the
   // read tells of the pid, not whether it is a process written down.
   const bare: DevRecord = { ...saved, host: undefined };
   for (let ask = 0; ask < 10 && child.exitCode === null && child.signalCode === null; ask += 1) {
@@ -684,14 +684,14 @@ export function releaseWorkspace(release: string): string {
 }
 
 /**
- * The release's rows: the release's packages, the workspace at the
+ * The release's entries: the release's packages, the workspace at the
  * release's root (its marker names the folder; on an installed release
- * the real folder behind the view's link), are landed into the
- * fleet by the cli's own landing road as they are, dependencies
- * first. On a fresh plane the rows are born and the controller
+ * the real folder behind the view's link), are landed onto the
+ * plane by the cli's own landing road as they are, dependencies
+ * first. On a fresh plane the entries are born and the controller
  * converges every agent the bring-up did not boot; on a warm one the
- * same content keeps every running generation; a package the tree
- * moved rolls its agent. A package that is not current for its spec
+ * same content keeps every running version; a package the tree
+ * moved rolls its agent. A package that is not current for its source
  * stops here in words naming the deploy that recompiles it.
  */
 async function landPlatform(
@@ -703,7 +703,7 @@ async function landPlatform(
   // An installed release carries its platform as a platform folder,
   // which lands by its record: exactly the packages the record names,
   // as the installed packages of the platform's publisher. The tree
-  // carries no record: its packages stand beside their specs and land
+  // carries no record: its packages stand beside their sources and land
   // by the workspace road below, as the author's own.
   if (existsSync(join(agentsRoot, PLATFORM_RELEASE_FILE))) {
     const platform = readPlatformFolder(agentsRoot);
@@ -718,7 +718,7 @@ async function landPlatform(
   const targets = workspaceAgentIds(agentsRoot);
   say(`landing the release's ${String(targets.length)} packages`);
   // The tree's packages land as they are: they are consistent among
-  // themselves (every pin held to the tree), whatever a spec under edit
+  // themselves (every pin held to the tree), whatever a source under edit
   // says.
   const landing = await landPackages(new ServerClient(plane), targets, {
     agentsRoot,
@@ -729,7 +729,7 @@ async function landPlatform(
   );
   for (const one of landing.toCompile)
     say(`${one.agentId}: ${one.reason}; deploy it: cernanto deploy ${one.agentId}`);
-  // A spec or a granted file that moved since its package was compiled is
+  // A source or a granted file that moved since its package was compiled is
   // named with the deploy that recompiles it.
   const tree = treePackages(agentsRoot);
   for (const agentId of targets) {
@@ -740,10 +740,10 @@ async function landPlatform(
 }
 
 /**
- * The platform is up when every runner row of the release (a service,
- * a task, a job, a worker) has an active generation: the bring-up's
+ * The platform is up when every runner entry of the release (a service,
+ * a task, a job, a worker) has an active version: the bring-up's
  * adopted ones and the ones the controller planned after the landing.
- * The wait reads the fleet through the gateway every two seconds, says
+ * The wait reads the plane's agents through the gateway every two seconds, says
  * what it still waits for every fifteen, and gives up after five
  * minutes naming the agents that never served.
  */
@@ -756,17 +756,17 @@ async function awaitPlatform(plane: Plane, say: (line: string) => void): Promise
     try {
       const view = await client.agents();
       const active = new Set(
-        view.generations
-          .filter((generation) => generation.status === 'active')
-          .map((generation) => generation.agentId),
+        view.versions
+          .filter((version) => version.status === 'active')
+          .map((version) => version.agentId),
       );
       pending = view.agents
-        .filter((row) => row.type !== 'module' && row.type !== 'interface')
-        .map((row) => row.agentId)
+        .filter((entry) => entry.type !== 'module' && entry.type !== 'interface')
+        .map((entry) => entry.agentId)
         .filter((agentId) => !active.has(agentId))
         .sort();
     } catch {
-      pending = ['the fleet (not readable yet)'];
+      pending = ["the plane's agents (not readable yet)"];
     }
     if (pending.length === 0) return;
     if (Date.now() >= deadline)
@@ -783,16 +783,16 @@ async function awaitPlatform(plane: Plane, say: (line: string) => void): Promise
   }
 }
 
-/** The grace the block's stop gives the copies when none is named. */
+/** The grace `cernanto-agent`'s stop gives the copies when none is named. */
 const HOST_GRACE_MS = 40000;
 
-/** How long the block's stop may run past twice the grace: the host
+/** How long `cernanto-agent`'s stop may run past twice the grace: the host
  * job's own leaving after its copies, the last resorts, and the end of
  * a host job that would not take its word. */
 const STOP_MARGIN_MS = 180000;
 
-/** The words a failed command of the block ended with: the first line
- * of its error stream that is no trace, without the block's own name. */
+/** The words a failed command of `cernanto-agent` ended with: the first line
+ * of its error stream that is no trace, without `cernanto-agent`'s own name. */
 function blockWords(error: unknown): string {
   const said =
     error instanceof ExecutionFailure ? error.stderr : (error as { stderr?: unknown }).stderr;
@@ -806,12 +806,12 @@ function blockWords(error: unknown): string {
     : '';
 }
 
-/** Ends the host this verb recorded, while a process is at its pid: the
- * block's `--end`, handed the pid with the start and the boot's
- * identity as far as the record has them, which the block checks
+/** Ends the host this verb recorded, while a process is at its pid:
+ * `cernanto-agent`'s `--end`, handed the pid with the start and the boot's
+ * identity as far as the record has them, which `cernanto-agent` checks
  * before it looks under the pid or signals anything; under a stop with
  * no grace it is asked to end at once, with no term first. What a read
- * tells of a recorded process is the block's to say, whatever the
+ * tells of a recorded process is `cernanto-agent`'s to say, whatever the
  * record holds: its word fails when anything is left, a host it cannot
  * vouch for among it (one whose record has the pid alone is such a
  * host), and so does this. A stop that could not say the host is gone
@@ -848,13 +848,13 @@ async function endRecordedHost(root: string, saved: DevRecord, atOnce: boolean):
   }
 }
 
-/** Says the host's stop word on the plane by the block's stop mode
+/** Says the host's stop word on the plane by `cernanto-agent`'s stop mode
  * (`cernanto-agent --stop`), with the grace when one is named; what
- * went wrong is said in the block's words, in place of the command
+ * went wrong is said in `cernanto-agent`'s words, in place of the command
  * that ran it. */
 async function sayStop(root: string, saved: DevRecord, graceMs: number | undefined): Promise<void> {
   try {
-    // The block's stop does the whole of it and answers when it is
+    // `cernanto-agent`'s stop does the whole of it and answers when it is
     // done: the host job by its own process first, its stop word, its
     // leaving or its end, then every recorded copy that outlived it.
     await runProgram(
@@ -881,7 +881,7 @@ async function sayStop(root: string, saved: DevRecord, graceMs: number | undefin
   }
 }
 
-/** Stops owned local processes while retaining the plane's data and generations.
+/** Stops owned local processes while retaining the plane's data and versions.
  * @param io - Output and optional data directory.
  * @param options - `graceMs`: the grace the copies get to drain before
  *   the host's last resort; the host's own, forty seconds, when absent.
@@ -919,10 +919,10 @@ export async function stopNativeDev(
     io.say('waiting for local processes to stop');
   }, 15000);
   const record = saved;
-  // The stop is the block's: the host job is known by its own process,
+  // The stop is `cernanto-agent`'s: the host job is known by its own process,
   // takes its stop word, stops every copy here in order within the
   // grace, ends the stragglers by the last resort and leaves; a host
-  // job that is gone left its recorded copies, which the block stops
+  // job that is gone left its recorded copies, which `cernanto-agent` stops
   // by their records. Answers whether the plane took the word: one
   // written in another shape (an earlier release's format) takes none
   // from this release, which refuses to open it.
@@ -946,12 +946,12 @@ export async function stopNativeDev(
       io.say(
         'the local plane was written in another shape and takes no word from this release: the host this command recorded is ended, and what else of that plane still runs is not known here',
       );
-    // The host this command started, when it still runs: one the block
+    // The host this command started, when it still runs: one `cernanto-agent`
     // could not know by the plane's records is known by this command's
-    // own record of it. A host that lived through the block's stop may
+    // own record of it. A host that lived through `cernanto-agent`'s stop may
     // have taken its place on the plane and started copies after it,
     // and copies are stopped by their records only once their host is
-    // dead: so the block's stop is asked once more after that host's
+    // dead: so `cernanto-agent`'s stop is asked once more after that host's
     // end.
     if (record.pids?.host !== undefined) {
       proved.delete(record.pids.host);
@@ -1006,129 +1006,138 @@ export async function resetNativeDev(io: NativeDevIo, restart: boolean): Promise
   }
 }
 
-// The coder: the local plane compiles on this machine's own claude or
+// The coding assistant: the local plane compiles on this machine's own claude or
 // codex login, used where it lies. The chooser runs once, where the plane is
 // initialized (`dev`), and again before a compile when the plane still
-// has no coder; the gateway writes the plane's harness binding from the
+// has no coding assistant; the gateway writes the plane's binding from the
 // choice, and a server's operator sets that binding by hand.
 
-/** The coder vendors the plane's selection may name. */
-export type CoderVendor = 'claude-code' | 'codex';
+/** The coding assistants the plane's selection may name. */
+export type SelectableAssistant = 'claude-code' | 'codex';
 
-/** How the selected vendor is credentialed: `plan` is the machine's own
- * login where it lies (the local plane); `api-key` and `bedrock` are a cluster's
- * keys, secret settings of the plane. */
-export type CoderMode = 'plan' | 'api-key' | 'bedrock';
+/** How the selected coding assistant is credentialed: `plan` is the machine's own
+ * login where it lies (the local plane); `api-key` and `bedrock` are a plane's
+ * own keys, secret settings of the plane. */
+export type AssistantMode = 'plan' | 'api-key' | 'bedrock';
 
-/** A coder the local plane signs in with: the two plan vendors, claude first. */
-export type Coder = 'claude-code' | 'codex';
+/** A coding assistant the local plane signs in with: the two with a plan, claude first. */
+export type Assistant = 'claude-code' | 'codex';
 
-const CODER_WORDS: Record<Coder, string> = { 'claude-code': 'claude', codex: 'codex' };
-const LOGIN_WORDS: Record<Coder, string> = {
+const ASSISTANT_WORDS: Record<Assistant, string> = { 'claude-code': 'claude', codex: 'codex' };
+const LOGIN_WORDS: Record<Assistant, string> = {
   'claude-code': "this machine's Claude login",
   codex: "this machine's ChatGPT login",
 };
-/** The sign-in rows, in the order the screen lists them and the
+/** The sign-in choices, in the order the screen lists them and the
  * detection prefers them. */
-const CODER_ROWS: { coder: Coder; row: string; hint: string }[] = [
+const ASSISTANT_CHOICES: { assistant: Assistant; word: string; hint: string }[] = [
   {
-    coder: 'claude-code',
-    row: 'claude',
+    assistant: 'claude-code',
+    word: 'claude',
     hint: 'sign in to Claude in your browser (a Claude plan)',
   },
-  { coder: 'codex', row: 'chatgpt', hint: 'sign in to ChatGPT in your browser (a ChatGPT plan)' },
+  {
+    assistant: 'codex',
+    word: 'chatgpt',
+    hint: 'sign in to ChatGPT in your browser (a ChatGPT plan)',
+  },
 ];
-const SIGN_IN_COMMANDS = 'cernanto dev --coder claude   or: cernanto dev --coder codex';
+const SIGN_IN_COMMANDS = 'cernanto dev --assistant claude   or: cernanto dev --assistant codex';
 
-/** The coder's own tool as this machine has it: the command by its word
+/** The coding assistant's own tool as this machine has it: the command by its word
  * on the machine's PATH (the usual tool folders added, since a launch
  * from a tool or a service may lack them), or the file of that word
  * under a folder handed in (a test's fakes). The login the plane
  * compiles on is the machine's own. */
-export function coderCommand(coder: Coder, binDir?: string): string {
-  return binDir === undefined ? CODER_WORDS[coder] : join(binDir, CODER_WORDS[coder]);
+export function assistantCommand(assistant: Assistant, binDir?: string): string {
+  return binDir === undefined
+    ? ASSISTANT_WORDS[assistant]
+    : join(binDir, ASSISTANT_WORDS[assistant]);
 }
 
-/** The machine's PATH with the folders a coder tool usually lives in,
+/** The machine's PATH with the folders a coding assistant tool usually lives in,
  * on the system's own delimiter. */
-export function pathForCoderTools(path: string | undefined): string {
+export function pathForAssistantTools(path: string | undefined): string {
   const parts = (path ?? '').split(delimiter).filter((part) => part !== '');
   const usual = usualToolFolders(process.env);
   for (const dir of usual) if (!parts.includes(dir) && existsSync(dir)) parts.push(dir);
   return parts.join(delimiter);
 }
 
-/** Runs the coder's own tool with its fixed words, by its name on
+/** Runs the coding assistant's own tool with its fixed words, by its name on
  * every system (a `.cmd` shim included); the words are constants of
  * this file. */
-function runCoderTool(
-  coder: Coder,
+function runAssistantTool(
+  assistant: Assistant,
   words: readonly string[],
   binDir: string | undefined,
   options: SpawnSyncOptionsWithStringEncoding,
 ): SpawnSyncReturns<string> {
-  const env = { ...process.env, PATH: pathForCoderTools(process.env['PATH']) };
-  return executeSync(coderCommand(coder, binDir), words, { ...options, env });
+  const env = { ...process.env, PATH: pathForAssistantTools(process.env['PATH']) };
+  return executeSync(assistantCommand(assistant, binDir), words, { ...options, env });
 }
 
-/** Makes a vendor the plane's coder in the given mode: what compiles and
- * runtime judgments run on from now (the plane's harness binding,
- * the harness interface's default `cernanto/harness/default`, which the
- * gateway writes). */
-export async function setPlaneHarness(
+/** Makes one the plane's coding assistant in the given mode: what compiles and
+ * runtime judgments run on from now (the plane's binding, the default
+ * of the coding assistants' interface, `cernanto/assistant/default`,
+ * which the gateway writes). */
+export async function setPlaneAssistant(
   plane: Plane,
-  vendor: CoderVendor,
-  mode: CoderMode,
+  assistant: SelectableAssistant,
+  mode: AssistantMode,
 ): Promise<void> {
   unwrap(
-    await gateway.harnessSet({ client: gatewayClients(plane).client, body: { vendor, mode } }),
-    '/v1/harness',
+    await gateway.assistantSet({
+      client: gatewayClients(plane).client,
+      body: { assistant, mode },
+    }),
+    '/v1/assistant',
   );
 }
 
-/** The plane's coder, or undefined when none was selected. */
-export async function planeHarness(plane: Plane): Promise<HarnessView | undefined> {
-  const result = await gateway.harnessView({ client: gatewayClients(plane).client });
+/** The plane's coding assistant, or undefined when none was selected. */
+export async function planeAssistant(plane: Plane): Promise<AssistantView | undefined> {
+  const result = await gateway.assistantView({ client: gatewayClients(plane).client });
   // A plane that did not answer at all is the transport's failure, in
   // the plain words every path speaks, and an answer that could not be
   // read is a failure too: what the plane holds is unknown, and a
-  // selection is never written over it. A refusal reads as no coder
+  // selection is never written over it. A refusal reads as no coding assistant
   // selected.
   if (result.response === undefined && result.error instanceof Error) throw result.error;
-  const lost = unread(result, '/v1/harness');
+  const lost = unread(result, '/v1/assistant');
   if (lost !== undefined) throw lost;
   if (!accepted(result) || result.data === undefined) return undefined;
-  return result.data.harness ?? undefined;
+  return result.data.assistant ?? undefined;
 }
 
 /** Test seams: the plane's selection, the machine-login probes, the
  * local sign-in and the selection write. */
-export interface CoderDeps {
-  harnessOf?: (plane: Plane) => Promise<HarnessView | undefined>;
-  probe?: (coder: Coder) => Promise<boolean>;
-  signIn?: (coder: Coder) => Promise<{ ok: boolean; detail: string }>;
-  select?: (plane: Plane, coder: Coder) => Promise<void>;
-  /** A folder holding the coder tools by their words (a test's fakes);
+export interface AssistantDeps {
+  assistantOf?: (plane: Plane) => Promise<AssistantView | undefined>;
+  probe?: (assistant: Assistant) => Promise<boolean>;
+  signIn?: (assistant: Assistant) => Promise<{ ok: boolean; detail: string }>;
+  select?: (plane: Plane, assistant: Assistant) => Promise<void>;
+  /** A folder holding the coding assistant tools by their words (a test's fakes);
    * the machine's own PATH otherwise. */
   binDir?: string;
 }
 
-type Resolved = Required<Omit<CoderDeps, 'binDir'>>;
+type Resolved = Required<Omit<AssistantDeps, 'binDir'>>;
 
-/** Asks the machine's own coder tool whether this machine is signed in
- * to the coder: `claude auth status` answers JSON with `loggedIn`,
+/** Asks the machine's own coding assistant tool whether this machine is signed in
+ * to the coding assistant: `claude auth status` answers JSON with `loggedIn`,
  * `codex login status` says "Logged in" (on stderr). A missing tool or
  * a command that fails reads as not signed in. The login store itself
  * is left to the tool. */
-export function probeMachineLogin(coder: Coder, binDir?: string): boolean {
-  const run = runCoderTool(
-    coder,
-    coder === 'claude-code' ? ['auth', 'status'] : ['login', 'status'],
+export function probeMachineLogin(assistant: Assistant, binDir?: string): boolean {
+  const run = runAssistantTool(
+    assistant,
+    assistant === 'claude-code' ? ['auth', 'status'] : ['login', 'status'],
     binDir,
     { encoding: 'utf8', timeout: 30_000, stdio: ['ignore', 'pipe', 'pipe'] },
   );
   if (run.error !== undefined || run.status !== 0) return false;
-  if (coder === 'codex') {
+  if (assistant === 'codex') {
     const text = `${run.stdout}${run.stderr}`;
     return /logged in/i.test(text) && !/not logged in/i.test(text);
   }
@@ -1140,201 +1149,219 @@ export function probeMachineLogin(coder: Coder, binDir?: string): boolean {
   }
 }
 
-/** Runs the vendor's own sign-in in the user's terminal with the
- * machine's own tool: the vendor opens the browser and serves its own
+/** Runs the coding assistant's own sign-in in the user's terminal with the
+ * machine's own tool: it opens the browser and serves its own
  * callback, and the login lands in the machine's own store, so the
  * user is signed in for their own tool from then on. */
-export function signInLocally(coder: Coder, binDir?: string): { ok: boolean; detail: string } {
-  const run = runCoderTool(coder, coder === 'claude-code' ? ['auth', 'login'] : ['login'], binDir, {
-    encoding: 'utf8',
-    stdio: 'inherit',
-    timeout: 15 * 60_000,
-  });
+export function signInLocally(
+  assistant: Assistant,
+  binDir?: string,
+): { ok: boolean; detail: string } {
+  const run = runAssistantTool(
+    assistant,
+    assistant === 'claude-code' ? ['auth', 'login'] : ['login'],
+    binDir,
+    {
+      encoding: 'utf8',
+      stdio: 'inherit',
+      timeout: 15 * 60_000,
+    },
+  );
   if (run.error !== undefined) {
     return {
       ok: false,
-      detail: `the ${CODER_WORDS[coder]} sign-in could not start (${run.error.message})`,
+      detail: `the ${ASSISTANT_WORDS[assistant]} sign-in could not start (${run.error.message})`,
     };
   }
-  if (!probeMachineLogin(coder, binDir)) {
+  if (!probeMachineLogin(assistant, binDir)) {
     const exit = run.status === null || run.status === 0 ? '' : ` (exit ${String(run.status)})`;
-    return { ok: false, detail: `the ${CODER_WORDS[coder]} sign-in did not complete${exit}` };
+    return {
+      ok: false,
+      detail: `the ${ASSISTANT_WORDS[assistant]} sign-in did not complete${exit}`,
+    };
   }
-  return { ok: true, detail: `signed in to ${LOGIN_WORDS[coder]}` };
+  return { ok: true, detail: `signed in to ${LOGIN_WORDS[assistant]}` };
 }
 
-function resolveDeps(deps: CoderDeps): Resolved {
+function resolveDeps(deps: AssistantDeps): Resolved {
   const binDir = deps.binDir;
   return {
-    harnessOf: deps.harnessOf ?? planeHarness,
+    assistantOf: deps.assistantOf ?? planeAssistant,
     probe:
       deps.probe ??
-      ((coder): Promise<boolean> => Promise.resolve(probeMachineLogin(coder, binDir))),
+      ((assistant): Promise<boolean> => Promise.resolve(probeMachineLogin(assistant, binDir))),
     signIn:
       deps.signIn ??
-      ((coder): Promise<{ ok: boolean; detail: string }> =>
-        Promise.resolve(signInLocally(coder, binDir))),
-    select: deps.select ?? ((plane, coder): Promise<void> => setPlaneHarness(plane, coder, 'plan')),
+      ((assistant): Promise<{ ok: boolean; detail: string }> =>
+        Promise.resolve(signInLocally(assistant, binDir))),
+    select:
+      deps.select ??
+      ((plane, assistant): Promise<void> => setPlaneAssistant(plane, assistant, 'plan')),
   };
 }
 
 /** Which machine logins the local plane can compile on: claude first,
  * codex second; `also` names the other when both are signed in. */
-export async function detectCoder(
-  probe: (coder: Coder) => Promise<boolean>,
-): Promise<{ coder?: Coder; also?: Coder }> {
+export async function detectAssistant(
+  probe: (assistant: Assistant) => Promise<boolean>,
+): Promise<{ assistant?: Assistant; also?: Assistant }> {
   const claude = await probe('claude-code');
   const codex = await probe('codex');
-  if (claude) return codex ? { coder: 'claude-code', also: 'codex' } : { coder: 'claude-code' };
-  if (codex) return { coder: 'codex' };
+  if (claude)
+    return codex ? { assistant: 'claude-code', also: 'codex' } : { assistant: 'claude-code' };
+  if (codex) return { assistant: 'codex' };
   return {};
 }
 
-function foundLine(coder: Coder, also?: Coder): string {
-  const line = `ai coder: ${CODER_WORDS[coder]} (${LOGIN_WORDS[coder]})`;
+function foundLine(assistant: Assistant, also?: Assistant): string {
+  const line = `coding assistant: ${ASSISTANT_WORDS[assistant]} (${LOGIN_WORDS[assistant]})`;
   return also === undefined
     ? line
-    : `${line}; ${CODER_WORDS[also]} is available too; switch with: cernanto dev --coder ${CODER_WORDS[also]}`;
+    : `${line}; ${ASSISTANT_WORDS[also]} is available too; switch with: cernanto dev --assistant ${ASSISTANT_WORDS[also]}`;
 }
 
-/** One coder's sign-in in the terminal, then the plane's selection.
+/** One coding assistant's sign-in in the terminal, then the plane's selection.
  * Throws with the sign-in's own words when it fails. */
-async function signInCoder(
+async function signInAssistant(
   plane: Plane,
   io: ConnectIo,
   deps: Resolved,
-  coder: Coder,
+  assistant: Assistant,
 ): Promise<void> {
-  const login = await deps.signIn(coder);
+  const login = await deps.signIn(assistant);
   if (!login.ok) throw new CernantoError({ kind: 'terminal', message: login.detail });
-  await deps.select(plane, coder);
-  io.write(`${login.detail}; the plane compiles and judges on ${CODER_WORDS[coder]}\n\n`);
+  await deps.select(plane, assistant);
+  io.write(`${login.detail}; the plane compiles and judges on ${ASSISTANT_WORDS[assistant]}\n\n`);
 }
 
-/** The two-row screen, shown only when nothing is signed in: the
- * vendor's own sign-in runs right here in the terminal, then the
+/** The screen of two choices, shown only when nothing is signed in: the
+ * coding assistant's own sign-in runs right here in the terminal, then the
  * plane's selection is written. */
 async function signInHere(plane: Plane, io: ConnectIo, deps: Resolved): Promise<void> {
-  io.write('ai coder: none yet; a compile needs one to write the code\n');
-  CODER_ROWS.forEach((choice, index) => {
-    io.write(`  ${String(index + 1)}. ${choice.row.padEnd(11)}${choice.hint}\n`);
+  io.write('coding assistant: none yet; a compile needs one to write the code\n');
+  ASSISTANT_CHOICES.forEach((choice, index) => {
+    io.write(`  ${String(index + 1)}. ${choice.word.padEnd(11)}${choice.hint}\n`);
   });
-  let picked: Coder | undefined;
+  let picked: Assistant | undefined;
   while (picked === undefined) {
     const answer = (await io.ask('connect which? [1]', false)).trim().toLowerCase();
     if (answer === '') {
       picked = 'claude-code';
       break;
     }
-    picked = CODER_ROWS.find(
+    picked = ASSISTANT_CHOICES.find(
       (choice, index) =>
-        choice.row === answer ||
-        CODER_WORDS[choice.coder] === answer ||
+        choice.word === answer ||
+        ASSISTANT_WORDS[choice.assistant] === answer ||
         String(index + 1) === answer,
-    )?.coder;
+    )?.assistant;
     if (picked === undefined) io.write('  claude or chatgpt (1 or 2)\n');
   }
-  await signInCoder(plane, io, deps, picked);
+  await signInAssistant(plane, io, deps, picked);
 }
 
 /**
- * Makes sure the plane has an ai coder before a compile is submitted. A
+ * Makes sure the plane has a coding assistant before a compile is submitted. A
  * plane with a selection passes silently. Without one, this machine's
  * own logins decide, claude first, with one printed line and no
- * question; when nothing is signed in, a terminal gets the two-row
- * screen and the vendor's own sign-in right here, and a pipe refuses
+ * question; when nothing is signed in, a terminal gets the screen of
+ * two choices and the coding assistant's own sign-in right here, and a pipe refuses
  * with the commands to run.
  */
-export async function ensureCompileHarness(
+export async function ensureCompileAssistant(
   plane: Plane,
   io: ConnectIo | undefined,
-  deps: CoderDeps = {},
+  deps: AssistantDeps = {},
 ): Promise<void> {
   const resolved = resolveDeps(deps);
-  if ((await resolved.harnessOf(plane)) !== undefined) return;
-  const found = await detectCoder(resolved.probe);
-  if (found.coder !== undefined) {
-    await resolved.select(plane, found.coder);
-    io?.write(`${foundLine(found.coder, found.also)}\n`);
+  if ((await resolved.assistantOf(plane)) !== undefined) return;
+  const found = await detectAssistant(resolved.probe);
+  if (found.assistant !== undefined) {
+    await resolved.select(plane, found.assistant);
+    io?.write(`${foundLine(found.assistant, found.also)}\n`);
     return;
   }
   if (io === undefined) {
     throw new CernantoError({
       kind: 'terminal',
-      message: `no ai coder is signed in on this machine; sign in first: ${SIGN_IN_COMMANDS}`,
+      message: `no coding assistant is signed in on this machine; sign in first: ${SIGN_IN_COMMANDS}`,
     });
   }
   await signInHere(plane, io, resolved);
 }
 
 /**
- * The dev bootstrap's coder step (`cernanto dev`): the same resolution
+ * The dev bootstrap's coding assistant step (`cernanto dev`): the same resolution
  * the deploy guard runs, asked where the plane is initialized, so the
  * first deploy just compiles. An earlier pick stands: it is probed again
  * and reported. Without one, this machine's logins decide, claude
  * first, in one printed line; nothing signed in gets the screen at a
  * terminal, and off a terminal the dev goes on (the deploy guard stays
- * the backstop). `coder` is the `--coder` flag: the flag answers the
- * question in place of the prompt; a coder that is not signed in signs
+ * the backstop). `assistant` is the `--assistant` flag: the flag answers the
+ * question in place of the prompt; a coding assistant that is not signed in signs
  * in at a terminal and prints the command on a pipe.
  */
-export async function setupHarness(
+export async function setupAssistant(
   plane: Plane,
   io: ConnectIo | undefined,
   say: (line: string) => void,
-  deps: CoderDeps = {},
-  options: { coder?: Coder } = {},
+  deps: AssistantDeps = {},
+  options: { assistant?: Assistant } = {},
 ): Promise<void> {
   const resolved = resolveDeps(deps);
-  let current: HarnessView | undefined;
+  let current: AssistantView | undefined;
   try {
-    current = await resolved.harnessOf(plane);
+    current = await resolved.assistantOf(plane);
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
-    say(`ai coder: could not read the plane's state (${detail}); the first deploy checks again`);
+    say(
+      `coding assistant: could not read the plane's state (${detail}); the first deploy checks again`,
+    );
     return;
   }
-  const coder = options.coder;
+  const assistant = options.assistant;
   try {
-    if (coder !== undefined) {
-      if (await resolved.probe(coder)) {
-        if (current?.vendor !== coder || current.mode !== 'plan') {
-          await resolved.select(plane, coder);
+    if (assistant !== undefined) {
+      if (await resolved.probe(assistant)) {
+        if (current?.assistant !== assistant || current.mode !== 'plan') {
+          await resolved.select(plane, assistant);
         }
-        say(foundLine(coder));
+        say(foundLine(assistant));
         return;
       }
       if (io === undefined) {
         say(
-          `ai coder: ${CODER_WORDS[coder]} is not signed in on this machine; sign in with: cernanto dev --coder ${CODER_WORDS[coder]}`,
+          `coding assistant: ${ASSISTANT_WORDS[assistant]} is not signed in on this machine; sign in with: cernanto dev --assistant ${ASSISTANT_WORDS[assistant]}`,
         );
         return;
       }
-      await signInCoder(plane, io, resolved, coder);
+      await signInAssistant(plane, io, resolved, assistant);
       return;
     }
     if (current !== undefined) {
       const chosen =
-        current.vendor === 'claude-code' || current.vendor === 'codex' ? current.vendor : undefined;
+        current.assistant === 'claude-code' || current.assistant === 'codex'
+          ? current.assistant
+          : undefined;
       if (chosen === undefined || current.mode !== 'plan') {
-        say(`ai coder: ${current.vendor} (${current.mode})`);
+        say(`coding assistant: ${current.assistant} (${current.mode})`);
         return;
       }
       say(
         (await resolved.probe(chosen))
           ? foundLine(chosen)
-          : `ai coder: ${CODER_WORDS[chosen]} (${LOGIN_WORDS[chosen]} is gone; sign in with: cernanto dev --coder ${CODER_WORDS[chosen]})`,
+          : `coding assistant: ${ASSISTANT_WORDS[chosen]} (${LOGIN_WORDS[chosen]} is gone; sign in with: cernanto dev --assistant ${ASSISTANT_WORDS[chosen]})`,
       );
       return;
     }
-    const found = await detectCoder(resolved.probe);
-    if (found.coder !== undefined) {
-      await resolved.select(plane, found.coder);
-      say(foundLine(found.coder, found.also));
+    const found = await detectAssistant(resolved.probe);
+    if (found.assistant !== undefined) {
+      await resolved.select(plane, found.assistant);
+      say(foundLine(found.assistant, found.also));
       return;
     }
     if (io === undefined) {
-      say(`ai coder: none yet; a compile needs one. sign in with: ${SIGN_IN_COMMANDS}`);
+      say(`coding assistant: none yet; a compile needs one. sign in with: ${SIGN_IN_COMMANDS}`);
       return;
     }
     await signInHere(plane, io, resolved);
@@ -1343,23 +1370,23 @@ export async function setupHarness(
     // deploy guard asks again before any compile.
     const detail = error instanceof Error ? error.message : String(error);
     say(
-      `ai coder: the sign-in did not complete (${detail}); sign in later with: ${SIGN_IN_COMMANDS}`,
+      `coding assistant: the sign-in did not complete (${detail}); sign in later with: ${SIGN_IN_COMMANDS}`,
     );
   }
 }
 
-/** The compile's coder guard: on a real terminal a plane with no ai
- * coder connected offers the chooser and signs one in right here; a
+/** The compile's coding assistant guard: on a real terminal a plane with no ai
+ * coding assistant connected offers the chooser and signs one in right here; a
  * pipe refuses with the command to run. */
-export async function ensureCoder(plane: Plane): Promise<void> {
-  await ensureCompileHarness(plane, interactive() ? terminalIo() : undefined);
+export async function ensureAssistant(plane: Plane): Promise<void> {
+  await ensureCompileAssistant(plane, interactive() ? terminalIo() : undefined);
 }
 
 /** The local plane starts when a command needs it: a command on the
  * loopback plane that finds nothing listening starts the plane (one
  * line printed) and goes on. Registered by the program for every verb;
  * the `dev` verbs manage the plane themselves. */
-export function startBoxWhenNeeded(): void {
+export function startLocalPlaneWhenNeeded(): void {
   whenLoopbackDown(async () => {
     // The local plane is the local context's and no other's: a server
     // whose own plane answers on its loopback, logged in under a name
@@ -1384,7 +1411,7 @@ export function startBoxWhenNeeded(): void {
   });
 }
 
-const CODERS: Record<string, Coder> = {
+const ASSISTANTS: Record<string, Assistant> = {
   claude: 'claude-code',
   'claude-code': 'claude-code',
   codex: 'codex',
@@ -1395,8 +1422,8 @@ export function registerDev(program: Command): void {
     .command('dev')
     .argument('[verb]', 'up (the default), down or reset')
     .option(
-      '--coder <name>',
-      "the ai coder this plane compiles on (claude or codex): this machine's own login, signed in right here when it is not",
+      '--assistant <name>',
+      "the coding assistant this plane compiles on (claude or codex): this machine's own login, signed in right here when it is not",
     )
     // The proofs' knobs: a plane of their own, off the help.
     .addOption(new Option('--data-dir <path>', 'the local plane data directory').hideHelp())
@@ -1415,7 +1442,7 @@ export function registerDev(program: Command): void {
       async (
         verb: string | undefined,
         options: {
-          coder?: string;
+          assistant?: string;
           dataDir?: string;
           releaseDir?: string;
           port?: string;
@@ -1434,27 +1461,29 @@ export function registerDev(program: Command): void {
               process.stdout.write(`${line}\n`);
             },
           };
-          const coder =
-            options.coder === undefined ? undefined : CODERS[options.coder.toLowerCase()];
-          if (options.coder !== undefined && coder === undefined) {
-            throw new Error(`no ai coder "${options.coder}"; claude or codex`);
+          const assistant =
+            options.assistant === undefined
+              ? undefined
+              : ASSISTANTS[options.assistant.toLowerCase()];
+          if (options.assistant !== undefined && assistant === undefined) {
+            throw new Error(`no coding assistant "${options.assistant}"; claude or codex`);
           }
-          if (coder !== undefined && verb !== undefined && verb !== 'up') {
+          if (assistant !== undefined && verb !== undefined && verb !== 'up') {
             throw new Error(
-              `--coder applies to cernanto dev; run: cernanto dev --coder ${options.coder ?? ''}`,
+              `--assistant applies to cernanto dev; run: cernanto dev --assistant ${options.assistant ?? ''}`,
             );
           }
           const afterUp = async (plane: Plane): Promise<void> => {
             // The plane's one-time question, asked where the plane is
             // initialized instead of at the first deploy: which ai
-            // coder, and signed in. Off a terminal it only prints the
+            // coding assistant, and signed in. Off a terminal it only prints the
             // state; the deploy guard stays the backstop.
-            await setupHarness(
+            await setupAssistant(
               plane,
               interactive() ? terminalIo() : undefined,
               io.say,
               {},
-              coder === undefined ? {} : { coder },
+              assistant === undefined ? {} : { assistant },
             );
           };
           if (verb === undefined || verb === 'up') {

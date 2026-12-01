@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-name: An example, a connector or an interface
+name: An example or an interface
 description: Propose something for the examples tree before writing it.
 labels: []
 body:
@@ -9,7 +9,7 @@ body:
       label: What it is
       options:
         - An example workflow
-        - A connector implementing a standard interface
+        - An example that reaches a service
         - A standard interface
         - A client module for a provider
     validations:
@@ -22,8 +22,8 @@ body:
     validations:
       required: true
   - type: textarea
-    id: spec
+    id: source
     attributes:
-      label: A draft of the spec
-      description: Optional. The spec as you would write it, Uses included.
+      label: A draft of the source
+      description: Optional. The source as you would write it, Uses included.
       render: markdown

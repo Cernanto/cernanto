@@ -10,7 +10,7 @@ import { fail } from './output.js';
 import { writePrivateFile } from './private-file.js';
 
 // Contexts: each names a plane
-// (its url and its bearer token). `cernanto dev` saves one for the box
+// (its url and its bearer token). `cernanto dev` saves one for the plane
 // it brings up and `cernanto login` one for a plane the user did not
 // start; `context` lists them or switches, `--context <name>` picks one
 // for a single run. The file is the one place the cli remembers a
@@ -49,11 +49,11 @@ function isContextsFile(value: unknown): value is ContextsFile {
   if (typeof contexts !== 'object' || contexts === null || Array.isArray(contexts)) return false;
   return Object.values(contexts).every((context: unknown) => {
     if (typeof context !== 'object' || context === null) return false;
-    const row = context as Record<string, unknown>;
+    const record = context as Record<string, unknown>;
     return (
-      typeof row['server'] === 'string' &&
-      row['server'] !== '' &&
-      (row['token'] === undefined || typeof row['token'] === 'string')
+      typeof record['server'] === 'string' &&
+      record['server'] !== '' &&
+      (record['token'] === undefined || typeof record['token'] === 'string')
     );
   });
 }

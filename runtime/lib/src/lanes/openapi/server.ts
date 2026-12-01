@@ -14,7 +14,7 @@ import type { Document, Operation, Request as RouterRequest } from 'openapi-back
 
 // The call a generated server module makes of the agent's own
 // operation, its credentials named.
-export { invokeOperation } from '../../language/core.js';
+export { callOperation } from '../../language/core.js';
 
 export type Json = Record<string, unknown>;
 
@@ -107,7 +107,7 @@ const METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'tr
 /** The ping that keeps a server-sent stream open between events. */
 const OPENAPI_STREAM_PING_MS = 15_000;
 
-/** The cap a body is read under when the handler names none. */
+/** The cap a body is read under when the function names none. */
 const OPENAPI_DEFAULT_BODY_CAP = 16 * 1024 * 1024;
 
 function isRecord(value: unknown): value is Json {
@@ -313,7 +313,7 @@ function noOperationAt(api: OpenAPIBackend, method: string, path: string): OpenA
 
 /**
  * Whether a request's path is one the document declares, whatever its
- * method. A handler answers false for any other path and touches
+ * method. A function answers false for any other path and touches
  * nothing, so the listener serves it itself.
  *
  * @param api - The document's router.
@@ -326,7 +326,7 @@ export function openApiOwnsPath(api: OpenAPIBackend, path: string): boolean {
 
 /**
  * Which operation of the document a request is, by its method and path
- * alone, with nothing validated: what the handler asks before it reads
+ * alone, with nothing validated: what the function asks before it reads
  * the body, since the operation says how the body is read.
  *
  * @returns The operation, or the refusal: `405` when the path is the
@@ -544,7 +544,7 @@ export function answerOfOpenApi(
 
 /** Whether an operation takes the request's bytes beside its parsed
  * body: its request content declares a type besides `application/json`
- * (a form, text, anything), so what the handler reads as the body is
+ * (a form, text, anything), so what the function reads as the body is
  * not the bytes the sender signed. */
 function openApiHandsRawBody(document: Json, operationId: string): boolean {
   const operation = findOperation(document, operationId);
@@ -803,7 +803,7 @@ interface OpenApiHandlerOptions {
  * const api = createOpenApiHandler({ document, operations, call });
  * createServer(async (req, res) => { if (await api(req, res)) return; res.writeHead(404).end(); }).listen(8080);
  */
-/** The routers prepared so far, one per document object: a handler
+/** The routers prepared so far, one per document object: a function
  * created for a document again, by a listener that creates one per
  * request, shares the router the first one prepared. */
 const ROUTERS = new WeakMap<Json, Promise<OpenAPIBackend>>();

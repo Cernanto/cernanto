@@ -96,10 +96,10 @@ test('words too many, a name that is empty or carries a slash, and an agent that
   // The verb joins its words into the key and the plane splits a key
   // at its last slash: a name with a slash is another agent's setting.
   assert.throws(
-    () => readConfigWords(['cernanto/harness', 'codex/api-key=k']),
-    /the setting "api-key" of the agent cernanto\/harness\/codex/,
+    () => readConfigWords(['cernanto/assistant', 'codex/api-key=k']),
+    /the setting "api-key" of the agent cernanto\/assistant\/codex/,
   );
-  assert.throws(() => readConfigWords(['cernanto/harness', 'codex/api-key']), /carries no slash/);
+  assert.throws(() => readConfigWords(['cernanto/assistant', 'codex/api-key']), /carries no slash/);
 });
 
 test('a name prints its value as json, and names an unset key plainly', async () => {

@@ -135,7 +135,7 @@ Uses:
 
 - npm:jimp
 
-Every decision runs the real vendor, so the tests ask few, small ones
+Every decision runs the real model provider, so the tests ask few, small ones
 whose answers a machine checks exactly. A condition over a two-line
 context answers true, and the same statement over a context that
 contradicts it answers false; a choice among three named options

@@ -11,7 +11,7 @@ Read, compare and generate contracts for the compiler. A contract is a
 TypeScript declaration text: the exported functions of an agent with
 their argument and result types and the TSDoc that teaches them,
 beside the exported interfaces, type aliases and enums those
-signatures name. Given such texts, read their handlers and helpers,
+signatures name. Given such texts, read their agent functions and helpers,
 compare two of them structurally, flatten a root that re-exports from
 sibling files into one self-contained text, and generate the modules
 a consumer's workspace holds for its grants: the dependency stub of a
@@ -23,21 +23,21 @@ readers that use a pattern are named below.
 
 ## Reading a contract
 
-A contract's HANDLERS are its exported functions that return a
+A contract's AGENT FUNCTIONS are its exported functions that return a
 promise: an `export declare function` whose return type is
 `Promise<...>`, and an exported const whose type is a function type
 returning one. A declaration with no return annotation at all is read
 as a promise-returning one. A synchronous exported function is a
-HELPER: consumers call it directly. Each handler is answered with its name, its signature text verbatim (type
+HELPER: consumers call it directly. Each agent function is answered with its name, its signature text verbatim (type
 parameters included), the name of its first parameter when it has
 one, its argument type text (`unknown` when it takes none), its
 awaited result type text (the type argument of `Promise<...>`, else
 the declared type as written, `unknown` when absent), the names of the
 types the signature references that the contract itself declares at
-top level or re-exports (sorted, the handler's own type parameters
+top level or re-exports (sorted, the agent function's own type parameters
 excluded), and its documentation, the exported function's JSDoc.
-Handlers are answered
-in declaration order, a name once (`parseHandlersFromContract`).
+Agent functions are answered
+in declaration order, a name once (`parseAgentFunctionsFromContract`).
 
 A JSDoc block is read as the last `/** ... */` comment immediately
 before a declaration, re-indented to top level: the first line
@@ -74,9 +74,9 @@ type; a name the sibling does not declare at all, a renamed
 re-export, or a sibling the caller did not provide stays in the
 comparison as the raw export line); the texts sorted by name and joined, every `/** ... */` comment
 removed, and every run of whitespace, semicolons and commas removed.
-The second line is the HANDLER surface: each handler's name and
+The second line is the AGENT FUNCTION surface: each agent function's name and
 canonical signature joined as `name=canonical`, sorted by name and
-separated by `|` (`contractHandlers` answers the handlers by name,
+separated by `|` (`contractAgentFunctions` answers the agent functions by name,
 each with its readable signature and its canonical form). The third
 line is the HELPER surface, the synchronous exported functions the
 same way and the declared constants as `<name>: <type>` (a
@@ -95,7 +95,7 @@ return type as written (`void` when absent), then folds whitespace,
 semicolons and commas away; a signature the parser cannot read falls
 back to its text with comments removed and the same folding, so
 `send(input: SendArgs)` and `send(args: SendArgs)` cover each other.
-The handler and helper surfaces are read through the sibling files
+The agent function and helper surfaces are read through the sibling files
 as well: when siblings are given, the root is flattened with them
 first.
 
@@ -132,9 +132,9 @@ extras. Two contracts that compare the same have no drift lines.
 The CHANGE CLASS between a previous and a next contract
 (`contractChange`, and `diffContracts` the same answer at once) is
 `none` when their texts are identical, byte for byte; `breaking` when
-a previous handler is missing from the next, or its argument or
+a previous agent function is missing from the next, or its argument or
 result type text differs, or any exported interface or type alias a
-previous handler's argument or result type names, transitively by
+previous agent function's argument or result type names, transitively by
 name through the declarations' texts, changed its folded text or
 disappeared (a text is folded with every comment, block and line,
 removed and whitespace folded to single spaces, and the members of an
@@ -146,9 +146,9 @@ change of the comments or the whitespace alone, are compatible.
 
 An implementor's COVERAGE of an interface (`coverageGaps`, the family
 gate's question) answers one sentence per gap, in this order: for
-every handler the interface declares, `the interface declares the
+every agent function the interface declares, `the interface declares the
 function \`<signature>\` and the emitted contract does not export it;
-export it exactly as declared` when the implementor has no handler of
+export it exactly as declared` when the implementor has no agent function of
 that name, or `the function \`<name>\` drifts from the interface: the
 interface declares \`<interface signature>\` and the emitted contract
 declares \`<emitted signature>\`` when the canonical signatures
@@ -182,12 +182,12 @@ The CLASHES between several interfaces one agent implements
 two interfaces declare with different folded declarations (`the
 interfaces <a> and <b> both declare the type \`<name>\` with
 different shapes; one flat contract cannot cover both`) and every
-handler two declare with different folded signatures (`the interfaces
+agent function two declare with different folded signatures (`the interfaces
 <a> and <b> both declare the function \`<name>\` with different
 signatures; one flat contract cannot cover both`); identical
 declarations agree.
 
-The ANCHOR a coder is handed for a previous contract
+The ANCHOR a coding assistant is handed for a previous contract
 (`anchorContractOf`) is the contract as written.
 
 ## Flattening
@@ -243,20 +243,20 @@ not), and any other line is kept; an absent file is the empty text.
 `generateAgentStubModule` generates the typed module a consumer's
 workspace holds for a dependency agent from the dependency's
 contract. Its file name (`agentStubFileName`) is the agent id with
-every `/` replaced by `-`; the npm package an agent's artifact
-publishes under (`artifactPackageName`) is `cernanto-agent-` followed
+every `/` replaced by `-`; the npm package an agent's package
+publishes under (`agentPackageName`) is `cernanto-agent-` followed
 by the same.
 
 THE NAMES A GENERATED MODULE HOLDS. What a generated module imports
-is written under the name this specification gives it while nothing
-the module declares carries that name: in a stub, no handler and no
-parameter of a handler; in a bind module, the accessor and no
+is written under the name this source gives it while nothing
+the module declares carries that name: in a stub, no agent function and no
+parameter of an agent function; in a bind module, the accessor and no
 parameter of a method; in the assets module, no export. One that is
 carried is held under a LOCAL, the name with `$` appended, in its
 import (`<the imported name> as <local>`) and in every place the
 module's text calls it or names it. The accessor's own parameter and
 variables (`agentId`, `load`, `namespace`) are held the same way when
-a parameter of a method carries their name. A handler of a stub whose
+a parameter of a method carries their name. An agent function of a stub whose
 name is a RESERVED WORD (the words the asset export name's rule
 names) is declared under a local of its own, the name with `$`
 appended: its documentation, then `async function <local>` followed
@@ -265,28 +265,28 @@ and the signature, and after its closing brace the line `export {
 <local> as <name> };`.
 
 For a SERVICE dependency the module carries one exported async
-function per handler with the contract's signature verbatim, whose
-body answers `(await wireCall(wireStub("<agent id>", "<handler>"),
+function per agent function with the contract's signature verbatim, whose
+body answers `(await wireCall(wireStub("<agent id>", "<function>"),
 <the arguments>)) as <result type>`, where the arguments are the one
-parameter's name when the handler declares one, `undefined` when it
+parameter's name when the agent function declares one, `undefined` when it
 declares none, and an array of the parameter names in order when it
 declares several (a rest parameter spread in last), the form the
 runtime's materialize gives every stub, so one parameter rides a call
 as itself and several ride as one tuple; the two verbs imported as
 `import { call as wireCall, stub as wireStub } from
-'@cernanto/runtime-lib/calls';`. Each function carries the handler's
-documentation, or `/** Calls <agent id>.<handler> as a durable
+'@cernanto/runtime-lib/calls';`. Each function carries the agent function's
+documentation, or `/** Calls <agent id>.<function> as a durable
 request. */` when the contract has none. The file starts with the
 four lines `// Generated by the Cernanto compiler from the <agent id>
 contract.`, `// Do not edit: regenerate by recompiling the agent.`,
 `// <agent id> is a service: every call below rides the wire as a`,
 `// durable journaled request to the service's own call.`, then
-the import line. With types sourced from the PACKAGE (the default)
+the import line. With types taken from the PACKAGE (the default)
 the module imports the contract's exported type names (every declared
 interface, alias and enum and every name its export clauses carry,
 less the declared functions, sorted) with
 `import type { ... } from '<package name>';`, the package being the
-artifact package name unless the caller names another, and re-exports
+agent's package name unless the caller names another, and re-exports
 the same names on the next line (`export type { ... };`): a consumer
 imports a dependency's types from the module it imports the functions
 from. With INLINE types the contract must be self-contained (a
@@ -303,10 +303,10 @@ separated by blank lines, then the functions.
 For a MODULE dependency the stub is the compile's stand-in for code
 that links on the plane, and it holds the module's contract alone:
 its types INLINE as any dependency's (the contract self-contained,
-as the inline rule asks), one exported async function per handler
+as the inline rule asks), one exported async function per agent function
 with the contract's complete TypeScript parameter list and signature
 (the one-wire-input rule applying to served agents alone), whose body
-throws `new Error('<agent id>.<handler> links on the plane; a compile
+throws `new Error('<agent id>.<function> links on the plane; a compile
 holds the module's contract alone')`, so a consumer type-checks and
 loads against the contract and no module's code runs in a compile
 (the runtime writes the linked module's real stub when it
@@ -325,8 +325,8 @@ const <name> = linkedOnThePlane('<agent id>', '<name>') as unknown as
 answers a proxy whose every property read throws `new Error('<agent
 id>.<name> links on the plane; a compile holds the module's contract
 alone')`, so a module-scope read of a module's value fails the load
-with its name; a handler without documentation gets `/** <agent
-id>.<handler>, linked on the plane. */`. The header is `// Generated
+with its name; an agent function without documentation gets `/** <agent
+id>.<function>, linked on the plane. */`. The header is `// Generated
 by the Cernanto compiler from the <agent id> contract.`, `// Do not
 edit: regenerate by recompiling the agent.`, `// <agent id> is a
 module: its code links in-process on the plane and runs as`, `// this
@@ -370,14 +370,14 @@ wire as a durable journaled request`, `// to that agent, exactly as a
 direct dependency call does.`, the imports `import { boundInterface,
 call as wireCall, linkedCall, linkedFunction, stub as wireStub } from
 '@cernanto/runtime-lib/calls';` and `import { linked } from
-'../linked.js';` (the generation's table of composed modules, which
+'../linked.js';` (the version's table of composed modules, which
 the runtime writes beside the glue when it materializes a package;
 the workspace declares it for the type-check in `linked.d.ts` at its
 root as `export declare const linked: Record<string, () =>
 Promise<Record<string, unknown>>>;`), the type declarations, then the
 object type: `/** The <id> interface: every implementor answers
 exactly this surface. */`, then
-`export interface <Type> {` with one member per handler, its doc
+`export interface <Type> {` with one member per agent function, its doc
 indented under two spaces when it has one, `  <signature>;`, and `}`.
 Then the accessor: documented as binding the implementor named by
 the given agent id, or, given none, the implementor the plane binds
@@ -397,16 +397,16 @@ the others; `bound` stands wherever the body below says `agentId`),
 then looks it up in the table (`const load = linked[agentId];`) and,
 when a loader is there, loads the module's namespace (`const namespace
 = await load();`) and answers an object whose every method is `async
-<signature> { return (await linkedCall(agentId, "<handler>", <first
+<signature> { return (await linkedCall(agentId, "<function>", <first
 parameter or undefined>, linkedFunction(agentId, namespace,
-"<handler>")<secret>)) as <result type>; }`; otherwise it awaits
+"<function>")<secret>)) as <result type>; }`; otherwise it awaits
 `boundInterface({ interface: "<id>", sha: "<the contract sha the
 caller gave>", agent: agentId })` and answers an object whose every
 method is `async <signature> { return (await wireCall(wireStub(agentId,
-"<handler>"<secret>), <first parameter or undefined>)) as <result
-type>; }`, where `<secret>` is `, { secret: true }` for a handler
+"<function>"<secret>), <first parameter or undefined>)) as <result
+type>; }`, where `<secret>` is `, { secret: true }` for an agent function
 whose parameters or answer carry the os module's `Secret<T>` mark in
-the interface's contract and is empty for every other handler (the
+the interface's contract and is empty for every other agent function (the
 mark keeps a secret's call out of the records at both ends). Method
 shorthand with the contract's verbatim signature is used throughout,
 so the emission type-checks under strict options for any signature
@@ -417,36 +417,36 @@ parses before it type-checks.
 
 ## The os module
 
-The os module (`osModuleSource`) is the one capability module a
+The os module (`osModuleText`) is the one capability module a
 workspace gets: the platform vocabulary that is not plain Node. Its
 header line is `// Generated by the platform; this agent's durable
 powers. Do not edit.`; every function it declares carries a
 documentation block above it, written by this module in its own words
 to teach what 'The os documentation' below lists for that function,
 one `@example` each. An INTERFACE gets the empty text. A MODULE gets
-`usage` and the two call functions ALONE (`invoke` and `cancel`: a
-module calls an agent and ends a call through its host's execution,
+`usage` and the two call functions ALONE (`call` and `cancel`: a
+module calls an agent and ends a call through the execution of the agent that links it,
 exactly as it calls a granted agent), without `caller` and without
-`agentId`. A SERVICE or a TASK gets `agentId`, `artifact`,
+`agentId`. A SERVICE or a TASK gets `agentId`, `digest`,
 `composition`, `caller`, `usage` and the two call functions; a WORKER
-gets `agentId`, `artifact`, `composition`, `usage` and the two call
+gets `agentId`, `digest`, `composition`, `usage` and the two call
 functions, without `caller`. The text
 is the header, then the runtime import: for the agents with `caller`
-the line `import { agentId as agentIdImpl, artifact as artifactImpl,
+the line `import { agentId as agentIdImpl, call as callImpl,
 callId as callIdImpl, caller as callerImpl, cancel as cancelImpl,
-composition as compositionImpl, invoke as invokeImpl, substrateUrl as
-substrateUrlImpl, usage as usageImpl } from '@cernanto/runtime-lib';`, for a worker the
+composition as compositionImpl, digest as digestImpl, storeUrl as
+storeUrlImpl, usage as usageImpl } from '@cernanto/runtime-lib';`, for a worker the
 same line without `caller`, for a module the same line without
-`caller`, `agentId`, `artifact` and `composition`, a blank line, THE
+`caller`, `agentId`, `digest` and `composition`, a blank line, THE
 SECRET MARK every os module declares for the whole workspace, a type
 alone and global so a contract names it bare, a dependency's copied
 twin included: `declare global { type Secret<T> = T; }` under its
 documentation, a blank line, THE LIFETIME BLOCK every executable os
 module carries, modules included (the call id stays stable through
 linked traces): `export function callId(): string { return
-callIdImpl(); }` under its documentation, a blank line, THE SUBSTRATE
+callIdImpl(); }` under its documentation, a blank line, THE STORE
 every executable os module carries, modules included: `export function
-substrateUrl(): string { return substrateUrlImpl(); }` under its
+storeUrl(): string { return storeUrlImpl(); }` under its
 documentation, a blank line, THE USAGE every executable os module
 carries, modules included: `export function usage(report: {
 inputTokens?: number; outputTokens?: number; costUsd?: number }):
@@ -454,26 +454,26 @@ void { usageImpl(report); }` under its documentation, a blank line,
 THE IDENTITY every executable os module
 but a module's carries: `export function agentId(): string { return
 agentIdImpl(); }` under its documentation, a blank line, `export
-function artifact(): string { return artifactImpl(); }` under its
+function digest(): string { return digestImpl(); }` under its
 documentation, a blank line, `export function composition():
 Record<string, string> { return compositionImpl(); }` under its
 documentation, a blank line, the caller declaration `export const
 caller: () => { agentId?: string; callId?: string; target?: string } = callerImpl;`
 under its documentation, followed by a blank line, for the agents
 that have it, then the two call declarations in that order, `export
-const invoke: { (agentId: string, handler: string, args: unknown):
-Promise<unknown>; (agentId: string, handler: string, args: unknown,
+const call: { (agentId: string, functionName: string, args: unknown):
+Promise<unknown>; (agentId: string, functionName: string, args: unknown,
 options: { idempotencyKey?: string; wait?: boolean; host?: string;
 accepted?: (call: { callId: string; requestId: string; copy: { key:
 string; epoch?: number; address: { host: string; port: number } } })
 => void }): Promise<{ callId: string; requestId?: string; result?:
-unknown }> } = invokeImpl;` (one declaration with two call signatures,
+unknown }> } = callImpl;` (one declaration with two call signatures,
 spelled on one line) and
 `export const cancel: (callId: string) => Promise<boolean> =
 cancelImpl;`, each under its documentation; each function's
 documentation above it, the functions separated by blank lines. A
 module's text is the header, its runtime import, a blank line, the
-secret mark, the lifetime block, the substrate, the usage and the two
+secret mark, the lifetime block, the store, the usage and the two
 call declarations.
 
 ## The os documentation
@@ -482,14 +482,14 @@ Every function of the os module is documented above its declaration
 in a TSDoc block this module writes: a description in plain words,
 one `@param` per parameter, `@returns` where the answer needs
 explaining, and one `@example` in valid TypeScript, in that order.
-The reader is the coder of the agent, who has no other manual of
+The reader is the coding assistant of the agent, who has no other manual of
 these powers; the block teaches, for each function, these facts:
 
 - `Secret`: the mark of a value that stays out of every trace: a
   parameter or an answer typed `Secret<T>` in a contract makes the
   runtime record neither the arguments nor the result of that
   function's calls, on the caller's side and on the served side, the
-  whole call dark; the coder writes it bare in the contract
+  whole call dark; the coding assistant writes it bare in the contract
   where the specification says a value is a secret (a credential, a
   token); the example marks a function that answers a stored
   credential.
@@ -500,36 +500,36 @@ these powers; the block teaches, for each function, these facts:
   literal, because the agent runs under another name while it is
   verified and a literal names the live agent instead; the example
   asks the webhook agent for the url of `agentId()`.
-- `artifact`: this process's own package digest, `sha256:<hex>`, as
-  the fleet names the generation's artifact: what a process stamps
+- `digest`: this process's own package digest, `sha256:<hex>`, as
+  the plane names the version's package: what a process stamps
   when it says which bytes it is (the compiler stamps its own identity
   on a compile with it); a fact of the process, read from nowhere; the
   example records it beside a result.
 - `composition`: the modules this process composes, each linked
   module's id to the package digest it runs, an empty map when it
-  composes none; a fact of the process, the generation's composition
-  as the fleet planned it; the example lists the ids.
-- `substrateUrl`: the substrate's client url this process was booted
+  composes none; a fact of the process, the version's composition
+  as the plane planned it; the example lists the ids.
+- `storeUrl`: the store's client url this process was booted
   with, the server the runtime's own calls ride, a fact of the process
   rather than a configuration read, so a platform agent that opens a
-  connection of its own to the substrate (a stream, a bucket) asks
+  connection of its own to the store (a stream, a bucket) asks
   nobody and journals nothing for it; the same url for the process's
-  life; the example reads it once at a handler's start.
+  life; the example reads it once at a function's start.
 - `callId`: the current wire call's stable id, shared by linked
   modules, the same through every linked trace, and the call's own
   id as `cancel` takes it; the id to deduplicate business work by;
   the example keys an idempotent write on it.
-- `caller`: the agent and call that called this handler, when one
+- `caller`: the agent and call that called this function, when one
   did (an operator's direct call or a plain wire call arrives with
   neither); the code narrows before use, throwing in
-  words when the handler needs a calling agent; the example narrows
+  words when the function needs a calling agent; the example narrows
   and keeps both ids.
-- `invoke`: calls an exported function of an agent the code learns
+- `call`: calls an exported function of an agent the code learns
   only when it runs (an agent id read from data, a consumer a delivery
   names, `agentId()` when it must call itself) and answers what the
   function answered, the same durable journaled call a granted
   dependency's stub makes, awaited like any call; a refused or failed
-  call throws in the callee's words; a target known when the code is
+  call throws in the called agent's words; a target known when the code is
   written is a granted dependency imported from `./agents/`; the
   parameters are the agent's id, the exported function and its one
   argument. WITH A FOURTH ARGUMENT, the options, the answer is the
@@ -540,7 +540,7 @@ these powers; the block teaches, for each function, these facts:
   ONE call while it runs and until its answer is delivered. `wait:
   false` starts the call and answers as soon as the plane has stored
   it, with its `callId` alone (an id that names no version yet): the
-  call runs on when this handler returns, its answer goes to nobody
+  call runs on when this function returns, its answer goes to nobody
   and nothing of it is kept for a later question, so work whose end
   others must learn writes that end itself where they read it (a
   document of its own); it is the road for work that outlives this
@@ -549,7 +549,7 @@ these powers; the block teaches, for each function, these facts:
   call goes to: the plane delivers it to the copy of the agent on that
   host (a job's copies take their host's lane beside the agent's shared
   one), for an act that is one server's own (the plane's controller
-  asks the host job of one server to dump or restore a copy there);
+  asks the host job of one server to take a snapshot of or restore a copy there);
   without it, whichever copy takes the call serves it. `accepted` is
   told the moment a copy took the call, before its answer, with the
   call's `callId`, its `requestId` (the id of the request the call's
@@ -564,13 +564,13 @@ these powers; the block teaches, for each function, these facts:
   model answered: its input and output tokens and its cost in US
   dollars when the provider prices it; the plane adds it to the
   running totals of the agent the call is charged to (the last agent
-  of the call's chain that is not one of the plane's own), which `ls`
+  of the call's chain that is not one of the platform's agents), which `ls`
   shows; it is written once at each place the code itself makes a
   request to a model, for every request made, a request made again
   included, and an agent called for an answer reports its own; the
   example reports a model answer's usage.
-- `cancel`: asks for a call to end, by its id (the `callId` an
-  `invoke` with options answered, or the `callId()` a running call
+- `cancel`: asks for a call to end, by its id (the `callId` a
+  `call` with options answered, or the `callId()` a running call
   handed over): the process that holds the call ends the attempt in
   hand, and whoever waits for the call hears that it was cancelled; a
   call the plane has stored that no process has taken yet and that
@@ -584,17 +584,17 @@ these powers; the block teaches, for each function, these facts:
 ## The assets module
 
 A `file:` grant hands the code its PATH. A grant comes with its files,
-each carrying `path` (the file's path under the artifact's `assets`
+each carrying `path` (the file's path under the agent's `assets`
 folder, the granted folder's own path included for a folder grant),
-`source` (where the file lives on disk, which is what the text check
+`diskPath` (where the file lives on disk, which is what the text check
 below reads) and `size` in bytes. The generated module
-(`assetsModuleSource`; its file name under src is `assets.ts`; the
-granted bytes ride under the artifact's `assets` folder beside dist)
+(`assetsModuleText`; its file name under src is `assets.ts`; the
+granted bytes ride under the agent's `assets` folder beside dist)
 starts with `// Generated by the platform: the paths of the files this
 agent's specification grants. Do not edit.`, `import { dirname, join }
 from 'node:path';`, `import { fileURLToPath } from 'node:url';`, a
 blank line, `// The granted files ship under assets/ beside dist/,
-wherever the`, `// artifact lives; every path below anchors on this
+wherever the`, `// agent lives; every path below anchors on this
 module's location.`, `const ASSETS_ROOT: string =
 join(dirname(fileURLToPath(import.meta.url)), '..', 'assets');` (a
 string), a blank line, then per grant. A granted FILE gets a doc
@@ -604,7 +604,7 @@ grant as written>.`, three read lines ` * Read it with node's fs reads
 (\`readFileSync(path, 'utf8')\`, \`readFile\` from`, ` *
 node:fs/promises, \`createReadStream\`) or hand the path to a library
 that takes`, ` * one. The file is read-only: it is part of the
-certified artifact.`, ` */`, then `export const <name>: string =
+certified package.`, ` */`, then `export const <name>: string =
 join(ASSETS_ROOT, "<file path>");` and a blank line. A granted FOLDER
 gets `/**`, ` * The paths of the <n> file(s) under assets/<folder
 path>/, a folder this`, ` * agent's specification grants as
@@ -618,7 +618,7 @@ file>, string>> = {`, one line per file `  "<key>": join(ASSETS_ROOT,
 inside the folder (its `path` with the folder's path and the slash
 after it removed), and the value joins the assets root with the
 file's `path`. The lines are joined with newlines. A file's
-description (`describeFile`) reads the file at its `source` path:
+description (`describeFile`) reads the file at its `diskPath`:
 `text` when its first 8192 bytes hold no NUL byte and decode as valid
 utf-8 (`isTextFile`), else `binary`, followed by `, ` and its size
 (`humanSize`): bytes under 1024 as `<n> B`, under a mebibyte as
@@ -626,8 +626,8 @@ kibibytes with one decimal and ` KB`, else mebibytes with one decimal
 and ` MB`. A granted path's export name (`assetExportName`) is its
 file or folder name split on every run of characters that are not
 letters or digits, a word entirely upper-case lower-cased, the words
-camel-cased with the first lower-cased (`session-coder.md` reads
-`sessionCoderMd`, `doctrine/` reads `doctrine`); an empty result reads
+camel-cased with the first lower-cased (`session-code.md` reads
+`sessionCodeMd`, `doctrine/` reads `doctrine`); an empty result reads
 `asset`, a name starting with a digit is prefixed with `_`, and a
 JavaScript reserved word or `arguments`, `eval`, `await` and `yield`
 gets `Asset` appended.
@@ -646,10 +646,10 @@ and, when the entry has one, the hint, both filled.
 
 ## The constants and the four traced operations
 
-The artifact folder that keeps granted files is `assets`
+The agent's folder that keeps granted files is `assets`
 (`ASSETS_DIR`); the assets module's file name is `assets.ts`
 (`ASSETS_MODULE`); the line a tester's derived prose carries before
-the tested agent's own specification is `What the agent under test
+the tested agent's own source is `What the agent under test
 should do:` (`TESTER_PROSE_MARKER`). `sha256` answers the hex digest
 of a text.
 
@@ -677,9 +677,12 @@ Reading a contract's closure from disk and telling a text file from a
 binary one need real files: the tests write them into a temporary
 folder with the granted package and point the functions at them. The
 names a generated module holds are proved on texts of the tests' own:
-a contract whose `Handlers` interface carries the handlers `delete`
-and `wireCall`, an interface whose id is `linked` and whose method
-takes a parameter named `namespace`, and a granted file named `join`.
+a contract whose agent function is named `wireCall`, an interface
+whose id is `linked` and whose method takes a parameter named
+`namespace`, and a granted file named `join`. A reserved word is
+proved on the asset export name (`new/` reads `newAsset`): a
+contract's function declarations carry none, since TypeScript refuses
+a function declared under a reserved word.
 EVERY GENERATED TEXT PARSES: each module the tests ask the generators
 for is parsed with TypeScript's own parser and carries no syntax
 diagnostic: a stub of each dependency type with inline types, a
@@ -690,6 +693,10 @@ same helper with one of its two signatures removed as another
 contract), a bind module with its
 accessor over an interface of several methods and one without, the os
 module of each type and an assets module over a folder grant.
+THE OS MODULE SPEAKS THIS SOURCE'S WORDS: the doc of `storeUrl` says
+the store's client url and a connection of its own to the store, and
+the doc of `call` says, word for word once its line breaks are joined,
+`a refused or failed call throws in the called agent's words`.
 A root whose two siblings both re-export one shared type flattens it
 once; a root whose exported interface names a type imported from
 `./agents/x.js` fails the flatten in those words, with a sibling

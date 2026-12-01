@@ -10,12 +10,12 @@ import { usePackageFile } from '../../../api/queries.js';
 import { Code } from '../../../components/code.js';
 import { Button, Quiet } from '../../../components/ui.js';
 import { useFileView } from '../../../components/view-switch.js';
-import type { Fleet, FleetAgent } from '../../../model/fleet.js';
-import { packageOf, SOURCE, useGenerationGone, useGenerations } from '../../../model/package.js';
+import type { PlaneAgents, PlaneAgent } from '../../../model/plane-agents.js';
+import { packageOf, SOURCE, useVersionGone, useVersions } from '../../../model/package.js';
 import { dismissCompile, useCompiles } from '../../../state/compiles.js';
 import { currentDraft, useDrafts, withFiles } from '../../../state/drafts.js';
 import type { Draft } from '../../../state/drafts.js';
-import { GenerationGone } from '../code/generation.js';
+import { VersionGone } from '../code/version.js';
 import { CompileArea } from './compile.js';
 import { SourceEditor } from './editor.js';
 import { SourceParts } from './parts.js';
@@ -39,15 +39,21 @@ const route = getRouteApi('/agents/$');
  * and nothing more of where it lives: it may be a workspace's, in git,
  * or one written in a browser.
  *
- * The source of a generation the agent no longer runs is read alone:
+ * The source of a version the agent no longer runs is read alone:
  * it is what was, and a draft is of what the agent runs now.
  */
-export function SourceTab({ agent, fleet }: { agent: FleetAgent; fleet: Fleet }): ReactNode {
+export function SourceTab({
+  agent,
+  planeAgents,
+}: {
+  agent: PlaneAgent;
+  planeAgents: PlaneAgents;
+}): ReactNode {
   const search = route.useSearch();
-  const generations = useGenerations(agent.id);
-  const gone = useGenerationGone(agent.id, search.gen);
-  const active = packageOf(agent, generations);
-  const digest = packageOf(agent, generations, search.gen);
+  const versions = useVersions(agent.id);
+  const gone = useVersionGone(agent.id, search.version);
+  const active = packageOf(agent, versions);
+  const digest = packageOf(agent, versions, search.version);
   const source = usePackageFile(digest, SOURCE);
   const deployed = usePackageFile(active, SOURCE);
   const { drafts, save, drop, discard, rename } = useDrafts();
@@ -56,7 +62,7 @@ export function SourceTab({ agent, fleet }: { agent: FleetAgent; fleet: Fleet })
   const [view, setView] = useFileView('source.view');
   const draft = drafts[agent.id];
   const run = compiles.get(agent.id);
-  const installed = agent.row?.package;
+  const installed = agent.entry?.package;
   const file = `${agent.id}.cern.md`;
   // A draft that says what the agent runs, with no file chosen for it,
   // changes nothing and is let go: a source nobody changed carries no
@@ -101,22 +107,22 @@ export function SourceTab({ agent, fleet }: { agent: FleetAgent; fleet: Fleet })
   const showCurrent = (): void => {
     void navigate({
       to: '.',
-      search: (previous) => patched(previous, { gen: undefined }),
+      search: (previous) => patched(previous, { version: undefined }),
       replace: true,
     });
   };
-  if (gone && search.gen !== undefined) {
-    return <GenerationGone gen={search.gen} onCurrent={showCurrent} />;
+  if (gone && search.version !== undefined) {
+    return <VersionGone version={search.version} onCurrent={showCurrent} />;
   }
   if (digest === undefined) return <Quiet>The plane names no package for this agent.</Quiet>;
 
-  // A generation the address names that is not the one the agent runs
+  // A version the address names that is not the one the agent runs
   // is read as it was. A draft and a deploy are of what the agent runs
-  // now, and stand where no other generation is asked for. Which
-  // generation that is goes by its number: two generations may run one
+  // now, and stand where no other version is asked for. Which
+  // version that is goes by its number: two versions may run one
   // package, as after a rollout that changed no source.
-  const running = generations.find((entry) => entry.status === 'active') ?? generations[0];
-  const earlier = search.gen !== undefined && search.gen !== running?.gen;
+  const running = versions.find((entry) => entry.status === 'active') ?? versions[0];
+  const earlier = search.version !== undefined && search.version !== running?.version;
 
   if (!earlier && active !== undefined && deployed.data !== undefined) {
     const now = { text: deployed.data, digest: active };
@@ -136,7 +142,7 @@ export function SourceTab({ agent, fleet }: { agent: FleetAgent; fleet: Fleet })
         held={draft !== undefined && !unchanged}
         deployed={now}
         installed={installed}
-        fleet={fleet}
+        planeAgents={planeAgents}
         onChange={(text, files) => {
           // The draft as the browser holds it at this moment: a change may
           // come a while after it was begun, a file's bytes kept first.
@@ -205,7 +211,7 @@ export function SourceTab({ agent, fleet }: { agent: FleetAgent; fleet: Fleet })
       >
         {earlier ? (
           <>
-            <span className="font-semibold text-ink">The source of generation {search.gen}</span> ·
+            <span className="font-semibold text-ink">The source of version {search.version}</span> ·
             not what the agent runs now
           </>
         ) : (
@@ -221,7 +227,12 @@ export function SourceTab({ agent, fleet }: { agent: FleetAgent; fleet: Fleet })
             <span className="mt-1 block text-xs">{wordsOf(source.error)}</span>
           </Quiet>
         ) : view === 'rendered' ? (
-          <SourceParts text={source.data} fleet={fleet} agentId={agent.id} digest={digest} />
+          <SourceParts
+            text={source.data}
+            planeAgents={planeAgents}
+            agentId={agent.id}
+            digest={digest}
+          />
         ) : (
           <div className="h-full w-full">
             <Code key={digest} text={source.data} language="markdown" wrap labels label={file} />

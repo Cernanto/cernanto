@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 name: Something is wrong
-description: A compile, a deploy or a running agent did not do what its spec says.
+description: A compile, a deploy or a running agent did not do what its source says.
 labels: []
 body:
   - type: textarea
@@ -11,10 +11,10 @@ body:
     validations:
       required: true
   - type: textarea
-    id: spec
+    id: source
     attributes:
-      label: The spec that reproduces it
-      description: The smallest spec that shows the problem, with its Uses. Issues come with a spec; a fix to a platform agent is a sentence in its spec that the maintainers recompile.
+      label: The source that reproduces it
+      description: The smallest source that shows the problem, with its Uses. Issues come with a source; a fix to a platform agent is a sentence in its source that the maintainers recompile.
       render: markdown
     validations:
       required: true

@@ -10,18 +10,18 @@ import { resolveAgentSelector } from './deploy/landing.js';
 import { asNotDeployed, fail, interactive, outputOf } from './output.js';
 import type { OutputOptions } from './output.js';
 import { ServerClient, callOfRequest, recordKeyOf } from './server-client.js';
-import type { CallStreamEvent, CallSummary, LsRow, TraceRecord } from './gateway/types.gen.js';
+import type { CallStreamEvent, CallSummary, LsLine, TraceRecord } from './gateway/types.gen.js';
 import { terminalIo } from './terminal.js';
 import { offSinceWords, offWords, tracesOff } from './traces.js';
 import type { TracesClient } from './traces.js';
 
-// `cernanto trace`: one agent's conversation as a chat. A run id reads
-// that run; an agent id reads its latest run; `-f` follows the agent
+// `cernanto trace`: one agent's conversation as a chat. A call id reads
+// that call; an agent id reads its latest call; `-f` follows the agent
 // live, the way `logs -f` follows a process.
 
-/** Whether a trace's target names an agent: an agent id is its spec's
- * path, kebab-case segments joined by `/`, one segment for a spec at
- * the workspace's root. A call id spells its service, its generation
+/** Whether a trace's target names an agent: an agent id is its source's
+ * path, kebab-case segments joined by `/`, one segment for a source at
+ * the workspace's root. A call id spells its service, its version
  * and its key with colons between them, which an agent id never
  * carries. */
 export function isAgentId(target: string): boolean {
@@ -53,9 +53,9 @@ export async function traceRun(
   },
   write: (text: string) => void,
 ): Promise<void> {
-  // An agent id instead of a run id reads the agent's latest run: what
+  // An agent id instead of a call id reads the agent's latest call: what
   // a worker's deploy prints, and the natural question after it ("what
-  // did text/word-count do?"). The latest run is the latest one stored:
+  // did text/word-count do?"). The latest call is the latest one stored:
   // where the agent's traces are off now, the reader is told that its
   // calls since are not there.
   const agent = isAgentId(callIdOrAgent) ? callIdOrAgent : undefined;
@@ -227,10 +227,10 @@ const YOUNG_MS = 5000;
 const PATIENCE_MS = 1000;
 const ASKS = 3;
 
-/** The latest run of an agent, by when it began; a plain error when
+/** The latest call of an agent, by when it began; a plain error when
  * it has none yet. A latest call still running and younger than a few
  * seconds is asked again a moment later, up to three asks, so the
- * story read right after an invoke is the whole story and not the
+ * story read right after a call is the whole story and not the
  * part the sinks had shipped by then; a call that keeps running is
  * read as it stands. `off` is the plane's answer whether the agent's
  * traces are off, asked once by the caller. */
@@ -241,8 +241,8 @@ async function latestCallOf(
   pause: (ms: number) => Promise<void> = (ms) => new Promise((done) => setTimeout(done, ms)),
 ): Promise<string> {
   for (let ask = 1; ; ask += 1) {
-    const runs = await client.calls({ agent: agentId, limit: 1 });
-    const latest = runs[0];
+    const calls = await client.calls({ agent: agentId, limit: 1 });
+    const latest = calls[0];
     if (latest === undefined) {
       // An agent whose traces are off stores no call, and no wait
       // brings one: the reader is told at once, with the way to turn
@@ -251,7 +251,7 @@ async function latestCallOf(
         throw new CernantoError({ kind: 'terminal', message: offWords(agentId) });
       }
       // A copy stores its records a moment after its call answers: a
-      // trace asked right after an invoke waits for them before saying
+      // trace asked right after a call waits for them before saying
       // there is no call at all.
       if (ask < ASKS) {
         await pause(PATIENCE_MS);
@@ -260,7 +260,7 @@ async function latestCallOf(
       await deployedToFollow(client, agentId);
       throw new CernantoError({
         kind: 'terminal',
-        message: `no calls of "${agentId}" yet; a worker starts once its generation serves, follow it with cernanto trace ${agentId} -f`,
+        message: `no calls of "${agentId}" yet; a worker starts once its version serves, follow it with cernanto trace ${agentId} -f`,
       });
     }
     const young = latest.status === 'running' && Date.now() - Date.parse(latest.at) < YOUNG_MS;
@@ -479,19 +479,19 @@ export function followAgent(
         lastAt = record.at;
         onRecord(record, lines);
         if (options.endsWithProgram !== true) return;
-        const handler = 'handler' in record ? record.handler : undefined;
-        const program = handler === 'run' || handler === 'boot';
+        const fn = 'function' in record ? record.function : undefined;
+        const program = fn === 'run' || fn === 'boot';
         // Only a begin from the follow's own moment on is the watched
         // program's: the backlog carries the last run whole, its begin
         // and its close, and that run is over.
         const live = Date.parse(record.at) >= startedAt - 1000;
-        if (record.kind === 'begin' && record.of === 'handler' && program && live) {
+        if (record.kind === 'begin' && record.of === 'function' && program && live) {
           programs.add(record.callId);
           began = true;
           closeDots();
           if (patience !== undefined) clearTimeout(patience);
         }
-        if (record.kind === 'handler' && program && (programs.has(record.callId) || live)) {
+        if (record.kind === 'function' && program && (programs.has(record.callId) || live)) {
           // The program ended: the follow is over.
           stopped = true;
           if (timer !== undefined) clearTimeout(timer);
@@ -572,8 +572,10 @@ export function registerTrace(program: Command): void {
         // follows until ctrl-c. A worker whose program has already
         // ended has nothing live to follow: its last run reads as the
         // plain trace, with the way to run it again.
-        const fleet = await client.ls(agentId).catch((): { agents: LsRow[] } => ({ agents: [] }));
-        const standing = fleet.agents.find((row) => row.agentId === agentId);
+        const listing = await client
+          .ls(agentId)
+          .catch((): { agents: LsLine[] } => ({ agents: [] }));
+        const standing = listing.agents.find((line) => line.agentId === agentId);
         // An agent whose traces are off makes no record to follow: the
         // follow says so and ends, where it would wait without end.
         if (standing?.traces === 'off') {

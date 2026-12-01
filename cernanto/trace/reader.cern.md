@@ -21,10 +21,10 @@ every read:
   the request was accepted, and its text, the fact as one flat JSON
   object: the request's id as `callId`, `attempt`, `run`, `fact`, the
   agent as `agentId` and the accepted moment as `began`, and at the
-  same level what the fact says (a begin its function as `handler`,
+  same level what the fact says (a begin its function as `function`,
   its own moment as `at`, the request that made it as `parentCallId`
   with that request's agent as `callerAgentId` or module as
-  `callerModuleId`, and the copy as `copy`, `{generation, copy}`; an
+  `callerModuleId`, and the copy as `copy`, `{version, copy}`; an
   end its `status`, `durationMs` and `error`; the request's end its
   `status` and `error`);
 - a child: a request a request made, with both ids, the agent asked,

@@ -11,8 +11,8 @@ import { TypeWord } from '../../components/agent-type.js';
 import { AgentName, Avatar, Button, Chip, cx, Moment, Quiet, Tip } from '../../components/ui.js';
 import { dotOf, notReady } from '../../model/agent.js';
 import { activeWord, costWord, countWord, cpuWord, mebibytesWord } from '../../model/figures.js';
-import { isActive } from '../../model/fleet.js';
-import type { Fleet, FleetAgent } from '../../model/fleet.js';
+import { isActive } from '../../model/plane-agents.js';
+import type { PlaneAgents, PlaneAgent } from '../../model/plane-agents.js';
 import { composing } from '../../model/keys.js';
 import { tableMoment } from '../../model/time.js';
 import { useClock, usePref } from '../../state/prefs.js';
@@ -25,10 +25,10 @@ interface Column {
   head: string;
   hint: string;
   /** What the column sorts by; text sorts by the alphabet, a number the largest first. */
-  value: (agent: FleetAgent) => string | number | undefined;
-  cell: (agent: FleetAgent) => ReactNode;
+  value: (agent: PlaneAgent) => string | number | undefined;
+  cell: (agent: PlaneAgent) => ReactNode;
   /** What the column writes into a saved file. */
-  text: (agent: FleetAgent) => string;
+  text: (agent: PlaneAgent) => string;
   left?: boolean;
 }
 
@@ -177,12 +177,12 @@ function compare(a: string | number | undefined, b: string | number | undefined)
 /** The agents as `cernanto ls` prints them, the body of the Overview: a
  * line an agent, a column a figure, sorted by the column chosen and
  * narrowed by a view or by a part of an id. */
-export function AgentsTable({ fleet }: { fleet: Fleet }): ReactNode {
+export function AgentsTable({ planeAgents }: { planeAgents: PlaneAgents }): ReactNode {
   const search = route.useSearch();
   const navigate = useNavigate();
   const [clock] = useClock();
   const [withPlatform, setWithPlatform] = usePref<boolean>('table.platform', false);
-  const sampledAt = fleet.sampledAt ?? '';
+  const sampledAt = planeAgents.sampledAt ?? '';
 
   const setSearch = (next: Patch<AgentsSearch>): void => {
     void navigate({ to: '.', search: (previous) => patched(previous, next), replace: true });
@@ -191,9 +191,9 @@ export function AgentsTable({ fleet }: { fleet: Fleet }): ReactNode {
   const sortKey = search.sort?.replace(/^-/, '');
   const turned = search.sort?.startsWith('-') === true;
 
-  const rows = useMemo(() => {
+  const sorted = useMemo(() => {
     const text = (search.q ?? '').toLowerCase();
-    let shown = fleet.agents.filter((agent) => {
+    let shown = planeAgents.agents.filter((agent) => {
       if (!withPlatform && (agent.platform || agent.pair)) return false;
       if (text !== '' && !agent.id.toLowerCase().includes(text)) return false;
       if (search.filter === 'active' && !isActive(agent, sampledAt)) return false;
@@ -202,7 +202,7 @@ export function AgentsTable({ fleet }: { fleet: Fleet }): ReactNode {
       if (search.status !== undefined && agent.ls.status !== search.status) return false;
       if (search.view === 'not-ready' && !notReady(agent.ls.status)) return false;
       if (search.view === 'not-verified') {
-        if (agent.row === undefined || agent.row.verified !== undefined) return false;
+        if (agent.entry === undefined || agent.entry.verified !== undefined) return false;
         if (agent.ls.type === 'interface' || agent.ls.type === 'worker') return false;
       }
       if (search.view === 'restarted' && agent.ls.restarts === 0) return false;
@@ -226,13 +226,13 @@ export function AgentsTable({ fleet }: { fleet: Fleet }): ReactNode {
       shown = shown.sort((a, b) => a.id.localeCompare(b.id));
     }
     return turned ? shown.reverse() : shown;
-  }, [fleet.agents, search, sortKey, turned, withPlatform, sampledAt]);
+  }, [planeAgents.agents, search, sortKey, turned, withPlatform, sampledAt]);
 
-  const platformCount = fleet.agents.filter((agent) => agent.platform || agent.pair).length;
+  const platformCount = planeAgents.agents.filter((agent) => agent.platform || agent.pair).length;
 
   const save = (): void => {
     const head = ['AGENT', ...COLUMNS.map((column) => column.head)];
-    const lines = rows.map((agent) => [agent.id, ...COLUMNS.map((column) => column.text(agent))]);
+    const lines = sorted.map((agent) => [agent.id, ...COLUMNS.map((column) => column.text(agent))]);
     const cell = (value: string): string =>
       /[",\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
     saveFile(
@@ -269,11 +269,12 @@ export function AgentsTable({ fleet }: { fleet: Fleet }): ReactNode {
       <div className="flex min-h-12 shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b px-5 py-2">
         {/* The table's title is its own count: the agents it shows, in the words the cli's `ls` lists them by. */}
         <h2 className="figures text-[15px] font-semibold text-ink">
-          {rows.length} {rows.length === 1 ? 'agent' : 'agents'}
+          {sorted.length} {sorted.length === 1 ? 'agent' : 'agents'}
         </h2>
-        {fleet.sampledAt !== undefined && (
+        {planeAgents.sampledAt !== undefined && (
           <span className="figures text-xs text-ink-muted">
-            as of <Moment at={fleet.sampledAt}>{tableMoment(fleet.sampledAt, clock)}</Moment>
+            as of{' '}
+            <Moment at={planeAgents.sampledAt}>{tableMoment(planeAgents.sampledAt, clock)}</Moment>
           </span>
         )}
         <span className="flex-1" />
@@ -329,8 +330,8 @@ export function AgentsTable({ fleet }: { fleet: Fleet }): ReactNode {
         </div>
       </div>
       <div className="min-h-0 flex-1 overflow-auto">
-        {rows.length === 0 ? (
-          <Quiet>{fleet.loading ? 'Asking the plane…' : 'No agent to show here.'}</Quiet>
+        {sorted.length === 0 ? (
+          <Quiet>{planeAgents.loading ? 'Asking the plane…' : 'No agent to show here.'}</Quiet>
         ) : (
           <table className="w-full border-separate border-spacing-0 text-[13px]">
             <thead>
@@ -346,7 +347,7 @@ export function AgentsTable({ fleet }: { fleet: Fleet }): ReactNode {
               </tr>
             </thead>
             <tbody>
-              {rows.map((agent) => (
+              {sorted.map((agent) => (
                 <tr
                   key={agent.id}
                   tabIndex={0}

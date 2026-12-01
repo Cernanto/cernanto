@@ -8,12 +8,12 @@ import type { ServerClient } from './server-client.js';
 // The tables render this machine's time; the proof reads them in utc.
 process.env['TZ'] = 'UTC';
 
-test('calls renders one row per call: the function as spoken, the input, the answer, what it spent', async () => {
+test('calls renders one line per call: the function as spoken, the input, the answer, what it spent', async () => {
   const summaries = [
     {
       callId: 'inv_2',
       agentId: 'payments/payment-retry',
-      handler: 'onPaymentFailed',
+      function: 'onPaymentFailed',
       at: '2026-08-09T12:00:02Z',
       durationMs: 12,
       status: 'ok',
@@ -21,7 +21,7 @@ test('calls renders one row per call: the function as spoken, the input, the ans
     {
       callId: 'inv_1',
       agentId: 'payments/payment-retry',
-      handler: 'onPaymentFailed',
+      function: 'onPaymentFailed',
       at: '2026-08-09T12:00:01Z',
       durationMs: 1900,
       status: 'error',
@@ -30,7 +30,7 @@ test('calls renders one row per call: the function as spoken, the input, the ans
     {
       callId: 'inv_0',
       agentId: 'payments/payment-retry',
-      handler: 'onPaymentFailed',
+      function: 'onPaymentFailed',
       at: '2026-08-09T12:00:00Z',
       durationMs: 0,
       status: 'running',
@@ -40,8 +40,8 @@ test('calls renders one row per call: the function as spoken, the input, the ans
     inv_2: [
       {
         kind: 'begin',
-        of: 'handler',
-        handler: 'onPaymentFailed',
+        of: 'function',
+        function: 'onPaymentFailed',
         input: { paymentId: 'p7', amount: 12.5 },
       },
       // Two calls out: a judgment and a call of another agent.
@@ -49,14 +49,14 @@ test('calls renders one row per call: the function as spoken, the input, the ans
       { kind: 'agent-call', target: 'cernanto/decision', result: true },
       { kind: 'begin', of: 'call', target: 'billing/charge' },
       { kind: 'agent-call', target: 'billing/charge', result: { ok: true } },
-      { kind: 'handler', handler: 'onPaymentFailed', output: { recovered: true } },
+      { kind: 'function', function: 'onPaymentFailed', output: { recovered: true } },
     ],
     inv_1: [
-      { kind: 'begin', of: 'handler', handler: 'onPaymentFailed', input: { paymentId: 'p6' } },
-      { kind: 'handler', handler: 'onPaymentFailed', error: 'card declined' },
+      { kind: 'begin', of: 'function', function: 'onPaymentFailed', input: { paymentId: 'p6' } },
+      { kind: 'function', function: 'onPaymentFailed', error: 'card declined' },
     ],
     inv_0: [
-      { kind: 'begin', of: 'handler', handler: 'onPaymentFailed', input: { paymentId: 'p5' } },
+      { kind: 'begin', of: 'function', function: 'onPaymentFailed', input: { paymentId: 'p5' } },
     ],
   };
   const client = {
@@ -85,7 +85,7 @@ test("the calls of an agent whose traces are off: a line beside the table says w
   const summary = {
     callId: 'inv_1',
     agentId: 'ops/was-on',
-    handler: 'next',
+    function: 'next',
     at: '2026-08-09T12:00:00Z',
     durationMs: 3,
     status: 'ok',

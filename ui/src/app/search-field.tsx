@@ -95,50 +95,50 @@ export function SearchField({
     const close = (): void => {
       onOpenChange(false);
     };
-    const rows = ls.data?.agents ?? [];
+    const lines = ls.data?.agents ?? [];
     const out: Entry[] = [];
-    const ordered = [...rows].sort(
+    const ordered = [...lines].sort(
       (a, b) =>
         Number(isPlatform(a.agentId)) - Number(isPlatform(b.agentId)) ||
         a.agentId.localeCompare(b.agentId),
     );
-    for (const row of ordered) {
+    for (const line of ordered) {
       out.push({
-        key: `agent:${row.agentId}`,
+        key: `agent:${line.agentId}`,
         group: 'Agents',
-        text: row.agentId,
+        text: line.agentId,
         render: () => (
           <>
             <Avatar
-              agentId={row.agentId}
+              agentId={line.agentId}
               size={22}
-              dot={dotOf(row)}
-              status={row.status}
+              dot={dotOf(line)}
+              status={line.status}
               ground="var(--ui-message)"
             />
-            <AgentName agentId={row.agentId} className="flex-1 text-left" />
-            <TypeWord type={row.type} className="text-xs text-ink-muted" />
+            <AgentName agentId={line.agentId} className="flex-1 text-left" />
+            <TypeWord type={line.type} className="text-xs text-ink-muted" />
           </>
         ),
         run: () => {
           close();
-          void navigate({ to: '/agents/$', params: { _splat: row.agentId } });
+          void navigate({ to: '/agents/$', params: { _splat: line.agentId } });
         },
       });
     }
-    for (const row of agents.data?.agents ?? []) {
-      if (row.form !== undefined || row.type === 'module' || row.type === 'worker') continue;
-      for (const handler of row.handlers) {
+    for (const entry of agents.data?.agents ?? []) {
+      if (entry.form !== undefined || entry.type === 'module' || entry.type === 'worker') continue;
+      for (const fn of entry.functions) {
         out.push({
-          key: `function:${row.agentId}:${handler}`,
+          key: `function:${entry.agentId}:${fn}`,
           group: 'Functions',
-          text: `${row.agentId} ${handler} ${spoken(handler)}`,
+          text: `${entry.agentId} ${fn} ${spoken(fn)}`,
           render: () => (
             <>
-              <Avatar agentId={row.agentId} size={22} ground="var(--ui-message)" />
+              <Avatar agentId={entry.agentId} size={22} ground="var(--ui-message)" />
               <span className="min-w-0 flex-1 truncate text-left text-ink">
-                {spoken(handler)}
-                <span className="ml-2 text-ink-muted">{row.agentId}</span>
+                {spoken(fn)}
+                <span className="ml-2 text-ink-muted">{entry.agentId}</span>
               </span>
             </>
           ),
@@ -146,8 +146,8 @@ export function SearchField({
             close();
             void navigate({
               to: '/agents/$',
-              params: { _splat: row.agentId },
-              hash: `send:${handler}`,
+              params: { _splat: entry.agentId },
+              hash: `send:${fn}`,
             });
           },
         });

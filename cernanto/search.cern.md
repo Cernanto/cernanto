@@ -43,8 +43,8 @@ photographed product and the question of where it is sold.
 
 ## The search
 
-Make the report in two turns of the coding vendor, the engine
-`cernanto/llm-prompt/harness` bound by that name through
+Make the report in two turns of the coding assistant, the engine
+`cernanto/llm-prompt/assistant` bound by that name through
 cernanto/llm-prompt (the one engine that reaches the web), one prompt
 at a time, the call's `tune` handed to both
 turns when given. Each turn runs once. When the
@@ -102,7 +102,7 @@ Uses:
 - cernanto/llm
 - npm:jimp
 
-A search reaches the web through the vendor, so the tests ask few
+A search reaches the web through the coding assistant, so the tests ask few
 questions. One starts from a picture the tests draw themselves, a PNG
 of a few hundred pixels showing the digits 42 in a large font on
 white, asking what this number is famous for in science fiction: the

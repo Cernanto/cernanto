@@ -26,17 +26,17 @@ test("the registry hosts are the plane's settings, the public registry's otherwi
   const endpoints = await registryEndpoints();
   assert.match(endpoints.gateUrl, /^https:\/\/[^/]+$/);
   assert.match(endpoints.indexUrl, /^https:\/\/[^/]+$/);
-  const unset = await registryEndpoints({ invoke: () => Promise.resolve({ value: null }) });
+  const unset = await registryEndpoints({ callAgent: () => Promise.resolve({ value: null }) });
   assert.deepEqual(unset, endpoints);
   const silent = await registryEndpoints({
-    invoke: () => Promise.reject(new Error('no plane')),
+    callAgent: () => Promise.reject(new Error('no plane')),
   });
   assert.deepEqual(silent, endpoints);
   // A plane that names the hosts steers the cli, a trailing slash
   // trimmed; the same setting steers the plane's own landing.
   const asked: unknown[] = [];
   const configured = await registryEndpoints({
-    invoke: (agentId, fn, args) => {
+    callAgent: (agentId, fn, args) => {
       asked.push([agentId, fn, args]);
       return Promise.resolve({
         value:

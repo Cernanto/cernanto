@@ -2,19 +2,19 @@
 
 [Documentation](README.md) · [Project README](../README.md)
 
-Cernanto keeps an English specification as the source of a program. A coding assistant translates it into TypeScript; contracts, static gates and independently written tests check the translation; a durable runtime executes it.
+Cernanto keeps a specification in natural language as the source of a program. A coding assistant translates it into TypeScript; contracts, static gates and independently written tests check the translation; a durable runtime executes it.
 
 That design addresses two separate problems: maintaining the intent of generated code, and running a procedure whose progress must survive failures.
 
 ## Keep the source you meant
 
-A coding assistant can produce a working application from a conversation. The long-term question is what you maintain when the requirements change.
+A coding assistant can produce a working application from a conversation. What stays in your repository is its output. The source was what you asked for, and a conversation holds no single state of that: a request, a correction, and a fix that undid an earlier fix. When a better coding model arrives, the code tells it what the earlier one did and cannot tell it what you meant. The long-term question is what you maintain when the requirements change, or when the model does.
 
-With Cernanto, the specification remains authoritative. You change the English and deploy again. The compiler amends the existing implementation, checks it, and updates tests when the promise they check has changed. The specification and compiled package live together in git.
+With Cernanto, the source remains authoritative. You change the English and deploy again. The compiler edits the code it already tested, checks it, and updates tests when the promise they check has changed. The source and its compiled package live together in git.
 
 This makes a policy change reviewable at the level of the policy. **Specifications outlive models:** a future compiler or coding model has a source to translate again against the established contracts and tests. Recompilation can produce different code; it must pass the same applicable checks.
 
-The generated TypeScript is still available for inspection and diagnosis. It is the translation that Cernanto manages, while the specification is the source the author maintains.
+The generated TypeScript is still available for inspection and diagnosis. It is the translation that Cernanto manages, while the source is what the author maintains.
 
 ## Give a model a question, and code a procedure
 
@@ -51,7 +51,7 @@ A procedure needs more than a successful demonstration: behavior QA can exercise
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
 | Repeatability              | A compiled procedure, retained tests and recorded results for recovery. Fresh model judgments can still vary.                   |
 | Bounded failure            | Declared dependencies, typed model questions, and explicit branches for uncertainty or human approval.                          |
-| Evidence                   | The specification, implementation, tests and compile pins in one package, with traces of execution.                             |
+| Evidence                   | The source, the code, the tests and the compile's pins in one package, with traces of execution.                                |
 | Predictable model use      | Explicit model-call sites. Steps that require no model run as code; provider availability and charges still apply to judgments. |
 | Operational continuity     | Journaled execution that can resume after a process failure, subject to the documented external-write and version boundaries.   |
 | Ownership of the procedure | English policies reviewed as diffs and recompiled when they change.                                                             |
@@ -64,17 +64,17 @@ Each callable agent exposes a typed contract: its operations, arguments and resu
 
 An interface gives several providers the same contract. A workflow can call the chat interface while the runtime binds it to sandbox chat or Slack. A module is linked into its consumers; a service owns state and can be called across processes or machines.
 
-The compiler hands the coding session the dependency contracts named by the specification, keeping their implementations out of that session's context. This applies information hiding to compilation: the consumer learns what a dependency promises, not how it is implemented. Import and structure checks constrain the generated implementation to its declared surface. This is an architectural boundary to inspect and test, not a claim that generated software cannot have defects.
+The compiler hands the coding session the dependency contracts named by the source, keeping their implementations out of that session's context. This applies information hiding to compilation: the consumer learns what a dependency promises, not how it is implemented. Import and structure checks constrain the generated implementation to its declared surface. This is an architectural boundary to inspect and test, not a claim that generated software cannot have defects.
 
 [How it works](HOW-IT-WORKS.md#typed-contracts-and-composition) follows a concrete system.
 
 ## Check the translation
 
-The coding session writes the implementation. A separate session writes tests from the specification and contract without seeing that implementation. The tests then run against the deployed agent and its dependencies.
+The coding session writes the implementation. A separate session writes tests from the source and the contract without seeing that implementation. The tests then run against the deployed agent and its dependencies.
 
 When a check fails, the compiler reports the failure and attempts a repair. The resulting package retains the source, implementation, tests, contract and compile pins, so the evidence can be inspected.
 
-Independent sessions reduce one kind of coupling between code and tests. They can still share a misunderstanding of ambiguous prose. The author must review the behavior, clarify the specification and add cases where necessary. Live testing also needs appropriate accounts or explicit replacements for actions a test must not perform.
+Independent sessions reduce one kind of coupling between code and tests. They can still share a misunderstanding of ambiguous prose. The author must review the behavior, clarify the source and add cases where necessary. Live testing also needs appropriate accounts or explicit replacements for actions a test must not perform.
 
 This is what “verified” means here. It is not a formal proof that arbitrary English and generated code are equivalent.
 
@@ -90,17 +90,17 @@ The runtime also does not eliminate every external side-effect boundary. If a pr
 
 ## The compiler is written in Cernanto
 
-The compiler, parser, control plane, gateway, trace reader and credential-custody agents are specified under [`cernanto/`](../cernanto/). Their compiled packages sit beside the source specifications.
+The compiler, parser, controller, gateway, trace reader and auth agents are specified under [`cernanto/`](../cernanto/). Their compiled packages sit beside their sources.
 
 Start with [`cernanto/compile.cern.md`](../cernanto/compile.cern.md). It describes the compiler in the same language used by application agents, and composes other agents through their contracts. The compiler can compile its next version through the same gates and live tests.
 
-The language runtime, process package, package-format kit and CLI are handwritten. This is a concrete use of the language for its own platform, rather than a claim that every part of the repository was generated. The specifications and packages are the inspectable evidence: the compiler agents' implementations are generated from their English source.
+The language runtime, process package, package-format kit and CLI are handwritten. This is a concrete use of the language for its own platform, rather than a claim that every part of the repository was generated. The sources and packages are the inspectable evidence: the compiler agents' implementations are generated from their sources.
 
 ## Fit and direction
 
 The natural starting point is the business-logic layer: services, integrations, workflows, schedulers and data movement. A team can begin with an assistant, add human approval for actions, and automate more of a procedure as its tests and traces justify it.
 
-The useful property is that the operations manual and the maintained program can be the same set of specifications. Extending that approach into other domains requires appropriate control, testing and evidence for those domains.
+The useful property is that the operations manual and the maintained program can be the same set of sources. Extending that approach into other domains requires appropriate control, testing and evidence for those domains.
 
 ## Research and background
 

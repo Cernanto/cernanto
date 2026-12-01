@@ -15,14 +15,14 @@ import type { GatewayClients, Plane } from './gateway-client.js';
 import * as gateway from './gateway/sdk.gen.js';
 import { localZone } from './output.js';
 import type {
+  AgentCallStreamEvent,
   AgentDeleteResult,
-  AgentRow,
+  AgentEntry,
   AgentsResult,
   AgentStartResult,
   AgentTracesResult,
   CancelResponse,
   CompileRequest,
-  GenerationRow,
   HistoryEntry,
   LandResult,
   DrainHostResult,
@@ -31,7 +31,6 @@ import type {
   CallStarted,
   CallStreamEvent,
   CallSummary,
-  InvokeStreamEvent,
   LiveRecord,
   TraceRecord,
   TokenCreated,
@@ -39,6 +38,7 @@ import type {
   TokensResult,
   LsResult,
   AuthListResult,
+  VersionSummary,
 } from './gateway/types.gen.js';
 
 /** How long a landing request and a package's put wait for the plane's
@@ -57,7 +57,7 @@ const enc = encodeURIComponent;
 
 /**
  * The call's id of a request's id: a record's `callId` names one request
- * of a call (`<service>:<generation>:<call>:<request>`, a linked call's
+ * of a call (`<service>:<version>:<call>:<request>`, a linked call's
  * with its link's mark after it, `~...`), and the language names the
  * call by the id without the request's part. The part before the first
  * `~`, when it is four parts, loses its last; the mark stays; any other
@@ -78,7 +78,7 @@ export function callOfRequest(id: string): string {
 
 /**
  * The key a follow shows each record once by: the request, the attempt,
- * the sequence and the kind, and for a handler's end the run as well,
+ * the sequence and the kind, and for a function's end the run as well,
  * so a request that ran again and ended again shows each end in its
  * turn.
  *
@@ -93,7 +93,7 @@ export function recordKeyOf(record: TraceRecord): string {
     record.attemptId ?? '',
     record.seq,
     record.kind,
-    record.kind === 'handler' ? (record.run ?? '') : '',
+    record.kind === 'function' ? (record.run ?? '') : '',
   ]);
 }
 
@@ -137,7 +137,7 @@ export interface CallBeside {
   /** The contract the arguments were read against, the sha256 hex of
    * its text: the plane refuses the call when the agent was deployed
    * again since under a contract this one does not fit. */
-  contractSha?: string;
+  contractHash?: string;
 }
 
 /** What a caller hears beside a call's answer. */
@@ -152,7 +152,7 @@ export interface CallHeard {
 function besideArgs(call: CallBeside): CallBeside {
   return {
     ...(call.in === undefined ? {} : { in: call.in }),
-    ...(call.contractSha === undefined ? {} : { contractSha: call.contractSha }),
+    ...(call.contractHash === undefined ? {} : { contractHash: call.contractHash }),
   };
 }
 
@@ -188,7 +188,7 @@ export class ServerClient {
     return this.gateways.plane;
   }
 
-  /** Every agent of the fleet, with the
+  /** Every agent of the plane, with the
    * figures the plane samples; focused on one agent, its functions
    * and outstanding runs. */
   async ls(agent?: string): Promise<LsResult> {
@@ -200,14 +200,14 @@ export class ServerClient {
       '/v1/ls',
     );
   }
-  /** The fleet's rows as shipped, its generations and its
+  /** The agents' entries as shipped, the plane's versions and its
    * conditions. */
   async agents(): Promise<AgentsResult> {
     return unwrap(await gateway.agents({ client: this.gateways.client }), '/v1/agents');
   }
 
-  /** The rows alone. */
-  async rows(): Promise<AgentRow[]> {
+  /** The entries alone. */
+  async entries(): Promise<AgentEntry[]> {
     return (await this.agents()).agents;
   }
 
@@ -228,14 +228,14 @@ export class ServerClient {
     return [...new Set((await this.auth()).asks.map((ask) => ask.agent))];
   }
 
-  /** The generations alone; polled, this watches old generations
+  /** The versions alone; polled, this watches old versions
    * retire and new ones activate. */
-  async generations(): Promise<GenerationRow[]> {
-    return (await this.agents()).generations;
+  async versions(): Promise<VersionSummary[]> {
+    return (await this.agents()).versions;
   }
 
-  /** One agent: its row and its contract. */
-  async describe(agentId: string): Promise<{ agent: AgentRow; contract?: string }> {
+  /** One agent: its entry and its contract. */
+  async describe(agentId: string): Promise<{ agent: AgentEntry; contract?: string }> {
     return unwrap(
       await gateway.describe({
         client: this.gateways.client,
@@ -245,7 +245,7 @@ export class ServerClient {
     );
   }
 
-  /** Undeploys one agent; dependents block it unless forced. */
+  /** Undeploys one agent; consumers block it unless forced. */
   async agentDelete(agentId: string, force: boolean): Promise<AgentDeleteResult> {
     return unwrap(
       await gateway.agentDelete({
@@ -288,13 +288,13 @@ export class ServerClient {
   }
 
   /** Calls one exported function and answers its result. */
-  async invoke(
+  async callAgent(
     agentId: string,
     fn: string,
     args: unknown,
     options: CallBeside & CallHeard = {},
   ): Promise<unknown> {
-    const answer = await this.invokeCall(agentId, fn, args, options);
+    const answer = await this.callAgentAnswer(agentId, fn, args, options);
     if (answer.started !== undefined) options.onStarted?.(answer.started);
     return answer.result;
   }
@@ -302,19 +302,19 @@ export class ServerClient {
   /** Calls one exported function and answers the result with the
    * run's id (the handle of its trace). The call rides the long-haul
    * client: a function lawfully runs for as long as it works. */
-  async invokeCall(
+  async callAgentAnswer(
     agentId: string,
     fn: string,
     args: unknown,
     options: CallBeside = {},
   ): Promise<{ result: unknown; callId?: string; started?: string }> {
     const body = unwrap(
-      await gateway.invoke({
+      await gateway.callAgent({
         client: this.gateways.longHaul,
         path: { agentId, function: fn },
         body: { args, ...besideArgs(options) },
       }),
-      `/v1/agents/${enc(agentId)}/invoke/${enc(fn)}`,
+      `/v1/agents/${enc(agentId)}/call/${enc(fn)}`,
     );
     return {
       result: body.result,
@@ -329,9 +329,9 @@ export class ServerClient {
    * copy took it, each record as the copy makes it (with the lines the
    * plane rendered it as, under `view: 'live'`), then the answer. The
    * call rides the long-haul client; a refusal before any copy took the
-   * call fails in the plane's words and status, as `invoke`'s does.
+   * call fails in the plane's words and status, as `callAgent`'s does.
    */
-  async invokeStream(
+  async callAgentStream(
     agentId: string,
     fn: string,
     args: unknown,
@@ -354,7 +354,7 @@ export class ServerClient {
       if (zone !== undefined) query.set('zone', zone);
     }
     const suffix = query.size === 0 ? '' : `?${query.toString()}`;
-    const path = `/v1/agents/${enc(agentId)}/invoke/${enc(fn)}/stream`;
+    const path = `/v1/agents/${enc(agentId)}/call/${enc(fn)}/stream`;
     const response = await planeFetch(this.plane, `${this.plane.baseUrl}${path}${suffix}`, {
       longHaul: true,
       json: { args, ...besideArgs(options) },
@@ -384,7 +384,7 @@ export class ServerClient {
         const frame = buffer.slice(0, end);
         buffer = buffer.slice(end + 2);
         if (!frame.startsWith('data: ')) continue;
-        const event = JSON.parse(frame.slice(6)) as InvokeStreamEvent;
+        const event = JSON.parse(frame.slice(6)) as AgentCallStreamEvent;
         if (event.accepted !== undefined) {
           callId = event.accepted.callId;
           if (event.accepted.started !== undefined) options.onStarted?.(event.accepted.started);
@@ -399,7 +399,7 @@ export class ServerClient {
           });
         } else if (event.lines === undefined) {
           // The answer: what the function answered, absent for a function
-          // that answered nothing, which JSON drops as the plain invoke's
+          // that answered nothing, which JSON drops as the plain call's
           // answer drops it.
           return { result: event.result, ...(callId === undefined ? {} : { callId }) };
         }
@@ -620,9 +620,9 @@ export class ServerClient {
   }
 
   /** Names the release the plane's hosts upgrade to, one at a time. */
-  async upgrade(version: string): Promise<UpgradeResult> {
+  async upgrade(release: string): Promise<UpgradeResult> {
     return unwrap(
-      await gateway.upgrade({ client: this.gateways.client, body: { version } }),
+      await gateway.upgrade({ client: this.gateways.client, body: { release } }),
       '/v1/upgrade',
     );
   }
@@ -635,8 +635,8 @@ export class ServerClient {
     );
   }
 
-  /** Lands packages the plane holds into the fleet, with what they
-   * need: one target, or several as one landing. */
+  /** Lands packages the plane holds among the plane's agents, with what
+   * they need: one target, or several as one landing. */
   async land(body: {
     target?: string;
     targets?: string[];
@@ -664,7 +664,7 @@ export class ServerClient {
   }
 
   /** The whole road: the plane compiles, verifies when asked and ships
-   * the rows inside itself; the answer is the run to follow. */
+   * the entries inside itself; the answer is the run to follow. */
   async deploy(request: CompileRequest): Promise<CallStarted> {
     return unwrap(
       await gateway.deploy({ client: this.gateways.client, body: request }),
@@ -672,7 +672,7 @@ export class ServerClient {
     );
   }
 
-  /** The package whole, its slices joined and sha-verified. */
+  /** The package whole, its slices joined and verified by its digest. */
   async packageGet(digest: string): Promise<Buffer> {
     const result = await gateway.packageGet({
       client: this.gateways.client,

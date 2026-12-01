@@ -5,6 +5,6 @@ export * from './schema.js';
 export * from './protocol.js';
 export * from './ladder.js';
 export * from './local.js';
-export { mcpCustodyOf } from '../custody.js';
+export { mcpAuthAgentOf } from '../auth.js';
 export * from '../oauth.js';
 export { fetchUnder, recordLane, sleepUnder } from '../record.js';

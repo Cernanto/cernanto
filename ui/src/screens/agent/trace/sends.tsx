@@ -27,7 +27,7 @@ import type {
   SendStanding,
 } from '../../../model/conversation.js';
 import { humanMs } from '../../../model/figures.js';
-import { BY_ITSELF } from '../../../model/fleet.js';
+import { BY_ITSELF } from '../../../model/plane-agents.js';
 import { Body } from './body.js';
 import type { Extra } from './conversation.js';
 import { Running } from './message.js';
@@ -91,19 +91,19 @@ function StateWord({ send }: { send: Send }): ReactNode {
 }
 
 /** The request of a sent call as it stands before the plane's own
- * records of it arrive: on the right, where whoever talks with the agent
+ * records of it arrive: on the left, where whoever talks with the agent
  * stands, as an operator's request is drawn and named "You", its state
  * in a word. A request the plane refused, or whose call failed before
  * any record of it, carries those words. */
 function RequestBubble({ send }: { send: Send }): ReactNode {
   const [whole, setWhole] = useState(false);
   return (
-    <div className="arrive flex flex-row-reverse gap-3 pt-2.5 pb-1 pl-16">
+    <div className="arrive flex gap-3 pt-2.5 pr-16 pb-1">
       <div className="w-7 shrink-0">
         <PartyPicture id={GATEWAY} ground="var(--ground)" />
       </div>
-      <div className="flex min-w-0 flex-1 flex-col items-end">
-        <div className="mb-1 flex flex-row-reverse items-center gap-x-2 text-xs text-ink-muted">
+      <div className="flex min-w-0 flex-1 flex-col items-start">
+        <div className="mb-1 flex items-center gap-x-2 text-xs text-ink-muted">
           <PartyName id={GATEWAY} own />
         </div>
         <div
@@ -136,7 +136,7 @@ function RequestBubble({ send }: { send: Send }): ReactNode {
 }
 
 /** What a sent call answered, heard on the reader's own request before
- * any record of the call's end: a message of its own on the left, where
+ * any record of the call's end: a message of its own on the right, where
  * the agent's answers stand, drawn as a recorded answer is, with how
  * long the call took. The agent whose screen this is carries no picture
  * and no name on it, as on its recorded messages; an interface's answer
@@ -155,7 +155,7 @@ function AnswerBubble({ send, open }: { send: Send; open: string }): ReactNode {
     ...(failed ? { error: send.error ?? '' } : {}),
   });
   return (
-    <div className="arrive flex gap-3 pt-1 pr-16 pb-1">
+    <div className="arrive flex flex-row-reverse gap-3 pt-1 pb-1 pl-16">
       {named && (
         <div className="w-7 shrink-0">
           <Link to="/agents/$" params={{ _splat: author }} title={`Open ${author}`}>
@@ -163,8 +163,8 @@ function AnswerBubble({ send, open }: { send: Send; open: string }): ReactNode {
           </Link>
         </div>
       )}
-      <div className="flex min-w-0 flex-1 flex-col items-start">
-        <div className="mb-1 flex max-w-full flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-ink-muted">
+      <div className="flex min-w-0 flex-1 flex-col items-end">
+        <div className="mb-1 flex max-w-full flex-row-reverse flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-ink-muted">
           {named && (
             <Link to="/agents/$" params={{ _splat: author }} className="hover:underline">
               <PartyName id={author} />
@@ -177,7 +177,7 @@ function AnswerBubble({ send, open }: { send: Send; open: string }): ReactNode {
         </div>
         <div
           className={cx(
-            'max-w-[min(100%,960px)] min-w-0 rounded-lg border-l-2 border-ink-muted bg-message-own/55 px-3 py-2 text-[14px] leading-[1.45]',
+            'max-w-[min(100%,960px)] min-w-0 rounded-lg border-r-2 border-ink-muted bg-message-own/55 px-3 py-2 text-[14px] leading-[1.45]',
             failed && 'ring-1 ring-bad/60',
           )}
         >
@@ -259,25 +259,25 @@ export function useSends(
     own: (callId: string) => void;
     /** For a module: the agent a call of it runs inside, as chosen now. */
     inside?: string | undefined;
-    /** For a module called by itself: whether the fleet, as it was read,
-     * shows no standalone agent of it, so that the call is the one that
+    /** For a module called by itself: whether the plane's agents, as they were read,
+     * show no standalone agent of it, so that the call is the one that
      * starts it. */
     startsAlone?: boolean | undefined;
     /** For an interface: the implementor the plane binds to it, who
      * answers a call of it. */
     answeredBy?: string | undefined;
-    /** Asks the plane for the fleet again: after a send the plane
+    /** Asks the plane for its agents again: after a send the plane
      * refused, what the box is laid out from may be what was; and after
      * a call that started a module by itself, which put an agent on the
-     * fleet. */
-    askFleet: () => void;
+     * plane. */
+    askPlaneAgents: () => void;
   },
 ): {
   /** Sends a call. It names the contract its arguments were typed
    * against, by the sha256 hex of its text, as the box kept it with
    * them: the plane refuses arguments typed against a contract the
    * agent has no more. */
-  send: (card: FunctionCard, args: unknown, contractSha: string | undefined) => void;
+  send: (card: FunctionCard, args: unknown, contractHash: string | undefined) => void;
   extras: Extra[];
   /** The ends the reader's own requests heard and the conversation's
    * records do not say, by call. */
@@ -289,7 +289,7 @@ export function useSends(
   latest.current = options;
 
   const send = useCallback(
-    (card: FunctionCard, args: unknown, contractSha: string | undefined) => {
+    (card: FunctionCard, args: unknown, contractHash: string | undefined) => {
       const id = drawKey();
       const change = (patch: Partial<Send>): void => {
         setSends((previous) =>
@@ -301,10 +301,10 @@ export function useSends(
       // module's own call by the module's own stream.
       const inside = latest.current.inside;
       const answeredBy = latest.current.answeredBy;
-      // A CALL BY ITSELF MAY PUT AN AGENT ON THE FLEET: the plane starts
+      // A CALL BY ITSELF MAY PUT AN AGENT ON THE PLANE: the plane starts
       // the module by itself at the call when it is not started. The
-      // fleet is asked again the moment the call says so, at its
-      // acceptance, and, where the fleet showed no standalone agent of
+      // plane is asked again the moment the call says so, at its
+      // acceptance, and, where the plane showed no standalone agent of
       // the module when the call was sent, once more at the call's end,
       // however it ended: the plane starts the module before the call
       // runs, so a call that failed or was refused after it may have
@@ -330,20 +330,20 @@ export function useSends(
         // when the module is not started.
         in: inside === BY_ITSELF ? undefined : inside,
         // The contract the arguments were typed against.
-        contractSha,
+        contractHash,
         onAccepted: (callId) => {
           if (inside === undefined) latest.current.own(callId);
           change({ state: 'accepted', callId });
         },
         onStarted: () => {
-          latest.current.askFleet();
+          latest.current.askPlaneAgents();
         },
         onRecord: (record, lines) => {
           if (inside === undefined) latest.current.feed(record, lines);
         },
       }).then((outcome) => {
         const endedAt = new Date().toISOString();
-        if (startsAlone && outcome.state !== 'refused') latest.current.askFleet();
+        if (startsAlone && outcome.state !== 'refused') latest.current.askPlaneAgents();
         if (outcome.state === 'completed') {
           change({ state: 'completed', result: outcome.result, endedAt });
         } else if (outcome.state === 'failed') {
@@ -352,9 +352,9 @@ export function useSends(
           change({ state: 'refused', error: outcome.error.message, endedAt });
           // The plane refused before any copy took the call: the agent
           // may be another than this page read (deployed again under
-          // another contract, deleted, another kind). The fleet is asked
+          // another contract, deleted, another kind). The plane is asked
           // again, and the box follows what comes back.
-          latest.current.askFleet();
+          latest.current.askPlaneAgents();
         } else {
           change({
             state: 'unknown',

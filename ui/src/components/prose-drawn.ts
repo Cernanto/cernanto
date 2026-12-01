@@ -123,17 +123,17 @@ const drawing = StateField.define<Drawn>({
  * line; a paragraph ends and a new one begins; anywhere else, a new line. */
 function enter(view: EditorView): boolean {
   if (insertNewlineContinueMarkup(view)) return true;
-  const spec = paragraphBreak(view.state);
-  if (spec === undefined) return false;
-  view.dispatch(spec);
+  const change = paragraphBreak(view.state);
+  if (change === undefined) return false;
+  view.dispatch(change);
   return true;
 }
 
 /** Shift and Enter: a line break that stays one, inside a paragraph. */
 function shiftEnter(view: EditorView): boolean {
-  const spec = hardBreak(view.state);
-  if (spec === undefined) return false;
-  view.dispatch(spec);
+  const change = hardBreak(view.state);
+  if (change === undefined) return false;
+  view.dispatch(change);
   return true;
 }
 

@@ -1,11 +1,12 @@
 // Copyright (c) 2026 Cernanto.
 // SPDX-License-Identifier: Apache-2.0
-import { PACKAGE_SPEC_PATH } from './package.js';
+import { PACKAGE_SOURCE_PATH } from './package.js';
 import {
   PACKAGE_CODE_DIR,
   PACKAGE_CONTRACT_PATH,
   PACKAGE_FILES_DIR,
   PACKAGE_FOLDERS,
+  PACKAGE_FORMAT,
   PACKAGE_LOCK_PATH,
   PACKAGE_MANIFEST_PATH,
   PACKAGE_MCP_DIR,
@@ -24,8 +25,8 @@ import { writeTar } from './tar.js';
 import type { TarEntry } from './tar.js';
 import { readTar } from './tar-reader.js';
 
-// The .cern package file, format 4: one deterministic uncompressed tar
-// carrying the manifest at the root, then npm's lock, the spec, the
+// The .cern package file, format 6: one deterministic uncompressed tar
+// carrying the manifest at the root, then npm's lock, the source, the
 // contract, and the content folders, each file recorded in the manifest
 // by sha256 and size. Writing computes and verifies the record before a
 // byte lands; reading verifies every file against it before anything is
@@ -57,13 +58,13 @@ export function assertPackagePath(path: string): void {
 /** The content of one package, by folder; every map is keyed by the
  * path inside its folder. */
 export interface PackageContent {
-  spec: string;
+  source: string;
   /** The exported surface; absent for a worker. */
   contract?: Bytes;
   /** npm's lock for the agent's closure; required when npm packages
    * are granted, refused otherwise. */
   lock?: Bytes;
-  /** What the coder wrote. */
+  /** What the coding assistant wrote. */
   code?: Readonly<Record<string, Bytes>>;
   /** What the tester wrote. */
   tests?: Readonly<Record<string, Bytes>>;
@@ -95,7 +96,7 @@ export interface CernPackage {
   contentDigest: string;
   /** sha256 of the whole file: the storage and transport key. */
   fileDigest: string;
-  spec: string;
+  source: string;
   contract?: string;
   lock?: Buffer;
   code: Record<string, Buffer>;
@@ -172,7 +173,7 @@ function sortedEntries(map: Readonly<Record<string, Bytes>> | undefined): [strin
 
 /**
  * Writes one package file. Deterministic: fixed entry order (the
- * manifest, the lock, the spec, the contract, then each folder's files
+ * manifest, the lock, the source, the contract, then each folder's files
  * sorted), the canonical manifest serialization, the tar writer's
  * stable headers; the same inputs produce the same bytes on any
  * machine. The record and the content digest are computed here, and
@@ -182,10 +183,10 @@ function sortedEntries(map: Readonly<Record<string, Bytes>> | undefined): [strin
  */
 export function writeCernPackage(input: CernPackageInput): Buffer {
   const draft = input.manifest;
-  const spec = Buffer.from(input.spec, 'utf8');
+  const source = Buffer.from(input.source, 'utf8');
   expect(
-    sha256Hex(spec) === draft.specSha,
-    `the spec's sha256 is not the manifest's specSha; the manifest was composed from another spec`,
+    sha256Hex(source) === draft.sourceHash,
+    `the source's sha256 is not the manifest's sourceHash; the manifest was composed from another source`,
   );
   const contract = input.contract === undefined ? undefined : toBuffer(input.contract);
   if (draft.contractHash === undefined) {
@@ -226,7 +227,7 @@ export function writeCernPackage(input: CernPackageInput): Buffer {
   }
   const content: [string, Buffer][] = [];
   if (lock !== undefined) content.push([PACKAGE_LOCK_PATH, lock]);
-  content.push([PACKAGE_SPEC_PATH, spec]);
+  content.push([PACKAGE_SOURCE_PATH, source]);
   if (contract !== undefined) content.push([PACKAGE_CONTRACT_PATH, contract]);
   for (const [path, bytes] of code) content.push([`${PACKAGE_CODE_DIR}/${path}`, bytes]);
   for (const [path, bytes] of tests) content.push([`${PACKAGE_TESTS_DIR}/${path}`, bytes]);
@@ -260,11 +261,11 @@ export function writeCernPackage(input: CernPackageInput): Buffer {
 }
 
 /**
- * Reads a package file: the manifest is parsed (an older format and
- * an unknown target refused by name), every file is placed by the
+ * Reads a package file: the manifest is parsed (another format refused
+ * by its number, an unknown target by name), every file is placed by the
  * layout (a file the format does not name refuses the package), and
  * every content file is verified against the record, the record
- * against the content digest, the spec against its sha, the contract
+ * against the content digest, the source against its hash, the contract
  * against its hash and the npm entries against the lock, before
  * anything is answered.
  */
@@ -279,7 +280,7 @@ export function readCernPackage(bytes: Buffer): CernPackage {
   if (manifestBytes === undefined) {
     expect(
       !stored.has('package.json'),
-      'this package is format 3 (a package.json at its root) and this tool speaks 4; recompile the agent to repack it',
+      `this package is format 3 (a package.json at its root) and this tool speaks ${String(PACKAGE_FORMAT)}; recompile the agent to repack it`,
     );
     throw new Error(`not a cernanto package: no ${PACKAGE_MANIFEST_PATH} at the root`);
   }
@@ -300,7 +301,7 @@ export function readCernPackage(bytes: Buffer): CernPackage {
   const files: Record<string, Buffer> = {};
   const openapi: Record<string, Buffer> = {};
   const mcp: Record<string, Buffer> = {};
-  let spec: string | undefined;
+  let source: string | undefined;
   let contract: string | undefined;
   let lock: Buffer | undefined;
   let testsLock: Buffer | undefined;
@@ -308,7 +309,7 @@ export function readCernPackage(bytes: Buffer): CernPackage {
     assertPackagePath(path);
     const slash = path.indexOf('/');
     if (slash === -1) {
-      if (path === PACKAGE_SPEC_PATH) spec = content.toString('utf8');
+      if (path === PACKAGE_SOURCE_PATH) source = content.toString('utf8');
       else if (path === PACKAGE_CONTRACT_PATH) contract = content.toString('utf8');
       else if (path === PACKAGE_LOCK_PATH) lock = content;
       else throw new Error(`the package carries ${path}, which the format does not name`);
@@ -347,10 +348,10 @@ export function readCernPackage(bytes: Buffer): CernPackage {
     contentDigestOf(manifest.record) === manifest.contentDigest,
     'the content digest does not match the record; the package is corrupt or edited',
   );
-  expect(spec !== undefined, `not a cernanto package: no ${PACKAGE_SPEC_PATH} at the root`);
+  expect(source !== undefined, `not a cernanto package: no ${PACKAGE_SOURCE_PATH} at the root`);
   expect(
-    sha256Hex(spec) === manifest.specSha,
-    "the spec does not match the manifest's specSha; the package is corrupt or edited",
+    sha256Hex(source) === manifest.sourceHash,
+    "the source does not match the manifest's sourceHash; the package is corrupt or edited",
   );
   if (manifest.contractHash === undefined) {
     expect(
@@ -387,7 +388,7 @@ export function readCernPackage(bytes: Buffer): CernPackage {
     packageDigest: sha256DigestOf(manifestBytes),
     contentDigest: manifest.contentDigest,
     fileDigest: sha256DigestOf(bytes),
-    spec,
+    source,
     ...(contract === undefined ? {} : { contract }),
     ...(lock === undefined ? {} : { lock }),
     code,
@@ -418,7 +419,7 @@ export function stampCernPackage(
       version: stamp.version,
       ...(stamp.publisher === undefined ? {} : { publisher: stamp.publisher }),
     },
-    spec: pkg.spec,
+    source: pkg.source,
     ...(pkg.contract === undefined ? {} : { contract: pkg.contract }),
     ...(pkg.lock === undefined ? {} : { lock: pkg.lock }),
     code: pkg.code,
@@ -450,8 +451,8 @@ function section(path: string, bytes: Buffer): string {
 
 /**
  * The package as plain text, for a reader and for git's `textconv`:
- * a header, the manifest, the spec, the contract, then every content
- * file in the package's own order, binaries by size and sha. The
+ * a header, the manifest, the source, the contract, then every content
+ * file in the package's own order, binaries by size and hash. The
  * same package renders the same text everywhere.
  */
 export function renderPackageText(pkg: CernPackage): string {
@@ -459,7 +460,7 @@ export function renderPackageText(pkg: CernPackage): string {
     `cernanto package ${pkg.manifest.name} ${pkg.manifest.version} (${pkg.manifest.type})\n`,
     `package digest ${pkg.packageDigest}\ncontent digest ${pkg.contentDigest}\n\n`,
     section(PACKAGE_MANIFEST_PATH, pkg.manifestBytes),
-    section(PACKAGE_SPEC_PATH, Buffer.from(pkg.spec, 'utf8')),
+    section(PACKAGE_SOURCE_PATH, Buffer.from(pkg.source, 'utf8')),
   ];
   if (pkg.contract !== undefined) {
     parts.push(section(PACKAGE_CONTRACT_PATH, Buffer.from(pkg.contract, 'utf8')));

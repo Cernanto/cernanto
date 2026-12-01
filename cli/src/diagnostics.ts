@@ -36,23 +36,23 @@ export function colored(line: string, terminal: boolean = process.stdout.isTTY):
 }
 
 /** A diagnostic as the summary prints it: its line, then its notes
- * beneath it, indented (the plan's remedy for a spec issue). */
+ * beneath it, indented (the plan's remedy for a source issue). */
 export interface Diagnostic {
   line: string;
   notes?: string[];
 }
 
 /**
- * A spec issue of the plan as a diagnostic: the author's page by its
+ * A source issue of the plan as a diagnostic: the author's source by its
  * path, the line when the plan read the issue from one, the severity
  * word, the message, and the plan's remedy as its note. The issue's
  * code is for programs and rides the json output alone.
  *
  * @param issue - The issue as the compile answered it.
- * @param pathOf - The author's page for an agent id, when the workspace holds one.
+ * @param pathOf - The author's source for an agent id, when the workspace holds one.
  * @returns The diagnostic.
  * @example
- * issueDiagnostic(issue, (id) => specPaths[id]);
+ * issueDiagnostic(issue, (id) => sourcePaths[id]);
  */
 export function issueDiagnostic(
   issue: {

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
 import { parsePackageRef } from '@cernanto/package-format/browser';
-import type { SummaryRow } from '@cernanto/package-format/browser';
+import type { SummaryEntry } from '@cernanto/package-format/browser';
 import { Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -26,7 +26,7 @@ import {
 import * as gateway from '../../gateway/sdk.gen.js';
 import type { LandResult } from '../../gateway/types.gen.js';
 import { countWord } from '../../model/figures.js';
-import type { Fleet } from '../../model/fleet.js';
+import type { PlaneAgents } from '../../model/plane-agents.js';
 import { weightWord } from '../../model/package.js';
 import { listed, newestOf, standingOf } from '../../model/registry.js';
 import type { Standing } from '../../model/registry.js';
@@ -66,15 +66,15 @@ function Fact({ name, children }: { name: string; children: ReactNode }): ReactN
  * registry says of it, what an install brings, and the install itself. */
 function Chosen({
   name,
-  row,
-  fleet,
+  entry,
+  planeAgents,
   unread,
   onInstalled,
 }: {
   name: string;
   /** The package's line of the summary; none for a name typed that the list does not hold. */
-  row: SummaryRow | undefined;
-  fleet: Fleet;
+  entry: SummaryEntry | undefined;
+  planeAgents: PlaneAgents;
   /** The registry could not be read at all, which the list beside this already says. */
   unread: boolean;
   onInstalled: (agentId: string, lead: boolean) => void;
@@ -87,8 +87,8 @@ function Chosen({
   // a version after its `@` asks for, and the newest for a name alone.
   const range = reference?.range ?? 'latest';
   const newest = index.data === undefined ? undefined : newestOf(index.data, range);
-  const held = fleet.byId.get(id);
-  const standing = standingOf(newest?.version ?? row?.latest ?? '0.0.0', held?.row);
+  const held = planeAgents.byId.get(id);
+  const standing = standingOf(newest?.version ?? entry?.latest ?? '0.0.0', held?.entry);
   const [busy, setBusy] = useState(false);
   const [trouble, setTrouble] = useState<string | undefined>(undefined);
   const [landed, setLanded] = useState<LandResult | undefined>(undefined);
@@ -127,7 +127,7 @@ function Chosen({
   const comes = [
     ...(newest?.uses ?? []),
     ...(newest?.implements ?? []).filter((entry) => !entry.startsWith('openapi:')),
-  ].filter((needed) => !fleet.byId.has(needed));
+  ].filter((needed) => !planeAgents.byId.has(needed));
   const installs =
     standing.state === 'absent' || (standing.state === 'installed' && standing.newer);
 
@@ -139,7 +139,7 @@ function Chosen({
           <AgentName agentId={id} className="block text-left text-[15px]" />
           <div className="flex items-center gap-1.5 text-xs text-ink-muted">
             {newest === undefined ? (
-              (row?.latest ?? '')
+              (entry?.latest ?? '')
             ) : (
               <>
                 <TypeWord type={newest.type} />
@@ -150,11 +150,11 @@ function Chosen({
           </div>
         </div>
       </div>
-      {row?.description !== undefined && (
+      {entry?.description !== undefined && (
         <p className="text-[13px] break-words text-ink-secondary">
-          {row.description}
+          {entry.description}
           {/* The registry keeps the first of a package's words: one cut short says so. */}
-          {/[.!?:)"'`\]]$/.test(row.description.trim()) ? '' : '…'}
+          {/[.!?:)"'`\]]$/.test(entry.description.trim()) ? '' : '…'}
         </p>
       )}
       {index.isPending && reference !== undefined && (
@@ -179,11 +179,13 @@ function Chosen({
             <Moment at={newest.publishedAt}>{factMoment(newest.publishedAt, clock)}</Moment>
             <span className="text-ink-muted"> · {weightWord(newest.size)}</span>
           </Fact>
-          {row !== undefined && row.downloads > 0 && (
-            <Fact name="Installs">{countWord(row.downloads)}</Fact>
+          {entry !== undefined && entry.downloads > 0 && (
+            <Fact name="Installs">{countWord(entry.downloads)}</Fact>
           )}
           {/* The registry's own count of who starred it, as the cli's search prints it. */}
-          {row !== undefined && row.stars > 0 && <Fact name="Stars">{countWord(row.stars)}</Fact>}
+          {entry !== undefined && entry.stars > 0 && (
+            <Fact name="Stars">{countWord(entry.stars)}</Fact>
+          )}
           {newest.implements.length > 0 && (
             <Fact name="Implements">
               <span className="mono text-xs break-all">{newest.implements.join(', ')}</span>
@@ -298,7 +300,7 @@ function Chosen({
 
 /**
  * The registry's sheet: the agents published in the registry, searched
- * as `cernanto registry search` searches them, and one of them
+ * as `cernanto search registry` searches them, and one of them
  * installed on this plane as it is. The browser reads the registry's
  * list itself; the plane installs by the package's name, through its
  * own road to the registry.
@@ -306,12 +308,12 @@ function Chosen({
 export function RegistrySheet({
   open,
   onOpenChange,
-  fleet,
+  planeAgents,
   onInstalled,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  fleet: Fleet;
+  planeAgents: PlaneAgents;
   /** Told the agent that stands on the plane now, and whether the reader
    * is to be led to it: they are, unless they went elsewhere while the
    * plane installed it. */
@@ -321,7 +323,7 @@ export function RegistrySheet({
   const [text, setText] = useState('');
   const [platform, setPlatform] = useState(false);
   const [picked, setPicked] = useState<string | undefined>(undefined);
-  const rows = useMemo(
+  const entries = useMemo(
     () => (registry.data === undefined ? [] : listed(registry.data, text, platform)),
     [registry.data, text, platform],
   );
@@ -329,7 +331,9 @@ export function RegistrySheet({
   // hold, or one with the version wanted after an `@`.
   const typed = text.trim();
   const asTyped =
-    typed !== '' && parsePackageRef(typed) !== undefined && !rows.some((row) => row.name === typed)
+    typed !== '' &&
+    parsePackageRef(typed) !== undefined &&
+    !entries.some((entry) => entry.name === typed)
       ? typed
       : undefined;
   // What the reader picked stands. With nothing picked, a name typed
@@ -338,9 +342,9 @@ export function RegistrySheet({
   // that version. Otherwise the search's first, and what was typed where
   // the search finds nothing.
   const versioned = asTyped !== undefined && asTyped.includes('@') ? asTyped : undefined;
-  const chosen = picked ?? versioned ?? rows[0]?.name ?? asTyped;
-  const chosenRow = rows.find((row) => row.name === chosen);
-  const own = (registry.data?.packages ?? []).filter((row) => row.name.startsWith('cernanto/'));
+  const chosen = picked ?? versioned ?? entries[0]?.name ?? asTyped;
+  const chosenEntry = entries.find((entry) => entry.name === chosen);
+  const own = (registry.data?.packages ?? []).filter((entry) => entry.name.startsWith('cernanto/'));
 
   return (
     <Sheet
@@ -392,7 +396,7 @@ export function RegistrySheet({
               </p>
             </div>
           )}
-          {registry.data !== undefined && rows.length === 0 && asTyped === undefined && (
+          {registry.data !== undefined && entries.length === 0 && asTyped === undefined && (
             <Quiet>
               {typed === '' ? 'The registry lists no package.' : 'No package matches.'}
               {!platform && own.length > 0 && typed !== '' && (
@@ -425,32 +429,32 @@ export function RegistrySheet({
                 </button>
               </li>
             )}
-            {rows.map((row) => {
-              const standing = standingOf(row.latest, fleet.byId.get(row.name)?.row);
+            {entries.map((entry) => {
+              const standing = standingOf(entry.latest, planeAgents.byId.get(entry.name)?.entry);
               return (
-                <li key={row.name}>
+                <li key={entry.name}>
                   <button
                     type="button"
-                    aria-current={chosen === row.name ? 'true' : undefined}
+                    aria-current={chosen === entry.name ? 'true' : undefined}
                     onClick={() => {
-                      setPicked(row.name);
+                      setPicked(entry.name);
                     }}
                     className={cx(
                       'flex min-h-11 w-full items-center gap-3 rounded-md px-2 py-1.5 text-left hover:bg-hover',
-                      chosen === row.name && 'bg-chosen',
+                      chosen === entry.name && 'bg-chosen',
                     )}
                   >
-                    <Avatar agentId={row.name} size={28} ground="var(--ui-message)" />
+                    <Avatar agentId={entry.name} size={28} ground="var(--ui-message)" />
                     <span className="flex min-w-0 flex-1 flex-col">
                       <span className="flex min-w-0 items-center gap-2">
-                        <AgentName agentId={row.name} className="text-left text-[13px]" />
+                        <AgentName agentId={entry.name} className="text-left text-[13px]" />
                         <StandingTag standing={standing} />
                       </span>
-                      {row.description !== undefined && (
-                        <span className="truncate text-xs text-ink-muted">{row.description}</span>
+                      {entry.description !== undefined && (
+                        <span className="truncate text-xs text-ink-muted">{entry.description}</span>
                       )}
                     </span>
-                    <span className="figures shrink-0 text-xs text-ink-muted">{row.latest}</span>
+                    <span className="figures shrink-0 text-xs text-ink-muted">{entry.latest}</span>
                   </button>
                 </li>
               );
@@ -466,8 +470,8 @@ export function RegistrySheet({
             <Chosen
               key={chosen}
               name={chosen}
-              row={chosenRow}
-              fleet={fleet}
+              entry={chosenEntry}
+              planeAgents={planeAgents}
               unread={registry.isError}
               onInstalled={onInstalled}
             />

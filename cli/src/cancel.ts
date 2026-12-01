@@ -7,7 +7,7 @@ import { ServerClient, callOfRequest } from './server-client.js';
 
 /** The compile a call id names when its key is a compile's (`k-compile-<id>`),
  * else undefined: a call id spells its handle, the service, the
- * generation and the key, colon separated, and a request's id the same
+ * version and the key, colon separated, and a request's id the same
  * with the request's own part after it, cut off first. */
 export function compileIdOf(callId: string): string | undefined {
   const key = callOfRequest(callId).split(':').at(-1) ?? '';

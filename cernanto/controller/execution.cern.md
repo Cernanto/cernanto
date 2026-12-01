@@ -4,7 +4,7 @@ Type: module
 
 Uses: cernanto/config, cernanto/controller/placement, cernanto/controller/forwarding, cernanto/host, cernanto/documents
 
-Acts on the plane's records for the controller. Given a generation the
+Acts on the plane's records for the controller. Given a version the
 controller wants, write its order with its copy count; given the
 orders, the hosts' heartbeats and the slot records, place every copy
 on a host as the placement module decides and tell the hosts' host
@@ -19,9 +19,9 @@ words.
 The records are reached through cernanto/documents, bound with no
 name, so the plane binds its implementor, once at the first call and
 kept for the life of the process, a key handed as plain text, a
-host's name and a version in it exactly as they read; and the
+host's name and a release in it exactly as they read; and the
 configuration is read
-through cernanto/config; a call handed the caller's per-pass snapshot
+through cernanto/config; a call handed the configuration its caller read for the pass
 reads the configuration from it, and a call without one reads it
 afresh. A documents call that fails is `unavailable` in its words. A
 family with nothing under it is a plane with no host yet: every read
@@ -30,7 +30,7 @@ answers none.
 
 THE FAMILIES. `hosts/<host>` holds one HEARTBEAT per host under the
 host's name, written by its host job when what it says changed and kept
-as written. `generations/<port>` holds one ORDER per generation under
+as written. `versions/<port>` holds one ORDER per version under
 the port in decimal, this module's record of what the controller
 wants; the host jobs write the bring-up set's orders at a fresh plane's
 boot. `copies/<port>/<n>` holds one SLOT RECORD per copy, what a host
@@ -38,23 +38,23 @@ job runs: `{host, epoch, since, launch, release, draining?, park?,
 hostGoneAt?}`, the host that runs the copy, the epoch of its tenure
 (1 for a fresh record, one more at every move to another host and at
 every wake of a parked record), the moment the host was given it, the
-generation's complete launch with `release` beside its facts (the
+version's complete launch with `release` beside its facts (the
 host job starts the copy from the record alone), `draining`
-when its generation is replaced or its host leaving, `park` when a
+when its version is replaced or its host leaving, `park` when a
 parking service is scaled to zero (the record stands, parked, until
-the generation wants the slot again), and `hostGoneAt` the moment a
+the version wants the slot again), and `hostGoneAt` the moment a
 pass first found its host gone. Beside them ride the host job's fields,
-`process`, `stop` and THE IMAGE, `image: {image, journals, bytes, at,
-attempt, epoch, hostImage}`, the copy's own image, and the copy's own
+`process`, `stop` and THE SNAPSHOT, `snapshot: {snapshot, journals, bytes, at,
+attempt, epoch, hostSystem}`, the copy's own snapshot, and the copy's own
 entry (`ready`, `listens`, `exitCode`, `attempt`, `at`, `lease`,
 `state`), all of them carried through every write of this module as
-they stand; a record naming an image keeps it through every move and
-wake, and its copy is placed on a host whose image can restore it.
+they stand; a record naming a snapshot keeps it through every move and
+wake, and its copy is placed on a host whose system can restore it.
 `control/<word>` holds the control words: `control/release` the
 release the hosts upgrade to, `control/pass` the pass lease,
 `control/<host>` (`control/core-a` for the host `core-a`) that host's
 word, `drain`, `control/upgrade/<host>` the host's upgrade word,
-`control/stop/<host>` the host's stop word, `control/deploy-<version>`
+`control/stop/<host>` the host's stop word, `control/deploy-<release>`
 a release's landing word, and `control/forwarding/<host>` that host's
 forwarding targets, `{targets, fixed, at, applied?, refused?}`, `fixed`
 the ports its wall opens, `applied` the
@@ -68,10 +68,10 @@ prefix; a write against a record's revision rests on the exact string
 read, and an exclusive create rests on absence.
 
 THE HEARTBEAT is `{host, address, cpus, memoryTotalMi,
-memoryLiveMi, pressure, version, releases, hostImage, live, starting,
-unplaced, failed, draining, at, liveUntil}`: `releases` lists the release versions installed on
+memoryLiveMi, pressure, release, releases, hostSystem, live, starting,
+unplaced, failed, draining, at, liveUntil}`: `releases` lists the releases installed on
 the host, its own among them; `live` lists the copies the host runs as
-`{port, copy, name, agentId, gen, type, epoch, pid?, ready, starts,
+`{port, copy, name, agentId, version, type, epoch, pid?, ready, starts,
 since, memoryMi?, cpuMillicores?, listens, error?, exitCode?}`;
 `starting` counts the copies starting on it now; `unplaced` is an
 empty list; `failed` lists the starts that failed as `{agentId, port,
@@ -94,16 +94,16 @@ when absent or not a number.
 
 THE ORDER is `{name, launch, release, copies, everyHost?, draining?,
 avoid?, unplaced?, createdAt, scaledAt?, retiredAt?, listened?,
-handOnOwed?}`, what the controller orders a generation to run: `name`
-the generation's name by THE NAMING RULE below; `launch` the
-generation's complete input with `release` (the plane's release)
+handOnOwed?}`, what the controller orders a version to run: `name`
+the version's name by THE NAMING RULE below; `launch` the
+version's complete input with `release` (the plane's release)
 beside its facts; `copies`
 the count wanted; `everyHost` true for an agent among THE EVERY-HOST
 AGENTS, one copy on each live host whatever `copies` says: an agent
 whose standing order is marked `everyHost` (the host job marks the
 orders of the bring-up set when it writes them, the gateway's left
 unmarked on a laptop's tier whose hosts share one machine and one
-gateway port; and a generation that replaces an every-host generation
+gateway port; and a version that replaces an every-host version
 is every-host, so a bring-up agent is never planned at one copy
 mid-roll), with `cernanto/host` among them always. The mark is written
 at the order's creation and read from the
@@ -112,8 +112,8 @@ later setting. `unplaced` lists the copies the last
 placement could not place, `[{copy, reason, message, at}]`;
 `retiredAt` is the moment of the order's removal, after which the
 order is a tombstone and its slot records are removed; `listened`
-remembers that a copy of the generation listened; `handOnOwed` lists,
-by their numbers, the copies of an every-host generation that left
+remembers that a copy of the version listened; `handOnOwed` lists,
+by their numbers, the copies of an every-host version that left
 with their gone hosts and whose calls a live copy has yet to take over
 (THE HAND-ON BY OWNER below). The copies an order WANTS are the live
 hosts that are not draining for an order marked `everyHost` and
@@ -122,10 +122,10 @@ copy is HELD when its slot record stands, and READY when the
 heartbeat of the record's host is live and lists the copy with
 `ready` true at the record's epoch.
 
-THE FACTS of a generation's launch are exactly `{agentId, port, gen,
-artifact?, composition?, life?, lives?, type, slots?, run?, form?,
+THE FACTS of a version's launch are exactly `{agentId, port, version,
+digest?, composition?, life?, lives?, type, slots?, run?, form?,
 testOf?, target?, traces?, moduleTraces?}`, and a launch is these facts alone: `life` the life the
-generation runs under and `lives` the life of each module of its
+version runs under and `lives` the life of each module of its
 composition, by the module's id; `traces` what was set for the
 agent's traces, `on`, `debug` or `off`, and `moduleTraces` what was
 set for its modules', each module's id mapped to `on` or `off`; a process reads its facts from its own
@@ -133,9 +133,9 @@ folder, and a worker's launch carries in `run` the number of the run
 its process starts when it boots. The facts are the whole of what a
 launch, a listing entry and a naming input carry; the naming input is
 `{agentId, port}`, and the listing takes an empty input. The port,
-the substrate's generation sequence, identifies the generation
-plane-wide; `gen` is the agent's own generation ordinal. The
-composition maps module agent ids to artifact digests. A launch may
+the store's version sequence, identifies the version
+plane-wide; `version` is the agent's own version ordinal. The
+composition maps module agent ids to their packages' digests. A launch may
 name THE FORM the package takes: `form` is `test`, the package itself
 with the mocks its tests wrote linked in place of the mocked edges,
 `tester`, the package's tests as a task with one function `run`, or
@@ -147,8 +147,8 @@ dependencies as; a launch of either form that names no `testOf` is
 the one thing refused of a pair's launch (`a launch whose form is
 test or tester names testOf`). Such a launch carries `target` too, the
 canonical id of the agent the pair verifies, which both forms state on
-every call they make, where its row has one, and is taken as it is
-where its row has none. A launch
+every call they make, where its entry has one, and is taken as it is
+where its entry has none. A launch
 whose form is `standalone` names `target`, the module it links, and no
 `testOf`. The form,
 `testOf` and `target` go into the order's launch with the rest of the
@@ -156,19 +156,19 @@ facts.
 
 ## The operations
 
-`ensure` takes `{name, launch}`, the launch the generation's input,
+`ensure` takes `{name, launch}`, the launch the version's input,
 the facts above. Refuse, before any reach, a launch that does not fit
 the facts, and a name other than the naming rule's answer for the
 launch's agent and port. An order standing for the port is left as it is and
-its name answered: a generation is immutable, it keeps its stamped
+its name answered: a version is immutable, it keeps its stamped
 release when ensured again, and ensuring it again leaves a park in
-force. An order retired is refused, `this generation has retired`.
+force. An order retired is refused, `this version has retired`.
 Else write the order and answer `{name}`.
 
 `objectName` takes the naming input and answers `{name}`, the
-generation's name by the rule; `generationObjectName` answers the
+version's name by the rule; `versionObjectName` answers the
 same name as a plain synchronous function, for the callers that name
-a generation without an await.
+a version without an await.
 
 `scale` takes `{name, copies}`. Refuse, before any reach, a count
 that is not a whole number at or above zero, the count refused as it
@@ -177,11 +177,11 @@ false}`; else set the order's `copies` and `scaledAt` against the
 entry's revision, asking again up to three times when the entry
 moved, and answer `{exists: true, copies}`.
 
-`parkOff` takes `{name, host}`: a generation is parked off a machine
+`parkOff` takes `{name, host}`: a version is parked off a machine
 as it is scaled to zero, and its wake lands elsewhere. Do as `scale`
 to zero and, when the heartbeats name more than one live host, have
 the order's `avoid` name the host until one lease from the moment, so
-the placement of the generation's next copies passes that host by; on
+the placement of the version's next copies passes that host by; on
 a plane of one host the wake lands on the one host there is. The
 answer is `scale`'s.
 
@@ -191,15 +191,15 @@ lists a copy of. A retired order whose copies a live heartbeat still
 lists answers `{exists: true, copies: 0, readyCopies: the copies
 still listed and ready, release}`: its removal is asked and the host
 jobs are stopping it. Else answer `{exists: true, copies: the copies
-wanted, readyCopies: the copies ready, imaged: the copies standing
-in an image, release: the order's release}`. THE COPIES READY are the
+wanted, readyCopies: the copies ready, snapshotted: the copies standing
+in a snapshot, release: the order's release}`. THE COPIES READY are the
 slot records of the order's port (`copies/<port>/<n>`, one listing)
 whose entry says `ready` true with a `state` other than `stopped` and
 `parked` and whose host's live heartbeat lists the copy at the
 record's epoch, ready or not: the entry is the copy's own word,
 written the moment it serves, and a copy its host job lists no more
-counts no more. THE COPIES STANDING IN AN IMAGE are the slot records
-of the port that name an image and whose copy has not LEFT; a copy
+counts no more. THE COPIES STANDING IN A SNAPSHOT are the slot records
+of the port that name a snapshot and whose copy has not LEFT; a copy
 has LEFT when its record's entry says `state` `stopped` under the
 record's process's attempt, the entry's `attempt` equal to the
 record's `process.attempt`, and an entry of an earlier life, the one
@@ -209,7 +209,7 @@ copy carries one (a run that ended reports its exit code beside the
 copy counts), and `listening: true` once a ready copy's record
 entry has listed a listener in the accepting state on a fixed port
 bound on every interface; the order remembers it as `listened`, so a
-parked generation still says so.
+parked version still says so.
 
 THE HOLD-OFF, read with `status`: when the heartbeats' `failed`
 entries for the order's copies within the last ten minutes carry
@@ -221,7 +221,7 @@ placement keeps its copies off every host until then. The hold-off
 applies to every order but the bring-up set's and `cernanto/gateway`'s,
 and an order already avoiding every host is left as it is.
 
-`copies` takes `{name}` and answers the instances, empty for no order
+`copies` takes `{name}` and answers the copies, empty for no order
 or a retired one: one per slot record, `{name: <port>-<n>, state
 (running when the heartbeat lists the copy without an error, pending
 otherwise), ready, restarts (the copy's starts less one, at least
@@ -230,10 +230,10 @@ ISO 8601)}`, with `reason: failing` and the message when the host's
 `failed` names the copy; and one per copy the order's `unplaced`
 names, `{name: <port>-<n>, state: pending, ready: false, restarts: 0,
 reason: unplaced, message}`, the message the placement's words.
-A held-off order's instances carry `reason: failing` and the last
+A held-off order's copies carry `reason: failing` and the last
 failure's words.
 
-`drain` takes `{name}`: draining a generation tells its copies to stop
+`drain` takes `{name}`: draining a version tells its copies to stop
 taking new calls and finish what they hold, so its retirement finds
 them idle. An order standing gets `draining: true` against the
 entry's revision and each of its slot records `draining: true`
@@ -247,8 +247,8 @@ one is removed already, and the answer is `{removed: true}` either
 way; the next placement removes its slot records and the host jobs
 stop the copies.
 
-`releasePorts` takes `{agentId}`, asked once the fleet holds no other
-generation of the agent and the generation's status reads absent:
+`releasePorts` takes `{agentId}`, asked once the plane holds no other
+version of the agent and the version's status reads absent:
 every claim of the agent under `ports/` is removed resting on the
 string it was read at, a claim another agent made meanwhile standing;
 a removal refused for any other reason is thrown so the caller asks
@@ -256,23 +256,23 @@ again. The answer is `{released: the count}`, zero when the agent held
 none.
 
 `list` takes `{}` and answers every order without `retiredAt` as
-`{name, agentId, gen, port, copies, readyCopies, release, life?}`,
-naming each generation's agent by its id and `life` the order's
+`{name, agentId, version, port, copies, readyCopies, release, life?}`,
+naming each version's agent by its id and `life` the order's
 launch's when it names one, and purges on the way every tombstone
 older than an hour whose slot records are gone.
 
 `hosts` takes `{}` and answers one host per heartbeat, `{name: the
 host, ready: live, cpuMillicores: the cpus times a thousand, memoryMi:
 memoryTotalMi,
-version, pressure: the heartbeat's pressure}`, from the heartbeats
+release, pressure: the heartbeat's pressure}`, from the heartbeats
 alone.
 
 `metrics` takes `{}` and answers one measurement per live copy of a
 live host that carries one, `{name: <port>-<n>, cpuMillicores,
 memoryMi}`.
 
-`images` takes `{}` and answers `{named: [{port, copy, image}]}`, one
-entry per slot record that names an image (THE IMAGE above), `image`
+`snapshots` takes `{}` and answers `{named: [{port, copy, snapshot}]}`, one
+entry per slot record that names a snapshot (THE SNAPSHOT above), `snapshot`
 the archive's name, in the order of the records' listing.
 
 ## The placement pass
@@ -294,7 +294,7 @@ removed against the exact string read, the answer of the removal left
 unread: a host that left the plane keeps no record there.
 
 THE DECISION. Hand the placement module the orders that stand
-(retired ones left out; the wanted generation's fields from the
+(retired ones left out; the wanted version's fields from the
 order, its `draining` as the order's and its `listens` from
 `listened`), the hosts that are not gone in the shape it reads (a
 draining one with `draining` true; its `copies` the heartbeat's live
@@ -302,9 +302,9 @@ copies counted; the failed starts within the last ten minutes), the
 records with
 every field the placement reads (the host, the epoch, `since`,
 `draining`, `park`, `hostGoneAt`, and `stopped`, true when the
-record's entry says its copy LEFT, as `status` reads it), the images
-the records name (each record's `image` as `{port, copy, hostImage,
-epoch}`, the image's `epoch` the one it was taken under), the lease
+record's entry says its copy LEFT, as `status` reads it), the snapshots
+the records name (each record's `snapshot` as `{port, copy, hostSystem,
+epoch}`, the snapshot's `epoch` the one it was taken under), the lease
 and the moment.
 
 THE WRITES, in the answer's order. A `create` is a new record by an
@@ -317,43 +317,60 @@ again and not draining refuses a move for `host gone`, and a move for
 `host draining` is written on the first read; the record gets the
 new host, the epoch the moment in epoch milliseconds or one more than
 the record's when that is higher, `since` the moment, `hostGoneAt`
-removed, `draining` removed when the generation's order is not
-draining and kept when it drains, and its image kept. A `wake` is a
+removed, `draining` removed when the version's order is not
+draining and kept when it drains, and its snapshot kept. A `wake` is a
 move of a parked record: `park` removed with `hostGoneAt` and
 `draining`, the host the placement's (the record's own when it may
 take the copy), the epoch one more than the record's or the moment
-when that is higher, `since` the moment, the record's image kept. A
+when that is higher, `since` the moment, the record's snapshot kept. A
 `drain` is `draining: true` against the record's revision. A `park`
 is `park: true` against the record's revision, and a record that
 carries `park` already is left alone. A `remove` is a delete of the
-record, and when the record removed is an every-host generation's,
+record, and when the record removed is an every-host version's,
 its copy's number is added to the order's `handOnOwed` against the
-order's revision. Then the order's `unplaced` is rewritten from the
+order's revision. AN EVERY-HOST COPY ON A GONE HOST KEEPS ITS RECORD
+UNTIL A LIVE COPY TOOK ITS CALLS: for a `remove` of an every-host
+version's record whose host is gone, the number is added to
+`handOnOwed` and the record is left standing, for THE HAND-ON BY OWNER
+below to delete, since the copy may live behind a host job that is
+away and its record is what names it. Then the order's `unplaced` is rewritten from the
 placement's words against the order's revision, emptied when every
 copy was placed. A write refused for a moved revision is left for the
 next pass.
 
 THE HAND-ON BY OWNER. For every order whose `handOnOwed` names a
-copy, ask the agent, by its id, the runtime's function `#handOn` with
-`{generation: the order's port in decimal, owner: 'copy-<the
-number>'}`, forty seconds at most, so a live copy of the generation
+copy: a number whose slot record stands on a live host is removed
+from `handOnOwed` against the order's revision with no ask, the copy
+being back in its own slot, where it holds its calls itself. For every
+other number, while another copy of the version is ready, ask the
+agent, by its id, the runtime's function `#handOn` with
+`{version: the order's port in decimal, owner: 'copy-<the
+number>'}`, forty seconds at most, so a live copy of the version
 takes over the calls the dead copy held; note `calls-handed-on` (`<n>
 call(s) of <agentId> handed on from copy <number>`) when the answer's
-count is above zero. A number whose ask answered is removed from
-`handOnOwed` against the order's revision; one whose ask failed or
-was not answered in time stays for the next pass, the module due
-again five seconds on.
+count is above zero. A number whose ask answered has its slot record,
+when it still stands on a gone host, deleted against the record's
+revision, a delete that lands counted among the answer's `removed`,
+and only then is the number removed from `handOnOwed` against the
+order's revision; where that delete was refused for a record that
+moved meanwhile, the number stays owed and the module is due again five
+seconds on, so the next pass reads the record afresh (one that stands
+on a live host by then is dropped with no ask, as above). One whose ask
+failed or was not answered in time stays for
+the next pass, the module due again five seconds on; one that was not
+asked, no other copy of the version being ready, stays too, the module
+due again a lease on.
 
 THE FORWARDING, in the same pass. Hand the forwarding module every
-heartbeat read above, and read THE WALL'S PORTS off the same
+heartbeat read above, and read THE FIREWALL TABLE'S PORTS off the same
 heartbeats: every `listens` entry with `fixed` true of every copy under
 `live`, as `{port, protocol}`, each once, sorted by protocol and then
 by port. They are the ports a host's table opens beside what it
 forwards, the same list for every host, and a host renders its table
 when it is told to apply. Write each host's answer under
 `control/forwarding/<host>` as `{targets, fixed, at}`, `fixed` the
-wall's ports and `at` the moment, when the standing entry's `targets`
-differ from the answer's or its `fixed` from the wall's ports (each
+firewall table's ports and `at` the moment, when the standing entry's `targets`
+differ from the answer's or its `fixed` from the firewall table's ports (each
 compared as JSON text, an entry that carries no `fixed` differing from
 any), or no entry stands. Then have the hosts apply their
 targets: a live host whose heartbeat lists a ready copy of
@@ -366,34 +383,34 @@ launch. A call the host job refuses (one that cannot apply a table, an
 unprivileged one, refuses for the life of its launch) is said in the
 answer and its key is rewritten as `{targets, fixed, at, refused:
 {launch, words}}`, that launch and the refusal's words, so the same
-host job is asked again only once its targets or the wall's ports
+host job is asked again only once its targets or the firewall table's ports
 change; a call unavailable is said
 in the answer and made again at the next pass. A host whose targets
 stand applied or refused by the host job that runs is left alone, and a
 plane at rest leaves every key as it stands.
 
 THE UPGRADE PACING, in the same pass, while the control word
-`release` names a version. A HOST TO UPGRADE is a live host whose
-heartbeat `version` differs from the word while its `releases` carry
+`release` names a release. A HOST TO UPGRADE is a live host whose
+heartbeat `release` differs from the word while its `releases` carry
 the word and none of them stands above the word in THE RELEASE ORDER
 (runs of digits by number, the rest as text, left to right). A
 standing word `upgrade/<host>` whose host's heartbeat is live under
-the word's version is cleared first, and stands no more for the rest
+the word's release is cleared first, and stands no more for the rest
 of the pass. One upgrade word stands at a time: while any host's word
 stands, the pass writes no other; else the word is written for the
-first host to upgrade by name, as the version, by an exclusive
+first host to upgrade by name, as the release, by an exclusive
 create, in the same pass that cleared the one before, so the hosts
 follow one another with no pass between them. A standing word whose
 host has no heartbeat is left as it is. A host whose upgrade word
-stands while its heartbeat neither drains nor runs the word's version
+stands while its heartbeat neither drains nor runs the word's release
 is told `upgrade` again at every pass. A live host whose heartbeat
-`version` differs from the word while its `releases` do not carry it
+`release` differs from the word while its `releases` do not carry it
 is told `start` for its own record of the host job, so its host job
 reads the releases installed beside it at that sweep and its heartbeat
 names the release once it holds it. The pass is due again one lease
 after it while an upgrade word stands, while a host to upgrade
 stands, while a live host told `start` this way has not listed the
-word's version yet, and while a host whose heartbeat says it drains
+word's release yet, and while a host whose heartbeat says it drains
 still holds a slot record other than its host job's.
 
 THE ANSWER is `{created, moved, woken, drained, removed, unplaced,
@@ -403,7 +420,7 @@ word to a host job refused or unavailable, joined `; `, when any was, and
 `nextDue` the earliest moment the pass is due again, as ISO text,
 absent when nothing waits: one lease after a gone host's record's
 `hostGoneAt` for the record of a service and for the record of A
-LISTENER, a generation whose order is marked `listened` whatever its
+LISTENER, a version whose order is marked `listened` whatever its
 type (a task that listens on a fixed port is one: its copy keeps the
 port and moves a lease later, as a service's does), each told by the
 order of the record's port; any other task's or job's record moves at
@@ -444,7 +461,11 @@ end in words; `park` and `drain` for a copy, to the host of a record
 this module wrote `park` or `draining` on; the host's own drain and
 upgrade, to the host whose word this module wrote (`control/<host>`,
 `control/upgrade/<host>`); and the forwarding targets, to the host
-whose key THE FORWARDING wrote. A HOST WHOSE HOST JOB DOES NOT TAKE A
+whose key THE FORWARDING wrote. EACH WORD CARRIES WHAT ITS FUNCTION
+TAKES AS THE WIRE CARRIES IT: several parameters as one record of them
+by their names, and one parameter as that value by itself, so the
+host's upgrade is told the release as a text, never inside a record.
+A HOST WHOSE HOST JOB DOES NOT TAKE A
 WORD (the call fails as the target unavailable, the failure kind
 `target-unavailable`) is a host gone to this module: write
 `hostGoneAt` with the moment on every slot record naming it, resting
@@ -462,20 +483,20 @@ host jobs took, and the hosts found gone this way.
 
 ## The plane's words
 
-`upgrade` takes `{version}`: the hosts upgrade to the release named
+`upgrade` takes `{release}`: the hosts upgrade to the release named
 one at a time, each told by a word of its own and draining first (THE
-UPGRADE PACING above), and a generation keeps the release it was born
-with. Refuse, before any reach, a version that is not a release name,
+UPGRADE PACING above), and a version keeps the release it was born
+with. Refuse, before any reach, a release that is not a release name,
 letters, digits, dots, dashes and underscores with a letter or digit
-first (`not a release name: "<version>"`); refuse on a plane whose
+first (`not a release name: "<release>"`); refuse on a plane whose
 heartbeats name one live host (`this plane is one machine: its
 release is the host's own`); else write the control word `release`
-and answer `{version}`.
+and answer `{release}`.
 
-`markDeployed` takes `{version}`, writes the control word
-`deploy-<version>` as `done`, the one fact that a release's packages
-landed on this plane, and answers `{version}`; `deployed` takes
-`{version}` and answers `{done}`, whether the word stands.
+`markDeployed` takes `{release}`, writes the control word
+`deploy-<release>` as `done`, the one fact that a release's packages
+landed on this plane, and answers `{release}`; `deployed` takes
+`{release}` and answers `{done}`, whether the word stands.
 
 `drainHost` takes `{host}`: draining one host tells it to let its
 copies go for the other hosts to take. Refuse a host no heartbeat
@@ -511,7 +532,7 @@ retryable one, each answered in the answer's words.
 
 ## The naming rule
 
-A generation's name is `<agent slug>-s<port>`, the slug the agent id
+A version's name is `<agent slug>-s<port>`, the slug the agent id
 lowered with every character outside lowercase letters, digits and
 dash replaced by a dash; beyond 63 characters it is `<first 24 slug
 characters>-<first 8 hex characters of sha256 of the agent
@@ -520,13 +541,13 @@ id>-s<port>`. The port a name carries is the decimal after its last
 
 ## The release's agents and the settings
 
-The release's own agents are generations on every plane, listed,
+The release's own agents are versions on every plane, listed,
 ensured, scaled and removed like any other. Every host's host job writes
 the bring-up set's orders and its own slot records of them at a fresh
 plane's boot, before the controller runs, and the listing lists them
 for the reconcile to adopt. THE RELEASE'S AGENTS are the ids of the
 packages the release this process runs from carries, found by THE SCAN
-below, so a generation of the release is told from any other by its
+below, so a version of the release's agents is told from any other by its
 agent id alone, whoever compiled the package that runs under its name.
 THE EVERY-HOST AGENTS are the agents whose standing order, one not
 retired, is marked `everyHost`, with `cernanto/host` among them
@@ -552,14 +573,14 @@ the scan finds them, sorted, and reads nothing else.
 
 `settings` describes the execution shape, the hosts of the plane, one
 machine or several, each running the host job, and reports the kind
-`hosts`, THE RELEASE, the one every host runs: the lowest version, in
+`hosts`, THE RELEASE, the one every host runs: the lowest one, in
 the release order, that a standing heartbeat names, a draining host's
 among them, where a beat that lists no release installed, a beat that
 names no `pid` (the one a host writes before its host job serves, and
 the last one a host writes when its host job leaves) unless that host's
 upgrade word stands, and a host gone name none; so a plane in the
 middle of an upgrade keeps the release its hosts ran until the last
-of them has moved. When no standing heartbeat names a version, or the
+of them has moved. When no standing heartbeat names a release, or the
 hosts cannot be read, the release is absent for the pass and the next
 beat names it again: the release follows the hosts alone, and a host
 gone for a moment (its host job late with its beat, or a call it did not
@@ -570,10 +591,10 @@ orders mark them, sorted; the idle minutes from `idle-minutes` (15), and
 the copy limit, the live hosts times `copies-per-host` (4 when
 absent or not a number), at least one, or `max-copies` (8)
 when the hosts cannot be read. The settings carry the configuration
-as an opaque snapshot, which a reconcile pass hands back to the
-pass's operations: an operation handed the snapshot reads from it for
-that pass, and one without it reads the configuration afresh. The
-snapshot carries these values alone; a credential is read at the
+they were read from, opaque, as `configuration`, which a reconcile pass hands back to the
+pass's operations: an operation handed that configuration reads from it for
+that pass, and one without it reads the configuration afresh. That
+configuration carries these values alone; a credential is read at the
 reach that needs it.
 
 ## Tests
@@ -583,18 +604,18 @@ runs the controller this module is linked into, and leave its records
 and words as they stand: they exercise the naming rule and the port
 read back from a name; the refusals that need no reach (a count that
 is not a whole number, a name that does not fit its launch, a
-malformed launch, a version that is not a release name); the settings
+malformed launch, a release that is not a release name); the settings
 read (the kind `hosts`, the release, the release's agents as the scan
 finds them, `cernanto/controller` among them, its numbers at their
 defaults when the configuration names none); the release's agents
 asked by themselves, the same list; and the reads: `list` names the plane's
-own generations, the controller among them; `hosts` answers at least
+own versions, the controller among them; `hosts` answers at least
 one host, this machine's, live, with a positive cpu and
 memory; `metrics` answers a measurement for at least one live copy;
-the `copies` of the controller's own generation answer at least one
-instance whose `host` is a host the heartbeats name; the `status` of
-a made-up generation answers `{exists: false, copies: 0,
-readyCopies: 0}` and its `copies` `[]`; `images` answers a list,
+the `copies` of the controller's own version answer at least one
+copy whose `host` is a host the heartbeats name; the `status` of
+a made-up version answers `{exists: false, copies: 0,
+readyCopies: 0}` and its `copies` `[]`; `snapshots` answers a list,
 every entry with its three fields. The writes (`ensure`, `scale`,
 `parkOff`, `drain`, `remove`, `place`, `takePass`, `upgrade`,
 `drainHost`) are proven by the local tier and the lab, which move

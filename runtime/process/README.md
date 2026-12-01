@@ -11,7 +11,7 @@ cernanto dev
 
 ## What is in it
 
-- **The block**, `cernanto-agent`: one command that takes an agent's package and runs it as a process: a copy on a plane, by its record, or the host job, which starts every other copy.
+- **`cernanto-agent`**: one command that takes an agent's package and runs it as a process: a copy on a plane, by its record, or the host job, which starts every other copy.
 - **The materialize**: what turns a package into the directory a process boots from.
 - **For a plane on servers**: the host's launcher `cernanto-host`, the release chooser `cernanto-release`, and the systemd unit as a template.
 - **`platform-release.json`**: the list of the platform's agents of this version, each by its digest. The packages themselves are in the Cernanto registry, like any agent's, and an install pulls them and holds each to this list.

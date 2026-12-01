@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 // The release view over an npm install: a server or a laptop installs
-// the runtime's version from npm into a prefix of its own, and the
-// block and the materialize join a release root and the tree's paths
+// the runtime's version from npm into a prefix of its own, and
+// `cernanto-agent` and the materialize join a release root and the tree's paths
 // (the release layout), so the install is laid out as the tree is, one
 // link per part. Nothing is copied.
 //

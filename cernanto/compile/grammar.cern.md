@@ -2,30 +2,30 @@
 
 Type: module
 
-Read a page the way the
+Read a source file the way the
 machine reads it, in one scan: the labels that declare its premises,
 the grants, the prose and the Tests section, with fenced code tracked
 first, and answer either the validated shape or every problem found,
 each naming the scope it speaks of. Turn an agent id into a file name,
-a substrate service name or a plane package name, and back. The text
+a store service name or a plane package name, and back. The text
 is handed in and every answer is data.
 
-## The types and the spec suffix
+## The types and the source suffix
 
 The agent types are `service`, `task`, `job`, `worker`, `module` and
-`interface`. A spec is a file named `<id>.cern.md`, whatever its type:
-`SPEC_SUFFIX` is `.cern.md`, and a path ends in it or is no spec path.
-The kind is what the page states on its `Type:` line (below), a task
+`interface`. A source is a file named `<id>.cern.md`, whatever its type:
+`SOURCE_SUFFIX` is `.cern.md`, and a path ends in it or is no source path.
+The kind is what the source states on its `Type:` line (below), a task
 when it states nothing: a file's name carries the id and the suffix
 alone.
 
-- `isSpecPath` answers whether a path ends with the spec suffix.
-- `specFileNameOf` appends the spec suffix to a base
+- `isSourcePath` answers whether a path ends with the source suffix.
+- `sourceFileNameOf` appends the source suffix to a base
   (`payments/payment-retry` is `payments/payment-retry.cern.md`);
-  `directorySpecFileNameOf` is `agent.cern.md`, the file that names its
+  `directorySourceFileNameOf` is `agent.cern.md`, the file that names its
   directory's id.
-- `agentIdOfSpecPath` takes a path relative to the agents root with
-  forward slashes: nothing when it is not a spec path; else the file
+- `agentIdOfSourcePath` takes a path relative to the agents root with
+  forward slashes: nothing when it is not a source path; else the file
   name minus its suffix is THE LEAF, and the id is the path's
   directory when the leaf is `agent` (the directory names the agent),
   else the directory and the leaf joined by `/` (the leaf alone at the
@@ -86,7 +86,7 @@ the program `npx` and the arguments `-y` and
 
 The rules, as regular expressions applied to the whole text:
 
-- the agent path: `^(?!(?:.*\/)?tests$)[a-z0-9]+(?:-[a-z0-9]+)*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)*$` (kebab-case segments joined by `/`, the spec's folder path from the workspace root at any depth, a single segment being a spec at the root; a last segment `tests` is refused, since `<agent id>/tests` is the place of an agent's tester in the plane's configuration; `isAgentPath`);
+- the agent path: `^(?!(?:.*\/)?tests$)[a-z0-9]+(?:-[a-z0-9]+)*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)*$` (kebab-case segments joined by `/`, the source's folder path from the workspace root at any depth, a single segment being a source at the root; a last segment `tests` is refused, since `<agent id>/tests` is the place of an agent's tester in the plane's configuration; `isAgentPath`);
 - the npm name: `^(?:@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$`
   (`isNpmName`);
 - the remote url: `^(?:https:\/\/[^\s]+|http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?(?:\/[^\s]*)?)$`
@@ -117,7 +117,7 @@ whitespace into tokens (empty tokens dropped):
 
 ## The scan
 
-A page is read in ONE SCAN over its lines, the line numbers 1-based
+A source is read in ONE SCAN over its lines, the line numbers 1-based
 over the whole file. The scan tracks fenced code first: a line whose
 trimmed text begins with three or more backquotes, or three or more
 tildes, opens a fence (the rest of the line is its info string), and
@@ -132,8 +132,8 @@ fits:
    opens the Tests section: the head is everything before the first
    such line and the Tests section everything after it (without such a
    line the whole file is the head). A second such line is the problem
-   `tests: a second ## Tests heading; a page has one Tests section` at
-   its line, and is dropped. THE SCOPE of a section is `spec` for the
+   `tests: a second ## Tests heading; a source has one Tests section` at
+   its line, and is dropped. THE SCOPE of a section is `source` for the
    head and `tests` for the Tests section; every problem below opens
    with the scope of the section it stands in, so a reader knows which
    labels it speaks of.
@@ -150,7 +150,7 @@ fits:
 4. THE TYPE LINE: a trimmed line that begins with `Type:` spelled
    exactly (a capital T, no space before the colon, no decoration) is
    a Type line, its value the rest, trimmed. In the head the first is
-   the page's; a second is the problem `spec: a second Type line; the
+   the source's; a second is the problem `source: a second Type line; the
    kind is stated once` at its line, and is dropped. In the Tests
    section each is the problem `tests: Type belongs to the head` at
    its line, and is dropped.
@@ -165,7 +165,7 @@ fits:
      for Mocks `<scope>: a second Mocks line; the mocked agents are
      stated once, add the entry to the first`, and for Copyright and
      License `<scope>: a second <Copyright|License> line; the notice is
-     stated once in the whole spec`, at this line, and the line is
+     stated once in the whole source`, at this line, and the line is
      dropped;
    - else when something follows the colon (trimmed), the block's
      entries are, for Uses, Implements and Mocks, that text split on
@@ -214,68 +214,68 @@ fits:
    prose too, and ends the run after a label.
 
 The prose of a section is its prose lines joined by newlines and
-trimmed. An `Implementation:` line is prose like any other: no page
+trimmed. An `Implementation:` line is prose like any other: no source
 declares one.
 
 ## The head
 
 After the scan, in this order:
 
-1. The page's type: the Type line's value when the head has one, one
-   of the six; any other value is the problem `spec: unknown type
+1. The source's type: the Type line's value when the head has one, one
+   of the six; any other value is the problem `source: unknown type
    "<value>" on the Type line; one of task, service, job, module,
    interface, worker` at its line. Without a Type line the type is
-   `task`. The Type line is the one home of the kind: nothing else on
-   the page, and nothing in its file's name, states it.
+   `task`. The Type line is the one home of the kind: nothing else in
+   the source, and nothing in its file's name, states it.
 2. The Uses block's entries, in order, each: empty is the problem
-   `spec: empty entry in Uses line` at its line; unrecognized is
-   `spec: unrecognized Uses entry "<value>"; a grant is an agent by
+   `source: empty entry in Uses line` at its line; unrecognized is
+   `source: unrecognized Uses entry "<value>"; a grant is an agent by
    its path with a namespace (cernanto/decision, payments/payment-retry), a
    package as npm:<name>, an api as openapi:<https url>, a server as
    mcp:<https url> or a local one as mcp:<the command that runs it>, or
    a file as file:<path>` at its line; the recognized ones are the
    grants, in order. No block, no grants.
-3. The Implements block's entries, in order, each: empty is `spec:
+3. The Implements block's entries, in order, each: empty is `source:
    empty entry in the Implements line`; an entry starting with
    `openapi:` is an OPENAPI TARGET, kept exactly as written, when its
    rest (the text after `openapi:`) matches the file grant rule or the
-   remote url rule, else the problem `spec: Implements names
+   remote url rule, else the problem `source: Implements names
    "<value>", which is not an openapi document (openapi:<a path
-   relative to the spec, from the root with a leading slash, or an
-   https url>)`; any other entry that is not an agent path is `spec:
+   relative to the source, from the root with a leading slash, or an
+   https url>)`; any other entry that is not an agent path is `source:
    Implements names "<value>", which is not an agent path or an
    openapi document (openapi:<path or https url>)`; one seen before in
-   this block is `spec: "<value>" appears more than once in the
+   this block is `source: "<value>" appears more than once in the
    Implements line`; each at its line; the rest are the implemented
    entries, in order: the interface ids and the openapi targets as
    written. No block, none.
 4. The Copyright block's entries, in order, each: empty is the problem
-   `spec: empty entry in Copyright line` at its line; the rest are
+   `source: empty entry in Copyright line` at its line; the rest are
    the copyright notices, in order, kept as written. No block, none.
-5. The License block: more than one entry is the problem `spec:
+5. The License block: more than one entry is the problem `source:
    License names more than one expression; write one SPDX expression
    (MIT OR Apache-2.0 for a choice)` at the label's line; an empty
-   entry is `spec: empty entry in License line` at its line; an entry
-   that fails the license expression rule is `spec: unrecognized
+   entry is `source: empty entry in License line` at its line; an entry
+   that fails the license expression rule is `source: unrecognized
    License "<value>"; a license is an SPDX expression: an identifier
    such as MIT or Apache-2.0, LicenseRef-<name> for terms of your own,
    combined with AND, OR, WITH and parentheses` at its line; else the
    entry is the license. No block, none.
-6. A Mocks block in the head is the problem `spec: Mocks belongs to
+6. A Mocks block in the head is the problem `source: Mocks belongs to
    the tests, inside the Tests section` at its label's line, and the
    block is dropped: the heading is what gives the word its scope.
-7. The prose is the head's prose; empty is the problem `spec has no
+7. The prose is the head's prose; empty is the problem `source has no
    prose describing the agent behavior` with no line.
 
 ## The Tests section
 
-When the page has one, after the head, in this order: an Implements
+When the source has one, after the head, in this order: an Implements
 block is the problem `tests: Implements belongs to the agent, above
 the Tests section` at its label's line; its Uses block is read as the
 head's, each problem opening with `tests`; its Copyright and License
 blocks are read as the head's, each problem opening with `tests`, and
-belong to the PAGE (a notice is the whole page's, wherever it sits:
-the end of the page, after the tests, is its usual place), except
+belong to the SOURCE (a notice is the whole source's, wherever it sits:
+the end of the source, after the tests, is its usual place), except
 that a label the head already carries is the problem `tests:
 <Copyright|License> is already stated above the Tests section; state
 it once` at the block's label line; its Mocks block's entries, in
@@ -289,31 +289,31 @@ line; the rest are the mocked ids, in order, kept as written (whether
 each names an agent the tests may replace is the plan's judgment); its
 prose is the section's prose; when the prose is empty AND the section
 carries neither a Uses block nor a Mocks block, the problem `tests
-section has no prose` at the heading's line (then the page has no
+section has no prose` at the heading's line (then the source has no
 Tests section); otherwise the Tests section is its grants, its mocked
 ids and its prose, the prose empty when the section is labels alone
-(the tests are then derived from the specification, with the listed
+(the tests are then derived from the source, with the listed
 agents replaced by mocks).
 
 ## The answer
 
-`parseSpecText` answers `{ ok: false, issues }` (every problem, each
+`parseSourceText` answers `{ ok: false, issues }` (every problem, each
 `message` with its `line` when it has one, in the order of their
 lines, the ones without a line last) when any problem was found; else
-`{ ok: true, spec }` with `uses`, `implements` (only when any entry
+`{ ok: true, source }` with `uses`, `implements` (only when any entry
 was read: the interface ids and the openapi targets as written, in
 order), `copyright` (only when any notice was read), `license` (only
 when one was read), `prose` and `tests` (only when the section
 exists: its `uses`, its `prose`, which is empty for a section of
 labels alone, and `mocks` only when any entry was read: the mocked
-ids as written, in order). `parseSpec` takes the markdown alone and
-answers the same with `type` added to the spec, the page's kind: its
+ids as written, in order). `parseSource` takes the markdown alone and
+answers the same with `type` added to the source, the source's kind: its
 Type line's, else `task`. Neither takes a kind from its caller: the
-page is the one reader's one source.
+one reader reads it in the source alone.
 
 ## The naming rules
 
-- `serviceNameOf`: the substrate's name for an agent, every character
+- `serviceNameOf`: the store's name for an agent, every character
   that is not a letter or a digit replaced by `_` (`cernanto/gateway`
   serves as `cernanto_gateway`).
 - `packageDirOf`: an id with every `/` made `-`
@@ -324,7 +324,7 @@ page is the one reader's one source.
 
 ## Tests
 
-The scan is proved on pages. A label and a `## Tests` heading inside a
+The scan is proved on sources. A label and a `## Tests` heading inside a
 fenced block grant nothing and split nothing, and the fence's lines
 are the prose's. Each near miss of a label (`uses:`, `Uses :`,
 `**Uses:**`, `Use:`, `Types:`, `Licence:`) is refused with the label
@@ -333,7 +333,7 @@ colon is prose; a heading that nearly says Tests (`## Testing`, `##
 tests`, `##Tests`) is refused with the heading meant. A second Type
 line, a second `## Tests` heading and a second label of one name in a
 section are refused at their line, the words opening with the scope.
-The kind has one home: a page's Type line, `task` without one, and a
+The kind has one home: a source's Type line, `task` without one, and a
 file name that carries a type word is an id with a dot, which the
 agent path rule refuses. The Tests section's labels are the tester's
 and the head's are the agent's, each problem opening with its scope.

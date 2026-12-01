@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 // The commands a call spawns are its own: every child process a
-// handler starts carries the call's word in its environment and, where
+// function starts carries the call's word in its environment and, where
 // the system has process groups, leads one of its own. What an attempt
 // owns is stopped when the attempt ends, whether it returned, was
-// cancelled or failed (a compile's type check, a coder's session, a
+// cancelled or failed (a compile's type check, a coding assistant's session, a
 // job's tool). What it owns is the process adapter's to say
 // (process-adapter.ts), the same rule on every system: the commands
 // that still run with what descends from them, the groups they lead,
@@ -150,7 +150,7 @@ export function installCommandOwnership(servingProcess = false): void {
         throw new CernantoError({
           kind: 'terminal',
           message:
-            'a command must belong to a running agent or job call; start it inside a handler',
+            'a command must belong to a running agent or job call; start it inside a function of the agent',
         });
       return spawn.call(this, options);
     }

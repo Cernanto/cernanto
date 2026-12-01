@@ -25,7 +25,7 @@ let lastRead = Number.NEGATIVE_INFINITY;
 let carried = 0;
 
 /** The machine's monotonic milliseconds for durations. It never reads
- * less than it did. A process brought back from an image is brought
+ * less than it did. A process brought back from a snapshot is brought
  * back under whatever clock its server has then: where that clock
  * reads less than the one it left, the count goes on from where it
  * stood, so no span counted across that moment waits for the clock to

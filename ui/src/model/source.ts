@@ -3,9 +3,9 @@
 import {
   AGENT_PATH_PATTERN,
   parsePackageRef,
-  parseSpecLabels,
+  parseSourceLabels,
 } from '@cernanto/package-format/browser';
-import type { SpecLabels } from '@cernanto/package-format/browser';
+import type { SourceLabels } from '@cernanto/package-format/browser';
 
 // A source stays one text, read in the parts the scan splits it into:
 // the labels, the agent's own text, the tests' labels and their text,
@@ -17,12 +17,12 @@ import type { SpecLabels } from '@cernanto/package-format/browser';
 // writes those lines and no other, and no label is moved. A source
 // opened and saved with nothing changed is the same bytes.
 
-export type { SpecLabels };
+export type { SourceLabels };
 
 /** The labels a source's fields write. */
 export type LabelName = 'Uses' | 'Implements' | 'Mocks' | 'Copyright' | 'License';
 /** Where a label stands: the agent's own head, or its Tests section. */
-export type Scope = 'spec' | 'tests';
+export type Scope = 'source' | 'tests';
 
 /** The six kinds of agent, each with the guide's own line of when it fits. */
 export const AGENT_TYPES: { type: string; when: string }[] = [
@@ -38,7 +38,7 @@ export const AGENT_TYPES: { type: string; when: string }[] = [
 interface Block {
   scope: Scope;
   name: LabelName | 'Type';
-  /** The first line of the block, from zero. */
+  /** Its first line, from zero. */
   from: number;
   /** The line after its last. */
   to: number;
@@ -91,7 +91,7 @@ function layoutOf(text: string): Layout {
   const lines = text.split('\n');
   const blocks: Block[] = [];
   const licenses: number[] = [];
-  let scope: Scope = 'spec';
+  let scope: Scope = 'source';
   let fence: { char: string; length: number } | undefined;
   let tests: number | undefined;
   let i = 0;
@@ -163,7 +163,7 @@ function layoutOf(text: string): Layout {
   // names a problem at, since the scan keeps none of those in a
   // section's text. The scan is the one judge of a line it refuses.
   const apart: (Apart | undefined)[] = lines.map(() => undefined);
-  for (const issue of parseSpecLabels(text).issues) {
+  for (const issue of parseSourceLabels(text).issues) {
     if (issue.line !== undefined && issue.line <= lines.length) apart[issue.line - 1] = 'label';
   }
   for (const block of blocks) {
@@ -210,7 +210,7 @@ function without(lines: string[], block: Block): string[] {
  * labels that already stand under it. */
 function headPlace(layout: Layout): number {
   const own = layout.blocks.filter(
-    (block) => block.scope === 'spec' && block.name !== 'Copyright' && block.name !== 'License',
+    (block) => block.scope === 'source' && block.name !== 'Copyright' && block.name !== 'License',
   );
   if (own.length > 0) {
     const last = own.reduce((a, b) => (b.to > a.to ? b : a));
@@ -308,7 +308,7 @@ export function setLabel(text: string, scope: Scope, name: LabelName, entries: s
  * removes the line. */
 export function setType(text: string, type: string): string {
   const layout = layoutOf(text);
-  const block = layout.blocks.find((entry) => entry.name === 'Type' && entry.scope === 'spec');
+  const block = layout.blocks.find((entry) => entry.name === 'Type' && entry.scope === 'source');
   if (type === 'task' || type === '') {
     return block === undefined ? text : without(layout.lines, block).join('\n');
   }
@@ -353,8 +353,8 @@ interface Cut {
 function cutOf(layout: Layout, scope: Scope): Cut | undefined {
   const { lines, apart } = layout;
   if (scope === 'tests' && layout.tests === undefined) return undefined;
-  const from = scope === 'spec' ? 0 : (layout.tests ?? 0) + 1;
-  const to = scope === 'spec' ? (layout.tests ?? lines.length) : lines.length;
+  const from = scope === 'source' ? 0 : (layout.tests ?? 0) + 1;
+  const to = scope === 'source' ? (layout.tests ?? lines.length) : lines.length;
   const text = (line: number): boolean => apart[line] === undefined && !blank(lines[line]);
   let first = from;
   while (first < to && !text(first)) first += 1;
@@ -375,7 +375,7 @@ function cutOf(layout: Layout, scope: Scope): Cut | undefined {
   // The labels right under the title, with the blank line after them.
   const under = first + 1;
   let below = under;
-  if (scope === 'spec' && layout.title === first) {
+  if (scope === 'source' && layout.title === first) {
     let last = -1;
     let line = first + 1;
     for (; line < to && !text(line) && apart[line] !== 'notice'; line += 1) {
@@ -500,14 +500,14 @@ export function labelLines(text: string): number[] {
 }
 
 /** What the scan reads of a source. */
-export function scanSource(text: string): SpecLabels {
-  return parseSpecLabels(text);
+export function scanSource(text: string): SourceLabels {
+  return parseSourceLabels(text);
 }
 
 /** The entries a label holds in a text, as the scan reads them. */
 export function labelEntries(text: string, scope: Scope, name: LabelName): string[] {
   const labels = scanSource(text);
-  const section = scope === 'spec' ? labels.head : labels.tests;
+  const section = scope === 'source' ? labels.head : labels.tests;
   if (section === undefined) return [];
   const held = {
     Uses: section.uses,
@@ -555,7 +555,7 @@ export function entryLead(
 }
 
 /** The kind a source states; a task when it states none. */
-export function typeOf(labels: SpecLabels): string {
+export function typeOf(labels: SourceLabels): string {
   return labels.type === undefined || labels.type === '' ? 'task' : labels.type;
 }
 

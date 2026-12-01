@@ -20,10 +20,11 @@ import { registerContract } from './contract.js';
 import { registerCompile } from './deploy/compile.js';
 import { registerBareFileForm, registerDeploy } from './deploy/deploy.js';
 import { registerDev } from './dev.js';
-import { registerInvoke } from './invoke.js';
+import { registerCall } from './call.js';
 import { registerLogin } from './login.js';
 import { registerRegistry } from './registry.js';
 import { registerRestart } from './restart.js';
+import { registerSearch } from './search.js';
 import { registerSkill } from './skill.js';
 import { registerTests } from './tests.js';
 import { registerToken } from './token.js';
@@ -158,10 +159,10 @@ const LAYOUT: Module[] = [
     },
   },
   {
-    file: 'invoke.ts',
+    file: 'call.ts',
     verbs: ['call'],
     register: (p) => {
-      registerInvoke(p);
+      registerCall(p);
     },
   },
   {
@@ -200,6 +201,13 @@ const LAYOUT: Module[] = [
     },
   },
   {
+    file: 'search.ts',
+    verbs: ['search'],
+    register: (p) => {
+      registerSearch(p);
+    },
+  },
+  {
     file: 'auth.ts',
     verbs: ['auth list', 'auth login', 'auth logout'],
     register: (p) => {
@@ -213,7 +221,6 @@ const LAYOUT: Module[] = [
       'registry logout',
       'registry whoami',
       'registry publish',
-      'registry search',
       'registry yank',
       'registry deprecate',
       'registry token create',

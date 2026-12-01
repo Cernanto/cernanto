@@ -49,7 +49,7 @@ null when none exist; the judgment answers from the context and the
 constant prompt, the model bringing its understanding of language and
 categories, and a fact the context lacks fails the call as
 inconclusive. The prompt is a constant string, every value riding the
-context, and defines what qualifies in the specification's own words,
+context, and defines what qualifies in the source's own words,
 an empty answer being legitimate where nothing qualifies; it names
 the thing judged: a judgment over a search report judges the claim
 the report is about. A question about the world belongs to
@@ -67,7 +67,7 @@ language model could answer it; this agent reads values out of
 content and writes text.
 
 THE SETTINGS, optional and last: the tune, a model and an effort as
-the vendor names them, set only when a specification asks for it on a
+the model's provider names them, set only when a source asks for it on a
 particular judgment; and for a list, `minItems` (zero or absent lets
 the list be empty) and `maxItems`, a list outside them failing as
 inconclusive.
@@ -177,7 +177,7 @@ Uses:
 - npm:jimp
 - npm:pdf-lib
 
-Every judgment runs the real vendor, so the tests ask few, small ones
+Every judgment runs the real model provider, so the tests ask few, small ones
 whose answers a machine checks exactly. The attachments the tests
 carry are drawn by the tests themselves: a PNG of a few hundred
 pixels showing the digits 42 in a large font on white, and a one-page

@@ -1,27 +1,27 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
 
-// The block, `cernanto-agent`: one command that takes a package and
+// `cernanto-agent`: one command that takes a package and
 // runs it, in one process. It finds its folder under the plane's root
-// by the root's convention and the generation's name, materializes the
+// by the root's convention and the version's name, materializes the
 // package into the folder when the folder is not current for it (the
 // package read, the glue written, `npm ci` from the lock, the runtime
 // linked), imports the served definition from the folder and serves,
 // until it is told to stop. A materialize that fails is a boot that
 // fails: loud, in the copy's error stream.
 //
-//   cernanto-agent <generation> <copy> <attempt>   a copy on a plane; the record names the rest
+//   cernanto-agent <version> <copy> <attempt>   a copy on a plane; the record names the rest
 //   cernanto-agent cernanto/host                   the host job, by the release's own package of it
 //   cernanto-agent --detach <what to run>          the same, started as its own process
-//   cernanto-agent --prepare <generation> <copy>   the folder laid out for a CRIU restore
+//   cernanto-agent --prepare <version> <copy>   the folder laid out for a CRIU restore
 //   cernanto-agent --stop [--grace <ms>]           the host's stop word: its host job stops every copy here, in order
 //
-// The block decides by itself what nobody is handed: the plane's
-// place, the root (by where the block is installed), its
-// release (four folders over its own folder, by the path it was invoked
+// `cernanto-agent` decides by itself what nobody is handed: the plane's
+// place, the root (by where `cernanto-agent` is installed), its
+// release (four folders over its own folder, by the path it was started
 // by), its folder. The host job, `cernanto-agent cernanto/host`, is the
 // process a server's unit and a laptop's `cernanto dev` run, and the
-// one agent the block runs with no record to name it: the block places
+// one agent `cernanto-agent` runs with no record to name it: `cernanto-agent` places
 // its record and rings its `serve` itself, with the host named, for the
 // life of the host, and the host job starts every other copy from the
 // records, the controller among them.
@@ -75,9 +75,9 @@ import {
 } from '@cernanto/runtime-lib/serve';
 
 import { rootsAloneFolder } from '../agent-user.js';
-import { parseGenerationFacts } from '../generation.js';
-import type { DerivedFacts, GenerationFacts } from '../generation.js';
-import { materializeGeneration } from '../materialize/generation.js';
+import { parseVersionFacts } from '../version.js';
+import type { DerivedFacts, VersionFacts } from '../version.js';
+import { materializeVersion } from '../materialize/version.js';
 import { stampsOf } from '../materialize/materialize-package.js';
 import { blobDigestOf, releaseVersionOf } from '../materialize/platform.js';
 import { releasePackages } from '../materialize/release-packages.js';
@@ -96,18 +96,18 @@ import {
   spawnDetached,
   issueGrant,
 } from './launch.js';
-import { errorFileOf, generationFolder, machineFacts, wordFileOf } from './place.js';
+import { errorFileOf, versionFolder, machineFacts, wordFileOf } from './place.js';
 import { postWord, stopCopies, stopHostJob } from './stop.js';
 import type { MachineFacts } from './place.js';
 
 type ServeAgent = typeof import('@cernanto/runtime-lib/serve').serveAgent;
-type OpenSubstrate = typeof import('@cernanto/runtime-lib/serve').openSubstrate;
-type Invoke = typeof import('@cernanto/runtime-lib').invoke;
+type OpenStore = typeof import('@cernanto/runtime-lib/serve').openStore;
+type CallNamed = typeof import('@cernanto/runtime-lib').call;
 
 const execute = promisify(execFile);
 
-/** How long a copy asks the plane again before it gives up: a
- * rebooted cluster waits for its peers. */
+/** How long a copy asks the plane again before it gives up: the
+ * servers of a plane that rebooted wait for one another. */
 const PLANE_PATIENCE_MS = 600_000;
 /** One ask of the plane, and the pause between asks. */
 const ASK_PATIENCE_MS = 20_000;
@@ -125,7 +125,7 @@ const LAUNCH_WORD = 'CERNANTO_PROCESS_GROUP_NONCE';
  * a reason that is not the host's end. */
 const RING_PAUSE_MS = 5_000;
 
-/** How long a materialize may run before the block gives up on it. */
+/** How long a materialize may run before `cernanto-agent` gives up on it. */
 const MATERIALIZE_PATIENCE_MS = 300_000;
 
 /** How long the second copy of a folder waits for the first one's
@@ -133,7 +133,7 @@ const MATERIALIZE_PATIENCE_MS = 300_000;
 const LOCK_PATIENCE_MS = 300_000;
 
 /** The release this program lies in: four folders over its own
- * folder, by the path it was invoked by (an installed release reaches
+ * folder, by the path it was started by (an installed release reaches
  * the file through links, and the real file lies outside it). */
 export function ownRelease(): string {
   const program = process.argv[1];
@@ -194,11 +194,11 @@ async function within<T>(what: string, ms: number, pending: Promise<T>): Promise
  * Another materialize writes other glue, so its identity is part of the
  * mark. */
 interface MaterializedMark {
-  artifact: string;
+  digest: string;
   composition: Record<string, string>;
   materializer: string;
   derived?: DerivedFacts | undefined;
-  /** The machine as the block knows it, for the agent in the folder:
+  /** The machine as `cernanto-agent` knows it, for the agent in the folder:
    * the host's name (the machine's, or the name a proof gave its
    * plane) and the settings a proof's plane starts with. An agent may
    * read no environment, no `/proc` file and
@@ -219,13 +219,13 @@ interface MaterializedMark {
          * the files' root, or `dynamodb://<region>/<table>?bucket=<b>`
          * for a plane on the cloud store, which the documents and
          * objects implementors read for their own clients. */
-        substrate?: string | undefined;
-        /** The release this process runs from: its folder, as the block
+        store?: string | undefined;
+        /** The release this process runs from: its folder, as `cernanto-agent`
          * reads its own by its program's path, and the version it runs
          * as. An agent that works with the installation (the compiler,
-         * the controller, the warehouse) learns it here. */
+         * the controller, the packages agent) learns it here. */
         release: { folder: string; version: string };
-        /** The folder of the node the block runs on, which is the node
+        /** The folder of the node `cernanto-agent` runs on, which is the node
          * of every copy it starts. */
         node: string;
         /** The settings a plane's starter named in its machine file,
@@ -250,7 +250,7 @@ function machineOfMark(
     id: machine.id,
     root: machine.root,
     plane: planeFolderOf(machine),
-    substrate: machine.substrate,
+    store: machine.store,
     release: { folder: release, version: releaseVersionOf(release) },
     node: dirname(process.execPath),
     settings: machine.settings,
@@ -262,9 +262,7 @@ function machineOfMark(
 /** The folder the plane's files live under: the place the machine
  * names when it is a `file:` url, the root otherwise. */
 function planeFolderOf(machine: MachineFacts): string {
-  return machine.substrate.startsWith('file:')
-    ? fileURLToPath(new URL(machine.substrate))
-    : machine.root;
+  return machine.store.startsWith('file:') ? fileURLToPath(new URL(machine.store)) : machine.root;
 }
 
 function writeMark(folder: string, mark: MaterializedMark): void {
@@ -296,31 +294,31 @@ function laidOut(folder: string): boolean {
 
 function currentMark(
   folder: string,
-  facts: GenerationFacts,
+  facts: VersionFacts,
   materializer: string,
   release: string,
 ): MaterializedMark | undefined {
   const mark = readMark(folder);
   if (mark === undefined || !laidOut(folder)) return undefined;
   if (mark.materializer !== materializer) return undefined;
-  // A generation that boots from the release is current while its
+  // A version that boots from the release is current while its
   // folder holds the release's package for it: a package compiled anew
   // in a release that keeps its place (the tree a laptop's plane runs)
   // is laid out again at the next start, and a folder laid out for an
   // agent the release carries no package of stands as it is.
-  if (facts.artifact === undefined) {
+  if (facts.digest === undefined) {
     if (mark.derived === undefined) return undefined;
     const held = releasePackages(release).get(facts.agentId);
-    return held === undefined || mark.derived.artifact === blobDigestOf(held) ? mark : undefined;
+    return held === undefined || mark.derived.digest === blobDigestOf(held) ? mark : undefined;
   }
-  return mark.artifact === facts.artifact &&
+  return mark.digest === facts.digest &&
     JSON.stringify(mark.composition) === JSON.stringify(facts.composition ?? {})
     ? mark
     : undefined;
 }
 
-/** Materializes the generation's folder when it is not current for the
- * facts, under the folder's lock: two copies of one generation on one
+/** Materializes the version's folder when it is not current for the
+ * facts, under the folder's lock: two copies of one version on one
  * host share the folder and would materialize at once; the first
  * writes, the second waits for the mark. Answers the mark. The
  * privileged copy materializes from the release's own closures, never
@@ -346,7 +344,7 @@ export async function ensureMaterialized(options: {
   release: string;
   machine: MachineFacts;
   folder: string;
-  facts: GenerationFacts;
+  facts: VersionFacts;
   keepsPrivileges: boolean;
 }): Promise<MaterializedMark> {
   const { release, machine, folder, facts } = options;
@@ -373,7 +371,7 @@ export async function ensureMaterialized(options: {
     }
     return standing;
   }
-  // The process that runs the generation makes its folder: a copy under
+  // The process that runs the version makes its folder: a copy under
   // the drop its own in the agents' root, the privileged copy its own in
   // the host job's home.
   mkdirSync(folder, { recursive: true, mode: 0o700 });
@@ -404,7 +402,7 @@ export async function ensureMaterialized(options: {
       await pause(500);
     }
   }
-  // The lock came free because another copy of this generation laid the
+  // The lock came free because another copy of this version laid the
   // folder out while this one waited: its mark stands and is this
   // copy's too. Laying the folder out again would write the agent's
   // empty module table over the finished one and leave a copy that
@@ -426,9 +424,9 @@ export async function ensureMaterialized(options: {
     const derived = await within(
       `the materialize of ${facts.agentId}`,
       MATERIALIZE_PATIENCE_MS,
-      materializeGeneration({
+      materializeVersion({
         facts,
-        substrateUrl: machine.substrate,
+        storeUrl: machine.store,
         ...(machine.address === undefined ? {} : { callAddress: machine.address }),
         releaseDir: release,
         workingDir: folder,
@@ -443,7 +441,7 @@ export async function ensureMaterialized(options: {
       throw error;
     });
     const mark: MaterializedMark = {
-      artifact: facts.artifact ?? derived?.artifact ?? '',
+      digest: facts.digest ?? derived?.digest ?? '',
       composition: facts.composition ?? derived?.composition ?? {},
       materializer,
       ...(derived === undefined ? {} : { derived }),
@@ -456,7 +454,7 @@ export async function ensureMaterialized(options: {
   }
 }
 
-/** The one agent the block runs by its id: the host job. Every other
+/** The one agent `cernanto-agent` runs by its id: the host job. Every other
  * agent is a copy on the plane, started from its record. Refuses
  * another id in words. */
 export function hostJobAlone(agentId: string): void {
@@ -467,37 +465,37 @@ export function hostJobAlone(agentId: string): void {
 }
 
 /** The facts of the host job's copy: the release's own package of it on
- * the port the seam names, the type the package's, no artifact (the
+ * the port the seam names, the type the package's, no digest (the
  * materialize derives it from the release). */
-export function hostJobFacts(release: string): GenerationFacts {
+export function hostJobFacts(release: string): VersionFacts {
   const held = releasePackages(release).get(HOST_AGENT);
   if (held === undefined) throw new Error(`the release carries no package for ${HOST_AGENT}`);
   const type = held.pkg.manifest.type;
   if (type !== 'service' && type !== 'task' && type !== 'job' && type !== 'worker')
     throw new Error(`${HOST_AGENT} is a ${type}, which no launch runs`);
-  return parseGenerationFacts({ agentId: HOST_AGENT, port: HOST_PORT, gen: 1, type });
+  return parseVersionFacts({ agentId: HOST_AGENT, port: HOST_PORT, version: 1, type });
 }
 
-/** The facts the block serves under: its own, and, where they name no
- * artifact, what the materialize derived into the mark. */
-function servedFacts(facts: GenerationFacts, mark: MaterializedMark): GenerationFacts {
-  return facts.artifact !== undefined || mark.derived === undefined
+/** The facts `cernanto-agent` serves under: its own, and, where they name no
+ * package, what the materialize derived into the mark. */
+function servedFacts(facts: VersionFacts, mark: MaterializedMark): VersionFacts {
+  return facts.digest !== undefined || mark.derived === undefined
     ? facts
     : { ...facts, ...mark.derived };
 }
 
-/** The folder a generation's copies boot from: the release's host job,
+/** The folder a version's copies boot from: the release's host job,
  * run with the launcher's privileges kept, in its own home; every
- * other generation in the plane's root, the agents' user's. */
-function folderOf(machine: MachineFacts, release: string, facts: GenerationFacts): string {
+ * other version in the plane's root, the agents' user's. */
+function folderOf(machine: MachineFacts, release: string, facts: VersionFacts): string {
   const home = asRoot() && privileged(release, facts) ? machine.home : machine.root;
-  return generationFolder(home, facts.agentId, facts.port);
+  return versionFolder(home, facts.agentId, facts.port);
 }
 
 /** Refuses to run an agent's code as root: the launcher drops to the
- * plane's user before the block ever runs, and a block started as root
+ * plane's user before `cernanto-agent` ever runs, and one started as root
  * by hand would run an author's packages with every capability. */
-function refuseRoot(facts: GenerationFacts, release: string): void {
+function refuseRoot(facts: VersionFacts, release: string): void {
   if (asRoot() && !privileged(release, facts))
     throw new Error(
       `${facts.agentId} is not run as root: start it as the plane's user (the launcher does, through its drop)`,
@@ -505,13 +503,13 @@ function refuseRoot(facts: GenerationFacts, release: string): void {
 }
 
 /** Serves the materialized folder: the runtime resolved through the
- * artifact's node_modules so the process-wide seams are the instances
- * the agents see, the facts handed first, the substrate open before the
+ * package's node_modules so the process-wide seams are the instances
+ * the agents see, the facts handed first, the store open before the
  * agent's code loads, the definition imported, the kernel in charge. */
 async function serve(options: {
   machine: MachineFacts;
   folder: string;
-  facts: GenerationFacts;
+  facts: VersionFacts;
   copy: number;
   attempt: string | undefined;
   placement: Holding | undefined;
@@ -520,8 +518,8 @@ async function serve(options: {
    * a resume holds the copy's record to it, as the boot did. */
   hostNow: () => string;
   /** What to run beside the served agent once it serves, handed the
-   * runtime's own `invoke`: the host job's ring. */
-  beside?: (invoke: Invoke) => void;
+   * runtime's own `call`: the host job's ring. */
+  beside?: (callNamed: CallNamed) => void;
   /** The release's own agents, the ids of the release's packages, read
    * off the release for every launch: the traces charge by them and
    * read by them an agent its launch names no setting for, and no
@@ -529,13 +527,13 @@ async function serve(options: {
   releaseAgents?: readonly string[];
 }): Promise<void> {
   const { machine, folder, facts, copy, attempt, placement } = options;
-  // A copy runs in its generation's folder: the agent reads its root
-  // and the block's mark from its working folder, and whoever started
+  // A copy runs in its version's folder: the agent reads its root
+  // and `cernanto-agent`'s mark from its working folder, and whoever started
   // this process (a unit, the dev verb, a proof) may have started it
   // from anywhere.
   process.chdir(folder);
   // A rejection nobody awaits must not take the whole process down: a
-  // generation serves many calls at once, and node's default
+  // version serves many calls at once, and node's default
   // exits on the first unobserved rejection. The rejection is logged in
   // full; the call it belonged to already answered or failed on
   // its own path.
@@ -545,33 +543,33 @@ async function serve(options: {
     );
   });
   const agentDir = join(folder, 'work', 'agent');
-  const requireFromArtifact = createRequire(join(agentDir, 'package.json'));
-  const runtimeUrl = pathToFileURL(requireFromArtifact.resolve('@cernanto/runtime-lib/serve')).href;
+  const requireFromPackage = createRequire(join(agentDir, 'package.json'));
+  const runtimeUrl = pathToFileURL(requireFromPackage.resolve('@cernanto/runtime-lib/serve')).href;
   const runtime = (await import(runtimeUrl)) as {
     serveAgent: ServeAgent;
-    openSubstrate: OpenSubstrate;
+    openStore: OpenStore;
     setProcessFacts: (facts: ProcessFacts) => void;
     installCommandOwnership: (serving: boolean) => void;
     installTransparentGlobals: () => void;
     installListenerObserver: () => void;
     learnPortSharing: () => Promise<void>;
   };
-  // The command line stays as the table shows it: the host job reads the
-  // block's program off it for the release, and a title would hide it.
+  // The command line stays as the table shows it: the host job reads
+  // `cernanto-agent`'s program off it for the release, and a title would hide it.
   // The facts come first: a module-scope call at an agent's load finds
-  // the substrate named.
+  // the store named.
   // The launch's nonce in this copy's environment: the kernel hands it
   // to every command the copy runs, and whoever ends the copy ends the
   // groups that carry it.
   process.env[LAUNCH_WORD] = attempt ?? freshAttempt();
   runtime.setProcessFacts({
-    substrateUrl: machine.substrate,
+    storeUrl: machine.store,
     // The copy's call server binds the host's address on a server (the
     // machine file's), the loopback on a laptop.
     ...(machine.address === undefined ? {} : { callAddress: machine.address }),
     agentId: facts.agentId,
-    generationPort: facts.port,
-    ...(facts.artifact === undefined ? {} : { artifact: facts.artifact }),
+    versionPort: facts.port,
+    ...(facts.digest === undefined ? {} : { digest: facts.digest }),
     ...(facts.composition === undefined ? {} : { composition: facts.composition }),
     ...(facts.slots === undefined ? {} : { slots: facts.slots }),
     copy,
@@ -614,27 +612,27 @@ async function serve(options: {
   // loads (kernel/listeners.ts): a server opened at the agent's load is
   // a listener too.
   runtime.installListenerObserver();
-  // Whether two generations may share a fixed port here is learned
+  // Whether two versions may share a fixed port here is learned
   // before the agent's code can open a listener.
   await runtime.learnPortSharing();
-  // The substrate is open before the agent's code loads: a module-scope
+  // The store is open before the agent's code loads: a module-scope
   // call at its load finds it open.
-  await within('the plane', PLANE_PATIENCE_MS, runtime.openSubstrate());
-  // Generated artifacts wire their definition in dist/main.js (the
-  // compiler-emitted entry); staged and hand-built artifacts export it
+  await within('the plane', PLANE_PATIENCE_MS, runtime.openStore());
+  // Generated packages wire their definition in dist/main.js (the
+  // compiler-emitted entry); staged and hand-built packages export it
   // from dist/index.js.
   const entryFile = existsSync(join(agentDir, 'dist', 'main.js')) ? 'main.js' : 'index.js';
   const moduleUrl = pathToFileURL(join(agentDir, 'dist', entryFile)).href;
   const loaded = (await import(moduleUrl)) as { agent?: Definition };
   if (loaded.agent === undefined)
-    throw new Error(`artifact exports no agent definition: ${facts.agentId}`);
+    throw new Error(`the package exports no agent definition: ${facts.agentId}`);
   // What runs beside the agent (the host job's ring) calls through the
   // runtime the agent itself is served by, so the call rides this
   // process's connection and lands in this copy's own lane.
   if (options.beside !== undefined) {
-    const languageUrl = pathToFileURL(requireFromArtifact.resolve('@cernanto/runtime-lib')).href;
-    const language = (await import(languageUrl)) as { invoke: Invoke };
-    options.beside(language.invoke);
+    const languageUrl = pathToFileURL(requireFromPackage.resolve('@cernanto/runtime-lib')).href;
+    const language = (await import(languageUrl)) as { call: CallNamed };
+    options.beside(language.call);
   }
   // A process the plane runs writes its traces into the store under its
   // life, says it serves in its entry on the plane, and starts a
@@ -642,7 +640,7 @@ async function serve(options: {
   // none: its one call lasts as long as the machine runs, so what it
   // says goes to its log, which is its record.
   await runtime.serveAgent(loaded.agent, {
-    ...(facts.agentId === HOST_AGENT ? {} : { traces: 'substrate' as const }),
+    ...(facts.agentId === HOST_AGENT ? {} : { traces: 'store' as const }),
     workingDir: folder,
     holding: options.readAgain,
     hostNow: options.hostNow,
@@ -650,27 +648,26 @@ async function serve(options: {
   });
 }
 
-/** Runs a copy of a generation on the plane: its record names the rest. */
-export async function runCopy(generation: number, copy: number, attempt: string): Promise<void> {
+/** Runs a copy of a version on the plane: its record names the rest. */
+export async function runCopy(version: number, copy: number, attempt: string): Promise<void> {
   const release = ownRelease();
   const machine = machineFacts(release);
-  const place = (): Promise<Holding | undefined> =>
-    readHolding(machine.substrate, generation, copy);
+  const place = (): Promise<Holding | undefined> => readHolding(machine.store, version, copy);
   const placement = await askingAgain('the plane', PLANE_PATIENCE_MS, () => place());
   if (placement === undefined)
     throw new Error(
-      `no slot record stands for ${String(generation)}/${String(copy)}: this copy has no place on the plane`,
+      `no slot record stands for ${String(version)}/${String(copy)}: this copy has no place on the plane`,
     );
-  const facts = parseGenerationFacts(placement.record['launch']);
-  if (facts.port !== generation)
+  const facts = parseVersionFacts(placement.record['launch']);
+  if (facts.port !== version)
     throw new Error(
-      `the slot record of ${String(generation)} carries the facts of generation ${String(facts.port)}`,
+      `the slot record of ${String(version)} carries the facts of version ${String(facts.port)}`,
     );
   // The record must name this host: a launcher that stalled past the
   // slot's move would otherwise serve another host's copy from here.
   if (placement.holder.host !== machine.id)
     throw new Error(
-      `the slot ${String(generation)}/${String(copy)} is ${placement.holder.host}'s now, not this host's (${machine.id}); this copy does not serve`,
+      `the slot ${String(version)}/${String(copy)} is ${placement.holder.host}'s now, not this host's (${machine.id}); this copy does not serve`,
     );
   // The attempt the launcher handed this copy against the record's: a
   // child that stalled past its launcher's replacement finds the newer
@@ -678,7 +675,7 @@ export async function runCopy(generation: number, copy: number, attempt: string)
   const launched = placement.process?.attempt;
   if (launched !== undefined && launched !== attempt && placement.process?.restores !== attempt)
     throw new Error(
-      `the slot ${String(generation)}/${String(copy)} runs the attempt ${launched} now, not this copy's ${attempt}; this copy does not serve`,
+      `the slot ${String(version)}/${String(copy)} runs the attempt ${launched} now, not this copy's ${attempt}; this copy does not serve`,
     );
   refuseRoot(facts, release);
   const folder = folderOf(machine, release, facts);
@@ -706,7 +703,7 @@ export async function runCopy(generation: number, copy: number, attempt: string)
 /** Runs the host job, the release's own package of it, which a server's
  * unit and a laptop's `cernanto dev` start and which serves for the
  * life of the host. The copy places itself: a record of its own at the
- * lowest free copy index of its generation, this process as its
+ * lowest free copy index of its version, this process as its
  * process, taken over from a host job that left (whose process is
  * fenced by the attempt if it still runs). */
 export async function runHostJob(): Promise<void> {
@@ -726,7 +723,7 @@ export async function runHostJob(): Promise<void> {
   // its record and its host's word, never the beat it writes.
   const own = (found: Holding): Holding => ({ ...found, holder: { ...found.holder, beats: true } });
   const place = async (): Promise<Holding | undefined> => {
-    const found = await readHolding(machine.substrate, facts.port, copy).catch(() => undefined);
+    const found = await readHolding(machine.store, facts.port, copy).catch(() => undefined);
     return found === undefined ? undefined : own(found);
   };
   await serve({
@@ -738,7 +735,7 @@ export async function runHostJob(): Promise<void> {
     placement: own(placement),
     readAgain: place,
     hostNow: () => machineFacts(release).id,
-    beside: (invoke: Invoke) => void ringServe(invoke, machine),
+    beside: (callNamed: CallNamed) => void ringServe(callNamed, machine),
     releaseAgents: [...releasePackages(release).keys()].sort(),
   });
 }
@@ -749,14 +746,14 @@ export async function runHostJob(): Promise<void> {
  * host's stop word obeyed) or `upgraded` (the host ends for its unit to
  * start it again under the highest release installed), on which this
  * process exits. The call rides the plane like any call. */
-async function ringServe(invoke: Invoke, machine: MachineFacts): Promise<void> {
+async function ringServe(callNamed: CallNamed, machine: MachineFacts): Promise<void> {
   const started = wallElapsedMs();
-  const { agentId, handler } = SEAM.host.serve;
+  const { agentId, function: functionName } = SEAM.host.serve;
   const sends: SendsOf<typeof SEAM.host.serve> = {};
   for (;;) {
     let ended: string;
     try {
-      const answer = (await invoke(agentId, handler, sends, { host: machine.id })) as {
+      const answer = (await callNamed(agentId, functionName, sends, { host: machine.id })) as {
         result?: Partial<ReadsOf<typeof SEAM.host.serve>> | null;
       };
       ended = typeof answer.result?.ended === 'string' ? answer.result.ended : 'answered';
@@ -806,7 +803,7 @@ async function sayStop(
   cut: AbortSignal,
 ): Promise<void> {
   const { key, record } = copy;
-  await updateRecord(machine.substrate, key, (current) =>
+  await updateRecord(machine.store, key, (current) =>
     current === undefined
       ? undefined
       : { ...current, stop: { attempt: record.process?.attempt, at: Date.now() } },
@@ -855,9 +852,9 @@ async function sayStop(
 export async function stopHost(graceMs: number): Promise<void> {
   const release = ownRelease();
   const machine = machineFacts(release);
-  setProcessFacts({ ...processFacts(), substrateUrl: machine.substrate });
+  setProcessFacts({ ...processFacts(), storeUrl: machine.store });
   const all = await askingAgain('the plane', WORD_PATIENCE_MS, () =>
-    copiesOnHost(machine.substrate, machine.id),
+    copiesOnHost(machine.store, machine.id),
   );
   const hostJobs = all
     .filter(({ record }) => agentOfCopy(record) === HOST_AGENT)
@@ -882,7 +879,7 @@ export async function stopHost(graceMs: number): Promise<void> {
       say,
     });
   // The copies, read again now that no host job writes their records.
-  const copies = (await copiesOnHost(machine.substrate, machine.id)).flatMap(({ key, record }) => {
+  const copies = (await copiesOnHost(machine.store, machine.id)).flatMap(({ key, record }) => {
     const read = agentOfCopy(record) === HOST_AGENT ? undefined : recordedOf(record);
     return read === undefined ? [] : [{ key, record, ...read }];
   });
@@ -904,24 +901,24 @@ export async function detach(words: string[]): Promise<void> {
   if (second !== undefined) {
     // A copy on a plane: the attempt reserved on the record before the
     // spawn, the pid with its identity written after.
-    const generation = Number(first);
+    const version = Number(first);
     const copy = Number(second);
-    if (!Number.isSafeInteger(generation) || generation < 1 || !Number.isSafeInteger(copy))
-      throw new Error(`--detach takes <generation> <copy>, or ${HOST_AGENT}`);
+    if (!Number.isSafeInteger(version) || version < 1 || !Number.isSafeInteger(copy))
+      throw new Error(`--detach takes <version> <copy>, or ${HOST_AGENT}`);
     const placement = await askingAgain('the plane', PLANE_PATIENCE_MS, () =>
-      readHolding(machine.substrate, generation, copy),
+      readHolding(machine.store, version, copy),
     );
     if (placement === undefined)
       throw new Error(
-        `no slot record stands for ${String(generation)}/${String(copy)}: this copy has no place on the plane`,
+        `no slot record stands for ${String(version)}/${String(copy)}: this copy has no place on the plane`,
       );
-    const facts = parseGenerationFacts(placement.record['launch']);
+    const facts = parseVersionFacts(placement.record['launch']);
     const folder = folderOf(machine, release, facts);
     const attempt = freshAttempt();
-    const launch = await issueGrant(machine.substrate, facts.agentId, generation, copy, facts.life);
+    const launch = await issueGrant(machine.store, facts.agentId, version, copy, facts.life);
     await reserveAttempt(
-      machine.substrate,
-      generation,
+      machine.store,
+      version,
       copy,
       attempt,
       { host: machine.id, epoch: placement.holder.epoch },
@@ -934,18 +931,18 @@ export async function detach(words: string[]): Promise<void> {
       facts,
       slot: { copy, attempt },
       folder,
-      words: [String(generation), String(copy), attempt],
+      words: [String(version), String(copy), attempt],
     });
     // The pid first, by itself: the start identity is read off the
     // system's table, which takes seconds where a tool is asked for it
     // and many copies start together, and a record that named this
     // attempt with no pid meanwhile would be launched again beside the
     // copy that runs.
-    await recordProcess(machine.substrate, generation, copy, attempt, { pid });
+    await recordProcess(machine.store, version, copy, attempt, { pid });
     const identity = await identityOf(pid);
-    await recordProcess(machine.substrate, generation, copy, attempt, { pid, ...identity });
+    await recordProcess(machine.store, version, copy, attempt, { pid, ...identity });
     say(
-      `started ${facts.agentId} ${String(generation)}/${String(copy)} as pid ${String(pid)} under the attempt ${attempt}`,
+      `started ${facts.agentId} ${String(version)}/${String(copy)} as pid ${String(pid)} under the attempt ${attempt}`,
     );
     return;
   }
@@ -958,18 +955,18 @@ export async function detach(words: string[]): Promise<void> {
   say(`started ${facts.agentId} as pid ${String(pid)}`);
 }
 
-/** Lays a generation's folder out for a CRIU restore and reserves the
- * restore's attempt, naming the life the image holds; runs nothing. As
+/** Lays a version's folder out for a CRIU restore and reserves the
+ * restore's attempt, naming the life the snapshot holds; runs nothing. As
  * root, the same under the drop, since the materialize runs the
  * closure's install scripts. */
-export async function prepare(generation: number, copy: number): Promise<void> {
+export async function prepare(version: number, copy: number): Promise<void> {
   const release = ownRelease();
   const machine = machineFacts(release);
   if (asRoot()) {
     const rule = machineRule(machine.root);
     const command = commandLineOf(
       'dropped',
-      [process.execPath, join(release, AGENT_BIN), '--prepare', String(generation), String(copy)],
+      [process.execPath, join(release, AGENT_BIN), '--prepare', String(version), String(copy)],
       rule,
     );
     await execute(command.file, command.args, {
@@ -992,19 +989,19 @@ export async function prepare(generation: number, copy: number): Promise<void> {
     return;
   }
   const placement = await askingAgain('the plane', PLANE_PATIENCE_MS, () =>
-    readHolding(machine.substrate, generation, copy),
+    readHolding(machine.store, version, copy),
   );
   if (placement === undefined)
     throw new Error(
-      `no slot record stands for ${String(generation)}/${String(copy)}: this copy has no place on the plane`,
+      `no slot record stands for ${String(version)}/${String(copy)}: this copy has no place on the plane`,
     );
-  const facts = parseGenerationFacts(placement.record['launch']);
-  const folder = generationFolder(machine.root, facts.agentId, facts.port);
+  const facts = parseVersionFacts(placement.record['launch']);
+  const folder = versionFolder(machine.root, facts.agentId, facts.port);
   const attempt = freshAttempt();
-  const launch = await issueGrant(machine.substrate, facts.agentId, generation, copy, facts.life);
+  const launch = await issueGrant(machine.store, facts.agentId, version, copy, facts.life);
   await reserveAttempt(
-    machine.substrate,
-    generation,
+    machine.store,
+    version,
     copy,
     attempt,
     { host: machine.id, epoch: placement.holder.epoch },
@@ -1018,20 +1015,20 @@ export async function prepare(generation: number, copy: number): Promise<void> {
   mkdirSync(dirname(errorFile), { recursive: true, mode: 0o700 });
   closeSync(openSync(errorFile, 'a', 0o600));
   // The address this host's copies bind: a tree restored here came from
-  // an image taken elsewhere, and takes the address at its resume.
+  // a snapshot taken elsewhere, and takes the address at its resume.
   if (machine.address !== undefined)
     writeFileSync(join(folder, wordFileOf(copy, 'address')), `${machine.address}\n`, {
       mode: 0o600,
     });
   say(
-    `prepared ${facts.agentId} ${String(generation)}/${String(copy)} at ${folder} under the attempt ${attempt}`,
+    `prepared ${facts.agentId} ${String(version)}/${String(copy)} at ${folder} under the attempt ${attempt}`,
   );
 }
 
 /** The release's own agents read the plane's secrets (the operator
  * token among them) from their working folder: the folder is made when
  * it is not yet, so a token written later is read, and linked into the
- * generation's folder. */
+ * version's folder. */
 function linkSecrets(
   release: string,
   machine: MachineFacts,

@@ -9,7 +9,7 @@ export type ClientOptions = {
 export type AgentCallRecord = {
     kind: 'agent-call';
     target: string;
-    handler: string;
+    function: string;
     args?: unknown;
     result?: unknown;
     error?: string;
@@ -39,11 +39,11 @@ export type AgentCallRecord = {
 };
 
 /**
- * Deployed agents depend on the one being removed: nothing was removed, and the dependents are named beside the error.
+ * Deployed agents depend on the one being removed: nothing was removed, and the consumers are named beside the error.
  */
 export type AgentDeleteConflict = {
     error: ErrorEnvelope;
-    dependents: Array<string>;
+    consumers: Array<string>;
 };
 
 /**
@@ -55,32 +55,32 @@ export type AgentDeleteResult = {
      */
     removed?: string;
     /**
-     * How many rows the fleet still carries.
+     * How many entries the agents record still carries.
      */
-    fleet?: number;
+    remaining?: number;
     /**
-     * The rows whose uses name the agent.
+     * The agents whose uses name the agent.
      */
-    dependents: Array<string>;
+    consumers: Array<string>;
 };
 
 /**
- * One fleet row as shipped.
+ * One agent's entry as shipped.
  */
-export type AgentRow = FleetAgentRowWire;
+export type AgentEntry = ShipEntryWire;
 
 /**
- * The fleet's agents, generations and judgments.
+ * The plane's agents, versions and judgments.
  */
 export type AgentsResult = {
     /**
-     * One row per fleet row, as shipped.
+     * One entry per agent, as shipped.
      */
-    agents: Array<AgentRow>;
+    agents: Array<AgentEntry>;
     /**
-     * One row per generation.
+     * One summary per version.
      */
-    generations: Array<GenerationRow>;
+    versions: Array<VersionSummary>;
     /**
      * The document's judgments.
      */
@@ -151,14 +151,14 @@ export type UpgradeRequest = {
     /**
      * A release name: letters, digits, dots, dashes and underscores, a letter or digit first.
      */
-    version: string;
+    release: string;
 };
 
 /**
  * The release pointer as written.
  */
 export type UpgradeResult = {
-    version: string;
+    release: string;
 };
 
 /**
@@ -170,8 +170,8 @@ export type DrainHostResult = {
 
 export type BeginRecord = {
     kind: 'begin';
-    of: 'handler' | 'step' | 'call';
-    handler?: string;
+    of: 'function' | 'step' | 'call';
+    function?: string;
     target?: string;
     linked?: boolean;
     label?: string;
@@ -224,17 +224,17 @@ export type CompileAgentReport = {
     amendedFrom?: string;
     detail?: string;
     /**
-     * The packed artifact's digest in the plane store, when the compile packed it: every shipped service, and every seeded agent, modules included.
+     * The digest of the packed package in the plane store, when the compile packed it: every shipped service, and every seeded agent, modules included.
      */
-    artifact?: string;
+    digest?: string;
     /**
-     * The .cern package of the agent in the plane store: the bytes the client writes back beside the spec.
+     * The .cern package of the agent in the plane store: the bytes the client writes back beside the source.
      */
     package?: string;
 };
 
 /**
- * One finding from the spec gates, on the wire.
+ * One finding from the source gates, on the wire.
  */
 export type CompileIssue = {
     code: string;
@@ -288,10 +288,10 @@ export type CompileStepRecord = {
     waitingFor?: Array<string>;
     tests?: 'reused' | 'updated';
     /**
-     * On an agent's end step: the digest of the stamped package the client writes beside the spec, stored the moment the agent ended.
+     * On an agent's end step: the digest of the stamped package the client writes beside the source, stored the moment the agent ended.
      */
     package?: string;
-    spend?: {
+    usage?: {
         inputTokens?: number;
         outputTokens?: number;
         costUsd?: number;
@@ -316,7 +316,7 @@ export type CancelResponse = {
 };
 
 /**
- * One judgment on the fleet.
+ * One judgment on the plane.
  */
 export type Condition = {
     /**
@@ -354,7 +354,7 @@ export type AgentAccount = {
      */
     agent: string;
     /**
-     * The account's name: the one the agent's spec gave it, else the provider's word.
+     * The account's name: the one the agent's source gave it, else the provider's word.
      */
     name: string;
     /**
@@ -464,12 +464,12 @@ export type AuthLoggedOut = {
 };
 
 /**
- * One agent, whole: its row as shipped with its live facts and the contract it runs.
+ * One agent, whole: its entry as shipped with its live facts and the contract it runs.
  */
 export type DescribeResult = {
-    agent: AgentRow;
+    agent: AgentEntry;
     /**
-     * The contract text as the row recorded it; absent when the row carries none.
+     * The contract text as the entry recorded it; absent when the entry carries none.
      */
     contract?: string;
 };
@@ -497,17 +497,17 @@ export type ErrorResponse = {
 };
 
 /**
- * One generation of an agent: a port-addressed immutable snapshot of one package, and the calls still pinned to it.
+ * One version of an agent: one package, port-addressed and immutable, and the calls still pinned to it.
  */
-export type GenerationRow = {
+export type VersionSummary = {
     /**
-     * The agent it snapshots.
+     * The agent it is a version of.
      */
     agentId: string;
     /**
-     * The generation number.
+     * The version number.
      */
-    gen: number;
+    version: number;
     /**
      * The port it answers on.
      */
@@ -515,7 +515,7 @@ export type GenerationRow = {
     /**
      * The digest of the package it runs.
      */
-    package: string;
+    digest: string;
     /**
      * Where it stands.
      */
@@ -532,9 +532,9 @@ export type GenerationRow = {
     createdAt: string;
 };
 
-export type HandlerRecord = {
-    kind: 'handler';
-    handler: string;
+export type FunctionRecord = {
+    kind: 'function';
+    function: string;
     input?: unknown;
     output?: unknown;
     error?: string;
@@ -561,48 +561,48 @@ export type HandlerRecord = {
 };
 
 /**
- * The plane's AI coder, as the configuration keeps it.
+ * The plane's coding assistant, as the configuration keeps it.
  */
-export type HarnessRow = {
+export type AssistantChoice = {
     /**
-     * The vendor: claude-code, codex or openai.
+     * The coding assistant: claude-code, codex or openai.
      */
-    vendor: string;
+    assistant: string;
     /**
      * How it is credentialed: plan (the machine's own login), api-key, or bedrock.
      */
     mode: string;
 };
 
-export type HarnessSetBody = {
+export type AssistantSetBody = {
     /**
-     * The vendor to compile on.
+     * The coding assistant to compile on.
      */
-    vendor: 'claude-code' | 'codex';
+    assistant: 'claude-code' | 'codex';
     /**
-     * How the vendor is credentialed: plan (the machine's own login), api-key, or bedrock.
+     * How the coding assistant is credentialed: plan (the machine's own login), api-key, or bedrock.
      */
     mode: 'plan' | 'api-key' | 'bedrock';
 };
 
 /**
- * The connected AI coder.
+ * The connected coding assistant.
  */
-export type HarnessSetResult = {
+export type AssistantSetResult = {
     /**
-     * The stored row.
+     * The stored choice.
      */
-    harness: HarnessRow;
+    assistant: AssistantChoice;
 };
 
 /**
- * The plane's AI coder.
+ * The plane's coding assistant.
  */
-export type HarnessView = {
+export type AssistantView = {
     /**
-     * The vendor: claude-code, codex or openai.
+     * The coding assistant: claude-code, codex or openai.
      */
-    vendor: string;
+    assistant: string;
     /**
      * How it is credentialed: plan, api-key or bedrock.
      */
@@ -610,7 +610,7 @@ export type HarnessView = {
     /**
      * Whether it was chosen from a machine login or connected.
      */
-    source: string;
+    origin: string;
 };
 
 export type ConfigGetBody = {
@@ -655,13 +655,13 @@ export type ConfigListResult = {
 };
 
 /**
- * What the plane's AI coder is.
+ * What the plane's coding assistant is.
  */
-export type HarnessViewResult = {
+export type AssistantViewResult = {
     /**
-     * The harness, or null when none is connected.
+     * The coding assistant, or null when none is connected.
      */
-    harness: null | HarnessView;
+    assistant: null | AssistantView;
 };
 
 export type Healthz = {
@@ -669,23 +669,23 @@ export type Healthz = {
 };
 
 /**
- * One generation of an agent, as the history lists it.
+ * One version of an agent, as the history lists it.
  */
 export type HistoryEntry = {
     /**
-     * When the generation was planned.
+     * When the version was planned.
      */
     at: string;
     agentId: string;
-    gen: number;
+    version: number;
     /**
      * The digest of the package it ran.
      */
-    package: string;
+    digest: string;
     /**
-     * The package's version, when its row was installed from a package with one.
+     * The package's version, when its entry was installed from a package with one.
      */
-    version?: string;
+    packageVersion?: string;
     status: 'pending' | 'active' | 'draining';
 };
 
@@ -694,7 +694,7 @@ export type HistoryEntry = {
  */
 export type HistoryResult = {
     /**
-     * The generations, newest first.
+     * The versions, newest first.
      */
     entries: Array<HistoryEntry>;
 };
@@ -702,7 +702,7 @@ export type HistoryResult = {
 /**
  * The arguments of one call. Absent args call the function with no arguments at all.
  */
-export type InvokeRequest = {
+export type AgentCallRequest = {
     /**
      * The function's input: one parameter as itself, several as one record keyed by their names.
      */
@@ -718,12 +718,12 @@ export type InvokeRequest = {
     /**
      * The contract the arguments were read against: the sha256 hex of its text, as `describe` answered it. Given, the call is refused when the agent's contract is of any other text now, and, for an interface, when the implementor it is called through implements it under another contract, so arguments shaped for one contract never reach another. Absent, the call is made as it is.
      */
-    contractSha?: string;
+    contractHash?: string;
 };
 
-export type InvokeResponse = {
+export type AgentCallResponse = {
     /**
-     * What the handler answered, as it is.
+     * What the function answered, as it is.
      */
     result: unknown;
     /**
@@ -739,7 +739,7 @@ export type InvokeResponse = {
 /**
  * One event of a call that answers as a stream: `accepted` once a copy took the call, naming the id its traces are filed under; then a `record` as the copy makes each (with its `lines` under a view); then the call's `result`, or its `error`, which ends the stream.
  */
-export type InvokeStreamEvent = {
+export type AgentCallStreamEvent = {
     accepted?: {
         /**
          * The id of the call's request, under which its records are kept: the call's handle with the request's own part after one more colon.
@@ -760,7 +760,7 @@ export type InvokeStreamEvent = {
 };
 
 /**
- * Packages to land into the fleet as their own rows, with the packages they need: ones the plane already holds, by their digests, or ones the registry serves, by their references; one target, or a list landed as one landing (one closure, one admission, one ship, so every carrier rolls once).
+ * Packages to land into the agents record as their own entries, with the packages they need: ones the plane already holds, by their digests, or ones the registry serves, by their references; one target, or a list landed as one landing (one closure, one admission, one ship, so every carrier rolls once).
  */
 export type LandRequest = {
     /**
@@ -776,7 +776,7 @@ export type LandRequest = {
      */
     noDeps?: boolean;
     /**
-     * The packages are a third party's, from their files or the registry: their rows carry the package mark, and the author's own agents refuse them. Absent, the packages are the author's own from the author's tree; a package a reference names is a third party's whatever it says.
+     * The packages are a third party's, from their files or the registry: their entries carry the package mark, and the author's own agents refuse them. Absent, the packages are the author's own from the author's tree; a package a reference names is a third party's whatever it says.
      */
     installed?: boolean;
 };
@@ -857,14 +857,14 @@ export type CompileRequest = {
     files: {
         [key: string]: string;
     };
-    coder?: 'claude-code' | 'codex';
-    runtimeHarness?: 'claude-code' | 'codex' | 'openai';
+    assistant?: 'claude-code' | 'codex';
+    runtimeAssistant?: 'claude-code' | 'codex' | 'openai';
     /**
      * Run the live tester on the plane after the compile; it means something on a deploy, since a verified package needs a live run and a compile alone never verifies.
      */
     verify?: boolean;
     /**
-     * Skip the compatibility judgment and the anchor: the session writes a new contract from the specification, and the dependents whose pinned contract breaks recompile in the same run.
+     * Skip the compatibility judgment and the anchor: the session writes a new contract from the source, and the consumers whose pinned contract breaks recompile in the same run.
      */
     newContract?: boolean;
     cascade?: boolean;
@@ -887,14 +887,14 @@ export type CompileRequest = {
         [key: string]: string;
     };
     /**
-     * Reviewed coder sources per target agent (workspace `src/` relative path to base64 content), written as if a session wrote them: no session opens for a seeded agent, its tests are off and the cache is skipped, and a gate failure fails it with the gate's words. `coder` names the vendor that wrote the source, carried into the artifact's provenance. Every seeded agent's artifact is packed into the plane store and named in its report, modules included, its layer linking the platform libraries at the release's shared location; a seeded agent is never answered as a fleet row.
+     * Reviewed code files per target agent (workspace `src/` relative path to base64 content), written as if a session wrote them: no session opens for a seeded agent, its tests are off and the cache is skipped, and a gate failure fails it with the gate's words. `assistant` names the coding assistant that wrote the code, carried into the package's provenance. Every seeded agent's package is packed into the plane store and named in its report, modules included, its layer linking the platform libraries at the release's shared location; a seeded agent is never answered as an entry.
      */
     seeds?: {
         [key: string]: {
             files: {
                 [key: string]: string;
             };
-            coder?: {
+            assistant?: {
                 name: string;
                 cli?: string;
                 model?: string;
@@ -903,7 +903,7 @@ export type CompileRequest = {
         };
     };
     /**
-     * The workspace's own package per agent id: the sha256 digest of the .cern file beside its spec, already in the plane store.
+     * The workspace's own package per agent id: the sha256 digest of the .cern file beside its source, already in the plane store.
      */
     packages?: {
         [key: string]: string;
@@ -911,19 +911,19 @@ export type CompileRequest = {
 };
 
 /**
- * What a plane compile answers: the report, the shippable rows (modules ride inside their consumers and never appear), and the workspace write-backs (path to base64) the client writes beside its specs.
+ * What a plane compile answers: the report, the shippable entries (modules ride inside their consumers and never appear), and the workspace write-backs (path to base64) the client writes beside its sources.
  */
 export type PlaneCompileResponse = {
     protocol: number;
-    status: 'ok' | 'spec-gate-failure' | 'compile-failure';
+    status: 'ok' | 'source-gate-failure' | 'compile-failure';
     issues: Array<CompileIssue>;
     agents: Array<CompileAgentReport>;
-    rows: Array<FleetAgentRowWire>;
+    entries: Array<ShipEntryWire>;
     shipped?: Shipped;
 };
 
 /**
- * What the plane's own ship of the rows did on a deploy: where they landed, who shipped, whether every one runs a newer active generation, and the plane's notes while it waited.
+ * What the plane's own ship of the entries did on a deploy: where they landed, who shipped, whether every one runs a newer active version, and the plane's notes while it waited.
  */
 export type Shipped = {
     /**
@@ -931,7 +931,7 @@ export type Shipped = {
      */
     agents: Array<string>;
     /**
-     * Whether every shipped agent runs a newer active generation.
+     * Whether every shipped agent runs a newer active version.
      */
     converged: boolean;
     /**
@@ -940,24 +940,28 @@ export type Shipped = {
     notes: Array<string>;
 };
 
-export type FleetAgentRowWire = {
+export type ShipEntryWire = {
     agentId: string;
-    artifact: string;
-    handlers: Array<string>;
+    digest: string;
+    functions: Array<string>;
     uses: Array<string>;
     type?: 'service' | 'task' | 'job' | 'worker' | 'module' | 'interface';
+    /**
+     * What the agent does, in one sentence: its package's own description, the first sentence of its source.
+     */
+    description?: string;
     links?: Array<string>;
     contract?: string;
     implements?: Array<{
         id: string;
-        contractSha: string;
+        contractHash: string;
     }>;
-    specSha?: string;
+    sourceHash?: string;
     usesContracts?: {
         [key: string]: string;
     };
     contractCompatibleWith?: Array<string>;
-    image?: string;
+    release?: string;
     base?: string;
     verified?: {
         at: string;
@@ -967,8 +971,8 @@ export type FleetAgentRowWire = {
         version?: string;
         publisher?: string;
     };
-    built?: {
-        harness?: {
+    compiled?: {
+        assistant?: {
             name: string;
             cli?: string;
             model?: string;
@@ -980,23 +984,23 @@ export type FleetAgentRowWire = {
         amendDepth?: number;
     };
     /**
-     * Reusable tester artifact stored with this agent; it does not imply a tester deployment.
+     * Reusable tester package stored with this agent; it does not imply a tester deployment.
      */
-    testerArtifact?: string;
+    testerDigest?: string;
     /**
-     * The form the row's package takes. A verification pair row's: the package itself with the mocks its tests wrote linked in place of the mocked edges (test), or its tests as a task with one function run (tester). Or a module started by itself (standalone): a service that links the module and has no function of its own.
+     * The form the entry's package takes. For an entry of a verification pair: the package itself with the mocks its tests wrote linked in place of the mocked edges (test), or its tests as a task with one function run (tester). Or a module started by itself (standalone): a service that links the module and has no function of its own.
      */
     form?: 'test' | 'tester' | 'standalone';
     /**
-     * A tester row's target: the id its tests call.
+     * A tester entry's target: the id its tests call.
      */
     testOf?: string;
     /**
-     * For a verification pair row, the agent the pair verifies; for a standalone row, the module it links.
+     * For an entry of a verification pair, the agent the pair verifies; for a standalone entry, the module it links.
      */
     target?: string;
     /**
-     * The handle of the compile call that shipped a verification pair row; the plane removes the pair when that compile is gone.
+     * The handle of the compile call that shipped an entry of a verification pair; the plane removes the pair when that compile is gone.
      */
     owner?: string;
 };
@@ -1031,7 +1035,7 @@ export type CallsResponse = {
 export type CallSummary = {
     callId: string;
     agentId: string;
-    handler: string;
+    function: string;
     /**
      * When the call began, ISO.
      */
@@ -1145,7 +1149,7 @@ export type TokenRevokeResult = {
  */
 export type TokensResult = {
     /**
-     * One row per token, hashes never included.
+     * One summary per token, hashes never included.
      */
     tokens: Array<TokenSummary>;
 };
@@ -1177,7 +1181,7 @@ export type LsFunction = {
 };
 
 export type LsResult = {
-    agents: Array<LsRow>;
+    agents: Array<LsLine>;
     metrics: boolean;
     sampledAt: string;
     usageSince: string;
@@ -1188,7 +1192,7 @@ export type LsResult = {
     callsComplete: boolean;
 };
 
-export type LsRow = {
+export type LsLine = {
     agentId: string;
     type: 'task' | 'job' | 'service' | 'worker' | 'module' | 'interface';
     status: string;
@@ -1199,11 +1203,11 @@ export type LsRow = {
     memoryMi?: number;
     journalEntries?: number;
     /**
-     * The parked image the plane holds of the agent, what a restart loads, in exact mebibytes (the bytes over 1048576), summed over its generation copies; absent when the plane holds none or the holdings could not be read.
+     * The parked snapshot the plane holds of the agent, what a restart loads, in exact mebibytes (the bytes over 1048576), summed over the copies of its versions; absent when the plane holds none or the holdings could not be read.
      */
     snapshotMi?: number;
     /**
-     * What the plane journaled for the agent since its image, what a restart replays, in exact mebibytes; absent when the holdings could not be read.
+     * What the plane journaled for the agent since its snapshot, what a restart replays, in exact mebibytes; absent when the holdings could not be read.
      */
     journalMi?: number;
     /**
@@ -1215,7 +1219,7 @@ export type LsRow = {
      */
     outgoingTotal?: number;
     /**
-     * The calls made of the agent that it holds now and has not answered, summed over the copies that answered when the listing asked them. For a module, the calls into it in flight inside the copies it is linked into; for an interface, the sum over its implementors' rows.
+     * The calls made of the agent that it holds now and has not answered, summed over the copies that answered when the listing asked them. For a module, the calls into it in flight inside the copies it is linked into; for an interface, the sum over its implementors' lines.
      */
     incomingActive?: number;
     /**
@@ -1223,7 +1227,7 @@ export type LsRow = {
      */
     outgoingActive?: number;
     /**
-     * How many running copies the listing asked for the agent's active calls: its own copies; for a module, the copies it is linked into; for an interface, the sum over its implementors' rows.
+     * How many running copies the listing asked for the agent's active calls: its own copies; for a module, the copies it is linked into; for an interface, the sum over its implementors' lines.
      */
     copiesAsked?: number;
     /**
@@ -1252,7 +1256,7 @@ export type LiveRecord = {
 /**
  * One trace record of any kind.
  */
-export type TraceRecord = HandlerRecord | AgentCallRecord | StepRecord | SleepRecord | BeginRecord | LogRecord;
+export type TraceRecord = FunctionRecord | AgentCallRecord | StepRecord | SleepRecord | BeginRecord | LogRecord;
 
 /**
  * The file's own name, as the UI's document names it.
@@ -1280,7 +1284,7 @@ export type CompileId = string;
 export type CallId = string;
 
 /**
- * A host's name, as the plane's nodes list it.
+ * A host's name, as the plane's hosts list it.
  */
 export type Host = string;
 
@@ -1314,7 +1318,7 @@ export type NameRequiredQ = string;
 export type AskId = string;
 
 /**
- * One agent's id: keeps its rows, its calls or its history only.
+ * One agent's id: keeps its lines, its calls or its history only.
  */
 export type AgentQ = string;
 
@@ -1390,7 +1394,7 @@ export type HealthzData = {
 
 export type HealthzErrors = {
     /**
-     * Exactly `the substrate did not answer within two seconds`, or `the substrate is unhealthy: <its words>` when the ask failed; kind retryable.
+     * Exactly `the store did not answer within two seconds`, or `the store is unhealthy: <its words>` when the ask failed; kind retryable.
      */
     503: ErrorResponse;
 };
@@ -1399,7 +1403,7 @@ export type HealthzError = HealthzErrors[keyof HealthzErrors];
 
 export type HealthzResponses = {
     /**
-     * The substrate answered.
+     * The store answered.
      */
     200: Healthz;
 };
@@ -1423,7 +1427,7 @@ export type MetricsErrors = {
      */
     500: ErrorResponse;
     /**
-     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a substrate hiccup), the same shape; retry.
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
      */
     503: ErrorResponse;
 };
@@ -1448,7 +1452,7 @@ export type UpgradeData = {
 
 export type UpgradeErrors = {
     /**
-     * A version that is not a release name, or a plane of one machine: `{error: {kind: "terminal", message}}`, the backend's words.
+     * A name that is not a release name, or a plane of one machine: `{error: {kind: "terminal", message}}`, the execution module's words.
      */
     400: ErrorResponse;
     /**
@@ -1460,7 +1464,7 @@ export type UpgradeErrors = {
      */
     500: ErrorResponse;
     /**
-     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a substrate hiccup), the same shape; retry.
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
      */
     503: ErrorResponse;
 };
@@ -1480,7 +1484,7 @@ export type DrainHostData = {
     body?: never;
     path: {
         /**
-         * A host's name, as the plane's nodes list it.
+         * A host's name, as the plane's hosts list it.
          */
         host: string;
     };
@@ -1490,7 +1494,7 @@ export type DrainHostData = {
 
 export type DrainHostErrors = {
     /**
-     * A host no heartbeat names, or a plane of one machine: `{error: {kind: "terminal", message}}`, the backend's words.
+     * A host no heartbeat names, or a plane of one machine: `{error: {kind: "terminal", message}}`, the execution module's words.
      */
     400: ErrorResponse;
     /**
@@ -1502,7 +1506,7 @@ export type DrainHostErrors = {
      */
     500: ErrorResponse;
     /**
-     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a substrate hiccup), the same shape; retry.
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
      */
     503: ErrorResponse;
 };
@@ -1523,7 +1527,7 @@ export type LsData = {
     path?: never;
     query?: {
         /**
-         * One agent's id: keeps its rows, its calls or its history only.
+         * One agent's id: keeps its lines, its calls or its history only.
          */
         agent?: string;
     };
@@ -1540,7 +1544,7 @@ export type LsErrors = {
      */
     500: ErrorResponse;
     /**
-     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a substrate hiccup), the same shape; retry.
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
      */
     503: ErrorResponse;
 };
@@ -1549,7 +1553,7 @@ export type LsError = LsErrors[keyof LsErrors];
 
 export type LsResponses = {
     /**
-     * The rows; metrics says whether any row carries sampled figures.
+     * The lines; metrics says whether any line carries sampled figures.
      */
     200: LsResult;
 };
@@ -1573,7 +1577,7 @@ export type AgentsErrors = {
      */
     500: ErrorResponse;
     /**
-     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a substrate hiccup), the same shape; retry.
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
      */
     503: ErrorResponse;
 };
@@ -1582,7 +1586,7 @@ export type AgentsError = AgentsErrors[keyof AgentsErrors];
 
 export type AgentsResponses = {
     /**
-     * The rows.
+     * The entries.
      */
     200: AgentsResult;
 };
@@ -1616,7 +1620,7 @@ export type AgentDeleteErrors = {
      */
     404: ErrorResponse;
     /**
-     * Nothing removed: `{error: {kind: "terminal", message: "deployed agents depend on \"<agentId>\": <the dependents, comma joined>"}, dependents}`.
+     * Nothing removed: `{error: {kind: "terminal", message: "deployed agents depend on \"<agentId>\": <the consumers, comma joined>"}, consumers}`.
      */
     409: AgentDeleteConflict;
     /**
@@ -1624,7 +1628,7 @@ export type AgentDeleteErrors = {
      */
     500: ErrorResponse;
     /**
-     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a substrate hiccup), the same shape; retry.
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
      */
     503: ErrorResponse;
 };
@@ -1666,7 +1670,7 @@ export type DescribeErrors = {
      */
     500: ErrorResponse;
     /**
-     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a substrate hiccup), the same shape; retry.
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
      */
     503: ErrorResponse;
 };
@@ -1682,8 +1686,8 @@ export type DescribeResponses = {
 
 export type DescribeResponse = DescribeResponses[keyof DescribeResponses];
 
-export type InvokeData = {
-    body?: InvokeRequest;
+export type CallAgentData = {
+    body?: AgentCallRequest;
     path: {
         /**
          * The agent's id, url-encoded (its slashes as %2F).
@@ -1695,12 +1699,12 @@ export type InvokeData = {
         function: string;
     };
     query?: never;
-    url: '/v1/agents/{agentId}/invoke/{function}';
+    url: '/v1/agents/{agentId}/call/{function}';
 };
 
-export type InvokeErrors = {
+export type CallAgentErrors = {
     /**
-     * For a module, each exactly, where <the agents> are the module's composing agents, sorted, comma-separated: called with no `in` while it is not started by itself and cannot be, the controller's refusal of its start, in its words: `"<agentId>" carries no contract; a module is linked by its contract, so it is not started by itself`, `"<agentId>" is a compile's test form; it is not started by itself`, or `"<agentId>-standalone" is on the fleet and is not "<agentId>" started by itself; remove it first (cernanto delete <agentId>-standalone)`; with an `in` that is not one of them, `agent "<agentId>" does not run inside "<in>"; it runs inside <the agents, or "no agent yet">`; with an `in` that is a worker, `"<in>" is a worker and takes no call`; with an `in` held to another package of the module than the one deployed, `"<in>" links an earlier "<agentId>" than the one deployed; deploy "<in>" again to call it there (cernanto deploy <in>)`; where no copy of the agent called has the module's function as deployed while that agent is not rolling onto it, for an `in`, `"<in>" does not answer "<agentId>.<function>" in the generation it runs, as one started under an earlier release of the plane does not. A new generation of "<in>" answers it; or call "<agentId>" by itself (cernanto call <agentId> <function>)`, and for the module started by itself, `"<agentId>" is started by itself in a generation that does not answer "<agentId>.<function>"; delete it and call again (cernanto delete <agentId>-standalone)`. For an `in` on an agent that is no module, exactly `agent "<agentId>" is not a module; it is called as itself`. Or `agent "<agentId>" is an interface with no default implementor; it is implemented by <the implementors, sorted, comma-separated, or "no agent yet">`; or, for a body that names `contractSha` and an interface whose default implementor's row implements it under another contract, or names it under `implements` not at all, exactly `"<the implementor>" implements "<agentId>" under another contract than the one deployed; deploy "<the implementor>" again (cernanto deploy <the implementor>)`; else the callee's own terminal or contract-violation error.
+     * For a module, each exactly, where <the agents> are the module's composing agents, sorted, comma-separated: called with no `in` while it is not started by itself and cannot be, the controller's refusal of its start, in its words: `"<agentId>" carries no contract; a module is linked by its contract, so it is not started by itself`, `"<agentId>" is a compile's test form; it is not started by itself`, or `"<agentId>-standalone" is on the plane and is not "<agentId>" started by itself; remove it first (cernanto delete <agentId>-standalone)`; with an `in` that is not one of them, `agent "<agentId>" does not run inside "<in>"; it runs inside <the agents, or "no agent yet">`; with an `in` that is a worker, `"<in>" is a worker and takes no call`; with an `in` held to another package of the module than the one deployed, `"<in>" links an earlier "<agentId>" than the one deployed; deploy "<in>" again to call it there (cernanto deploy <in>)`; where no copy of the agent called has the module's function as deployed while that agent is not rolling onto it, for an `in`, `"<in>" does not answer "<agentId>.<function>" in the version it runs, as one started under an earlier release of the plane does not. A new version of "<in>" answers it; or call "<agentId>" by itself (cernanto call <agentId> <function>)`, and for the module started by itself, `"<agentId>" is started by itself in a version that does not answer "<agentId>.<function>"; delete it and call again (cernanto delete <agentId>-standalone)`. For an `in` on an agent that is no module, exactly `agent "<agentId>" is not a module; it is called as itself`. Or `agent "<agentId>" is an interface with no default implementor; it is implemented by <the implementors, sorted, comma-separated, or "no agent yet">`; or, for a body that names `contractHash` and an interface whose default implementor's entry implements it under another contract, or names it under `implements` not at all, exactly `"<the implementor>" implements "<agentId>" under another contract than the one deployed; deploy "<the implementor>" again (cernanto deploy <the implementor>)`; else the called agent's own terminal or contract-violation error.
      */
     400: ErrorResponse;
     /**
@@ -1712,7 +1716,7 @@ export type InvokeErrors = {
      */
     404: ErrorResponse;
     /**
-     * For a body that names `contractSha` while the agent's row carries a contract of another text (its sha256 is another value; a contract the row lists as one it is compatible with is another contract to a call, whose arguments ride under their parameters' names), exactly `agent "<agentId>" was deployed again since this call was prepared, under another contract; read it again (cernanto contract <agentId>)`, of the kind `terminal`. Nothing was called.
+     * For a body that names `contractHash` while the agent's entry carries a contract of another text (its sha256 is another value; a contract the entry lists as one it is compatible with is another contract to a call, whose arguments ride under their parameters' names), exactly `agent "<agentId>" was deployed again since this call was prepared, under another contract; read it again (cernanto contract <agentId>)`, of the kind `terminal`. Nothing was called.
      */
     409: ErrorResponse;
     /**
@@ -1724,24 +1728,24 @@ export type InvokeErrors = {
      */
     500: ErrorResponse;
     /**
-     * After sixty seconds of target-unavailable, or of a module's function refused by copies that link another package of the module than the one deployed while the agent called rolls onto it: `{error: {kind: "retryable", message: "invoke <service>/<function> failed: <its message>"}}`; a call that names `in`, or `contractSha`, while the fleet cannot be read: `{error: {kind: "retryable", message: "the fleet cannot be read: <its message>"}}`; else the callee's retryable error.
+     * After sixty seconds of target-unavailable, or of a module's function refused by copies that link another package of the module than the one deployed while the agent called rolls onto it: `{error: {kind: "retryable", message: "the call of <service>/<function> failed: <its message>"}}`; a call that names `in`, or `contractHash`, while the plane's agents cannot be read: `{error: {kind: "retryable", message: "the plane's agents cannot be read: <its message>"}}`; else the called agent's retryable error.
      */
     503: ErrorResponse;
 };
 
-export type InvokeError = InvokeErrors[keyof InvokeErrors];
+export type CallAgentError = CallAgentErrors[keyof CallAgentErrors];
 
-export type InvokeResponses = {
+export type CallAgentResponses = {
     /**
      * The function's answer and the call's id.
      */
-    200: InvokeResponse;
+    200: AgentCallResponse;
 };
 
-export type InvokeResponse2 = InvokeResponses[keyof InvokeResponses];
+export type CallAgentResponse = CallAgentResponses[keyof CallAgentResponses];
 
-export type InvokeStreamData = {
-    body?: InvokeRequest;
+export type CallAgentStreamData = {
+    body?: AgentCallRequest;
     path: {
         /**
          * The agent's id, url-encoded (its slashes as %2F).
@@ -1770,12 +1774,12 @@ export type InvokeStreamData = {
          */
         zone?: string;
     };
-    url: '/v1/agents/{agentId}/invoke/{function}/stream';
+    url: '/v1/agents/{agentId}/call/{function}/stream';
 };
 
-export type InvokeStreamErrors = {
+export type CallAgentStreamErrors = {
     /**
-     * As `invoke` answers it: a module that is called nowhere it runs, an `in` that does not fit, an agent no copy of which has the module's function, or an interface with no default implementor, named in the same words.
+     * As `callAgent` answers it: a module that is called nowhere it runs, an `in` that does not fit, an agent no copy of which has the module's function, or an interface with no default implementor, named in the same words.
      */
     400: ErrorResponse;
     /**
@@ -1783,11 +1787,11 @@ export type InvokeStreamErrors = {
      */
     401: ErrorResponse;
     /**
-     * As `invoke` answers it: exactly `no agent "<agentId>"`, or exactly `agent "<agentId>" has no function "<function>"; cernanto contract <agentId> lists its functions`.
+     * As `callAgent` answers it: exactly `no agent "<agentId>"`, or exactly `agent "<agentId>" has no function "<function>"; cernanto contract <agentId> lists its functions`.
      */
     404: ErrorResponse;
     /**
-     * As `invoke` answers it: the agent was deployed again, under another contract, since the call was prepared.
+     * As `callAgent` answers it: the agent was deployed again, under another contract, since the call was prepared.
      */
     409: ErrorResponse;
     /**
@@ -1795,21 +1799,21 @@ export type InvokeStreamErrors = {
      */
     500: ErrorResponse;
     /**
-     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a substrate hiccup), the same shape; retry.
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
      */
     503: ErrorResponse;
 };
 
-export type InvokeStreamError = InvokeStreamErrors[keyof InvokeStreamErrors];
+export type CallAgentStreamError = CallAgentStreamErrors[keyof CallAgentStreamErrors];
 
-export type InvokeStreamResponses = {
+export type CallAgentStreamResponses = {
     /**
-     * Each data event is one InvokeStreamEvent as JSON.
+     * Each data event is one AgentCallStreamEvent as JSON.
      */
     200: string;
 };
 
-export type InvokeStreamResponse = InvokeStreamResponses[keyof InvokeStreamResponses];
+export type CallAgentStreamResponse = CallAgentStreamResponses[keyof CallAgentStreamResponses];
 
 export type AgentStartData = {
     body?: never;
@@ -1825,7 +1829,7 @@ export type AgentStartData = {
 
 export type AgentStartErrors = {
     /**
-     * The controller's refusal, in its words: `no agent "<agentId>" on the fleet`; `"<agentId>" is a <type>; only a worker's, a service's or a job's program starts`; for a module, `"<agentId>" is a module; a call of it starts it by itself (cernanto call <agentId> <function>)`; and for a module started by itself named by its standalone agent's id, `"<agentId>" is "<the module>" started by itself; delete it and the next call of "<the module>" starts it anew (cernanto delete <agentId>)`.
+     * The controller's refusal, in its words: `no agent "<agentId>" on the plane`; `"<agentId>" is a <type>; only a worker's, a service's or a job's program starts`; for a module, `"<agentId>" is a module; a call of it starts it by itself (cernanto call <agentId> <function>)`; and for a module started by itself named by its standalone agent's id, `"<agentId>" is "<the module>" started by itself; delete it and the next call of "<the module>" starts it anew (cernanto delete <agentId>)`.
      */
     400: ErrorResponse;
     /**
@@ -1837,7 +1841,7 @@ export type AgentStartErrors = {
      */
     500: ErrorResponse;
     /**
-     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a substrate hiccup), the same shape; retry.
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
      */
     503: ErrorResponse;
 };
@@ -1879,7 +1883,7 @@ export type AgentTracesErrors = {
      */
     500: ErrorResponse;
     /**
-     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a substrate hiccup), the same shape; retry.
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
      */
     503: ErrorResponse;
 };
@@ -1942,7 +1946,7 @@ export type CallsStreamErrors = {
      */
     500: ErrorResponse;
     /**
-     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a substrate hiccup), the same shape; retry.
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
      */
     503: ErrorResponse;
 };
@@ -1963,7 +1967,7 @@ export type HistoryData = {
     path?: never;
     query?: {
         /**
-         * One agent's id: keeps its rows, its calls or its history only.
+         * One agent's id: keeps its lines, its calls or its history only.
          */
         agent?: string;
     };
@@ -1980,7 +1984,7 @@ export type HistoryErrors = {
      */
     500: ErrorResponse;
     /**
-     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a substrate hiccup), the same shape; retry.
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
      */
     503: ErrorResponse;
 };
@@ -2001,7 +2005,7 @@ export type CallsData = {
     path?: never;
     query?: {
         /**
-         * One agent's id: keeps its rows, its calls or its history only.
+         * One agent's id: keeps its lines, its calls or its history only.
          */
         agent?: string;
         limit?: number;
@@ -2019,7 +2023,7 @@ export type CallsErrors = {
      */
     500: ErrorResponse;
     /**
-     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a substrate hiccup), the same shape; retry.
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
      */
     503: ErrorResponse;
 };
@@ -2082,7 +2086,7 @@ export type CallErrors = {
      */
     500: ErrorResponse;
     /**
-     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a substrate hiccup), the same shape; retry.
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
      */
     503: ErrorResponse;
 };
@@ -2149,7 +2153,7 @@ export type CallStreamErrors = {
      */
     500: ErrorResponse;
     /**
-     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a substrate hiccup), the same shape; retry.
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
      */
     503: ErrorResponse;
 };
@@ -2187,7 +2191,7 @@ export type CancelErrors = {
      */
     500: ErrorResponse;
     /**
-     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a substrate hiccup), the same shape; retry.
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
      */
     503: ErrorResponse;
 };
@@ -2238,7 +2242,7 @@ export type CompileProgressErrors = {
      */
     500: ErrorResponse;
     /**
-     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a substrate hiccup), the same shape; retry.
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
      */
     503: ErrorResponse;
 };
@@ -2275,7 +2279,7 @@ export type LandErrors = {
      */
     500: ErrorResponse;
     /**
-     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a substrate hiccup), the same shape; retry.
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
      */
     503: ErrorResponse;
 };
@@ -2391,7 +2395,7 @@ export type PackageGetErrors = {
      */
     500: ErrorResponse;
     /**
-     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a substrate hiccup), the same shape; retry.
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
      */
     503: ErrorResponse;
 };
@@ -2433,7 +2437,7 @@ export type PackagePutErrors = {
      */
     500: ErrorResponse;
     /**
-     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a substrate hiccup), the same shape; retry.
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
      */
     503: ErrorResponse;
 };
@@ -2471,7 +2475,7 @@ export type PackageExistsErrors = {
      */
     500: ErrorResponse;
     /**
-     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a substrate hiccup), the same shape; retry.
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
      */
     503: ErrorResponse;
 };
@@ -2506,7 +2510,7 @@ export type PackageFileData = {
 
 export type PackageFileErrors = {
     /**
-     * The warehouse's own words for a name that is not a plain relative path; kind terminal.
+     * The packages agent's own words for a name that is not a plain relative path; kind terminal.
      */
     400: ErrorResponse;
     /**
@@ -2522,7 +2526,7 @@ export type PackageFileErrors = {
      */
     500: ErrorResponse;
     /**
-     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a substrate hiccup), the same shape; retry.
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
      */
     503: ErrorResponse;
 };
@@ -2560,7 +2564,7 @@ export type AuthLogoutErrors = {
      */
     401: ErrorResponse;
     /**
-     * No such account, in the safe's words.
+     * No such account, in the auth agent's words.
      */
     404: ErrorResponse;
     /**
@@ -2568,7 +2572,7 @@ export type AuthLogoutErrors = {
      */
     500: ErrorResponse;
     /**
-     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a substrate hiccup), the same shape; retry.
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
      */
     503: ErrorResponse;
 };
@@ -2589,7 +2593,7 @@ export type AuthListData = {
     path?: never;
     query?: {
         /**
-         * One agent's id: keeps its rows, its calls or its history only.
+         * One agent's id: keeps its lines, its calls or its history only.
          */
         agent?: string;
     };
@@ -2606,7 +2610,7 @@ export type AuthListErrors = {
      */
     500: ErrorResponse;
     /**
-     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a substrate hiccup), the same shape; retry.
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
      */
     503: ErrorResponse;
 };
@@ -2636,7 +2640,7 @@ export type AuthLoginData = {
 
 export type AuthLoginErrors = {
     /**
-     * Exactly `an authorization or a display completes on the agent's side`, or the ask is answered already, in the safe's words.
+     * Exactly `an authorization or a display completes on the agent's side`, or the ask is answered already, in the auth agent's words.
      */
     400: ErrorResponse;
     /**
@@ -2644,7 +2648,7 @@ export type AuthLoginErrors = {
      */
     401: ErrorResponse;
     /**
-     * No such ask, in the safe's words.
+     * No such ask, in the auth agent's words.
      */
     404: ErrorResponse;
     /**
@@ -2652,7 +2656,7 @@ export type AuthLoginErrors = {
      */
     500: ErrorResponse;
     /**
-     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a substrate hiccup), the same shape; retry.
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
      */
     503: ErrorResponse;
 };
@@ -2719,7 +2723,7 @@ export type TokenListErrors = {
      */
     500: ErrorResponse;
     /**
-     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a substrate hiccup), the same shape; retry.
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
      */
     503: ErrorResponse;
 };
@@ -2760,7 +2764,7 @@ export type TokenCreateErrors = {
      */
     500: ErrorResponse;
     /**
-     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a substrate hiccup), the same shape; retry.
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
      */
     503: ErrorResponse;
 };
@@ -2799,7 +2803,7 @@ export type TokenRevokeErrors = {
      */
     500: ErrorResponse;
     /**
-     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a substrate hiccup), the same shape; retry.
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
      */
     503: ErrorResponse;
 };
@@ -2815,14 +2819,14 @@ export type TokenRevokeResponses = {
 
 export type TokenRevokeResponse = TokenRevokeResponses[keyof TokenRevokeResponses];
 
-export type HarnessViewData = {
+export type AssistantViewData = {
     body?: never;
     path?: never;
     query?: never;
-    url: '/v1/harness';
+    url: '/v1/assistant';
 };
 
-export type HarnessViewErrors = {
+export type AssistantViewErrors = {
     /**
      * No admitted bearer: exactly `unauthorized: the API needs the bearer`, or `unauthorized: the operator token "<name>" was revoked`.
      */
@@ -2832,32 +2836,32 @@ export type HarnessViewErrors = {
      */
     500: ErrorResponse;
     /**
-     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a substrate hiccup), the same shape; retry.
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
      */
     503: ErrorResponse;
 };
 
-export type HarnessViewError = HarnessViewErrors[keyof HarnessViewErrors];
+export type AssistantViewError = AssistantViewErrors[keyof AssistantViewErrors];
 
-export type HarnessViewResponses = {
+export type AssistantViewResponses = {
     /**
-     * The coder, or null when none is set.
+     * The coding assistant, or null when none is set.
      */
-    200: HarnessViewResult;
+    200: AssistantViewResult;
 };
 
-export type HarnessViewResponse = HarnessViewResponses[keyof HarnessViewResponses];
+export type AssistantViewResponse = AssistantViewResponses[keyof AssistantViewResponses];
 
-export type HarnessSetData = {
-    body: HarnessSetBody;
+export type AssistantSetData = {
+    body: AssistantSetBody;
     path?: never;
     query?: never;
-    url: '/v1/harness';
+    url: '/v1/assistant';
 };
 
-export type HarnessSetErrors = {
+export type AssistantSetErrors = {
     /**
-     * A vendor or a mode off the list, refused by the document's validator naming the field before the operation runs.
+     * An assistant or a mode off the list, refused by the document's validator naming the field before the operation runs; or Bedrock asked for an assistant other than Claude Code, refused in words with nothing written.
      */
     400: ErrorResponse;
     /**
@@ -2869,21 +2873,21 @@ export type HarnessSetErrors = {
      */
     500: ErrorResponse;
     /**
-     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a substrate hiccup), the same shape; retry.
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
      */
     503: ErrorResponse;
 };
 
-export type HarnessSetError = HarnessSetErrors[keyof HarnessSetErrors];
+export type AssistantSetError = AssistantSetErrors[keyof AssistantSetErrors];
 
-export type HarnessSetResponses = {
+export type AssistantSetResponses = {
     /**
-     * The stored row.
+     * The stored choice.
      */
-    200: HarnessSetResult;
+    200: AssistantSetResult;
 };
 
-export type HarnessSetResponse = HarnessSetResponses[keyof HarnessSetResponses];
+export type AssistantSetResponse = AssistantSetResponses[keyof AssistantSetResponses];
 
 export type ConfigGetData = {
     body: ConfigGetBody;
@@ -2902,7 +2906,7 @@ export type ConfigGetErrors = {
      */
     500: ErrorResponse;
     /**
-     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a substrate hiccup), the same shape; retry.
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
      */
     503: ErrorResponse;
 };
@@ -2935,7 +2939,7 @@ export type ConfigSetErrors = {
      */
     500: ErrorResponse;
     /**
-     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a substrate hiccup), the same shape; retry.
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
      */
     503: ErrorResponse;
 };
@@ -2973,7 +2977,7 @@ export type ConfigListErrors = {
      */
     500: ErrorResponse;
     /**
-     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a substrate hiccup), the same shape; retry.
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
      */
     503: ErrorResponse;
 };

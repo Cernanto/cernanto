@@ -28,19 +28,19 @@ export interface Plane {
 }
 
 /** The plane on this machine, when no context names one. */
-const LOCAL_DOOR = 'http://127.0.0.1:7434';
+const LOCAL_GATEWAY = 'http://127.0.0.1:7434';
 
 /** The plane this process targets: the current context, else the
  * plane on this machine. */
 export function currentPlane(): Plane {
   const context = currentContext();
   return context === undefined
-    ? { baseUrl: LOCAL_DOOR, token: undefined }
+    ? { baseUrl: LOCAL_GATEWAY, token: undefined }
     : { baseUrl: context.server, token: context.token };
 }
 
 /** True for a plane reached on this machine's loopback: the local
- * plane. A cluster is reached by a name. */
+ * plane. A plane of servers is reached by a name. */
 export function isLoopbackPlane(plane: Plane): boolean {
   try {
     const host = new URL(plane.baseUrl).hostname;
@@ -91,8 +91,8 @@ export function unreachable(plane: Plane, error: unknown): CernantoError {
 let onLoopbackDown: (() => Promise<boolean>) | undefined;
 let loopbackTried = false;
 
-export function whenLoopbackDown(handler: (() => Promise<boolean>) | undefined): void {
-  onLoopbackDown = handler;
+export function whenLoopbackDown(callback: (() => Promise<boolean>) | undefined): void {
+  onLoopbackDown = callback;
   loopbackTried = false;
 }
 
@@ -125,8 +125,8 @@ function refreshed(plane: Plane): void {
 }
 
 /** The dispatchers of this process, one per kind: the ordinary
- * one, and the long-haul one for calls that wait on a handler (an
- * invoke, a stream), an hour on headers and body in place of undici's
+ * one, and the long-haul one for calls that wait on a function (a
+ * call of an agent, a stream), an hour on headers and body in place of undici's
  * five minutes, so a long tester or worker run answers. */
 const dispatchers = new Map<string, UndiciAgent>();
 function dispatcherOf(longHaul: boolean): UndiciAgent {
@@ -136,7 +136,7 @@ function dispatcherOf(longHaul: boolean): UndiciAgent {
     dispatcher = new UndiciAgent({
       // An ordinary request the plane holds without an answer ends in
       // two minutes, as a failure the caller may make again; a long-haul
-      // one waits an hour for its handler.
+      // one waits an hour for its function.
       ...(longHaul
         ? { headersTimeout: 60 * 60_000, bodyTimeout: 60 * 60_000 }
         : { headersTimeout: 120_000, bodyTimeout: 120_000 }),
@@ -348,7 +348,7 @@ async function send(plane: Plane, parts: RequestParts, options: SendOptions): Pr
  * @param plane - The plane to ask.
  * @param url - The whole url of the read.
  * @param options - `signal` stops the read; `longHaul` holds it open
- *   for as long as a handler may run.
+ *   for as long as a function may run.
  * @example const response = await planeFetch(plane, `${plane.baseUrl}/healthz`);
  */
 export async function planeFetch(
@@ -372,7 +372,7 @@ export async function planeFetch(
 }
 
 /** The clients of one plane: `client` for ordinary calls, `longHaul`
- * for the ones that wait on a handler, and `within` for a call under
+ * for the ones that wait on a function, and `within` for a call under
  * a time limit. All name an unreachable plane the same way and send
  * the bearer when the plane has one. */
 export interface GatewayClients {
@@ -426,7 +426,7 @@ export interface GatewayResult<T> {
 /** The error envelope, as every route answers it. */
 interface ErrorBody {
   error?: { kind?: string; message?: string };
-  dependents?: string[];
+  consumers?: string[];
 }
 
 /** The kind an envelope names when it is one of the platform's, so a
@@ -452,7 +452,7 @@ export function unread(result: GatewayResult<unknown>, path: string): CernantoEr
 }
 
 /** The answer of a call the plane accepted; a refusal becomes the
- * platform's error with the plane's own kind and words (the dependents
+ * platform's error with the plane's own kind and words (the consumers
  * of a refused removal named beside them), and an answer that could
  * not be read a failure of its own, never an empty answer. */
 export function unwrap<T>(result: GatewayResult<T>, path: string): T {
@@ -466,14 +466,14 @@ export function unwrap<T>(result: GatewayResult<T>, path: string): T {
   const body = (
     typeof result.error === 'object' && result.error !== null ? result.error : {}
   ) as ErrorBody;
-  const dependents =
-    body.dependents === undefined || body.dependents.length === 0
+  const consumers =
+    body.consumers === undefined || body.consumers.length === 0
       ? ''
-      : ` (dependents: ${body.dependents.join(', ')})`;
+      : ` (consumers: ${body.consumers.join(', ')})`;
   throw new CernantoError({
     kind: kindOf(body),
     message:
-      (body.error?.message ?? `the plane answered ${statusOf(result)} for ${path}`) + dependents,
+      (body.error?.message ?? `the plane answered ${statusOf(result)} for ${path}`) + consumers,
   });
 }
 

@@ -21,6 +21,7 @@ import { dayKey, dayLabel } from '../../../model/time.js';
 import { useCallConversation } from '../../../state/live.js';
 import { useClock } from '../../../state/prefs.js';
 import { useOwnCalls } from '../../../state/sent.js';
+import { AskVibe } from '../../vibe/ask.js';
 import { TracesOffLine } from '../settings/traces.js';
 import { CallMenu } from '../trace/callmenu.js';
 import { ConversationView } from '../trace/conversation.js';
@@ -94,7 +95,7 @@ function OpenCall({
   debug: boolean;
   callId: string;
   listed: CallSummary[];
-  onLoad: ((handler: string, read: () => Promise<unknown>) => Promise<void>) | undefined;
+  onLoad: ((fn: string, read: () => Promise<unknown>) => Promise<void>) | undefined;
   timeline: boolean;
   setTimeline: (timeline: boolean) => void;
   find: string | undefined;
@@ -181,7 +182,7 @@ function OpenCall({
         {call !== undefined && (
           <>
             <span className="truncate text-[13px] font-semibold text-ink">
-              {spoken(call.handler)}
+              {spoken(call.function)}
             </span>
             {callMark(call.callId) !== '' && (
               <span className="mono text-[11px]" title={call.callId}>
@@ -219,6 +220,8 @@ function OpenCall({
           </>
         )}
         <span className="flex-1" />
+        {/* A call that failed offers the coding assistant, with the call as what is asked about. */}
+        {call?.status === 'error' && <AskVibe about={{ agent: call.agentId, call: call.callId }} />}
         {call !== undefined && (
           <CallMenu
             call={call}
@@ -295,7 +298,7 @@ function OpenCall({
                   >
                     <PartyPicture id={child.agentId} size={20} ground="var(--surface)" />
                     <span className="min-w-0 truncate text-ink">{child.agentId}</span>
-                    <span className="text-ink-secondary">{spoken(child.handler)}</span>
+                    <span className="text-ink-secondary">{spoken(child.function)}</span>
                     <span className="flex-1" />
                     <span className="min-w-0 truncate text-xs text-ink-muted">
                       {statusWord(child)}
@@ -329,7 +332,7 @@ export function CallsTab({
   traces?: Traces | undefined;
   /** Loads a call into the send box, its function and what it was asked;
    * absent for an agent nobody calls by hand. */
-  onLoad?: (handler: string, read: () => Promise<unknown>) => Promise<void>;
+  onLoad?: (fn: string, read: () => Promise<unknown>) => Promise<void>;
   /** The text searched in an opened call's conversation, while its search is open. */
   find?: string | undefined;
   onFind?: (text: string | undefined) => void;
@@ -349,14 +352,14 @@ export function CallsTab({
       listed.filter((call) => {
         if (search.calls === 'running' && call.status !== 'running') return false;
         if (search.calls === 'failed' && call.status !== 'error') return false;
-        if (fn !== undefined && call.handler !== fn) return false;
+        if (fn !== undefined && call.function !== fn) return false;
         if (caller !== undefined && (call.callerAgentId ?? PLANE) !== caller) return false;
         return true;
       }),
     [listed, search.calls, fn, caller],
   );
   const functions = useMemo(
-    () => [...new Set(listed.map((call) => call.handler))].sort(),
+    () => [...new Set(listed.map((call) => call.function))].sort(),
     [listed],
   );
   const callers = useMemo(
@@ -496,7 +499,7 @@ export function CallsTab({
                     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                       <span className="flex min-w-0 items-baseline gap-2">
                         <span className="min-w-0 shrink-0 truncate font-medium text-ink">
-                          {spoken(call.handler)}
+                          {spoken(call.function)}
                         </span>
                         <span className="min-w-0 truncate text-xs text-ink-muted">
                           from {partyWord(from, ownCalls.has(call.callId))}

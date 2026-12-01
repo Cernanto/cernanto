@@ -14,9 +14,9 @@ Uses:
 Lay out the workspaces the compiler's sessions and gates work in: a
 real TypeScript project on disk with real installed dependencies, the
 generated overlay and its declaration twins, the granted files, and
-the session root a live coder works in. The session owns `src/`;
+the session root a live code session works in. The session owns `src/`;
 everything else is the compiler's. Every document this module takes
-rides in as the path of a file (the spec, the contracts, the openapi
+rides in as the path of a file (the source, the contracts, the openapi
 documents, the kept tests), read here, and every answer is data. A
 file that cannot be read fails with the field's name and the path.
 
@@ -28,8 +28,8 @@ system's way and removes a previous entry at the link path first.
 
 The granted files under `assets/` are texts this module writes into
 workspaces byte for byte: `platform.d.ts.tmpl` is the ambient
-declaration every coder sees, `platform.file-reads.d.ts.tmpl` the
-read-only filesystem subset appended to it when the spec grants
+declaration every coding assistant sees, `platform.file-reads.d.ts.tmpl` the
+read-only filesystem subset appended to it when the source grants
 files, `platform.filesystem.d.ts.tmpl` and `platform.commands.d.ts.tmpl`
 the local filesystem and the asynchronous child-process declarations
 appended for a task, a job or a module, `platform.machine.d.ts.tmpl`
@@ -50,21 +50,21 @@ all five (`install`, `types`, `links`, `twins`, `session root`), a
 phase that had nothing to do at 0.
 
 Step 1, THE REGISTRY SET. The npm packages the caller hands in
-(`npmPackages`: the names of the spec's `npm:` grants as the grammar
-read them off the page, in order, without repeats, a scoped name
+(`npmPackages`: the names of the source's `npm:` grants as the grammar
+read them off the source, in order, without repeats, a scoped name
 with its `@scope/`) are the registry dependencies, each at the
 pinned version handed in for the name (`npmVersions`) or `latest`
-when none is. This module reads no page: the grammar is the one
-reader of a spec, and what it read rides in, so the workspace
-description names no spec file. The registry set alone enters
-`package.json`: the platform libraries and the dependency artifacts
+when none is. This module reads no source: the grammar is the one
+reader of a source, and what it read rides in, so the workspace
+description names no source file. The registry set alone enters
+`package.json`: the platform libraries and the packages of the dependencies
 are linked.
 
 Step 2, THE RECONCILE, against the previous `package.json` in the
 directory (none counts as no dependencies):
 
 - a declaration package (`@types/<name>`) the previous manifest
-  carries and the spec does not grant is CARRIED FORWARD when the
+  carries and the source does not grant is CARRIED FORWARD when the
   package it types is still granted, and counts as no change; one
   whose base package is gone is dropped;
 - when the comparable dependencies differ from the wanted set (names
@@ -77,7 +77,7 @@ directory (none counts as no dependencies):
   directory).
 
 Step 3, THE OVERLAY, written under `.cern/src` (the executing
-generated sources; removed whole first), each file remembered, and
+generated modules; removed whole first), each file remembered, and
 some marked hidden:
 
 - `os.ts`, the os module the contract module renders for the agent's
@@ -92,19 +92,19 @@ some marked hidden:
   alone), and, for a job, the machine declarations after those,
   written to `.cern/platform.d.ts` (the gate's furniture, outside
   `src`);
-- `package.json`, at the WORKSPACE ROOT (the coder's project, beside
-  `src`, outside the overlay): the artifact package name of the agent,
+- `package.json`, at the WORKSPACE ROOT (the coding assistant's project, beside
+  `src`, outside the overlay): the package name of the agent,
   version `0.0.0`, private, type `module`, main `dist/index.js`, types
   `types/index.d.ts`, one script `check` = `tsc -p tsconfig.json
   --noEmit`, the files list `dist`, `types`, `src`, `tests`, the
   assets folder, `cernanto.json`, `provenance.json`,
-  `spec.snapshot.md`, `npm-shrinkwrap.json`, and the dependencies: the
+  `package-source.md`, `npm-shrinkwrap.json`, and the dependencies: the
   registry set plus the carried declaration packages, sorted by name;
   two-space indentation and a final newline, as every JSON file this
   module writes;
 - `tsconfig.json`, at the workspace root beside it: the granted
   `tsconfig.json.tmpl`, byte for byte;
-- `src/mcp` and `src/agents` created empty, under the coder's `src`
+- `src/mcp` and `src/agents` created empty, under the coding assistant's `src`
   (the twins of step 8 land there, outside the overlay);
 - one `mcp/<module name>.ts` per granted mcp server (the `mcpTools`
   keys: a remote server's url, or a local server's command), the
@@ -126,22 +126,22 @@ some marked hidden:
   in (`{target, name, types, server, stubs}`: the target as written,
   the lanes module's name for it and the three texts it renders),
   `src/openapi` created, `src/openapi/<name>.types.ts` written with
-  the types text under the coder's `src`, and `openapi/<name>.server.ts`
+  the types text under the coding assistant's `src`, and `openapi/<name>.server.ts`
   written with the server text under the overlay (its twin lands as
   `src/openapi/<name>.server.d.ts` by step 8; a granted document of
   the same name is no collision: the server module's name ends in
-  `.server`); and THE SEED: when the coder's `src` holds no
+  `.server`); and THE SEED: when the coding assistant's `src` holds no
   `index.ts` (a first compile, no previous code given), `src/index.ts`
   is written with the stubs text; when it holds one, every operation
   whose function name the file's text does not export (none of
   `export async function <name>`, `export function <name>`, `export
   const <name>` in it) has its stub, the doc block and the function
   as the stubs text renders them, appended after one blank line, so
-  the coder starts from the operations the document declares;
+  the coding assistant starts from the operations the document declares;
 - one `agents/<name>.ts` per dependency, `<name>` being the stub
   module name the contract module answers for the agent id (`lab-dep`
   for `lab/dep`, no extension of its own: the `.ts` is appended
-  here), in the given order, the hidden custody dependency last
+  here), in the given order, the hidden auth agent dependency last
   (step 4): a dependency linked alone (no stub of its own) writes
   none; a dependency that publishes a consumer module has it placed
   verbatim; an interface dependency gets the bind module the contract
@@ -150,7 +150,7 @@ some marked hidden:
   once, hidden, `linked.ts` at its root beside `agents/`, `export
   const linked: Record<string, () => Promise<Record<string,
   unknown>>> = {};` (the workspace's empty stand-in for the
-  generation's table of composed modules the runtime writes beside
+  version's table of composed modules the runtime writes beside
   the glue, so the bind's import of `../linked.js` resolves); every
   other dependency gets the stub module the contract module renders
   for its type, its types inline from the contract handed for it (a
@@ -158,16 +158,16 @@ some marked hidden:
   included, is its contract); a hidden
   dependency's file is written and stays out of the twins in `src`.
 
-Step 4, THE HIDDEN CUSTODY DEPENDENCY. A workspace with a remote mcp
+Step 4, THE HIDDEN AUTH AGENT DEPENDENCY. A workspace with a remote mcp
 server's grant (a url), or with an openapi document that applies
 security (a security requirement at its top or on an operation, or
-an auth summary naming a scheme), needs the custody stub: when no
+an auth summary naming a scheme), needs the auth agent's stub: when no
 dependency is
-`cernanto/auth` already, the custody contract handed in becomes a
+`cernanto/auth` already, the auth agent's contract handed in becomes a
 hidden `cernanto/auth` dependency of type service;
 when none was handed in, the materialization fails: `a generated mcp
 or secured openapi module needs the cernanto/auth contract, and this
-workspace was given none`. A local server's module reaches no custody
+workspace was given none`. A local server's module reaches no auth agent
 and needs none.
 
 Step 5, THE INSTALL, through the npm module, only when the
@@ -229,7 +229,7 @@ Step 9, THE SESSION ROOT, when one is given (below).
 
 ## The session root
 
-A session root is what a live coder sees: its own `src` (the link of
+A session root is what a live code session sees: its own `src` (the link of
 step 2), `platform.d.ts` (the ambient declaration of step 3),
 `tsconfig.json` (the granted `tsconfig.json.tmpl`, byte for byte), the
 assets folder as a relative link (a directory) onto the workspace's
@@ -247,7 +247,7 @@ scratch on every materialization out of the workspace's installed
 
 The tester's workspace (`materializeTesterWorkspace`) is a code
 workspace (every step above, its `npmPackages` the tester's own,
-handed in) whose spec is the tester's derived one, a worker by its
+handed in) whose source is the tester's derived one, a worker by its
 `Type: worker` line, with these particulars:
 
 - its first dependency is the target, by the contract the compile just
@@ -280,7 +280,7 @@ handed in) whose spec is the tester's derived one, a worker by its
   plane's test form of the target links the mocks in place of the
   mocked edges, and the tester's workspace carries the mocks as test
   files alone;
-- the tester's mcp tools, custody contract, version pins, lock cache,
+- the tester's mcp tools, auth agent's contract, version pins, lock cache,
   given lock (`npmLockPath`: the tests' own lock a held package
   carries), environment and granted files ride through; it has no
   openapi documents; its os module is written as any worker's is
@@ -308,9 +308,9 @@ handed in) whose spec is the tester's derived one, a worker by its
   is given, is made again as above with the tester's `tsconfig.json`
   and no `platform.d.ts`, its farm holding node's types with the rest.
 
-## The coder's files and the test files
+## The coding assistant's files and the test files
 
-The coder's own files of a workspace (`coderFiles`) are every `.ts`
+The coding assistant's own files of a workspace (`assistantFiles`) are every `.ts`
 file under `src`, recursively, path to text, except the overlay: at
 the top level the files `main.ts`, `os.ts`, `os.d.ts`, `assets.ts`,
 `assets.d.ts` and the directories `agents`, `mcp`, `openapi`. No
@@ -330,7 +330,7 @@ Linking (`linkDependencies`) links the given packages into the
 workspace's `node_modules`, exactly as step 7 links (a directory link,
 the target absolute, the parent created).
 
-The directory the executing generated sources live in
+The directory the executing generated modules live in
 (`generatedSrcDir`) is `.cern/src` under a workspace. The ambient
 surface for a workspace (`platformGlobals`) is the platform globals
 file, with the file-reads file appended when files are granted, the
@@ -361,7 +361,7 @@ OVER AN EXISTING `src/index.ts` among them, the index handed as the
 previous code and never written into the folder, which the
 materialize makes afresh: its text kept first and the stubs of the
 operations it does not export appended after one blank line, asserted
-on the file's exact text); specs,
+on the file's exact text); sources,
 contracts and kept tests are written there as files and handed by
 path. The links are made through cernanto/machine as on any plane.
 Every workspace links the real platform
@@ -379,10 +379,10 @@ documents collide when their urls share it
 both name `a`) and never merely by title. A target for the tester is a fake compiled
 package: `package.json`, `dist/index.js`, `types/index.d.ts` written
 by the test. The session root, the link farm, the overlay's twins,
-the hidden custody dependency and its failure, the openapi name
+the hidden auth agent dependency and its failure, the openapi name
 collision, the mcp name collision of two local servers whose commands
-name one module, the local server's workspace that needs no custody
-contract, the kept-test name rule and the coder-files exclusions are
+name one module, the local server's workspace that needs no auth agent's
+contract, the kept-test name rule and the `assistantFiles` exclusions are
 each asserted on the files that exist and their exact texts. A
 tester's workspace holds the os module's twin `src/os.d.ts` and no
 `src/secret.d.ts`, and a kept test file named `os.d.ts` handed in

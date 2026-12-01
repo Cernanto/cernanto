@@ -3,7 +3,7 @@
 
 // What the two lanes do the same way around one operation of a
 // provider, an openapi operation or an mcp tool call: THE ATTEMPTS IN
-// ONE RECORD, and THE WORD THE SAFE IS OWED AFTER IT. Each lane's
+// ONE RECORD, and THE WORD THE AUTH AGENT IS OWED AFTER IT. Each lane's
 // ladder keeps what is its own: how an attempt is sent and what its
 // refusal means, the rungs of its sign-in, the accounts it told and
 // the labels its records carry.
@@ -16,7 +16,7 @@ import { mayLetGo, recordOf, sleepUnder } from './record.js';
 /** How many times one operation is attempted inside its record. */
 const MAX_ATTEMPTS = 5;
 
-/** What an answered operation owes the safe: the word that the provider
+/** What an answered operation owes the auth agent: the word that the provider
  * took the account's credential. Whether it is owed is what this
  * process remembers, a fact of the live world, so the operation's
  * record reads it and keeps it; the word itself is told after the
@@ -28,31 +28,31 @@ export interface Acceptance {
   tell(): Promise<void>;
 }
 
-/** The safe's word that a provider took an account's credential, as a
- * lane's custody hands it in when the plane's safe offers it. */
-interface AcceptingCustody {
+/** The auth agent's word that a provider took an account's credential, as a
+ * lane's auth members hand it in when the plane's auth agent offers it. */
+interface AcceptingAuth {
   accepted?(args: { name: string }): Promise<unknown>;
 }
 
-/** The accounts one lane told the safe were accepted: an account is
+/** The accounts one lane told the auth agent were accepted: an account is
  * told once in a process's life, by the first operation its provider
  * answered with its credential. Each lane keeps its own. */
 export class AcceptedAccounts {
   private readonly told = new Set<string>();
 
-  /** What an operation under the account's credential owes the safe;
-   * nothing when the safe offers no such word. */
-  of(custody: AcceptingCustody, name: string): Acceptance | undefined {
-    if (custody.accepted === undefined) return undefined;
+  /** What an operation under the account's credential owes the auth agent;
+   * nothing when the auth agent offers no such word. */
+  of(auth: AcceptingAuth, name: string): Acceptance | undefined {
+    if (auth.accepted === undefined) return undefined;
     return {
       owed: () => !this.told.has(name),
       tell: async () => {
         try {
-          await custody.accepted?.({ name });
+          await auth.accepted?.({ name });
           this.told.add(name);
         } catch (error) {
-          // The operation's answer stands whatever the safe answered. A
-          // failure that is no answer of the safe's unwinds a journaled
+          // The operation's answer stands whatever the auth agent answered. A
+          // failure that is no answer of the auth agent's unwinds a journaled
           // attempt here, and the attempt that follows tells the word
           // anew.
           if (!mayLetGo(error)) throw error;
@@ -69,12 +69,12 @@ export class AcceptedAccounts {
 }
 
 /** What the record of an operation keeps: its outcome, and whether the
- * safe is owed the word. */
+ * auth agent is owed the word. */
 type Recorded<T> = OutsideOutcome<T> & { accepted?: true };
 
 /** What an operation's attempts take beyond the operation itself. */
 export interface AttemptsHow {
-  /** The word the safe is owed once the provider answers. */
+  /** The word the auth agent is owed once the provider answers. */
   acceptance?: Acceptance | undefined;
   /** The wait the provider asked for before the next attempt, read off
    * a failure that says again; nothing leaves the lane's own wait. */
@@ -92,7 +92,7 @@ export interface AttemptsHow {
  * own reason, unrecorded. A failure that says again is attempted again
  * after the wait the provider asked for, else one that doubles from a
  * second; any other failure, and the last attempt's, is the operation's
- * recorded failure. The record also keeps whether the safe is owed the
+ * recorded failure. The record also keeps whether the auth agent is owed the
  * word; the word is told after it.
  */
 export async function recordedAttempts<T>(

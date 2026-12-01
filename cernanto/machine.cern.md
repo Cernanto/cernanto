@@ -7,13 +7,13 @@ Uses: npm:fs-extra
 The machine a copy runs on, as the platform's agents reach it: the
 node the plane runs on, npm's command under that node, the basics of
 a child's environment, and a link. Each is answered one way on every
-system: read from the block's mark in this copy's working folder,
+system: read from `cernanto-agent`'s mark in this copy's working folder,
 from a short-lived command that ends with the call, or made with the
 file system's own calls and the filesystem package it grants. Where
 two systems differ, it tries the call and goes by what is there, and
 it asks no system its name.
 
-THE NODE is the folder of the node the plane runs on, as the block's
+THE NODE is the folder of the node the plane runs on, as `cernanto-agent`'s
 mark names it: read the mark, the file `materialized.json` in this
 copy's working folder, with the file system's own read, once at the
 first call that needs it and kept for the life of the process, and

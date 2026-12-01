@@ -1,15 +1,15 @@
-# Cernanto agents: the examples and the connectors
+# Cernanto agents: the examples
 
 Agents written in plain English and compiled into verified TypeScript,
-each spec beside the package the compile wrote from it, so the whole
+each source beside the package the compile wrote from it, so the whole
 tree lands on a plane without a compile and at no cost. This folder is
 the workspace: run every command from here, and an agent's id is its
 path (`examples/basics/counter`, `examples/workflows/refund-desk`,
-`connectors/slack`).
+`examples/connections/slack`, `interfaces/chat`).
 
 ```
 $ cernanto dev up      # the dev plane on this machine
-$ cernanto deploy examples/   # lands their packages in dependency order; nothing to compile
+$ cernanto deploy examples/basics/ examples/sandbox/ examples/workflows/   # lands their packages in dependency order; nothing to compile
 ```
 
 ## Start from a problem you recognize
@@ -34,10 +34,10 @@ signed in with your own Claude or ChatGPT subscription, or an API key
 set in its place, which the plane's judgments run on; every example here runs on the sandbox company in
 `examples/sandbox/`, so none needs an account with an outside service. The
 precompiled packages land without a compile, so nothing else is needed
-to run them; editing a spec and deploying it needs the same login, for
+to run them; editing a source and deploying it needs the same login, for
 the compile.
 
-Three model-backed agents answer the examples' judgments, and a spec
+Three model-backed agents answer the examples' judgments, and a source
 names the one its sentence needs: `cernanto/decision` answers a closed
 question with a value the code branches on, yes or no, one of these, a
 level on a scale, the ones that pass, best first; `cernanto/llm`
@@ -56,40 +56,57 @@ answers in well under a second with a probability the trace shows.
   each, read in order, each with a sentence to change and the result to
   expect. Start with `examples/basics/counter`.
 - **Adapt** a desk in `examples/workflows/`: business processes on the fictional
-  company in `examples/sandbox/`, each a spec you copy and change, with a
+  company in `examples/sandbox/`, each a source you copy and change, with a
   walkthrough and a recipe for moving it into your own workspace: the
   support follow-up (the entry tutorial), the helpdesk and its chat bot,
   the invoice approval, the refund desk, the expense desk, the mail
   router and the chat router with the order-status handler behind them,
   and the renewal desk.
-- **Connect** your own services through `connectors/`: the interfaces
-  every provider implements, the keyless connectors that need no
-  account, and the connectors to real services (Slack, Gmail, Jira,
-  Stripe, Postgres, HubSpot), each asking for its account on the first
-  call with the steps to create it. Each desk's README carries its real
-  form as a diff to apply; a service that is not here is one sentence
-  away: name its MCP server or its OpenAPI document by its url in your
-  own spec.
+- **Connect** your own services by naming them: a service is reached
+  through its npm package, its OpenAPI document or its MCP server,
+  named on a `Uses:` line of your own source, and a search finds the
+  line to write (`cernanto search stripe`). `examples/connections/`
+  shows each way on a real service, a few examples of how little it
+  takes: four that need no account and seven that ask for theirs
+  (Slack, Postgres, Stripe, Jira, HubSpot, the Google client and
+  Gmail) on the first call, with the steps to create it. Each desk's README
+  carries its real form as a diff to apply.
 
 ## What is here
 
-In the tree: the seventeen basics; two interfaces, four keyless
-connectors and seven connectors to real services (Slack, Postgres,
-Stripe, Jira, HubSpot, the Google client and Gmail); five sandbox
-stores; and nine desks with three workers beside them: the support
-follow-up, the helpdesk and its chat bot, the invoice approval, the
-refund desk, the expense desk, the order-status handler, the mail
-router and the chat router with their desks, and the renewal desk. The
-local examples are verified live against their real dependencies by
-the compile that wrote them; a connector to a real service is verified
-by its deploy once its accounts are logged in, as its README shows.
+In the tree: the seventeen basics; five sandbox stores; nine desks
+with three workers beside them: the support follow-up, the helpdesk
+and its chat bot, the invoice approval, the refund desk, the expense
+desk, the order-status handler, the mail router and the chat router
+with their desks, and the renewal desk; eleven examples of connecting
+to an external service, four with no account and seven with one
+(Slack, Postgres, Stripe, Jira, HubSpot, the Google client and Gmail);
+and, beside the examples, the two interfaces under `interfaces/`. The local examples
+are verified live against their real dependencies by the compile that
+wrote them; an example that needs an account is verified by its deploy
+once the account is logged in, as its README shows.
+
+## The two interfaces
+
+`interfaces/email` and `interfaces/chat` are the mail and the chat a
+process reaches people through: tell someone, wait for an answer. A
+workflow grants one on its `Uses:` line and says what it does with it;
+which provider serves is one setting, read at each call, so a switch
+needs no recompile
+(`cernanto config interfaces/chat default=examples/connections/slack`).
+The sandbox's inbox and chat implement them, the Gmail and Slack
+examples implement them on the real services, and your own provider
+joins with a source that names one on its `Implements:` line. They are
+the two we recommend, and nothing requires them.
+[Their README](interfaces/README.md) has their waits, their accounts
+and their tests.
 
 ## The same agents from the registry
 
 An agent here is also a package of the Cernanto registry under the
 same name, published with each release, once its tests have run live;
-a connector to a real service joins when its own tests have run on an
-account of that service, and until then it is here, in the tree. So
+an example that needs an account joins when its own tests have run on
+an account of that service, and until then it is here, in the tree. So
 there are three more ways to take a published one, none of which
 needs this repository:
 
@@ -98,12 +115,12 @@ needs this repository:
   beside its package with the files it names, and
   `cernanto deploy examples/` lands them with nothing to compile. They
   are yours from that moment: change a sentence and deploy.
-  `cernanto registry get connectors/frankfurter` takes one agent the
+  `cernanto registry get examples/connections/frankfurter` takes one agent the
   same way.
-- **As it is, by its name:** `cernanto deploy connectors/frankfurter`
+- **As it is, by its name:** `cernanto deploy examples/connections/frankfurter`
   installs the package and what it needs, with no source in your folder.
-- **From a spec of your own:** an agent whose `Uses:` line names
-  `connectors/email` has the package installed by its compile and kept
+- **From an agent of your own:** an agent whose `Uses:` line names
+  `interfaces/email` has the package installed by its compile and kept
   in your tree.
 
 An agent taken as source and the same agent installed by its name are
@@ -120,10 +137,10 @@ source <id>` the source it was compiled from (`--to <folder>` writes
 it there with the files it names), `cernanto compiled <id>` the
 code the compile wrote and `cernanto tests <id>` its tests, `cernanto
 call <id> <function> key=value` calls it, `cernanto trace <id>` reads
-its latest call as a conversation, `cernanto ls` shows the fleet.
+its latest call as a conversation, `cernanto ls` shows every agent on the plane.
 
-Edit any spec and `cernanto deploy` it: the compile amends the
-package against the previous one, gates the code, writes or keeps the
+Edit any source and `cernanto deploy` it: the compile edits the
+code of the previous package, gates it, writes or keeps the
 tests, proves them live against the real dependencies, and lands the
-result beside the spec. The author's guide is `docs/WRITING-AGENTS.md`
+result beside the source. The author's guide is `docs/WRITING-AGENTS.md`
 in the repository; the folder READMEs are the indexes.

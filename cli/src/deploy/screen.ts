@@ -11,7 +11,7 @@ import { elapsed, timeOfDay } from '../output.js';
 import { issueDiagnostic } from '../diagnostics.js';
 import type { Diagnostic } from '../diagnostics.js';
 import {
-  BUILD_STEP_WIDTH,
+  COMPILE_STEP_WIDTH,
   compileHeader,
   compileTable,
   doneLine,
@@ -21,7 +21,7 @@ import {
   showsInLog,
 } from './compile-view.js';
 import type { CompileState, CompileViewOptions, ProgressRecord } from './compile-view.js';
-import { workspaceSpecOf } from './landing.js';
+import { workspaceSourceOf } from './landing.js';
 import { planeCompile } from './upload.js';
 import type { CompileClient } from './upload.js';
 
@@ -30,7 +30,7 @@ import type { CompileClient } from './upload.js';
 // compile narrates into its document), the same on a terminal and on a
 // pipe (the way a cloud deploy streams its events:
 // append-only, greppable, no cursor control), a heartbeat when a long
-// step is silent, the sessions' activity as the coder works, the
+// step is silent, the sessions' activity as the coding assistant works, the
 // conversations of the tests while they run (the tester's and the
 // agent's, as `cernanto trace -f` shows them, each line named by its
 // party), and at the end the summary table and the verdict line. The
@@ -61,9 +61,9 @@ export interface ConversationSource {
 
 export interface CompileScreenOptions {
   write: (text: string) => void;
-  /** The quiet form: what the compile read from each spec, a dot per
+  /** The quiet form: what the compile read from each source, a dot per
    * record while it works, one verdict line per agent, the verdict. Off,
-   * the log: the header, one line per step as it came, the coder's words
+   * the log: the header, one line per step as it came, the coding assistant's words
    * and the head of every line of the tests' conversation, then the
    * table. */
   quiet?: boolean;
@@ -84,10 +84,10 @@ export interface CompileScreenOptions {
    * quiet), the log names the command to run instead. */
   onAsk?: (account: string) => Promise<void>;
   /** The plane's pending credential asks, polled while the compile
-   * runs: the poll surfaces every pending row (the agent under test's,
+   * runs: the poll surfaces every pending ask (the agent under test's,
    * a linked module's) and answers it in this terminal. */
   pendingAsks?: () => Promise<PendingAsk[]>;
-  /** The compile's call id: the harness sessions it runs are its
+  /** The compile's call id: the coding assistant's sessions it runs are its
    * linked calls (`<id>~n`), which is how their activity is told from
    * every other session on the plane. A screen that goes up before the
    * compiler has taken the compile is told it later (`follow`). */
@@ -97,8 +97,8 @@ export interface CompileScreenOptions {
   patienceMs?: number;
 }
 
-/** One pending credential row on the plane, as the ask watcher reads
- * it: who asked, for which account, and when, so rows opened before
+/** One pending credential ask on the plane, as the ask watcher reads
+ * it: who asked, for which account, and when, so asks opened before
  * this compile stay another run's business. */
 export interface PendingAsk {
   id: string;
@@ -114,14 +114,14 @@ export interface PendingAsk {
   callId?: string;
 }
 
-/** Where the sessions' activity streams: the vendor agents, the
- * harness implementors linked into the compile (each session turn is
- * the vendor's own call, parented to the compile call by the
+/** Where the sessions' activity streams: the coding assistants, the
+ * implementors linked into the compile (each session turn is
+ * the coding assistant's own call, parented to the compile call by the
  * identity compile sends). */
 const SESSION_AGENTS = [
-  'cernanto/harness/claude-code',
-  'cernanto/harness/codex',
-  'cernanto/harness/fake',
+  'cernanto/assistant/claude-code',
+  'cernanto/assistant/codex',
+  'cernanto/assistant/fake',
 ] as const;
 
 /** The time gutter every conversation line starts with: `HH:MM:SS`
@@ -176,7 +176,7 @@ class Conversation {
       this.known.add(root);
       return true;
     }
-    if (record.kind !== 'begin' || record.of !== 'handler') return false;
+    if (record.kind !== 'begin' || record.of !== 'function') return false;
     const ours =
       this.testerCalls === undefined
         ? // The tester: its own runs since the deploy began.
@@ -244,15 +244,15 @@ function isAnotherCompilesRound(agentId: string, compileId: string): boolean {
  * raised since the compile began is, whoever raised it (a linked module
  * inside the agent under test asks as itself), unless a tester or a
  * test form of another compile did, whose ask is that compile's. An
- * older ask of an agent the compile works on, a row an earlier run left
+ * older ask of an agent the compile works on, one an earlier run left
  * pending, is the one the compile's own ask joins, and it joins it from
- * a test round: the row is the compile's once a round of it is under
+ * a test round: the ask is the compile's once a round of it is under
  * way. Before that nothing of the compile waits on it, and no copy of
  * its agent stands to answer what the login's own steps ask of the
  * agent (a provider that checks the agent's url before it lets the
  * person go on). */
 export function askOfCompile(
-  row: PendingAsk,
+  ask: PendingAsk,
   compile: {
     agents: readonly string[];
     compileId: string;
@@ -261,9 +261,9 @@ export function askOfCompile(
   },
 ): boolean {
   const since = Date.parse(compile.startedAt) - 120_000;
-  const fresh = row.requestedAt !== undefined && Date.parse(row.requestedAt) >= since;
-  if (compile.agents.includes(row.agentId)) return fresh || compile.roundUnderWay;
-  return fresh && !isAnotherCompilesRound(row.agentId, compile.compileId);
+  const fresh = ask.requestedAt !== undefined && Date.parse(ask.requestedAt) >= since;
+  if (compile.agents.includes(ask.agentId)) return fresh || compile.roundUnderWay;
+  return fresh && !isAnotherCompilesRound(ask.agentId, compile.compileId);
 }
 
 /** Whether a compile is held by an ask, so a watch that asks nobody
@@ -275,13 +275,13 @@ export function askOfCompile(
  * ago is that agent's: several compiles of one hour stop on their own
  * accounts alone. The screen shows more than this holds a compile to. */
 export function askHoldsCompile(
-  row: PendingAsk,
+  ask: PendingAsk,
   compile: { agents: readonly string[]; compileId: string },
 ): boolean {
-  if (compile.agents.includes(row.agentId)) return true;
+  if (compile.agents.includes(ask.agentId)) return true;
   // A round's call names its copy: the agent, the form, the compile, the round.
   const round = `_${compile.compileId.replaceAll('-', '_')}_r`;
-  return row.callId !== undefined && row.callId.includes(round);
+  return ask.callId !== undefined && ask.callId.includes(round);
 }
 
 /** Whether a test round stands on the plane, by the steps a compile
@@ -333,10 +333,10 @@ function endedUnderLogin(outcome: string): string {
 /** The account an ask is for, in the words a person reads: the
  * account's name and its provider, or the ask's own words where it
  * names none. */
-function accountWords(row: PendingAsk): string {
-  return row.name === undefined
-    ? row.account
-    : `its account "${row.name}"${row.provider === undefined ? '' : ` (${row.provider})`}`;
+function accountWords(ask: PendingAsk): string {
+  return ask.name === undefined
+    ? ask.account
+    : `its account "${ask.name}"${ask.provider === undefined ? '' : ` (${ask.provider})`}`;
 }
 
 /** A compile that met an account nobody is here to log in: what a
@@ -387,10 +387,10 @@ export class CompileScreen {
   /** Lines held while the inline connect owns the terminal. */
   private held: string[] | undefined;
   private readonly asksSeen = new Set<string>();
-  /** Pending ask rows already surfaced, by row id. */
-  private readonly askRowsSeen = new Set<string>();
+  /** Pending asks already surfaced, by ask id. */
+  private readonly askIdsSeen = new Set<string>();
   /** Accounts with a connect flow queued or running: the poll skips
-   * them so one flow answers an account's rows, follow-ups included. */
+   * them so one flow answers an account's asks, follow-ups included. */
   private readonly activeConnects = new Set<string>();
   private askPollBusy = false;
   /** The compile ended: nothing of it waits on an ask any more. */
@@ -402,7 +402,7 @@ export class CompileScreen {
   /** The agents the open dots' line names: it closes when one of them
    * ends, with that agent's verdict. */
   private dotsAgents: string[] = [];
-  /** What the compile read from the specs has been printed: the dots
+  /** What the compile read from the sources has been printed: the dots
    * begin after it, so the reads lines never break the dots' line. */
   private readsSeen = false;
   private planned = false;
@@ -437,7 +437,7 @@ export class CompileScreen {
   }
 
   /** Prints the header once, and starts following the compile's
-   * sessions: every tool a coder reaches for prints under the agent
+   * sessions: every tool a coding assistant reaches for prints under the agent
    * and step running now (`+27s wrote src/index.ts`). */
   /** The compile's call id, once the compiler has taken the
    * compile: its sessions' activity is followed from here. */
@@ -488,15 +488,15 @@ export class CompileScreen {
     // The dots are the agents' work: none once every agent that began
     // has ended, while the ship's own records go by.
     const agents = this.state.agents;
-    const allEnded = agents.length > 0 && agents.every((row) => row.result !== undefined);
+    const allEnded = agents.length > 0 && agents.every((line) => line.result !== undefined);
     if (allEnded) return;
     if (!this.dotsOpen) {
       // A fresh line names the agents compiling now, so the dots have
       // an owner: `compiling chain/middle ...`, several joined by
       // commas, past four the first three `and N more`.
       this.dotsAgents = agents
-        .filter((row) => row.beganAt !== undefined && row.result === undefined)
-        .map((row) => row.agentId);
+        .filter((line) => line.beganAt !== undefined && line.result === undefined)
+        .map((line) => line.agentId);
       this.options.write(`compiling ${namesOf(this.dotsAgents)}`);
     }
     this.options.write('.');
@@ -576,17 +576,17 @@ export class CompileScreen {
   /** One poll of the plane's pending asks. An ask whose trace record
    * never reaches a followed stream (a linked module inside the agent
    * under test records as itself, and the screen follows only the
-   * tester and the subject) still surfaces here: the row prints on
+   * tester and the subject) still surfaces here: the ask prints on
    * the log and the connect flow answers it in this terminal, or a
-   * pipe gets the command to run. Rows opened before this compile are
+   * pipe gets the command to run. Asks opened before this compile are
    * another run's business and stay out. */
   async pollAsks(): Promise<void> {
-    const fetchRows = this.options.pendingAsks;
-    if (fetchRows === undefined || !this.asking() || this.askPollBusy) return;
+    const fetchAsks = this.options.pendingAsks;
+    if (fetchAsks === undefined || !this.asking() || this.askPollBusy) return;
     this.askPollBusy = true;
     try {
-      const rows = await fetchRows();
-      // The compile ended while the plane was asked: its rows are no
+      const pending = await fetchAsks();
+      // The compile ended while the plane was asked: its asks are no
       // longer this screen's to surface.
       if (!this.asking()) return;
       const compile = {
@@ -595,17 +595,17 @@ export class CompileScreen {
         startedAt: this.options.startedAt,
         roundUnderWay: roundUnderWay(this.records),
       };
-      for (const row of rows) {
-        // The asks this compile waits on; another agent's old row and
-        // another compile's round stay out of this screen, and a row an
+      for (const ask of pending) {
+        // The asks this compile waits on; another agent's old ask and
+        // another compile's round stay out of this screen, and an ask an
         // earlier run left for one of its own agents waits for its round.
-        if (!askOfCompile(row, compile)) continue;
-        if (this.askRowsSeen.has(row.id) || this.activeConnects.has(row.account)) continue;
-        this.askRowsSeen.add(row.id);
+        if (!askOfCompile(ask, compile)) continue;
+        if (this.askIdsSeen.has(ask.id) || this.activeConnects.has(ask.account)) continue;
+        this.askIdsSeen.add(ask.id);
         const need =
-          row.kind === 'fields'
+          ask.kind === 'fields'
             ? 'credentials'
-            : row.kind === 'oauth'
+            : ask.kind === 'oauth'
               ? 'authorization'
               : 'a pairing';
         const running = this.state.agents.find((agent) => agent.running !== undefined);
@@ -613,14 +613,14 @@ export class CompileScreen {
         const step = running?.running?.step ?? 'agent';
         const prefix = this.quiet()
           ? `${who.padEnd(this.agentWidth)}  `
-          : `${timeOfDay(new Date(this.now()).toISOString(), this.options.utc)}  ${who.padEnd(this.agentWidth)}  ${step.padEnd(BUILD_STEP_WIDTH)}  `;
-        const which = accountWords(row);
-        this.line(`${prefix}${row.agentId} asked the operator ${need} for ${which}`);
+          : `${timeOfDay(new Date(this.now()).toISOString(), this.options.utc)}  ${who.padEnd(this.agentWidth)}  ${step.padEnd(COMPILE_STEP_WIDTH)}  `;
+        const which = accountWords(ask);
+        this.line(`${prefix}${ask.agentId} asked the operator ${need} for ${which}`);
         if (this.options.onAsk !== undefined) {
-          this.runConnect(row.account);
+          this.runConnect(ask.account);
         } else {
           this.line(
-            `${' '.repeat(prefix.length)}log it in from another terminal: cernanto auth login ${row.account} (this run resumes by itself)`,
+            `${' '.repeat(prefix.length)}log it in from another terminal: cernanto auth login ${ask.account} (this run resumes by itself)`,
           );
         }
       }
@@ -639,7 +639,7 @@ export class CompileScreen {
     this.records.push(record);
     this.start();
     if (record.step === 'plan' && record.state === 'end') {
-      // The fleet fixes the agent column for the whole log.
+      // The plane fixes the agent column for the whole log.
       const ids = record.detail.split(':').slice(1).join(':').split(',');
       this.agentWidth = Math.max(this.agentWidth, ...ids.map((id) => id.trim().length));
     }
@@ -669,7 +669,7 @@ export class CompileScreen {
     this.followTests(record);
   }
 
-  /** The quiet form of a record. What the compile read from a spec
+  /** The quiet form of a record. What the compile read from a source
    * prints as a line (`<agent>  reads a task`); the dots' line opens
    * after it (`compiling `); a failed agent's end closes it and
    * says the failure with the words of its last failing step beneath (a
@@ -780,9 +780,10 @@ export class CompileScreen {
               followed.calls += 1;
             }
             if (item.kind === 'agent-call' && item.target === copy) followed.callsAnswered += 1;
-            if (item.kind === 'handler' && item.error === undefined) followed.replied = true;
+            if (item.kind === 'function' && item.error === undefined) followed.replied = true;
           } else if (item.agentId === copy) {
-            if (item.kind === 'handler' && item.callerAgentId === tester) followed.copyReplies += 1;
+            if (item.kind === 'function' && item.callerAgentId === tester)
+              followed.copyReplies += 1;
             if (item.kind === 'begin' && item.of === 'call') followed.copyCalls += 1;
             if (item.kind === 'agent-call') followed.copyCallsAnswered += 1;
           }
@@ -836,7 +837,9 @@ export class CompileScreen {
     if (this.following.size === 0) return Promise.resolve();
     const now = this.now();
     for (const followed of this.following.values()) followed.closeBy ??= now + this.patience();
-    const latest = Math.max(...[...this.following.values()].map((row) => row.closeBy ?? now));
+    const latest = Math.max(
+      ...[...this.following.values()].map((followed) => followed.closeBy ?? now),
+    );
     return new Promise((resolve) => {
       const timer = setTimeout(resolve, Math.max(0, latest - now));
       this.settleWaiters.push(() => {
@@ -871,11 +874,11 @@ export class CompileScreen {
       this.dot();
       return;
     }
-    const prefix = `${timeOfDay(record.at, this.options.utc)}  ${subject.padEnd(this.agentWidth)}  ${'verify'.padEnd(BUILD_STEP_WIDTH)}  `;
+    const prefix = `${timeOfDay(record.at, this.options.utc)}  ${subject.padEnd(this.agentWidth)}  ${'verify'.padEnd(COMPILE_STEP_WIDTH)}  `;
     this.line(`${prefix}${(lines[0] ?? '').slice(CHAT_GUTTER)}`);
   }
 
-  /** The sessions' activity: the harness module's records under this
+  /** The sessions' activity: the coding assistant's records under this
    * compile's call, each printed under the agent and step that
    * runs now (one session runs at a time in a compile). */
   private followSessions(): void {
@@ -883,31 +886,31 @@ export class CompileScreen {
     const callId = this.callId;
     if (this.stopSessions !== undefined) return;
     if (source === undefined || callId === undefined) return;
-    // A vendor agent's turn is its own call: its begin record
+    // A coding assistant's turn is its own call: its begin record
     // names the compile call as its parent, and from then on its log
     // lines are this compile's session narration.
-    const vendorTurns = new Set<string>();
+    const assistantTurns = new Set<string>();
     const stops = SESSION_AGENTS.map((agent) =>
       source.callsStream(agent, (record) => {
         if (
-          (record.kind === 'begin' || record.kind === 'handler') &&
+          (record.kind === 'begin' || record.kind === 'function') &&
           record.parentCallId === callId
         ) {
-          vendorTurns.add(record.callId);
+          assistantTurns.add(record.callId);
           return;
         }
         if (record.kind !== 'log' || record.level !== 'info') return;
         const root = record.callId.split('~')[0] ?? record.callId;
-        if (root !== callId && !vendorTurns.has(record.callId)) return;
+        if (root !== callId && !assistantTurns.has(record.callId)) return;
         if (this.quiet()) {
           this.dot();
           return;
         }
-        const running = this.stateAt(record.at).agents.find((row) => row.running !== undefined);
+        const running = this.stateAt(record.at).agents.find((line) => line.running !== undefined);
         const who = running?.agentId ?? 'compile';
         const step = running?.running?.step ?? 'agent';
         this.line(
-          `${timeOfDay(record.at, this.options.utc)}  ${who.padEnd(this.agentWidth)}  ${step.padEnd(BUILD_STEP_WIDTH)}  ${record.message}`,
+          `${timeOfDay(record.at, this.options.utc)}  ${who.padEnd(this.agentWidth)}  ${step.padEnd(COMPILE_STEP_WIDTH)}  ${record.message}`,
         );
       }),
     );
@@ -933,7 +936,7 @@ export class CompileScreen {
     if (this.finished || this.held !== undefined) return;
     const heartbeatMs = this.options.heartbeatMs ?? 30_000;
     if (this.now() - this.lastLineAt < heartbeatMs) return;
-    const running = this.state.agents.find((row) => row.running !== undefined);
+    const running = this.state.agents.find((line) => line.running !== undefined);
     if (running?.running === undefined) return;
     if (this.quiet()) {
       this.dot();
@@ -942,7 +945,7 @@ export class CompileScreen {
     const since = Date.parse(running.running.since);
     const took = Number.isFinite(since) ? elapsed(this.now() - since) : '';
     this.line(
-      `${timeOfDay(new Date(this.now()).toISOString(), this.options.utc)}  ${running.agentId.padEnd(this.agentWidth)}  ${running.running.step.padEnd(BUILD_STEP_WIDTH)}  still running  ${took}`.trimEnd(),
+      `${timeOfDay(new Date(this.now()).toISOString(), this.options.utc)}  ${running.agentId.padEnd(this.agentWidth)}  ${running.running.step.padEnd(COMPILE_STEP_WIDTH)}  still running  ${took}`.trimEnd(),
     );
   }
 
@@ -954,7 +957,7 @@ export class CompileScreen {
     totalMs?: number;
     failure?: string;
     /** Every diagnostic's line, for the done line's count: the size
-     * warning and the spec issues. */
+     * warning and the source issues. */
     diagnostics?: string[];
   }): void {
     if (this.finished) return;
@@ -970,11 +973,11 @@ export class CompileScreen {
         detail: input.failure,
         at: new Date(this.now()).toISOString(),
       };
-      for (const row of this.state.agents) {
-        delete row.running;
-        if (row.result === undefined) {
-          row.result = 'failed';
-          row.resultWords = input.failure;
+      for (const line of this.state.agents) {
+        delete line.running;
+        if (line.result === undefined) {
+          line.result = 'failed';
+          line.resultWords = input.failure;
         }
       }
     }
@@ -1016,7 +1019,7 @@ export interface WatchedCompileOptions {
   verify?: boolean;
   /** The whole road: the plane ships inside itself; off, a compile. */
   deploy?: boolean;
-  /** No previous contract: the session writes one from the spec. */
+  /** No previous contract: the session writes one from the source. */
   newContract?: boolean;
   recompile?: boolean;
   /** Dry run: stop after the change step of every target and print the
@@ -1029,7 +1032,7 @@ export interface WatchedCompileOptions {
   /** The coding model and effort for this compile's sessions. */
   model?: string;
   effort?: string;
-  /** Called for every package the deploy wrote back beside its spec. */
+  /** Called for every package the deploy wrote back beside its source. */
   onPackageWritten?: (written: { agentId: string; path: string; digest: string }) => void;
   quiet?: boolean;
   utc?: boolean;
@@ -1094,17 +1097,17 @@ export async function watchedCompile(
   callId?: string;
   tests: Record<string, number>;
   /** The diagnostics the verb ends on: the size warning's line, then
-   * the plan's spec issues as lines with their remedies. */
+   * the plan's source issues as lines with their remedies. */
   diagnostics: Diagnostic[];
 }> {
   const write = options.write ?? ((text: string): void => void process.stdout.write(text));
-  // The author's page of an agent, by its path from the agents root,
-  // for the spec issues' lines; an agent the workspace does not hold
+  // An agent's source as its author keeps it, by its path from the agents root,
+  // for the source issues' lines; an agent the workspace does not hold
   // is named by its id.
   const pathOf = (agentId: string): string | undefined => {
     if (options.agentsRoot === undefined) return undefined;
-    const spec = workspaceSpecOf(options.agentsRoot, agentId);
-    return spec === undefined ? undefined : relative(options.agentsRoot, spec);
+    const source = workspaceSourceOf(options.agentsRoot, agentId);
+    return source === undefined ? undefined : relative(options.agentsRoot, source);
   };
   const startedAt = new Date().toISOString();
   const started = Date.now();
@@ -1143,9 +1146,9 @@ export async function watchedCompile(
     if (call === undefined) return;
     looking = true;
     try {
-      const rows = await asks();
-      const agents = [...targets, ...foldCompile(steps).agents.map((row) => row.agentId)];
-      const ask = rows.find((row) => askHoldsCompile(row, { agents, compileId: id }));
+      const pending = await asks();
+      const agents = [...targets, ...foldCompile(steps).agents.map((line) => line.agentId)];
+      const ask = pending.find((one) => askHoldsCompile(one, { agents, compileId: id }));
       if (ask === undefined) return;
       // A compile that deployed nothing is stopped where it stands; one
       // whose round is under way keeps its own ending, which removes
@@ -1283,8 +1286,9 @@ export async function watchedCompile(
     verdict();
     // The tests each agent passed, for its card.
     const tests: Record<string, number> = {};
-    for (const row of screen?.current.agents ?? []) {
-      if (row.run?.ok === true && row.run.total !== undefined) tests[row.agentId] = row.run.total;
+    for (const line of screen?.current.agents ?? []) {
+      if (line.run?.ok === true && line.run.total !== undefined)
+        tests[line.agentId] = line.run.total;
     }
     return {
       response,

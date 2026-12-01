@@ -18,7 +18,7 @@
 
 Cernanto is a programming language and self-hosted runtime for writing systems of agents in plain English.
 
-Write tasks, stateful services, reusable modules and interfaces in Markdown. Cernanto compiles them into TypeScript, checks the implementation with types and tests written from the specification, and runs it on your laptop or your own servers. **The English specification remains the source you maintain.**
+Write tasks, stateful services, reusable modules and interfaces in Markdown. Cernanto compiles them into TypeScript, checks the code with types and with tests written from the source, and runs it on your laptop or your own servers. **What you write in English stays the source you maintain.**
 
 If a crash has cost you a run that was half done, if your agent took a different path the second time, or if your workflow grew a state table and a polling loop to stay alive, this is for you.
 
@@ -26,11 +26,11 @@ If a crash has cost you a run that was half done, if your agent took a different
 - **Use models where the work needs them.** Read a receipt, classify a request, or write an answer. Compiled code handles the procedure around those judgments.
 - **Keep progress through a restart.** The runtime records calls, timers and model results, then uses that journal to recover interrupted work.
 
-The compiler uses Claude Code or Codex on your machine. You maintain the Markdown; the generated TypeScript, tests and contracts are available to inspect.
+The compiler runs your coding assistant, Claude Code or Codex, on your machine. You maintain the source; the generated TypeScript, tests and contracts are available to inspect.
 
 ## An agent in English
 
-Your team has a handbook. You want an assistant that answers from it, names its source, and says when the handbook does not contain an answer.
+Your team has a handbook. You want an assistant that answers from it, names the page the answer comes from, and says when the handbook does not contain an answer.
 
 Here are the dependencies and behavior from the [helpdesk agent](agents/examples/workflows/helpdesk.cern.md):
 
@@ -69,7 +69,7 @@ Once you are back at the shell prompt, deploy the examples:
 ```bash
 git clone https://github.com/cernanto/cernanto
 cd cernanto/agents
-cernanto deploy examples/
+cernanto deploy examples/basics/ examples/sandbox/ examples/workflows/
 cernanto call examples/basics/counter next
 ```
 
@@ -111,7 +111,7 @@ The wording can vary. Ask about the Berlin office's Wi-Fi password and the agent
 
 In the web UI, select `examples/workflows/helpdesk`. Its **Trace** shows how it reached that answer: the handbook pages it chose, then the answer it wrote from them.
 
-The examples deploy from their existing packages. Editing a specification and deploying it invokes the compiler.
+The examples deploy from their existing packages. Editing a source and deploying it runs the compiler.
 
 [Get the examples without git](docs/RUNTIME-AND-GUARANTEES.md#get-the-examples-without-git) · [Put the helpdesk in your chat](agents/examples/workflows/helpdesk/README.md)
 
@@ -129,15 +129,17 @@ the answer from those pages, in at most two sentences, and name that page
 cernanto deploy examples/workflows/helpdesk
 ```
 
-The compiler amends the implementation and checks it again. You commit the specification and the compiled package beside it.
+The compiler edits the code it already tested and checks it again. You commit the source and the compiled package beside it.
 
 Prefer to work through your coding assistant? Run `cernanto skill` in your workspace to install the language guide for Claude Code, Codex and other assistants that read Agent Skills. Then describe the agent you want. [Writing agents](docs/WRITING-AGENTS.md) explains the language and development loop.
+
+The web UI offers the same loop. Press **Coding assistant**, describe the agent, and the coding assistant the runtime compiles with writes it, deploys it and calls it there, by itself. [The coding assistant](docs/UI.md#the-coding-assistant) says what it can reach and how each step is checked.
 
 Ready to write an agent of your own? [Start with one file](docs/RUNTIME-AND-GUARANTEES.md#one-file-of-your-own), then add its dependencies. The setup guide also covers [workspace and global skill installation](docs/RUNTIME-AND-GUARANTEES.md#use-your-coding-assistant).
 
 ## How it works
 
-**The specification becomes a program.** These are excerpts from the helpdesk's generated TypeScript; setup, logging, error handling and the intermediate source-page ranking are omitted:
+**The source becomes a program.** These are excerpts from the helpdesk's generated TypeScript; setup, logging, error handling and the ranking of the pages are omitted:
 
 ```ts
 const decision = await cernantoDecision();
@@ -176,14 +178,14 @@ The full trace continues with the program's approval reply for €14.90.
 
 A deploy checks the translation before putting it into use:
 
-1. **Compile:** the coding assistant writes TypeScript against the contracts of the dependencies the specification names.
+1. **Compile:** the coding assistant writes TypeScript against the contracts of the dependencies the source names.
 2. **Check:** types and static gates check the generated code, including its imports and determinism constraints.
-3. **Test:** a separate session writes tests from the specification and contract, without seeing the implementation. They run against the deployed agent and its dependencies.
-4. **Package and run:** the `.cern` package keeps the specification, code, tests, contract and compile pins together.
+3. **Test:** a separate session writes tests from the source and the contract, without seeing the code. They run against the deployed agent and its dependencies.
+4. **Package and run:** the `.cern` package keeps the source, the code, the tests, the contract and the compile's pins together.
 
 **Consistency has a precise boundary.** The deployed program fixes the control flow; fresh model answers can still vary or be wrong. Recovery reuses recorded model results instead of asking again. Checks and tests provide evidence, not a proof that the code perfectly implements the English.
 
-The compiler and control plane are themselves [written in Cernanto](cernanto/compile.cern.md). The handwritten runtime and CLI are separate. [Why Cernanto](docs/WHY-CERNANTO.md#the-compiler-is-written-in-cernanto) says which parts are generated and which are written by hand.
+The compiler and the controller are themselves [written in Cernanto](cernanto/compile.cern.md). The handwritten runtime and CLI are separate. [Why Cernanto](docs/WHY-CERNANTO.md#the-compiler-is-written-in-cernanto) says which parts are generated and which are written by hand.
 
 Read more about [compilation, typed model calls and testing](docs/HOW-IT-WORKS.md).
 
@@ -222,15 +224,31 @@ cernanto config cernanto/decision default=cernanto/decision/jev
 
 The helpdesk's page selection now uses Jev through the same contract; its written answer still comes from `cernanto/llm`. **Changing the decision provider does not require rewriting or recompiling the agent.**
 
-The Jev adapter uses probabilities to apply certainty thresholds and reports an inconclusive decision when the threshold is not met. It currently accepts text. Compatible decision endpoints, including a configured local Ollama, are covered in [the model guide](docs/HOW-IT-WORKS.md#decision-models-jev-and-llms). Jev is optional.
+The Jev implementor uses probabilities to apply certainty thresholds and reports an inconclusive decision when the threshold is not met. It currently accepts text. Compatible decision endpoints, including a configured local Ollama, are covered in [the model guide](docs/HOW-IT-WORKS.md#decision-models-jev-and-llms). Jev is optional.
+
+## No catalog decides what you can reach
+
+A business process runs across systems: your database, your internal API, your SaaS accounts, your company chat and your mailbox. A catalog of connectors lists some of them, and never your own. Here you name a system on one line of your agent's source and say the work in a sentence, as for this internal API:
+
+```md
+# Order Lookup
+
+Uses: openapi:https://orders.acme.internal/openapi.json
+
+Given an order id, answer its status and its total.
+```
+
+If a system has an npm package, an OpenAPI document or an MCP server, the compiler turns it into typed functions, your coding assistant writes the integration from the provider's own documentation, and the tests run it against the real service before it ships. `cernanto search stripe` finds the line to write: it reads the MCP Registry, a directory of public OpenAPI documents and npm.
+
+[A few examples](agents/examples/connections/README.md) show how little it takes on real services, among them Slack, Gmail, Postgres, Stripe, HubSpot and Jira: read one, deploy it, or copy it and change it. For the mail and the chat a process reaches people through, [two interfaces](agents/README.md#the-two-interfaces) are published, so a workflow is written once and bound to your provider by one setting.
 
 ## Examples
 
-Each workflow includes its English source, compiled package and walkthrough. The sandbox supplies the business services; workflows that make judgments need model access.
+Each workflow includes its source, its compiled package and a walkthrough. The sandbox supplies the business services; workflows that make judgments need model access.
 
 | You want to…                                 | Start here                                                                                                                                                        |
 | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Answer questions from your documents         | [Helpdesk](agents/examples/workflows/helpdesk/README.md): sources, grounded answers and a chat bot                                                                |
+| Answer questions from your documents         | [Helpdesk](agents/examples/workflows/helpdesk/README.md): cited pages, grounded answers and a chat bot                                                            |
 | Follow up on support tickets                 | [Support follow-up](agents/examples/workflows/support-follow-up/README.md): classify, route, wait and remind                                                      |
 | Approve expenses from a receipt photo        | [Expense desk](agents/examples/workflows/expense-desk/README.md): typed readings and a policy in code                                                             |
 | Approve invoices against orders and receipts | [Invoice approval](agents/examples/workflows/invoice-approval/README.md): documents, arithmetic and human approval                                                |
@@ -239,7 +257,7 @@ Each workflow includes its English source, compiled package and walkthrough. The
 | Renew a contract by email                    | [Renewal desk](agents/examples/workflows/renewal-desk/README.md): a conversation that waits for replies                                                           |
 | Learn one feature at a time                  | [Basics tour](agents/examples/basics/README.md): seventeen small agents, including state, decisions and webhooks                                                  |
 
-[All examples and connectors](agents/README.md)
+[All examples](agents/README.md)
 
 With their recorded runs on the site: [the refund desk](https://cernanto.com/examples/refund-desk), [the support follow-up](https://cernanto.com/examples/support-follow-up) and [the invoice approval](https://cernanto.com/examples/invoice-approval).
 
@@ -247,12 +265,12 @@ With their recorded runs on the site: [the refund desk](https://cernanto.com/exa
 
 Cernanto combines a programming language with a durable workflow engine for AI agents, integrations and human-in-the-loop workflows. It is an alternative to maintaining the procedure as application code or a visual workflow.
 
-| If you are considering…                                       | The distinction                                                                                                                                                                          |
-| ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **LangGraph, LangChain, CrewAI, Mastra or an agent SDK**      | Those provide ways to implement agents and workflows in code. Cernanto generates the implementation from the English source you maintain.                                                |
-| **n8n, Zapier, Make or Power Automate**                       | Cernanto expresses the procedure as text, with typed contracts and tests. Choose a visual tool when its editor and ready-made integrations suit you better.                              |
-| **Temporal, Inngest, Restate or AWS Step Functions**          | Durable execution is shared ground. Cernanto adds specification-driven compilation and verification; other engines let you maintain workflow code or state-machine definitions directly. |
-| **Spec Kit, Kiro or a coding assistant with a specification** | Cernanto provides a compiler, package and runtime around the coding session, keeping the specification authoritative through later changes.                                              |
+| If you are considering…                                       | The distinction                                                                                                                                                                                                                                                                         |
+| ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **LangGraph, LangChain, CrewAI, Mastra or an agent SDK**      | Those provide ways to implement agents and workflows in code. Cernanto generates the implementation from the source you maintain.                                                                                                                                                       |
+| **n8n, Zapier, Make or Power Automate**                       | Cernanto expresses the procedure as text, with typed contracts and tests. A service is connected by naming its OpenAPI document, MCP server or npm package, so no catalog decides what you can reach. Choose a visual tool when its editor and ready-made integrations suit you better. |
+| **Temporal, Inngest, Restate or AWS Step Functions**          | Durable execution is shared ground. Cernanto adds compilation from a specification in natural language, and its verification; other engines let you maintain workflow code or state-machine definitions directly.                                                                       |
+| **Spec Kit, Kiro or a coding assistant with a specification** | Cernanto provides a compiler, package and runtime around the coding session, keeping the source authoritative through later changes.                                                                                                                                                    |
 
 LangGraph and Mastra also support predefined workflows; a model choosing every step is a particular agent-loop design, not a requirement of those frameworks.
 
@@ -264,10 +282,10 @@ Each comparison on the site, with a recorded run and the limits: [n8n, Zapier an
 
 ## Guarantees and limits
 
-- **Verification:** types, static gates and independent live tests. Two sessions can share a misunderstanding of the specification; “verified” does not mean formal proof.
+- **Verification:** types, static gates and independent live tests. Two sessions can share a misunderstanding of the source; “verified” does not mean formal proof.
 - **Recovery:** journaled calls, operations, timers and judgments resume from recorded progress. Unjournaled effects can run again, and external writes need a supporting idempotency mechanism to prevent duplicates.
 - **State and upgrades:** a service keeps memory across restarts of its current version. A new version starts with fresh memory and restarts its waiting calls from the beginning. Put state that must outlive a version in a database.
-- **Data and models:** compilation sends the specification, dependency contracts and relevant files to your coding assistant. Runtime judgments send their context to the model provider. Agents contact the services you name; webhook payloads pass through the optional relay.
+- **Data and models:** compilation sends the source, dependency contracts and relevant files to your coding assistant. Runtime judgments send their context to the model provider. Agents contact the services you name; webhook payloads pass through the optional relay.
 
 [Full execution guarantees, testing boundaries and data flow](docs/RUNTIME-AND-GUARANTEES.md)
 
@@ -279,13 +297,13 @@ Develop on macOS, Linux or Windows. Run production on your own machines, with no
 
 ## License
 
-**Yours:** your specifications, the code and tests Cernanto generates from them, and your traces.
+**Yours:** your sources, the code and tests Cernanto generates from them, and your traces.
 
 **Free for your own agents, including production at any scale:** run the compiler and runtime on your laptop, your servers or in your own cloud account, on one machine or many.
 
 Offering Cernanto as a paid competing platform requires a commercial license. [License details](docs/RUNTIME-AND-GUARANTEES.md#applications-and-platform-services).
 
-The language surface, CLI, package format, documentation, examples and connector interfaces use **Apache 2.0**. The runtime and platform are **source-available under BSL 1.1**, with each release converting to Apache 2.0 after four years.
+The language surface, CLI, package format, documentation, examples and interfaces use **Apache 2.0**. The runtime and platform are **source-available under BSL 1.1**, with each release converting to Apache 2.0 after four years.
 
 See [LICENSE](LICENSE) for the full terms.
 
@@ -304,9 +322,9 @@ See [LICENSE](LICENSE) for the full terms.
 
 ## Contributing
 
-Write a connector for the tool you use, or a workflow for your department, and share its specification in Discussions. A specification is a readable post; the language grows through agents people share.
+Write an agent for the tool you use, or a workflow for your department, and share its source in Discussions. A source is a readable post; the language grows through agents people share.
 
-Report a problem with the smallest specification that reproduces it. A fix to a platform agent is a change to its English source, which the maintainers recompile; runtime, process-package and CLI patches are welcome. The [public contributing guide](https://github.com/Cernanto/cernanto/blob/main/.github/CONTRIBUTING.md) explains proposals, pull requests and the contributor agreement.
+Report a problem with the smallest source that reproduces it. A fix to a platform agent is a change to its source, which the maintainers recompile; runtime, process-package and CLI patches are welcome. The [public contributing guide](https://github.com/Cernanto/cernanto/blob/main/.github/CONTRIBUTING.md) explains proposals, pull requests and the contributor agreement.
 
 [Discussions](https://github.com/cernanto/cernanto/discussions) · [Issues](https://github.com/cernanto/cernanto/issues) · [Website](https://cernanto.com)
 

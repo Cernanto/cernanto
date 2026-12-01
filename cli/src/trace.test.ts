@@ -46,7 +46,7 @@ async function run(
 const SUMMARY = {
   callId: 'inv_1',
   agentId: 'payments/payment-retry',
-  handler: 'onPaymentFailed',
+  function: 'onPaymentFailed',
   at: '2026-08-09T12:00:00Z',
   durationMs: 42,
   status: 'ok' as const,
@@ -111,7 +111,7 @@ test('trace -o json assembles the tree the walk tells, no view asked', async () 
   const call = (callId: string, agentId: string) => ({
     callId,
     agentId,
-    handler: 'refund',
+    function: 'refund',
     at: '2026-08-16T20:00:00Z',
     durationMs: 5,
     status: 'ok' as const,
@@ -174,16 +174,16 @@ test('trace --raw writes the records as one json array, each as it arrives', asy
   const records = [
     {
       kind: 'begin',
-      of: 'handler',
-      handler: 'run',
+      of: 'function',
+      function: 'run',
       agentId: 'a',
       callId: 'inv_1',
       seq: 0,
       at: '2026-08-09T12:00:00Z',
     },
     {
-      kind: 'handler',
-      handler: 'run',
+      kind: 'function',
+      function: 'run',
       durationMs: 3,
       agentId: 'a',
       callId: 'inv_1',
@@ -225,7 +225,7 @@ test("trace of an agent id reads the agent's latest call; none yet says so", asy
               {
                 callId: 'inv_run',
                 agentId: 'text/word-count',
-                handler: 'run',
+                function: 'run',
                 at: '2026-08-19T10:00:00Z',
                 durationMs: 12,
                 status: 'ok',
@@ -237,7 +237,7 @@ test("trace of an agent id reads the agent's latest call; none yet says so", asy
     callStream: streaming((callId) => {
       traced.push(callId);
       return [
-        { call: { ...SUMMARY, callId, agentId: 'text/word-count', handler: 'run' }, depth: 0 },
+        { call: { ...SUMMARY, callId, agentId: 'text/word-count', function: 'run' }, depth: 0 },
         { lines: [`Word Count · Run  ok  12ms  ${callId}`] },
       ];
     }),
@@ -435,7 +435,7 @@ test('trace of an agent id asks again while its latest call is young and still r
         {
           callId: 'inv_young',
           agentId: 'text/word-count',
-          handler: 'run',
+          function: 'run',
           at: startedAt,
           durationMs: asked.length < 3 ? 0 : 12,
           status,
@@ -443,7 +443,7 @@ test('trace of an agent id asks again while its latest call is young and still r
       ]);
     },
     callStream: streaming((callId) => [
-      { call: { ...SUMMARY, callId, agentId: 'text/word-count', handler: 'run' }, depth: 0 },
+      { call: { ...SUMMARY, callId, agentId: 'text/word-count', function: 'run' }, depth: 0 },
       { lines: [`Word Count · Run  ok  12ms  ${callId}`] },
     ]),
   });
@@ -464,7 +464,7 @@ test('an agent id is told from a call id by its shape, a single segment included
   assert.equal(isAgentId('hello'), true);
   assert.equal(isAgentId('cernanto_compile:20002:k-compile-7c48d9ebffdb2b78'), false);
   assert.equal(isAgentId('inv_direct'), false);
-  // A spec at the workspace's root: its one-segment id reads its latest call.
+  // A source at the workspace's root: its one-segment id reads its latest call.
   const asked: unknown[] = [];
   const client = fake({
     calls: (filter: { agent?: string; limit?: number }) => {
@@ -473,7 +473,7 @@ test('an agent id is told from a call id by its shape, a single segment included
         {
           callId: 'hello:20002:k-1',
           agentId: 'hello',
-          handler: 'greet',
+          function: 'greet',
           at: '2026-08-19T10:00:00Z',
           durationMs: 3,
           status: 'ok',
@@ -611,33 +611,33 @@ test('a follow tells every attempt of a call: the sequence starts over with each
     },
     () => undefined,
   );
-  const handlerOf = (attemptId: string, at: string, outcome: object): unknown => ({
+  const functionOf = (attemptId: string, at: string, outcome: object): unknown => ({
     agentId: 'ops/flaky',
     callId: 'ops_flaky:20002:k-9',
     attemptId,
     seq: 0,
     at,
-    kind: 'handler',
-    handler: 'run',
+    kind: 'function',
+    function: 'run',
     durationMs: 5,
     ...outcome,
   });
-  const failed = handlerOf('att-1', '2026-08-19T10:00:01.000Z', {
+  const failed = functionOf('att-1', '2026-08-19T10:00:01.000Z', {
     error: 'the provider timed out',
   });
-  const answered = handlerOf('att-2', '2026-08-19T10:00:02.000Z', { result: 'done' });
+  const answered = functionOf('att-2', '2026-08-19T10:00:02.000Z', { result: 'done' });
   const first = await next();
   first.open();
   first.tell(failed);
   first.tell(answered);
-  assert.deepEqual(told, ['att-1 handler 0', 'att-2 handler 0']);
+  assert.deepEqual(told, ['att-1 function 0', 'att-2 function 0']);
   // A reopened stream tells the second attempt's record again: it is
   // written once.
   first.end(new Error('socket hang up'));
   const second = await next();
   second.open();
   second.tell(answered);
-  assert.deepEqual(told, ['att-1 handler 0', 'att-2 handler 0']);
+  assert.deepEqual(told, ['att-1 function 0', 'att-2 function 0']);
   follow.stop();
   await follow.ended;
 });
@@ -693,7 +693,7 @@ test('a follow whose stream is lost says so after the answer that holds the term
 });
 
 test("a worker's follow ends when the program it watched ends, and not on an older run's end", async () => {
-  const bootOf = (callId: string, seq: number, at: string, kind: 'begin' | 'handler'): unknown =>
+  const bootOf = (callId: string, seq: number, at: string, kind: 'begin' | 'function'): unknown =>
     kind === 'begin'
       ? {
           agentId: 'chain/report',
@@ -701,8 +701,8 @@ test("a worker's follow ends when the program it watched ends, and not on an old
           seq,
           at,
           kind,
-          of: 'handler',
-          handler: 'boot',
+          of: 'function',
+          function: 'boot',
           input: {},
         }
       : {
@@ -711,7 +711,7 @@ test("a worker's follow ends when the program it watched ends, and not on an old
           seq,
           at,
           kind,
-          handler: 'boot',
+          function: 'boot',
           output: 'Ended: run over, exit 0',
           durationMs: 1,
         };
@@ -729,7 +729,7 @@ test("a worker's follow ends when the program it watched ends, and not on an old
   // The backlog carries an older run whole, its begin and its close:
   // the follow goes on.
   first.tell(bootOf('chain_report:20010:k-boot', 1, '2026-08-19T09:59:00.000Z', 'begin'), []);
-  first.tell(bootOf('chain_report:20010:k-boot', 2, '2026-08-19T10:00:00.000Z', 'handler'), []);
+  first.tell(bootOf('chain_report:20010:k-boot', 2, '2026-08-19T10:00:00.000Z', 'function'), []);
   let ended = false;
   void follow.ended.then(() => {
     ended = true;
@@ -740,20 +740,22 @@ test("a worker's follow ends when the program it watched ends, and not on an old
   const now = new Date().toISOString();
   first.tell(bootOf('chain_report:20016:k-boot', 0, now, 'begin'), []);
   first.tell(recordAt(1, now), ['one']);
-  first.tell(bootOf('chain_report:20016:k-boot', 1, now, 'handler'), []);
+  first.tell(bootOf('chain_report:20016:k-boot', 1, now, 'function'), []);
   await follow.ended;
   assert.equal(told.length, 5);
 });
 
 test("a worker's follow ends on its program's own close, the run call, before the process goes", async () => {
-  const runOf = (seq: number, at: string, kind: 'begin' | 'handler'): unknown => ({
+  const runOf = (seq: number, at: string, kind: 'begin' | 'function'): unknown => ({
     agentId: 'chain/report',
     callId: 'chain_report:20016:k-worker',
     seq,
     at,
     kind,
-    handler: 'run',
-    ...(kind === 'begin' ? { of: 'handler', input: {} } : { output: undefined, durationMs: 16300 }),
+    function: 'run',
+    ...(kind === 'begin'
+      ? { of: 'function', input: {} }
+      : { output: undefined, durationMs: 16300 }),
   });
   const { client, next } = openings();
   const told: string[] = [];
@@ -776,7 +778,7 @@ test("a worker's follow ends on its program's own close, the run call, before th
   );
   first.tell(
     {
-      ...(runOf(9, '2026-08-19T10:00:00.000Z', 'handler') as object),
+      ...(runOf(9, '2026-08-19T10:00:00.000Z', 'function') as object),
       callId: 'chain_report:20015:k-worker',
     },
     [],
@@ -792,7 +794,7 @@ test("a worker's follow ends on its program's own close, the run call, before th
   const now = new Date().toISOString();
   first.tell(runOf(0, now, 'begin'), ['17:39:08  ← Run']);
   first.tell(recordAt(1, now), ['one']);
-  first.tell(runOf(2, now, 'handler'), ['17:39:24  → reply  16.3s']);
+  first.tell(runOf(2, now, 'function'), ['17:39:24  → reply  16.3s']);
   assert.equal(await follow.ended, 'program');
   assert.equal(told.length, 5);
 });
@@ -804,8 +806,8 @@ test("a finished worker's follow ends as nothing began when no run begins within
     seq: 0,
     at,
     kind: 'begin',
-    of: 'handler',
-    handler: 'run',
+    of: 'function',
+    function: 'run',
     input: {},
   });
   // Nothing begins: the patience ends the follow.

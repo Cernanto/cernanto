@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 import { processFacts, setProcessFacts } from './kernel/facts.js';
 import type { ProcessFacts } from './kernel/facts.js';
-import { closeSubstrate } from './kernel/connection.js';
+import { closeStore } from './kernel/connection.js';
 import { currentExecution, nextTraceSequence } from './kernel/execution.js';
 import { encodeJson } from './kernel/json.js';
 import { boundedRecord } from './traces/sink.js';
@@ -70,7 +70,7 @@ function messageOf(error: unknown): string {
 // function `run` spawns node's test runner as a child process; the
 // tests' calls of the target ride the plain wire from outside any
 // call as the tester's run (the child's facts carry the run's
-// call id: the callee's records name the run, the call's boundary is
+// call id: the called agent's records name the run, the call's boundary is
 // recorded under it and rides the child's pipe up to the tester, which
 // files it in the run's own sequence), unjournaled and unretried, so a
 // call that fails fails the test. The suite runs once for each attempt
@@ -203,14 +203,14 @@ function processFactsForChild(): ProcessFacts {
   const run = currentExecution()?.context.callId;
   return {
     ...(run === undefined ? {} : { callId: run }),
-    ...(facts.substrate === undefined ? {} : { substrate: facts.substrate }),
+    ...(facts.store === undefined ? {} : { store: facts.store }),
     ...(facts.root === undefined ? {} : { root: facts.root }),
     ...(facts.plane === undefined ? {} : { plane: facts.plane }),
-    ...(facts.substrateUrl === undefined ? {} : { substrateUrl: facts.substrateUrl }),
+    ...(facts.storeUrl === undefined ? {} : { storeUrl: facts.storeUrl }),
     ...(facts.agentId === undefined ? {} : { agentId: facts.agentId }),
-    ...(facts.generationPort === undefined ? {} : { generationPort: facts.generationPort }),
+    ...(facts.versionPort === undefined ? {} : { versionPort: facts.versionPort }),
     // A verification form's identity: the suite's calls state the agent
-    // the tester stands for, as the tester's own do, so a callee that
+    // the tester stands for, as the tester's own do, so a called agent that
     // keeps a place per agent reads the tester's place for them.
     ...(facts.form === undefined ? {} : { form: facts.form }),
     ...(facts.testOf === undefined ? {} : { testOf: facts.testOf }),
@@ -259,7 +259,7 @@ function lineReader(onLine: (line: string) => void): {
  * The child's whole life: the suite runner the materialize wrote calls
  * this with its own directory and the facts its parent handed it. It
  * joins the plane with those facts (a stub's call outside any
- * call takes the plain wire when the substrate is known), runs
+ * call takes the plain wire when the store is known), runs
  * every test file beside it in this process, prints each verdict as
  * it lands, prints the verdict line last, and exits.
  */
@@ -287,7 +287,7 @@ export async function runSuiteChild(directory: URL | string, facts: ProcessFacts
     };
   }
   console.log(`${VERDICT_PREFIX}${JSON.stringify(result)}`);
-  await closeSubstrate().catch(() => undefined);
+  await closeStore().catch(() => undefined);
   // Everything written to the pipe reaches the parent before the exit:
   // a pipe's writes are queued, and an exit with the queue still full
   // would cut a record short and lose the verdict behind it.

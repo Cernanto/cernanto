@@ -13,7 +13,7 @@ Uses:
 - npm:fs-extra
 - npm:cross-spawn
 
-Read the two outside lanes a spec grants, mcp and openapi, for the
+Read the two outside lanes a source grants, mcp and openapi, for the
 compiler, and generate the typed modules a consumer's workspace holds
 for them. An mcp grant names its SERVER: a remote one by its url, a
 local one by the command that runs it (the grammar module tells them
@@ -173,7 +173,7 @@ help page `https://<host>`; an empty client id fails terminal, `no
 oauth client id was given for <host>`), the authorization ask is
 opened under the agent's account (the ask names the agent as the
 account's owner, as the pin did, and carries the pinned state and the
-PKCE verifier) and this call holds in the safe until
+PKCE verifier) and this call holds in the auth agent until
 the operator's browser lands at the plane, the code is exchanged (the
 token endpoint posted the form; a refusal is terminal, `the
 authorization server of <host> refused the code exchange (<status>):
@@ -300,7 +300,7 @@ document at <url> answered <status>`; an empty answer fails terminal,
 `no token was given for <url>`), and the fetch is tried with it, a
 refusal then failing in its classified words. THE ASK'S WORDS are the onboarding
 handed in (`onboarding`: `{helpUrl, instructions, scopes, road?,
-credential?}`, judged by the caller from the agent's specification):
+credential?}`, judged by the caller from the agent's source):
 its page as the help url, its steps as the instructions, its scopes
 as the scopes; a fetch handed none, or one with no agent named, fails
 `<url> demands a sign-in` (classified as an auth refusal) so the
@@ -346,7 +346,7 @@ Node's own lookup from this module's code (`import.meta.resolve` of
 `@hey-api/openapi-ts/package.json`) and read with the file system's own
 read; `unknown` when it cannot be found or read.
 
-The OPERATION EXPORTS of an elaborated source
+The OPERATION EXPORTS of an elaborated types text
 (`elaboratedOperationsOf`) are read with two patterns over the text:
 every line `export type <Name>Response = ` names a response union,
 and every block from a line `export type <Name>Data = {` to the next
@@ -362,27 +362,27 @@ order.
 server url's hostname with a leading `mcp.` removed, its first
 dot-separated label, every character that is not a letter, digit or
 `-` replaced by `-`, lower-cased; an empty result is `server`. A LOCAL
-SERVER'S module name is read off its command's NAME SOURCE: the
+SERVER'S module name is read off its command's NAME ORIGIN: the
 program's base name (the text after its last `/` or `\`, without a
 trailing `.exe`, `.cmd`, `.bat` or `.ps1`), unless that base name is
 one of the runners `npx`, `pnpx`, `bunx`, `uvx`, `pipx`, `uv`,
 `node`, `bun`, `deno`, `python`, `python3`, `docker` and `podman`; a
-runner's source is the first of its arguments that does not start
+runner's origin is the first of its arguments that does not start
 with `-`, is not the word `run`, and is not the word right after one
 of the options `-e`, `--env`, `--env-file`, `-v`, `--volume`,
 `--mount`, `-p`, `--publish`, `--name`, `--network`, `-w`,
 `--workdir`, `-u`, `--user`, `--entrypoint`, `--from`, `--with` and
 `--directory` (the runners' options that take a value), and the
-runner's own base name when no argument is left. The source then
+runner's own base name when no argument is left. The origin then
 loses everything up to its last `/` or `\`; then a version: an `@`
 after its first character and what follows it, else `==` and what
 follows it, else a `:` and what follows it; then a trailing
 extension, a `.` followed by letters and digits alone; and is
 cleaned: every character that is not a letter, digit or `-` replaced
 by `-`, lower-cased, every run of `-` made one, a `-` at either end
-removed. A cleaned source that is `mcp`, `server` or `mcp-server`
+removed. A cleaned origin that is `mcp`, `server` or `mcp-server`
 names nothing of its own: the segment before its last `/` is the
-source instead, when there is one (a scope's leading `@` dropped),
+origin instead, when there is one (a scope's leading `@` dropped),
 cleaned the same way. Last, a leading `mcp-server-`, else a leading
 `server-`, else a leading `mcp-` is removed, and a trailing
 `-mcp-server`, else a trailing `-server`, else a trailing `-mcp`; an
@@ -395,11 +395,37 @@ names `github`, `npx -y @playwright/mcp@1.2.3` names `playwright`,
 `/opt/acme/bin/erp-mcp --db /var/acme` names `erp`. Two grants that
 name one module are refused where the workspace lays the modules. An
 openapi module's name (`openApiModuleName`) is the hostname of the
-document's first server url when it parses as a url (else the
-document url's hostname), with a leading `api.` or `www.` removed,
-its first label cleaned the same way; an empty result is `api`. A
+first url of the document's own `servers` list when it parses as a url
+(else the document url's hostname), with a leading `api.` or `www.`
+removed, its first label cleaned the same way; an empty result is
+`api`; a server a path names moves no module's name, since a package's
+code imports the module by it. A DOCUMENT MAY NAME ITS SERVERS ON ITS
+PATHS ALONE, AND IS STILL ONE SERVER: THE DOCUMENT'S SERVER, under
+which every operation of the document is called and whose host names
+the account, is the first of the document's own `servers`, and for a
+document that names none of its own, the first server its paths name:
+the first operation's, in the walk's order, that names one, its own
+`servers` list before its path item's. One document is one server and
+one account, so no operation carries the account's credential to
+another host; wherever this source says the document's server, or its
+first server, for a call, an account or a provider, it is this one. A
+DOCUMENT WHOSE OPERATIONS NAME DIFFERENT SERVERS IS REFUSED, never
+called at one of them in silence: the server an operation names for
+itself, the first of its own `servers` list, else of its path item's,
+must give the base url THE DOCUMENT'S SERVER gives (each url with its
+variables at their defaults, resolved against the document url, a
+trailing slash stripped), and the client module's generator fails for
+the first operation, in the walk's order, that names another, with
+exactly `the document <document url> calls <the operation's function
+name> at <its base url> and its other operations at <the document's
+base url>: one document is one server and one account; grant each
+server's document apart`. An operation that names no server of its own
+is called at the document's and is no conflict. A
 tool's function name is its name camel-cased (split on every run of
-characters that are not letters or digits, the first part
+characters that are not letters or digits, A LETTER being one of `A`
+to `Z` and `a` to `z` and A DIGIT one of `0` to `9` and nothing else,
+whatever script the name is written in, as the runtime that names the
+same functions reads them; the first part
 lower-cased, every later part with its first letter upper-cased and
 the rest lower-cased) and its type names are the pascal case (every
 part capitalized the same way) followed by `Input` and `Result`. An
@@ -413,11 +439,11 @@ identifier (letters, digits, `_` and `$`, not starting with a digit)
 is written as a json string.
 
 THE MODULE'S OWN NAMES. What a generated module imports is written
-under the name this specification gives it while no function the
+under the name this source gives it while no function the
 module exports carries that name. One a function carries is held
 under a LOCAL, the name with `$` appended, in every place the
 module's text writes it: its import reads `<name> as <local>`, a call
-of it is a call of `<local>`, and its member of the safe calls
+of it is a call of `<local>`, and its member of the auth agent calls
 `<local>` in place of `<name>`. A function whose name is a RESERVED
 WORD is declared under a local of its own, the name with `$`
 appended: its doc block, then `async function <local>(` in place of
@@ -485,7 +511,7 @@ by the Cernanto compiler from <url>`, `// Do not edit: regenerate by
 recompiling the agent.`, `// Every call runs as a journaled step in
 this agent's own worker and`, `// is traced as mcp/<name>; the
 server's bearer comes from this`, `// agent's own account in the
-plane's safe, read before each call,`, `// refreshed once when the
+plane's auth agent, read before each call,`, `// refreshed once when the
 server rejects a stale oauth token, and`, `// signed in on the plane
 (the operator authorizes in the browser)`, `// when the server demands
 a sign-in nothing stored can answer.`, `// Property names stay
@@ -501,18 +527,18 @@ writing:   <the writing tools' function names the same way>` (each
 line present only when its list is not empty; a tool is read-only
 when its hint is true and writing when it is false, tools without the
 hint in neither), then the imports `import { mcpCallThrough, type
-McpCustody } from '@cernanto/runtime-lib/mcp';` and `import {
+McpAuth } from '@cernanto/runtime-lib/mcp';` and `import {
 authorize, login, pin, read, store } from
 '../agents/cernanto-auth.js';`, a blank line, then the grant's
 constants: `const LANE = <json of { server: <the url>, module: <the
 module name>, host: <the url's host> }>;` (the host is the provider
 word, and the name of the agent's account for the server when the
-caller names none) and `const CUSTODY: McpCustody = { <THE SAFE'S
-MEMBERS for authorize, login, pin, read and store> };` (the safe the
+caller names none) and `const AUTH: McpAuth = { <THE AUTH AGENT'S
+MEMBERS for authorize, login, pin, read and store> };` (the auth agent the
 ladder is handed), and a blank line.
 
-THE SAFE'S MEMBERS: the ladder speaks in records and the custody
-agent declares its parameters in order, so each member of the safe
+THE AUTH AGENT'S MEMBERS: the ladder speaks in records and the auth
+agent declares its parameters in order, so each member of the auth agent
 is an adapter from the one to the other, the optional settings
 gathered last and the call naming the function's local when it has
 one: `authorize: (a) => authorize(a.provider, a.authUrl, a.scopes,
@@ -556,9 +582,9 @@ arrives as a string; validate the shape with your own zod schema
 server schema" with one>.`, ` * @example`, ` * const result = await
 <fn>({} as <Pascal>Input);`, ` */`, and `export async function
 <fn>(args: <Pascal>Input, account?: string): Promise<<Pascal>Result>
-{`, `  return (await mcpCallThrough(LANE, CUSTODY, <the tool name as
+{`, `  return (await mcpCallThrough(LANE, AUTH, <the tool name as
 json>, args, account)) as <Pascal>Result;`, `}` and a trailing
-newline. The header and the tool sources are joined by newlines.
+newline. The header and the tool texts are joined by newlines.
 
 THE MODULE OF A LOCAL SERVER is the same text with these differences
 and no other: the header's first line is `// Generated by the
@@ -572,7 +598,7 @@ environment the specification` and `// writes in front of its
 command.`; the imports are `import { localMcpCallThrough } from
 '@cernanto/runtime-lib/mcp';` alone; the constants are `const LANE =
 <json of { command: <the command>, module: <the module name> }>;`
-alone (no custody: the command carries its environment); and each
+alone (no auth agent: the command carries its environment); and each
 tool's doc block has no `@param account` line, its function being
 `export async function <fn>(args: <Pascal>Input):
 Promise<<Pascal>Result> {`, `  return (await localMcpCallThrough(LANE,
@@ -594,8 +620,9 @@ method when exactly one does. The function name is the operation
 identifier above, paired or not (a reader of the document alone
 derives the same name; the pairing lends an operation its types, and
 its name comes from the document); a taken name gains the pascal
-method, then `2`, `3`, ... until free. The base url is the document's
-first server url with each `{variable}` replaced by the variable's
+method, then `2`, `3`, ... until free. The base url, one for the
+module and every operation's, is the url of THE DOCUMENT'S SERVER
+with each `{variable}` replaced by the variable's
 default, resolved against the document url and stripped of a trailing
 slash, the document url's origin when there is none or it does not
 parse. The parameters are the path item's shared ones then the
@@ -625,14 +652,14 @@ summary, else the description, else "The <METHOD> <path> operation
 of <document url>.", its first line with */ escaped><, then "\n *
 @remarks <note>" when the security resolution left a note>`, ` *`,
 ` * @param args - The operation arguments, grouped as the document
-declares them.`, ` * @param account - Optional custody account name;
+declares them.`, ` * @param account - Optional auth account name;
 defaults to "<module>".` for a secured operation only, ` * @returns
 The <success code, or "2xx"> response body.`, ` * @example`, ` *
 const result = await <fn>({} as <Pascal>Input);`, ` */`, and `export
 async function <fn>(args: <Pascal>Input, account?: string):
 Promise<<Pascal>Result> {` for a secured operation (`(args:
 <Pascal>Input)` for an open one), `  return (await
-securedOpenApiCall(SECURED, CUSTODY, <the binding as json>, args,
+securedOpenApiCall(SECURED, AUTH, <the binding as json>, args,
 account)) as <Pascal>Result;` (secured) or `  return (await
 callThroughOpenApi(<the binding as json>, args)) as <Pascal>Result;`
 (open), `}` and a trailing newline. The BINDING is `{ module,
@@ -671,7 +698,7 @@ scheme included).
 The module's text is the header `// Generated by the Cernanto
 compiler from <document url>`, `// Do not edit: regenerate by
 recompiling the agent.`, the import line `import { callThroughOpenApi,
-securedOpenApiCall, type OpenApiCustody } from
+securedOpenApiCall, type OpenApiAuth } from
 '@cernanto/runtime-lib/openapi';`, `import type { OpenApiCallArgs,
 OpenApiOperationBinding } from '@cernanto/runtime-lib/openapi';`,
 then, when any operation is secured, `import { login } from
@@ -684,12 +711,12 @@ a blank line and the secured constants `const SECURED = <json of {
 module, provider, onboarding?, oauth2? }>;` (the provider the host of
 the document's server url: the provider word, and the name of the
 agent's account for the api when the caller names none; `onboarding`
-the words handed to the generation, `{helpUrl, instructions, scopes,
+the words handed to the generator, `{helpUrl, instructions, scopes,
 road?, credential?}`, when any, exactly as given: the page, the
 numbered steps, the scopes, the road and the credential's name the
 run-time ask carries, the runtime's own generic steps and the
-provider's site otherwise) and `const CUSTODY: OpenApiCustody = {
-<THE SAFE'S MEMBERS for login> };` (for login, authorize, pin,
+provider's site otherwise) and `const AUTH: OpenApiAuth = {
+<THE AUTH AGENT'S MEMBERS for login> };` (for login, authorize, pin,
 saveState and state under an oauth2 flow), and a blank line; the
 first secured operation's scheme is the module's. An OAUTH2 SCHEME
 whose `flows.authorizationCode` names an `authorizationUrl` and a
@@ -701,7 +728,7 @@ operations' requirements name for the scheme, else the flow's
 declared scope names; an oauth2 scheme with no such flow resolves to
 a pasted bearer as before. A document with no operations at all is
 terminal: `the openapi document at <url> declares no operations`. The
-header and the operation sources are joined by newlines.
+header and the operation texts are joined by newlines.
 
 ## The ladders
 
@@ -711,7 +738,7 @@ call-through every operation rides and the secret ladder a secured
 one rides are the runtime library's too (`callThroughOpenApi` and
 `securedOpenApiCall` of `@cernanto/runtime-lib/openapi`): the
 generated modules hand them the grant's constants, the binding and
-the safe's functions, and the runtime holds every rule (the account
+the auth agent's functions, and the runtime holds every rule (the account
 read fresh before each call, the one refresh of a stale oauth token,
 the sign-in on the plane, the operator asked for a missing or
 refused credential in the provider's words). A local server's tool
@@ -722,13 +749,13 @@ sign-in.
 
 ## The openapi interface
 
-An agent whose spec says `Implements: openapi:<target>` is held to a
+An agent whose source says `Implements: openapi:<target>` is held to a
 contract rendered from that document, exactly as an implementor of an
 interface is held to the interface's: `renderOpenApiInterface({target,
 raw})` answers `{contract}`, the declarations-only text the compiler
 treats as an interface contract (the code session's anchor, the
 coverage gate's yardstick, the change record's previous side).
-`target` is the document as the spec names it (`./orders.yaml`, an
+`target` is the document as the source names it (`./orders.yaml`, an
 https url) and `raw` its text. The words below name the target as
 written.
 
@@ -747,7 +774,12 @@ or `header`, a path parameter always required), the same request
 body (the `application/json` content) and the same success response
 (the lowest `2xx` code's, dereferenced). The FUNCTION NAME is the
 operation's identifier as the module derives it from its
-`operationId`; an operation without an `operationId` fails `CE193:
+`operationId`, with `op` before it and its own first letter
+upper-cased when that identifier is a RESERVED WORD (THE MODULE'S OWN
+NAMES above), since an agent declares no function under such a word
+(`delete` is served by `opDelete`); the runtime's server module hands
+each operation, by its `operationId` as the document writes it, to the
+function of that name; an operation without an `operationId` fails `CE193:
 the operation <METHOD> <path> of <target> has no operationId; a
 served operation is addressed by name`, and two operations whose
 names fold to one fail `CE193: the operations <operationId> and
@@ -819,7 +851,7 @@ its shape, written out in place).
 An implementor serves its document itself, on a listener of its own,
 through code this module renders beside the contract: the server
 module the agent's listener hands requests to, the types module the
-coder imports, and the stubs the coder's file is seeded with.
+coding assistant imports, and the stubs the coding assistant's file is seeded with.
 `renderOpenApiServer({target, raw})` answers `{name, types, server,
 stubs}`, the document read and walked exactly as the openapi
 interface above reads and walks it, with the same failures.
@@ -844,7 +876,7 @@ order: the line `// Generated by the platform from <target>. Do not
 edit.`; `import type { IncomingMessage, ServerResponse } from
 'node:http';`; `import { createOpenApiHandler, type OpenApiAdmit }
 from '@cernanto/runtime-lib/openapi-server';`; `import { agentId,
-invoke } from '../os.js';`; a blank line; `export const document:
+call } from '../os.js';`; a blank line; `export const document:
 Record<string, unknown> = <the document as compact JSON>;`; a blank
 line; the doc block `/** The document's request handler for node's http
 or https server: answers true when the request was one of the
@@ -860,7 +892,7 @@ export function createHandler(options?: { admit?: OpenApiAdmit; bodyCap?: number
   return createOpenApiHandler({
     document,
     operations: () => import(own),
-    call: async (operationId, args) => (await invoke(agentId(), operationId, args, {})).result,
+    call: async (operationId, args) => (await call(agentId(), operationId, args, {})).result,
     ...(options?.admit === undefined ? {} : { admit: options.admit }),
     ...(options?.bodyCap === undefined ? {} : { bodyCap: options.bodyCap }),
   });
@@ -876,7 +908,7 @@ resolves it beside the generated module), and to a call of the
 agent's own function by its id for an operation that answers a value,
 so a served request is a call like any other, journaled and traced.
 
-THE STUBS text is the coder's `src/index.ts` as it is seeded: the
+THE STUBS text is the coding assistant's `src/index.ts` as it is seeded: the
 line `// The operations the document <target> declares, seeded by the
 compile: fill each body. The listener is yours.`; `import {
 createServer } from 'node:http';`; `import { createHandler } from
@@ -886,14 +918,15 @@ Result name the operations use, in walk order> } from
 <the same names> } from './openapi/<name>.types.js';` (the re-export
 puts the types on the agent's emitted contract, where the coverage
 gate reads them through the sibling the types module emits, so the
-coder declares none of them again by hand); a blank line; the
+coding assistant declares none of them again by hand); a blank line; the
 listener:
 
 ```ts
 // The listener: the port, the protocol and the admission the specification names; write the port.
 const PORT = THE_PORT_THE_SPECIFICATION_NAMES;
-const api = createHandler();
+let api: ReturnType<typeof createHandler> | undefined;
 const server = createServer(async (req, res) => {
+  api ??= createHandler();
   if (await api(req, res)) return;
   res.statusCode = 404;
   res.end();
@@ -905,29 +938,31 @@ server.on('error', (error: Error & { code?: string }) => {
 server.listen(PORT);
 ```
 
-(written in what the coder's declaration of `node:http` offers, a
+(written in what the coding assistant's declaration of `node:http` offers, a
 `statusCode` and an `end`, and an `Error` with a `code`, which that
 declaration has; `writeHead` and `NodeJS.ErrnoException` lie outside
-it)
+it; `createHandler` is called at the first request, inside the
+listener's function, since the gates refuse a call of a generated
+module's function at the top level of a file)
 
 (the bind tried again every two seconds while the port is held: the
-previous generation lets it go at a roll; the port's value is a name
+previous version lets it go at a roll; the port's value is a name
 no module defines, so a seed left as it is fails the type-check and
-the session writes the port the specification names, a number or a
+the session writes the port the source names, a number or a
 setting read from the configuration, and `node:https` where the
-specification says so); then per operation in walk order, after a
+source says so); then per operation in walk order, after a
 blank line, the contract's doc block for it and `export async function
 <fn>(args: <Pascal>Input): Promise<<Pascal>Result> {`, `  throw new
 Error('not implemented: <fn>');`, `}`; a trailing newline.
 
 ## The ingress failure reader
 
-`ingressCallError` reads a substrate ingress answer that is not 2xx
+`ingressCallError` reads a store ingress answer that is not 2xx
 as a classified failure: a 404 or a 503 is the ingress's own voice
-(the callee not registered yet, the substrate booting) and is an
+(the called agent not registered yet, the store booting) and is an
 error tagged `kind: 'target-unavailable'` (the runtime retries it
-until the callee lands) in the fallback words the caller gives;
-anything else is the callee's terminal outcome, an error tagged
+until the called agent lands) in the fallback words the caller gives;
+anything else is the called agent's terminal outcome, an error tagged
 `kind: 'terminal'`, worded by the body when it is json with a
 non-empty string `message` (a message of the form `<kind>: <words>`
 whose kind is one of the runtime's error kinds, `terminal`,
@@ -946,8 +981,8 @@ Uses:
 - npm:fs-extra
 - npm:@modelcontextprotocol/sdk
 
-The safe in both modules is the adapters typed by the runtime's
-custody interfaces, and the module type-checks with them.
+The auth agent in both modules is the adapters typed by the runtime's
+auth interfaces, and the module type-checks with them.
 
 The listing needs a server: the public reference server at
 `https://mcp.deepwiki.com/mcp` lists its tools anonymously (three
@@ -972,7 +1007,7 @@ document and stores the same fields under the account the document's
 first server host names. The document fetch needs
 a published document: `https://petstore3.swagger.io/api/v3/openapi.json`
 is json and `https://petstore3.swagger.io/api/v3/openapi.yaml` is the
-same document as yaml (the two parse to the same title and paths); the elaboration and the generation run on what they fetch,
+same document as yaml (the two parse to the same title and paths); the elaboration and the generator run on what they fetch,
 with a temporary scratch folder made through the granted file
 package. The generated texts are checked for their shape (the header
 lines, one function per tool or operation, the ladder present), never
@@ -995,7 +1030,7 @@ have, a line on stdout that is no message, and a ping the server asks
 answered while the listing goes on. The local module names are proved
 as data on every command 'Names' writes out, and the module of a
 local server is checked for its shape: the header naming the label
-and no value of the environment, no custody, and each function taking
+and no value of the environment, no auth agent, and each function taking
 the tool's arguments alone.
 
 

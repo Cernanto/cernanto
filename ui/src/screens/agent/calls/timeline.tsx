@@ -42,7 +42,7 @@ function barsOf(
   const bars: Bar[] = [
     {
       key: 'call',
-      label: `${partyWord(call.agentId)} · ${spoken(call.handler)}`,
+      label: `${partyWord(call.agentId)} · ${spoken(call.function)}`,
       from: 0,
       length: Math.max(0, end - start),
       hollow: false,

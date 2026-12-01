@@ -4,8 +4,8 @@
 // A dead log taken over: a request for a gone sibling (its slot
 // removed) reaches a live copy of the service, and that copy answers
 // for the sibling from the sibling's log, which the plane keeps a day;
-// the controller's hand-on of a retired generation has the agent's
-// newest copy take over every log of that generation. The taker asks
+// the controller's hand-on of a retired version has the agent's
+// newest copy take over every log of that version. The taker asks
 // the dead log's head for a grant of its own and owns the log with it,
 // so any process of the sibling still alive, or a launch of it delayed
 // on its way, is refused at its next write; reads it from its mark;
@@ -16,7 +16,7 @@
 // handed to it. The cleanup retires a dead log's rows a day after its
 // slot went, against the head it captured, the head staying.
 
-import { substrate } from './connection.js';
+import { planeStore } from './connection.js';
 import { Journal, newerHolderOwns } from './journal.js';
 import { failureForRecord } from '../language/errors.js';
 import { processFacts, processIdentity } from './facts.js';
@@ -24,20 +24,20 @@ import {
   DEAD_LOG_RETENTION_MS,
   destinationOfLog,
   entryOf,
-  generationLogsPrefix,
+  versionLogsPrefix,
   serviceLogsPrefix,
   stateOf,
   unfinishedWork,
 } from './log.js';
-import { copyKey } from './substrate.js';
+import { copyKey } from './store.js';
 import { considerResend, liveCopyByAttempt, registerJournal } from './transport.js';
 import type { ServedUnit } from './units.js';
 import type { PostedCall } from './units.js';
 import type { CallEnvelope } from './envelope.js';
 import { meetTaken } from './serve.js';
-import { restoreOwed } from './image.js';
+import { restoreOwed } from './snapshot.js';
 import { kernelSay } from '../traces/observe.js';
-import { HAND_ON_HANDLER } from '../language/program.js';
+import { HAND_ON_FUNCTION } from '../language/program.js';
 import { handOnAsked } from './seam.js';
 
 /** The life this process's agent runs under, whose logs a takeover and
@@ -58,7 +58,7 @@ export async function takeOverLog(
 ): Promise<Journal | { forward: string }> {
   const held = unit.taken.get(log);
   if (held !== undefined) return held;
-  const handles = await substrate();
+  const handles = await planeStore();
   const life = ownLifeId();
   const standing = await handles.logsOf(life).read(log, 0);
   const owner = standing.head?.owner;
@@ -66,14 +66,14 @@ export async function takeOverLog(
     const holder = await liveCopyByAttempt(destinationOfLog(log)?.service ?? unit.service, owner);
     if (holder !== undefined && holder !== unit.inbox) return { forward: holder };
   }
-  // A copy whose record names an image is restored by the host job wherever
+  // A copy whose record names a snapshot is restored by the host job wherever
   // its process is gone, and its log is nobody's to take meanwhile: a
-  // takeover would answer in words what the image continues, and its
+  // takeover would answer in words what the snapshot continues, and its
   // grant would fence the restore.
   const named = destinationOfLog(log);
-  if (named !== undefined && (await restoreOwed(named.generation, named.copy)))
+  if (named !== undefined && (await restoreOwed(named.version, named.copy)))
     throw new Error(
-      `the log ${log} is continued by the image its record names: the host job restores the copy, and the log is taken over by nobody meanwhile`,
+      `the log ${log} is continued by the snapshot its record names: the host job restores the copy, and the log is taken over by nobody meanwhile`,
     );
   const attempt = unit.journal?.attempt ?? processFacts().attempt ?? processIdentity();
   const journal = await Journal.open(log, { attempt, life });
@@ -106,10 +106,10 @@ export function dropTakenLog(unit: ServedUnit, log: string): void {
   }
 }
 
-/** Answers the runtime's hand-on function: `{generation}` names the
- * generation, by its port, whose logs this process takes over, every
+/** Answers the runtime's hand-on function: `{version}` names the
+ * version, by its port, whose logs this process takes over, every
  * copy's, or with `owner` (`copy-<n>`) one dead copy's of this
- * process's own generation; the answer is `{handedOn}`, how many logs
+ * process's own version; the answer is `{handedOn}`, how many logs
  * it took. The request is answered in the post's own answer: nothing of
  * it is recorded, and a hand-on asked again takes over nothing twice. */
 export async function serveHandOn(
@@ -118,65 +118,61 @@ export async function serveHandOn(
   envelope: CallEnvelope,
 ): Promise<void> {
   const asked = handOnAsked(envelope.args);
-  const generation = asked?.generation;
+  const version = asked?.version;
   const copy = asked?.copy;
-  if (generation !== undefined && copy !== undefined && generation !== unit.generation) {
-    // One dead copy's log goes on to a sibling of its own generation:
+  if (version !== undefined && copy !== undefined && version !== unit.version) {
+    // One dead copy's log goes on to a sibling of its own version:
     // its unfinished calls run on under the code they began under.
     posted.confirm({
       outcome: {
         error: {
           kind: 'contract-violation',
-          message: `${HAND_ON_HANDLER} with an owner hands one dead copy's calls on to a copy of its own generation: this copy is of generation ${unit.generation}, not ${generation}`,
+          message: `${HAND_ON_FUNCTION} with an owner hands one dead copy's calls on to a copy of its own version: this copy is of version ${unit.version}, not ${version}`,
         },
       },
     });
     return;
   }
-  if (generation === undefined) {
+  if (version === undefined) {
     posted.confirm({
       outcome: {
         error: {
           kind: 'contract-violation',
-          message: `${HAND_ON_HANDLER} takes the generation's port as {generation}, and the dead copy as {owner} for one of this generation's own`,
+          message: `${HAND_ON_FUNCTION} takes the version's port as {version}, and the dead copy as {owner} for one of this version's own`,
         },
       },
     });
     return;
   }
   try {
-    const handedOn = await takeOverGeneration(unit, generation, copy);
+    const handedOn = await takeOverVersion(unit, version, copy);
     posted.confirm({ outcome: { result: { handedOn } } });
   } catch (error) {
     posted.confirm({
       outcome: {
         error: {
           kind: 'retryable',
-          message: `the logs of generation ${generation} could not be taken over: ${failureForRecord(error).error}`,
+          message: `the logs of version ${version} could not be taken over: ${failureForRecord(error).error}`,
         },
       },
     });
   }
 }
 
-/** Takes over the logs of a generation of this agent (every copy's, or
- * one copy's of this process's own generation). Answers how many. */
-async function takeOverGeneration(
-  unit: ServedUnit,
-  generation: string,
-  copy?: number,
-): Promise<number> {
+/** Takes over the logs of a version of this agent (every copy's, or
+ * one copy's of this process's own version). Answers how many. */
+async function takeOverVersion(unit: ServedUnit, version: string, copy?: number): Promise<number> {
   const own = unit.journal?.log;
   const logs =
     copy === undefined
       ? (
           await (
-            await substrate()
+            await planeStore()
           )
             .logsOf(ownLifeId())
-            .list(generationLogsPrefix(unit.service, generation))
+            .list(versionLogsPrefix(unit.service, version))
         ).map((entry) => entry.log)
-      : [`${unit.service}/${generation}/${String(copy)}`];
+      : [`${unit.service}/${version}/${String(copy)}`];
   let taken = 0;
   for (const log of logs) {
     if (log === own) continue;
@@ -199,7 +195,7 @@ async function takeOverGeneration(
 export async function sweepDeadLogs(
   unit: Pick<ServedUnit, 'service' | 'journal' | 'taken'>,
 ): Promise<string[]> {
-  const handles = await substrate();
+  const handles = await planeStore();
   const logs = handles.logsOf(ownLifeId());
   const retired: string[] = [];
   const own = unit.journal?.log;
@@ -208,7 +204,7 @@ export async function sweepDeadLogs(
     if (log === own || unit.taken.has(log) || head.last === 0) continue;
     const named = destinationOfLog(log);
     if (named === undefined) continue;
-    const slot = await handles.records.read(copyKey(Number(named.generation), named.copy));
+    const slot = await handles.records.read(copyKey(Number(named.version), named.copy));
     if (slot.value !== null) continue;
     const tail = await logs.read(log, head.last);
     const last = tail.rows.at(-1);

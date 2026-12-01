@@ -1,9 +1,9 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
 
-// The platform's own boot from its packages: a seed's artifact and
+// The platform's own boot from its packages: a seed's package and
 // composition derived from the release for the init, each runner's
-// process composed with the modules it links, the vendor packages
+// process composed with the modules it links, the coding assistants' packages
 // materialized for the machine, and the version a release runs as. The
 // bring-up set itself is the deployer's to spell (cernanto dev, a
 // seed host's orders).
@@ -15,7 +15,7 @@ import { join } from 'node:path';
 import type { ReleasePackage } from './release-packages.js';
 
 /** The digest a plane knows a package by: the sha256 of its bytes as
- * the store holds them and a row's `artifact` names them (the manifest
+ * the store holds them and an entry's `digest` names them (the manifest
  * digest inside the package identifies its content, not its bytes). */
 export function blobDigestOf(held: ReleasePackage): string {
   return `sha256:${createHash('sha256').update(held.bytes).digest('hex')}`;
@@ -23,7 +23,7 @@ export function blobDigestOf(held: ReleasePackage): string {
 
 /** The composition of a runner from the release's packages: every
  * module its closure links, by id, to that module's blob digest; the
- * rule the converge computes from the rows (the module grants and the
+ * rule the converge computes from the entries (the module grants and the
  * module implementors of the granted interfaces, closed). */
 export function compositionOf(
   agentId: string,
@@ -39,7 +39,8 @@ export function compositionOf(
 
 /** The platform modules one agent links directly: its uses of type
  * module that are placed packages, and the placed module implementors
- * of every interface it uses (the harness facade and its vendors). */
+ * of every interface it uses (the coding assistants' interface and its
+ * implementors). */
 function directlyLinkedModulesOf(
   agentId: string,
   index: ReadonlyMap<string, ReleasePackage>,

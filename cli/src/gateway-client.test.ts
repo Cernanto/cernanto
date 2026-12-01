@@ -236,17 +236,17 @@ test('an answer cut on the way is the same failure, for a document and for the b
   const plane = await planeAnswering((response) => {
     // The plane says ok and promises more than it sends.
     response.writeHead(200, { 'content-type': 'application/json', 'content-length': '4096' });
-    response.write('{"harness": ');
+    response.write('{"assistant": ');
     setTimeout(() => {
       response.destroy();
     }, 50);
   });
   try {
     const gateways = gatewayClients({ baseUrl: plane.baseUrl, token: undefined });
-    const view = await gateway.harnessView({ client: gateways.client });
+    const view = await gateway.assistantView({ client: gateways.client });
     assert.equal(view.response?.ok, true);
     assert.equal(accepted(view), false);
-    assert.equal(refusedRead(view, '/v1/harness').kind, 'retryable');
+    assert.equal(refusedRead(view, '/v1/assistant').kind, 'retryable');
     const bytes = await gateway.packageGet({
       client: gateways.client,
       path: { digest: 'sha256:0' },

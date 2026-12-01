@@ -9,17 +9,17 @@ import {
   recordParameter,
   wordOf,
 } from '@cernanto/package-format';
-import type { Declared, HandlerView, PlainField, PlainType } from '@cernanto/package-format';
+import type { Declared, FunctionView, PlainField, PlainType } from '@cernanto/package-format';
 
 import { agentKindName } from './agent-kinds.js';
-import { builtByText } from './built-view.js';
-import type { BuiltBy } from './built-view.js';
-import { agentDisplayName, dateTime, elapsed, spokenHandler } from './output.js';
+import { compiledByText } from './compiled-view.js';
+import type { CompiledBy } from './compiled-view.js';
+import { agentDisplayName, dateTime, elapsed, spokenFunction } from './output.js';
 
 // The card view: an agent's deployed contract (the certified
-// types/index.d.ts on its fleet row) rendered for the person who
-// writes .cern.md specs and reads traces, in plain words in place of
-// TypeScript signatures. Each handler says what it does, what you send
+// types/index.d.ts on its entry) rendered for the person who
+// writes .cern.md sources and reads traces, in plain words in place of
+// TypeScript signatures. Each function says what it does, what you send
 // (fields in plain words: text, number, yes or no), what comes back,
 // and the exact `cernanto call` command to paste. The contract is read
 // by the client kit's card reader, the one reader the cli and the web
@@ -28,13 +28,13 @@ import { agentDisplayName, dateTime, elapsed, spokenHandler } from './output.js'
 export { functionParameters, parametersOf } from '@cernanto/package-format';
 export type { ParameterReading, ParameterView, PlainType } from '@cernanto/package-format';
 
-/** What a card is rendered from: the fleet row's fields beside the
+/** What a card is rendered from: the entry's fields beside the
  * contract text. */
 export interface CardInput {
   agentId: string;
   /** The certified contract declaration (types/index.d.ts). */
   contract: string;
-  /** The fleet row's type; absent means a service. */
+  /** The entry's type; absent means a service. */
   type?: string;
   /** The interfaces this agent's compile was stamped as implementing: the
    * family memberships an operator reads off the card. */
@@ -42,29 +42,29 @@ export interface CardInput {
   uses?: string[];
   /** Module agents linked inside this agent's own process. */
   links?: string[];
-  /** The functions the plane serves for this agent, off its row. For
-   * an agent that is called they are its handlers, whatever way the
+  /** The functions the plane serves for this agent, off its entry. For
+   * an agent that is called they are its functions, whatever way the
    * contract spells them, and the contract gives their words; a module
-   * and an interface, and a row that names none, are read from the
+   * and an interface, and an entry that names none, are read from the
    * contract alone. */
-  handlers?: string[];
+  functions?: string[];
   /** The deployed agents stamped as implementing this interface. */
   implementedBy?: string[];
-  /** The deployed agents whose generations compose this module. */
+  /** The deployed agents whose versions compose this module. */
   composedInto?: string[];
-  /** Deployed agents whose specs grant this one (its own tester left
+  /** Deployed agents whose sources grant this one (its own tester left
    * out). */
   usedBy?: string[];
   verified?: { at: string };
   /** When the running version started, ISO. */
   deployedAt?: string;
-  /** The agent's state: `deployed`, a row of the fleet, when absent;
+  /** The agent's state: `deployed`, an agent on the plane, when absent;
    * `compiled`, a package in the tree the plane does not run;
    * `registry`, a package read off the registry. The head says it in
    * place of `deployed`, and `not verified` for a package without a
    * stamp. */
   state?: 'deployed' | 'compiled' | 'registry';
-  /** The package mark of a third party's row: a package landed from
+  /** The package mark of a third party's entry: a package landed from
    * its file or the registry, with the version and the publisher its
    * manifest states, and the registry's newer version when one is. */
   installed?: { version?: string; publisher?: string; available?: string };
@@ -74,9 +74,9 @@ export interface CardInput {
   took?: number;
   /** The tests the compile that verified it passed, beside `took`. */
   tests?: number;
-  /** What compiled the agent, off its row: the coder, the release
+  /** What compiled the agent, off its entry: the coding assistant, the release
    * and the doctrine, read as one `compiled by` line. */
-  built?: BuiltBy;
+  compiled?: CompiledBy;
   /** The agent's accounts in the plane's safe, and the asks it is
    * parked on: one line each, the values withheld. */
   accounts?: string[];
@@ -150,7 +150,7 @@ export function shellArgument(text: string, shell: CommandShell): string {
   return `"${text.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, '$1$1')}"`;
 }
 
-/** A skeleton value for the invoke command's arguments. For the
+/** A skeleton value for the call command's arguments. For the
  * Windows command line a choice outside the plain characters reads as
  * the placeholder. */
 function skeletonOf(type: PlainType, shell: CommandShell): unknown {
@@ -180,7 +180,7 @@ function skeletonOf(type: PlainType, shell: CommandShell): unknown {
  * are; a value with any other is quoted. */
 const BARE_VALUE = /^[A-Za-z0-9_.:/+=-]+$/;
 
-/** One named argument as `invoke` reads a pair: a text, a number or
+/** One named argument as `call` reads a pair: a text, a number or
  * a yes or no after `=`, read by the declared type; a list or a record
  * as json after `:=`. */
 function pairOf(name: string, value: unknown, shell: CommandShell): string {
@@ -190,20 +190,20 @@ function pairOf(name: string, value: unknown, shell: CommandShell): string {
   return `${name}${json ? ':=' : '='}${word}`;
 }
 
-/** The arguments of the invoke command. A function that takes one
+/** The arguments of the call command. A function that takes one
  * record reads its required fields as pairs, one each; one other
  * argument, and a field whose name a pair cannot carry, rides as one
  * json document under `--args`; several parameters ride as pairs
  * naming the required ones (values in order are read as well). */
 function argumentWords(
-  handler: HandlerView,
+  fn: FunctionView,
   declared: Map<string, Declared>,
   shell: CommandShell,
 ): string[] {
   // What the function takes was not read from the contract: the
   // arguments go as they are, under `--args`.
-  if (handler.unread === true) return ['--args <the arguments as json>'];
-  const parameters = handler.parameters;
+  if (fn.unread === true) return ['--args <the arguments as json>'];
+  const parameters = fn.parameters;
   const [only] = parameters;
   if (parameters.length === 0 || only === undefined) return [];
   if (parameters.length === 1 && !only.rest) {
@@ -217,12 +217,12 @@ function argumentWords(
       return [`--args ${shellArgument(JSON.stringify(skeletonOf(args, shell)), shell)}`];
     }
     if (only.optional) return [];
-    // One value, named as the invoke reads a pair.
+    // One value, named as the call verb reads a pair.
     if (shell === 'windows' && !PLAIN_NAME.test(only.name))
       return ['--args <the argument as json>'];
     return [pairOf(only.name, skeletonOf(args, shell), shell)];
   }
-  // Several: pairs naming the required ones, as the invoke reads them.
+  // Several: pairs naming the required ones, as the call verb reads them.
   const required = parameters.filter((parameter) => !parameter.optional && !parameter.rest);
   if (shell === 'windows' && !required.every((parameter) => PLAIN_NAME.test(parameter.name))) {
     return ['--args <the arguments as json>'];
@@ -250,8 +250,8 @@ export function cardLines(input: CardInput): string[] {
   // answers by that same list; an interface is its contract's own
   // surface.
   const served =
-    input.handlers !== undefined && input.handlers.length > 0 && input.type !== 'interface'
-      ? input.handlers
+    input.functions !== undefined && input.functions.length > 0 && input.type !== 'interface'
+      ? input.functions
       : undefined;
   const parsed = parseContract(input.contract, served);
   const lines: string[] = [];
@@ -300,34 +300,34 @@ export function cardLines(input: CardInput): string[] {
     ]);
   if (input.usedBy !== undefined && input.usedBy.length > 0)
     facts.push(['used by', input.usedBy.join(', ')]);
-  const builtBy = input.built === undefined ? undefined : builtByText(input.built);
-  if (builtBy !== undefined) facts.push(['compiled by', builtBy]);
+  const compiledBy = input.compiled === undefined ? undefined : compiledByText(input.compiled);
+  if (compiledBy !== undefined) facts.push(['compiled by', compiledBy]);
   for (const account of input.accounts ?? []) facts.push(['account', account]);
   const factWidth = Math.max(0, ...facts.map(([label]) => label.length));
   for (const [label, value] of facts) lines.push(`${label.padEnd(factWidth + 2)}${value}`);
   const worker = input.type === 'worker';
-  for (const handler of parsed.handlers) {
+  for (const fn of parsed.functions) {
     // Two blank lines before a function: its own sections stand one apart.
     lines.push('', '');
-    lines.push(spokenHandler(handler.name));
-    const sections = docSections(handler.doc);
+    lines.push(spokenFunction(fn.name));
+    const sections = docSections(fn.doc);
     for (const docLine of sections.description) {
       lines.push(docLine.trim() === '' ? '' : `  ${docLine}`);
     }
     if (worker) continue;
-    const record = recordParameter(handler, parsed.declared);
+    const record = recordParameter(fn, parsed.declared);
     if (record !== undefined) {
       // One record: its fields are what the call takes.
       lines.push('');
       lines.push('  takes');
       lines.push(...fieldBlock(record.fields, '    '));
-    } else if (handler.parameters.length > 0) {
+    } else if (fn.parameters.length > 0) {
       // Parameters in order, each by its name, its type and its @param words.
       lines.push('');
       lines.push('  takes');
-      lines.push(...fieldBlock(parameterFields(handler, parsed.declared), '    '));
+      lines.push(...fieldBlock(parameterFields(fn, parsed.declared), '    '));
     }
-    const result = plainTypeOf(handler.resultType, parsed.declared, [], 0);
+    const result = plainTypeOf(fn.resultType, parsed.declared, [], 0);
     lines.push('');
     if (result.kind === 'fields') {
       lines.push('  answers');
@@ -345,22 +345,22 @@ export function cardLines(input: CardInput): string[] {
     // The line is pasted into a shell: its words are quoted for that
     // shell, so a contract's own text arrives as one argument.
     const shell = input.shell ?? 'posix';
-    const word = /^[\w-]+$/.test(handler.name) ? handler.name : shellArgument(handler.name, shell);
-    const invoke = [`cernanto call ${input.agentId} ${word}`];
-    invoke.push(...argumentWords(handler, parsed.declared, shell));
-    lines.push(`  call it: ${invoke.join(' ')}`);
+    const word = /^[\w-]+$/.test(fn.name) ? fn.name : shellArgument(fn.name, shell);
+    const command = [`cernanto call ${input.agentId} ${word}`];
+    command.push(...argumentWords(fn, parsed.declared, shell));
+    lines.push(`  call it: ${command.join(' ')}`);
   }
-  if (worker && parsed.handlers.length > 0) {
+  if (worker && parsed.functions.length > 0) {
     lines.push('');
-    lines.push('  the plane starts its run when deployed; it is not invoked by hand');
+    lines.push('  the plane starts its run when deployed; it is not called by hand');
     lines.push(`  follow it live:      cernanto trace ${input.agentId} -f`);
     lines.push(`  read its latest run: cernanto trace ${input.agentId}`);
     lines.push(`  run it again:        cernanto deploy ${input.agentId}`);
     lines.push(`  stop and remove it:  cernanto delete ${input.agentId}`);
   }
-  if (parsed.handlers.length === 0) {
+  if (parsed.functions.length === 0) {
     lines.push('');
-    lines.push('  (no handlers in the recorded contract)');
+    lines.push('  (no functions in the recorded contract)');
   }
   return lines;
 }

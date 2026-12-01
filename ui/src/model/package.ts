@@ -3,8 +3,8 @@
 import { useMemo } from 'react';
 
 import { useAgents, usePackageFile } from '../api/queries.js';
-import type { CompileAgentReport, GenerationRow } from '../gateway/types.gen.js';
-import type { FleetAgent } from './fleet.js';
+import type { CompileAgentReport, VersionSummary } from '../gateway/types.gen.js';
+import type { PlaneAgent } from './plane-agents.js';
 
 // A package as the screens read it: its own record of what it holds,
 // read from its manifest, and one file at a time after that. The
@@ -25,7 +25,7 @@ export interface PackageManifest {
   description?: string;
   license?: string;
   copyright?: string[];
-  handlers?: string[];
+  functions?: string[];
   /** The package's own record of what it holds: a path to its weight. */
   record?: Record<string, { size: number; sha256: string }>;
   uses?: Record<string, { type?: string; contractHash?: string }>;
@@ -39,7 +39,7 @@ export interface PackageManifest {
     contract?: string;
     amendedFrom?: string;
     amendDepth?: number;
-    harness?: { name?: string; cli?: string; model?: string; effort?: string };
+    assistant?: { name?: string; cli?: string; model?: string; effort?: string };
     verified?: { at: string };
   };
 }
@@ -62,46 +62,48 @@ export function usePackage(digest: string | undefined): {
   return { manifest, loading: file.isPending && digest !== undefined, error: file.error };
 }
 
-/** The generations of an agent the plane runs, the newest first. */
-export function useGenerations(agentId: string): GenerationRow[] {
+/** The versions of an agent the plane runs, the newest first. */
+export function useVersions(agentId: string): VersionSummary[] {
   const shipped = useAgents();
   return useMemo(
     () =>
-      (shipped.data?.generations ?? [])
+      (shipped.data?.versions ?? [])
         .filter((entry) => entry.agentId === agentId)
-        .sort((a, b) => b.gen - a.gen),
+        .sort((a, b) => b.version - a.version),
     [shipped.data, agentId],
   );
 }
 
 /**
- * The package a screen reads of an agent. With no generation asked for,
- * the one the agent runs: its active generation's, or the one its row
- * carries for an agent that runs inside others. With a generation asked
- * for, that generation's own and no other: undefined where the plane
- * lists none under that number, so what one generation ran is never
+ * The package a screen reads of an agent. With no version asked for,
+ * the one the agent runs: its active version's, or the one its entry
+ * carries for an agent that runs inside others. With a version asked
+ * for, that version's own and no other: undefined where the plane
+ * lists none under that number, so what one version ran is never
  * shown as another's.
  */
 export function packageOf(
-  agent: Pick<FleetAgent, 'row'>,
-  generations: GenerationRow[],
-  gen?: number,
+  agent: Pick<PlaneAgent, 'entry'>,
+  versions: VersionSummary[],
+  version?: number,
 ): string | undefined {
-  if (gen !== undefined) return generations.find((entry) => entry.gen === gen)?.package;
-  const chosen = generations.find((entry) => entry.status === 'active') ?? generations[0];
-  return chosen?.package ?? agent.row?.artifact;
+  if (version !== undefined) return versions.find((entry) => entry.version === version)?.digest;
+  const chosen = versions.find((entry) => entry.status === 'active') ?? versions[0];
+  return chosen?.digest ?? agent.entry?.digest;
 }
 
 /**
- * Whether the generation an address names is gone: the plane's
- * generations were read, and none of the agent's carries that number. A
- * generation leaves when its agent is deployed again, and a link to
+ * Whether the version an address names is gone: the plane's
+ * versions were read, and none of the agent's carries that number. A
+ * version leaves when its agent is deployed again, and a link to
  * what it ran outlives it.
  */
-export function useGenerationGone(agentId: string, gen: number | undefined): boolean {
+export function useVersionGone(agentId: string, version: number | undefined): boolean {
   const shipped = useAgents();
-  if (gen === undefined || shipped.data === undefined) return false;
-  return !shipped.data.generations.some((entry) => entry.agentId === agentId && entry.gen === gen);
+  if (version === undefined || shipped.data === undefined) return false;
+  return !shipped.data.versions.some(
+    (entry) => entry.agentId === agentId && entry.version === version,
+  );
 }
 
 /** The files of a package under a folder, the entry module first. */
@@ -126,8 +128,8 @@ export function fileAsked(files: string[], asked: string | undefined): string | 
 }
 
 /** The coding assistant by the name a reader knows it under. */
-export function assistantName(harness: string | undefined): string {
-  const last = harness?.split('/').at(-1) ?? '';
+export function assistantName(assistant: string | undefined): string {
+  const last = assistant?.split('/').at(-1) ?? '';
   if (last === 'claude-code') return 'Claude Code';
   if (last === 'codex') return 'Codex';
   if (last === 'fake') return 'the rehearsal assistant';

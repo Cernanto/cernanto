@@ -9,7 +9,7 @@ import type { AgentAsk } from './gateway/types.gen.js';
 import type { ConnectIo } from './terminal.js';
 
 // The asks agents are parked on, and the one way they are answered: in
-// whatever terminal is attached to the run (`deploy`, `invoke`, `trace
+// whatever terminal is attached to the run (`deploy`, `call`, `trace
 // -f`), or by `auth login` when none is. An ask is an agent's own,
 // keyed by the agent and the account's name; the words the cli takes
 // and prints are `<agent> <name>`. The agent authored the ask (the
@@ -109,7 +109,7 @@ async function answerFieldsAsk(
     if (given !== undefined) {
       throw new CernantoError({
         kind: 'terminal',
-        message: `the file answers no "${field.name}" for ${askWords(ask)}; its fields are: ${(ask.fields ?? []).map((row) => row.name).join(', ')}`,
+        message: `the file answers no "${field.name}" for ${askWords(ask)}; its fields are: ${(ask.fields ?? []).map((one) => one.name).join(', ')}`,
       });
     }
     filled[field.name] = await askField(io, field.label, field.secret === true);

@@ -5,7 +5,7 @@
 // system: a program run by its name (cross-spawn finds a `.cmd` shim on
 // Windows and quotes for its shell, so a caller hands a file and its
 // arguments wherever it runs), npm under the running node, a rename and
-// a removal tried again while a file is held, and the folders a coder's
+// a removal tried again while a file is held, and the folders a coding assistant's
 // tool is usually installed in. The runtime has the same few lines of
 // its own: the cli installs the runtime and cannot import it.
 
@@ -54,7 +54,7 @@ export function homeEnvironment(home: string): Record<string, string> {
   return { HOME: home, USERPROFILE: home };
 }
 
-/** The folders a coder's tool is usually installed in, beside the
+/** The folders a coding assistant's tool is usually installed in, beside the
  * PATH: one list for every system. A caller keeps the ones that are
  * there. */
 export function usualToolFolders(env: NodeJS.ProcessEnv): string[] {

@@ -4,6 +4,6 @@
 export * from './schema.js';
 export * from './http.js';
 export * from './ladder.js';
-export { openApiCustodyOf } from '../custody.js';
+export { openApiAuthAgentOf } from '../auth.js';
 export * from '../oauth.js';
 export { fetchUnder, recordLane, sleepUnder } from '../record.js';

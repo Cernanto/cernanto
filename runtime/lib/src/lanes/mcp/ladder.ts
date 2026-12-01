@@ -25,16 +25,16 @@ import { enterSecured, fetchOf, recordOf } from '../record.js';
 // inside one record, a refresh once for a stale token, and the sign-in
 // on the plane when the server demands one that nothing stored can
 // answer. The generated module is the grant's constants and one
-// exported function per tool; it hands the safe's functions in (its
+// exported function per tool; it hands the auth agent's functions in (its
 // own account, under its own name) and this ladder holds every rule. A
 // local server's module rides the same attempts inside one record, the
 // attempts alone: its environment is its command's.
 //
-// A RECORD HOLDS THE SERVER'S I/O ALONE, and the safe is asked between
-// records: every call of the safe is a call of the journal, answered
+// A RECORD HOLDS THE SERVER'S I/O ALONE, and the auth agent is asked between
+// records: every call of the auth agent is a call of the journal, answered
 // from its own record on a replay, so the operator is asked nothing
 // twice and the ladder walks the rungs it walked, by the answers it was
-// given. What this process told the safe is read inside the call's
+// given. What this process told the auth agent is read inside the call's
 // record and recorded with it.
 
 /** The grant's constants a generated module carries. */
@@ -55,9 +55,9 @@ export interface AskedField {
   secret?: boolean;
 }
 
-/** The safe's functions a generated module hands in: its own account,
+/** The auth agent's functions a generated module hands in: its own account,
  * keyed by the calling agent and a name. */
-export interface McpCustody {
+export interface McpAuth {
   login(args: {
     name?: string;
     provider: string;
@@ -83,12 +83,12 @@ export interface McpCustody {
     kind: string;
     value: string;
   }): Promise<{ ok: boolean }>;
-  /** Tells the safe the server took the account's credential; handed
-   * in when the plane's safe offers it. */
+  /** Tells the auth agent the server took the account's credential; handed
+   * in when the plane's auth agent offers it. */
   accepted?(args: { name: string }): Promise<{ ok: boolean }>;
 }
 
-/** The accounts this process told the safe were accepted: an account is
+/** The accounts this process told the auth agent were accepted: an account is
  * told once in a process's life, by the first tool call the server
  * answered under its bearer. */
 const acceptedAccounts = new AcceptedAccounts();
@@ -117,10 +117,10 @@ class SignInDemanded extends Error {
  * held for that call alone. */
 async function storedValue(
   lane: McpLane,
-  custody: McpCustody,
+  auth: McpAuth,
   name: string | undefined,
 ): Promise<string | undefined> {
-  const { value } = await custody.read({ name: nameOf(lane, name) });
+  const { value } = await auth.read({ name: nameOf(lane, name) });
   return value === null || value === '' ? undefined : value;
 }
 
@@ -207,11 +207,11 @@ export async function localMcpCallThrough(
 /** A stale oauth token, refreshed once with the client and the server
  * the sign-in kept beside it; undefined when the stored value holds
  * nothing to refresh with or the server refused the grant. The record
- * holds the server's refresh alone and keeps the fresh tokens; the safe
+ * holds the server's refresh alone and keeps the fresh tokens; the auth agent
  * is told after it. */
 async function refreshedBearer(
   lane: McpLane,
-  custody: McpCustody,
+  auth: McpAuth,
   name: string | undefined,
   options: LaneOptions | undefined,
   known: string,
@@ -243,7 +243,7 @@ async function refreshedBearer(
     ...refreshed.fresh,
     refresh_token: refreshed.fresh.refresh_token ?? refreshToken,
   };
-  await custody.store({
+  await auth.store({
     ...accountOf(lane, name),
     kind: 'oauth-mcp',
     value: JSON.stringify(merged),
@@ -253,10 +253,10 @@ async function refreshedBearer(
 
 /** The client this plane registers with the server, in a record of the
  * registration alone, else the one the operator registered by hand
- * when the server registers none, asked of the safe. */
+ * when the server registers none, asked of the auth agent. */
 async function clientFor(
   lane: McpLane,
-  custody: McpCustody,
+  auth: McpAuth,
   name: string | undefined,
   server: OauthServer,
   redirectUrl: string,
@@ -267,7 +267,7 @@ async function clientFor(
       registerOauthClient(server, redirectUrl, fetchOf(options, signal)),
     );
   }
-  const { fields } = await custody.login({
+  const { fields } = await auth.login({
     ...accountOf(lane, name),
     instructions: `${lane.host} registers no clients of its own.\n1. Sign in to the provider, ${lane.host}, and open its developer or integrations settings.\n2. Register an OAuth client (an app) with this plane's callback url as its redirect: ${redirectUrl}\n3. Paste the client id, and the client secret when it issued one.`,
     fields: [
@@ -287,20 +287,20 @@ async function clientFor(
   };
 }
 
-/** The sign-in, run on the plane, each of the safe's calls between two
+/** The sign-in, run on the plane, each of the auth agent's calls between two
  * records: the server's authorization server found, in a record; then a
  * pasted token asked of the operator and stored when the server
  * publishes no authorization server; else the state pinned, a client
  * registered in a record or asked of the operator, one record for the
  * authorization url with its fresh verifier, the operator's
- * authorization in the browser, which the safe holds until the callback
+ * authorization in the browser, which the auth agent holds until the callback
  * lands at the plane, one record for the code exchanged, and the tokens
  * stored under the account with the client and the server beside them.
- * A replay answers every call of the safe from the journal, so the
+ * A replay answers every call of the auth agent from the journal, so the
  * operator is asked nothing again. Answers the bearer it brought. */
 async function signedInBearer(
   lane: McpLane,
-  custody: McpCustody,
+  auth: McpAuth,
   name: string | undefined,
   demand: { resourceMetadataUrl?: string },
   refused: string | undefined,
@@ -311,7 +311,7 @@ async function signedInBearer(
     discoverMcpAuthorization(lane.server, demand.resourceMetadataUrl, fetchOf(options, signal)),
   );
   if (found.kind === 'none') {
-    const { fields } = await custody.login({
+    const { fields } = await auth.login({
       ...accountOf(lane, name),
       instructions: `${lane.host} authenticates with a bearer token and publishes no authorization server.\n1. Sign in to the provider, ${lane.host}, and open its developer or integrations settings.\n2. Create an access token for this server with the access it needs.\n3. Paste it below.`,
       fields: [{ name: 'token', label: 'Token', secret: true }],
@@ -322,12 +322,12 @@ async function signedInBearer(
     if (pasted === undefined || pasted === '') {
       throw new Error(`the ${lane.host} account holds no usable token; log it in again`);
     }
-    await custody.store({ ...accountOf(lane, name), kind: 'api-key', value: pasted });
+    await auth.store({ ...accountOf(lane, name), kind: 'api-key', value: pasted });
     return pasted;
   }
   const server = found.server;
-  const pinned = await custody.pin(accountOf(lane, name));
-  const client = await clientFor(lane, custody, name, server, pinned.redirectUrl, options);
+  const pinned = await auth.pin(accountOf(lane, name));
+  const client = await clientFor(lane, auth, name, server, pinned.redirectUrl, options);
   const started = await record(`oauth start ${lane.host}`, () =>
     oauthAuthorizationUrl(server, client, {
       redirectUrl: pinned.redirectUrl,
@@ -335,7 +335,7 @@ async function signedInBearer(
       ...(server.scope === undefined ? {} : { scope: server.scope }),
     }),
   );
-  const answer = await custody.authorize({
+  const answer = await auth.authorize({
     ...accountOf(lane, name),
     authUrl: started.authorizationUrl,
     state: pinned.state,
@@ -353,7 +353,7 @@ async function signedInBearer(
       fetchOf(options, signal),
     ),
   );
-  await custody.store({
+  await auth.store({
     ...accountOf(lane, name),
     kind: 'oauth-mcp',
     value: JSON.stringify({ ...tokens, client, server }),
@@ -366,8 +366,8 @@ async function signedInBearer(
  * attempt, a refresh once for a stale token, the sign-in when the
  * server demands one and nothing stored can answer it, then the
  * attempt again. The first call the server answers under a bearer
- * tells the safe the account was accepted. Every rung is durable on its
- * own: the safe's calls, the park among them, are journaled wire calls,
+ * tells the auth agent the account was accepted. Every rung is durable on its
+ * own: the auth agent's calls, the park among them, are journaled wire calls,
  * made between the records, and the attempts, the discovery, the
  * registration, the exchange and the refresh are records, so a replay
  * walks the same ladder by the answers it was given. A body taken under
@@ -375,7 +375,7 @@ async function signedInBearer(
  */
 export async function mcpCallThrough(
   lane: McpLane,
-  custody: McpCustody,
+  auth: McpAuth,
   tool: string,
   args: object,
   name?: string,
@@ -389,11 +389,11 @@ export async function mcpCallThrough(
       args as Record<string, unknown>,
       bearer,
       options,
-      bearer === undefined ? undefined : acceptedAccounts.of(custody, nameOf(lane, name)),
+      bearer === undefined ? undefined : acceptedAccounts.of(auth, nameOf(lane, name)),
     );
-  // What the safe holds is its recorded answer: a replay reads the
-  // value the first run read, whatever the safe holds by then.
-  const stored = await storedValue(lane, custody, name);
+  // What the auth agent holds is its recorded answer: a replay reads the
+  // value the first run read, whatever the auth agent holds by then.
+  const stored = await storedValue(lane, auth, name);
   try {
     return await attempt(stored === undefined ? undefined : mcpBearerOf(stored));
   } catch (error) {
@@ -401,15 +401,15 @@ export async function mcpCallThrough(
     // A refused bearer is told again once the server takes one.
     acceptedAccounts.refused(nameOf(lane, name));
     if (stored !== undefined) {
-      const refreshed = await refreshedBearer(lane, custody, name, options, stored);
+      const refreshed = await refreshedBearer(lane, auth, name, options, stored);
       if (refreshed !== undefined) return attempt(refreshed);
       // The refusal rule: asked again only once a plain read shows the
       // stored value is still the refused one; a value another call
       // replaced meanwhile rides as it is.
-      const current = await storedValue(lane, custody, name);
+      const current = await storedValue(lane, auth, name);
       if (current !== undefined && current !== stored) return attempt(mcpBearerOf(current));
     }
     const refused = stored === undefined ? undefined : error.message;
-    return attempt(await signedInBearer(lane, custody, name, error.demand, refused, options));
+    return attempt(await signedInBearer(lane, auth, name, error.demand, refused, options));
   }
 }

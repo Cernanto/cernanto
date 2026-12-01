@@ -11,7 +11,7 @@ import { retryAfterMsOf, statusMayPass } from '../trouble.js';
 // initialized notification, the request, a best-effort close), the
 // answer read from a json body or an event stream alike. Written
 // without an SDK: the tool-call subset of the protocol is three
-// requests, and a dependency-free client rides every artifact and the
+// requests, and a dependency-free client rides every package and the
 // build the way the openapi lane's fetch does. The oauth dance that
 // signs an account in, and the refresh that keeps it alive, are the
 // lane's oauth module's, run by the generated module on the plane; a
@@ -102,7 +102,7 @@ function isMcpAuthRefusal(error: unknown): boolean {
 }
 
 /** How a failed operation classifies: a sign-in the server wants
- * (`auth`, the caller decides whether custody can answer it), a
+ * (`auth`, the caller decides whether the auth agent can answer it), a
  * refusal that will not change on a retry (`terminal`), or trouble
  * reaching the server that a retry may fix (`retryable`). */
 type McpFailure =
@@ -492,7 +492,7 @@ function callMcpToolOnServer(
  * terminal value marked `signIn` (the generated module reads it back
  * and answers with a refresh or the operator's authorization); a
  * refusal that will not change is a terminal value; reaching failures
- * throw retryable for the substrate's retry. The bearer rides only the
+ * throw retryable for the store's retry. The bearer rides only the
  * attempt's request, in memory for exactly one execution.
  */
 export async function attemptMcpCall(

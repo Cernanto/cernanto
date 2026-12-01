@@ -9,12 +9,12 @@
 // `listen` asks here before it binds: a port another agent holds is
 // refused with the error every Node program handles, and the holder's
 // name; one the agent holds already, or nobody does, is bound, so the
-// copies and the generations of one agent share it. The write is a
+// copies and the versions of one agent share it. The write is a
 // compare-and-set, so two agents binding at the same instant on two
 // servers get one owner. A copy's own call port is never claimed here:
 // it is the server's to give and the record's to publish.
 
-import { substrate } from './connection.js';
+import { planeStore } from './connection.js';
 import { processFacts } from './facts.js';
 
 /** What a claim holds. */
@@ -51,7 +51,7 @@ function claimOf(value: string | null): PortClaim | undefined {
 export async function claimPort(port: number, protocol: 'tcp' | 'udp'): Promise<Claimed> {
   const agentId = processFacts().agentId;
   if (agentId === undefined) return { ok: true };
-  const { records } = await substrate();
+  const { records } = await planeStore();
   const key = portKey(port, protocol);
   const claim: PortClaim = { agentId, since: Date.now() };
   const written = await records.write(key, JSON.stringify(claim), null);

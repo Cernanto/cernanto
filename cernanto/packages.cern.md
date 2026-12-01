@@ -2,16 +2,16 @@
 
 Uses: cernanto/documents, cernanto/objects
 
-The plane's package warehouse. Keep a .cern package's bytes as
+The plane's packages. Keep a .cern package's bytes as
 content-addressed slices among the plane's objects, committed by a
 manifest record written last; take those bytes in and hand them out,
 answer the plane's questions about them, and remove a package the
-moment the plane's fleet stops naming it. Everything kept is the
+moment the agents record stops naming it. Everything kept is the
 plane's records and objects.
 
 ## The records and the objects
 
-The warehouse's records are the plane's records under the family
+This agent's records are the plane's records under the family
 `packages`, reached through cernanto/documents, and the slices are the
 plane's objects, reached through cernanto/objects. THE BINDING: each of
 the two is bound with no name, so the plane binds its implementor. A
@@ -32,7 +32,7 @@ A debug line about a record or a slice carries its key, the calling
 agent and the value's LENGTH in place of the value: slices of
 megabytes pass here.
 
-## The warehouse
+## The packages
 
 A package is named by its digest (`sha256:<hex>`). One digest can be
 committed, removed and committed again, and each COMMIT has a NUMBER,
@@ -43,7 +43,7 @@ of one run of the tar (the slice as bytes, not as text: the base64
 text a caller hands in is decoded before the put and encoded again
 after the get). The record `packages/<digest>` says where the digest
 stands, and is never removed: a MANIFEST, JSON `{version: 1, slices,
-bytes, tarSha, at, number}`, how many slices the commit spans, its
+bytes, tarDigest, at, number}`, how many slices the commit spans, its
 total raw size, the sha256 of the whole tar in the `sha256:<hex>`
 spelling, an ISO timestamp of the commit and the commit's number; or,
 once that commit is removed, a REMOVAL, JSON `{version: 1, removed:
@@ -88,7 +88,7 @@ folder that cannot be read, means none: no agent is among them, and the
 pair and the operator are served as ever.
 
 `packageManifest {digest}` answers `{manifest}`: the package's
-manifest as the object `{version, slices, bytes, tarSha, at}` parsed
+manifest as the object `{version, slices, bytes, tarDigest, at}` parsed
 from the record `packages/<digest>`, its number left out, or null when
 the package does not exist.
 
@@ -110,7 +110,7 @@ is the base64 text of one run of at most 6 MiB (6291456 bytes) of the
 tar, so 8388608 characters at most; refuse longer in plain words
 naming the cap. It answers `{stored: true}`.
 
-`packageCommit {digest, slices, bytes, tarSha}` commits the package
+`packageCommit {digest, slices, bytes, tarDigest}` commits the package
 once its slices are written, as the commit of the next number. When a
 manifest stands the package is committed already. Otherwise make sure
 each of the commit's slices stands (the objects' description of
@@ -119,7 +119,7 @@ each of the commit's slices stands (the objects' description of
 <digest> is missing; put it again`, then write the manifest
 compare-and-set against the exact text the next number was read from
 (null when the record was absent), as compact JSON with the keys in
-the order `version` (the number 1), `slices`, `bytes`, `tarSha`, `at`
+the order `version` (the number 1), `slices`, `bytes`, `tarDigest`, `at`
 (the current time as an ISO string), `number`. A write that does not
 land reads the record again: a manifest is another writer's commit
 of the same bytes, and anything else is decided again from the text
@@ -149,33 +149,33 @@ naming the field.
 
 ## A package's end
 
-The warehouse index is the record `packages/index`: JSON `{version:
+The packages agent's index is the record `packages/index`: JSON `{version:
 1, digests}` where `digests` maps each committed package's digest to
 `{at}`, an ISO timestamp of when it was last stored. `packageCommit`
 stamps it; read it as the one enumerable list of packages, prune the
 entry of a package that is removed, and treat a missing or
 unparseable index as empty.
 
-A PACKAGE LIVES WHILE THE PLANE'S FLEET NAMES IT, and its commit is
+A PACKAGE LIVES WHILE THE AGENTS RECORD NAMES IT, and its commit is
 removed at the ask that follows the write that dropped its last name.
 
-THE NAMES. The fleet is the record `controller/fleet`, the
+THE NAMES. The agents record is the record `controller/agents`, the
 controller's state module's, read here through cernanto/documents as
-the plane's list of what is alive: JSON with `agents` rows and
-`generations` rows. A digest is NAMED when any row of either list
-carries it as `artifact`,
-any `agents` row carries it as `testerArtifact` (a package reference
-just like its artifact, even when no tester row or tester generation
-exists), or any `generations` row carries it as a VALUE of its
+the plane's list of what is alive: JSON with `agents` entries and
+`versions` entries. A digest is NAMED when any entry of either list
+carries it as `digest`,
+any `agents` entry carries it as `testerDigest` (a package reference
+just like its digest, even when no tester entry or tester version
+exists), or any `versions` entry carries it as a VALUE of its
 `composition` object (module agent ids to digests). A
-`previousArtifact` on an old row is not a name. Read the names whole:
-when the fleet cannot be read (the read itself fails) or holds a
+`previousDigest` on an old entry is not a name. Read the names whole:
+when the agents record cannot be read (the read itself fails) or holds a
 text that does not parse, fail the ask retryable naming the record,
-the package left as it is. A FLEET RECORD THAT IS ABSENT (it reads
+the package left as it is. AN AGENTS RECORD THAT IS ABSENT (it reads
 null) names no digest, and the ask goes on.
 
 `remove {digest}` removes the commit that stands of a package the
-fleet no longer names. `removeCommit {digest, number}` removes it only
+agents record no longer names. `removeCommit {digest, number}` removes it only
 when it is the commit numbered `number`, as `packageCommitNumber`
 answered it, and with `number` null removes no commit: the plane asks
 it with the number it read before it claimed the removal, and a
@@ -187,7 +187,7 @@ pair a compile makes to prove one of them and to the operator (an ask
 with no calling agent at all, or the gateway's); any other caller is
 refused in plain words saying only the plane removes packages. Both
 answer `{digest, removed}`, `removed` true when this ask removed the
-commit, with `reason` when it did not: `named` when the fleet still
+commit, with `reason` when it did not: `named` when the agents record still
 names the digest (a caller that asked too early gets that answer),
 `absent` when no manifest stands, or, for `removeCommit`, when the
 manifest that stands is another commit's.
@@ -210,12 +210,12 @@ pruned unless a manifest stands.
 
 `unnamed {}` answers `{digests}`: every digest of the index that
 nothing names, oldest `at` first, each as `{digest, at}`, a read of
-the index and the fleet as they stand; the operator's `doctor` shows
+the index and the agents record as they stand; the operator's `doctor` shows
 it.
 
 ## The runtime's seam
 
-The runtime materializes a generation and reads its packages through
+The runtime materializes a version and reads its packages through
 these functions and speaks their parameters in this order, a recompile
 keeping them: `packageManifest` takes the digest; `packageSlice` takes
 the digest and the slice index; `packageEntry` takes the digest and
@@ -223,9 +223,9 @@ the entry's name.
 
 ## Tests
 
-The manifests, the index and the fleet are the live plane's own and
+The manifests, the index and the agents record are the live plane's own and
 stay as they are: the tests read what the reads answer as-is. The
-live warehouse keeps every package it holds:
+live packages agent keeps every package it holds:
 `remove` is exercised through the answers that leave it whole (a
 digest that does not exist answers `absent`), `unnamed` is called
 as-is and its answer's shape asserted, and removal itself is proven
@@ -237,7 +237,7 @@ naming the first commit's number answers `absent` and leaves it
 whole, and one naming its own number removes it. The tests call as
 the tester of this agent (`cernanto/packages-tester-…`, the pair a
 compile makes to prove it): the package functions are served to them,
-exercised where the live warehouse stays whole (an absent digest's
+exercised where the live packages agent stays whole (an absent digest's
 null manifest, slice and entry; a malformed digest, an oversized slice
 and an entry name with `..` refused in words naming the field or the
 cap). The refusal of a caller outside the release's agents is the

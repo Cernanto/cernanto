@@ -83,7 +83,10 @@ Triage analysis:
 
 Fix the implementation to match how the real systems actually behave,
 then stop: the compile re-runs the gates over exactly what you wrote,
-redeploys and runs the tests again.
+redeploys and runs the tests again. A fix loosens nothing the
+specification states to fit one account or one answer: where the real
+system refuses what the specification promises, change nothing and say
+so.
 
 ## live-tests
 
@@ -98,7 +101,10 @@ Triage analysis:
 
 Fix the tests (src/\*.test.ts) to check what the specification actually
 promises, then stop: the compile re-runs the gates over exactly what you
-wrote, redeploys and runs the tests again.
+wrote, redeploys and runs the tests again. A fix keeps every case the
+Tests section names and makes none conditional: a case that cannot run
+here stays a failing test whose message names what is missing, and no
+assertion is loosened to what the environment happened to answer.
 
 ## evidence-tester
 
@@ -111,7 +117,7 @@ Live trace of the agent (what it did in the environment):
 ## timeout-run
 
 the tester did not finish within {{duration}}; suspect an endless loop
-in a deployed handler, or a call that never completes (a dependency
+in a deployed function, or a call that never completes (a dependency
 call retrying forever); its run may still be going in the
 environment (cernanto calls)
 

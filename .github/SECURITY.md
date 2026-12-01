@@ -7,7 +7,7 @@ Report a vulnerability privately. Never open a public issue for one.
 - **How:** through GitHub's private vulnerability reporting on this
   repository where it is offered, otherwise by email to
   security@cernanto.com.
-- **What to include:** the version, the smallest spec or steps that show
+- **What to include:** the version, the smallest source or steps that show
   the problem, and what an attacker gains.
 - **What to expect:** an acknowledgement within three business days, a
   fix or a mitigation plan within thirty days for a confirmed problem,

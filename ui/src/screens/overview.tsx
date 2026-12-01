@@ -9,8 +9,8 @@ import { useAgents, useAuth } from '../api/queries.js';
 import { AgentName, Avatar, cx, ErrorLine, Moment } from '../components/ui.js';
 import { dotOf, notReady } from '../model/agent.js';
 import { costWord } from '../model/figures.js';
-import { useFleet } from '../model/fleet.js';
-import type { Fleet } from '../model/fleet.js';
+import { usePlaneAgents } from '../model/plane-agents.js';
+import type { PlaneAgents } from '../model/plane-agents.js';
 import { factMoment } from '../model/time.js';
 import { useClock } from '../state/prefs.js';
 import { AgentsTable } from './agents/table.js';
@@ -32,7 +32,7 @@ interface Need {
 /** What needs a person now, the logins that wait first, then what
  * failed, then what the plane says of itself. Each is told by its agent
  * too, in the list and on its screen; here they stand together. */
-function useNeeds(fleet: Fleet): Need[] {
+function useNeeds(planeAgents: PlaneAgents): Need[] {
   const auth = useAuth();
   const shipped = useAgents();
   return useMemo(() => {
@@ -52,7 +52,7 @@ function useNeeds(fleet: Fleet): Need[] {
         action: 'Answer',
       });
     }
-    for (const agent of fleet.agents) {
+    for (const agent of planeAgents.agents) {
       if (agent.pair || agent.platform) continue;
       if (agent.ls.status !== 'Failed' && agent.ls.status !== 'Degraded') continue;
       out.push({
@@ -69,7 +69,7 @@ function useNeeds(fleet: Fleet): Need[] {
         action: 'Open',
       });
     }
-    const platform = fleet.agents.filter((agent) => agent.platform);
+    const platform = planeAgents.agents.filter((agent) => agent.platform);
     const unready = platform.filter((agent) => notReady(agent.ls.status));
     if (unready.length > 0) {
       out.push({
@@ -93,12 +93,12 @@ function useNeeds(fleet: Fleet): Need[] {
       });
     }
     return out;
-  }, [auth.data, fleet, shipped.data]);
+  }, [auth.data, planeAgents, shipped.data]);
 }
 
 /** One line of what needs a person, a way to its agent where it has one. */
-function NeedLine({ need, fleet }: { need: Need; fleet: Fleet }): ReactNode {
-  const agent = need.agentId === undefined ? undefined : fleet.byId.get(need.agentId);
+function NeedLine({ need, planeAgents }: { need: Need; planeAgents: PlaneAgents }): ReactNode {
+  const agent = need.agentId === undefined ? undefined : planeAgents.byId.get(need.agentId);
   const row = (
     <>
       <span
@@ -150,14 +150,14 @@ function NeedLine({ need, fleet }: { need: Need; fleet: Fleet }): ReactNode {
  * second in the rail: the first is the agents themselves.
  */
 export function Overview(): ReactNode {
-  const fleet = useFleet();
+  const planeAgents = usePlaneAgents();
   const [clock] = useClock();
-  const needs = useNeeds(fleet);
+  const needs = useNeeds(planeAgents);
 
-  const own = fleet.agents.filter((agent) => !agent.platform && !agent.pair);
+  const own = planeAgents.agents.filter((agent) => !agent.platform && !agent.pair);
   const activeNow = own.reduce((sum, agent) => sum + (agent.ls.incomingActive ?? 0), 0);
   // An interface's line is its implementors' figures added up, so it is left out of the sum.
-  const priced = fleet.agents.filter(
+  const priced = planeAgents.agents.filter(
     (agent) => agent.ls.type !== 'interface' && agent.ls.costUsd !== undefined,
   );
   const cost = priced.reduce((sum, agent) => sum + (agent.ls.costUsd ?? 0), 0);
@@ -165,8 +165,10 @@ export function Overview(): ReactNode {
   return (
     <div className="flex h-full min-w-0 flex-1 flex-col">
       <div className="shrink-0 border-b bg-surface px-5 py-2.5">
-        {fleet.error !== null && fleet.error !== undefined && (
-          <ErrorLine className="mb-2">The plane does not answer: {wordsOf(fleet.error)}</ErrorLine>
+        {planeAgents.error !== null && planeAgents.error !== undefined && (
+          <ErrorLine className="mb-2">
+            The plane does not answer: {wordsOf(planeAgents.error)}
+          </ErrorLine>
         )}
         <dl className="flex flex-wrap items-baseline gap-x-8 gap-y-1 text-[13px]">
           <div className="flex items-baseline gap-2">
@@ -174,9 +176,12 @@ export function Overview(): ReactNode {
             <dd className="figures font-semibold text-ink">
               {priced.length === 0 ? '-' : costWord(cost)}
             </dd>
-            {fleet.usageSince !== undefined && (
+            {planeAgents.usageSince !== undefined && (
               <dd className="text-xs text-ink-muted">
-                since <Moment at={fleet.usageSince}>{factMoment(fleet.usageSince, clock)}</Moment>
+                since{' '}
+                <Moment at={planeAgents.usageSince}>
+                  {factMoment(planeAgents.usageSince, clock)}
+                </Moment>
               </dd>
             )}
           </div>
@@ -189,13 +194,13 @@ export function Overview(): ReactNode {
           <ul aria-label="What needs a person" className="mt-2 flex flex-col border-t pt-2">
             {needs.map((need) => (
               <li key={need.key}>
-                <NeedLine need={need} fleet={fleet} />
+                <NeedLine need={need} planeAgents={planeAgents} />
               </li>
             ))}
           </ul>
         )}
       </div>
-      <AgentsTable fleet={fleet} />
+      <AgentsTable planeAgents={planeAgents} />
     </div>
   );
 }

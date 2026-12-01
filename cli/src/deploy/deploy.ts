@@ -9,13 +9,13 @@ import {
   CernantoError,
   PACKAGE_EXTENSION,
   parsePackageRef,
-  parseSpecLabels,
+  parseSourceLabels,
   readCernPackage,
-  specFileNameOf,
+  sourceFileNameOf,
 } from '@cernanto/package-format';
 
 import { accountOfWords, askWords, loginCommand, pendingAsks } from '../asks.js';
-import { ensureCoder } from '../dev.js';
+import { ensureAssistant } from '../dev.js';
 import { currentPlane } from '../gateway-client.js';
 import type { PlaneCompileResponse } from '../gateway/types.gen.js';
 import { fail, interactive, outputOf, shownPath } from '../output.js';
@@ -45,7 +45,7 @@ import {
   resolveAgentSelector,
   treePackages,
   workspaceAgentIds,
-  workspaceSpecOf,
+  workspaceSourceOf,
 } from './landing.js';
 import { afterShip, formatReport, workerNextStep, writtenLines } from './afterword.js';
 import type { ShipPlane } from './afterword.js';
@@ -56,12 +56,12 @@ import { handedContracts } from './upload.js';
 import type { CompileClient } from './upload.js';
 
 // `cernanto deploy`: the whole pipeline, compile, verify, ship. A
-// target whose package in the tree is current for its spec lands as
+// target whose package in the tree is current for its source lands as
 // it is; the rest goes to the compiler, which amends over the previous
 // compile, gates, writes or reuses the tests, proves them live and ships.
-// An id with no spec or package in the tree is looked up in the
+// An id with no source or package in the tree is looked up in the
 // registry, a version always means the registry, a `.cern` file is
-// that file. The verb may be left out for an existing spec or package
+// that file. The verb may be left out for an existing source or package
 // file: `cernanto ops/greeter.cern.md` deploys it.
 
 /** The flags `deploy` takes; the bare file form takes the same. */
@@ -77,12 +77,12 @@ export function deployOptions(command: Command): Command {
     )
     .option(
       '-q, --quiet',
-      'the quiet form: what the compile read from each spec, a dot per record while it works, one verdict line per agent',
+      'the quiet form: what the compile read from each source, a dot per record while it works, one verdict line per agent',
     )
     .option('--utc', 'times in utc instead of local time')
     .option(
       '--recompile',
-      'compile the named agents again from their specs (every agent when none is named): the package beside each, the previous compile and the resume seed ignored; a current dependency lands as it is',
+      'compile the named agents again from their sources (every agent when none is named): the package beside each, the previous compile and the resume seed ignored; a current dependency lands as it is',
     )
     .option(
       '--dry-run',
@@ -95,7 +95,7 @@ export function deployOptions(command: Command): Command {
     )
     .option(
       '--contract <file>',
-      "use this declaration file as the one agent's contract, whether or not a previous package or row exists, with no judgment",
+      "use this declaration file as the one agent's contract, whether or not a previous package or a deployed agent exists, with no judgment",
     )
     .option(
       '--contracts <file>',
@@ -103,7 +103,7 @@ export function deployOptions(command: Command): Command {
     )
     .option(
       '--new-contract',
-      'skip the compatibility judgment and the anchor: the session writes a new contract from the spec, and the dependents whose pinned contract breaks are recompiled in the same run',
+      'skip the compatibility judgment and the anchor: the session writes a new contract from the source, and the consumers whose pinned contract breaks are recompiled in the same run',
     )
     .option(
       '--no-deps',
@@ -163,7 +163,7 @@ export function askWatcher(): { pendingAsks: () => Promise<PendingAsk[]> } {
   };
 }
 
-/** What a deploy argument names: the author's own agent (a spec or a
+/** What a deploy argument names: the author's own agent (a source or a
  * package in the tree), a registry package (a version, or a name the
  * tree does not hold), or a `.cern` file. */
 export function classifyTarget(
@@ -177,7 +177,10 @@ export function classifyTarget(
   if (argument.includes('@')) return { kind: 'registry', ref: argument };
   const agentId = resolveAgentSelector(argument);
   const tree = treePackages(agentsRoot);
-  if (workspaceSpecOf(agentsRoot, agentId) !== undefined || tree.packages[agentId] !== undefined) {
+  if (
+    workspaceSourceOf(agentsRoot, agentId) !== undefined ||
+    tree.packages[agentId] !== undefined
+  ) {
     return { kind: 'own', agentId };
   }
   return parsePackageRef(agentId) === undefined
@@ -185,35 +188,35 @@ export function classifyTarget(
     : { kind: 'registry', ref: agentId };
 }
 
-/** An id with a spec in this workspace has one road, its spec: a
- * package of it from elsewhere would shadow the author's own agent. */
-function refuseShadow(agentsRoot: string, agentId: string): void {
-  if (workspaceSpecOf(agentsRoot, agentId) === undefined) return;
+/** An id with a source in this workspace has one road, its source: a
+ * package of it from elsewhere would replace the author's own agent. */
+function refuseReplacing(agentsRoot: string, agentId: string): void {
+  if (workspaceSourceOf(agentsRoot, agentId) === undefined) return;
   throw new CernantoError({
     kind: 'terminal',
-    message: `${agentId} already exists here as your local agent (its spec is in this workspace); deploy it from the spec: cernanto deploy ${agentId}`,
+    message: `${agentId} already exists here as your local agent (its source is in this workspace); deploy it from the source: cernanto deploy ${agentId}`,
   });
 }
 
-/** The file a foreign package is kept in, free for it: a spec at the
+/** The file a foreign package is kept in, free for it: a source at the
  * root whose own package lives at that path keeps it, and the package
  * is refused in words. */
 function foreignLanding(agentsRoot: string, agentId: string): string {
   const landing = foreignPackagePath(agentsRoot, agentId);
   const base = basename(landing, PACKAGE_EXTENSION);
-  const candidate = join(agentsRoot, specFileNameOf(base));
+  const candidate = join(agentsRoot, sourceFileNameOf(base));
   const owner = existsSync(candidate) ? candidate : undefined;
   if (owner !== undefined) {
     throw new CernantoError({
       kind: 'terminal',
-      message: `${agentId} would be kept at ${shownPath(landing)}, where the package of your local agent ${shownPath(owner)} lives; rename that spec, then deploy ${agentId} again`,
+      message: `${agentId} would be kept at ${shownPath(landing)}, where the package of your local agent ${shownPath(owner)} lives; rename that source, then deploy ${agentId} again`,
     });
   }
   return landing;
 }
 
 /** The flags that hand a deploy to the compiler: each applies to an
- * agent compiled from its spec. */
+ * agent compiled from its source. */
 function compilerFlags(options: DeployFlags): string[] {
   return [
     options.dryRun === true ? '--dry-run' : undefined,
@@ -238,20 +241,20 @@ function refuseCompilerFlagsOnPackages(
   const one = packages.length === 1;
   throw new CernantoError({
     kind: 'terminal',
-    message: `${flags.join(', ')} ${flags.length === 1 ? 'applies' : 'apply'} to an agent compiled from its spec; ${packages.join(', ')} ${one ? 'is a package and lands' : 'are packages and land'} as ${one ? 'it is' : 'they are'}: deploy ${one ? 'it' : 'them'} without ${flags.join(' or ')}`,
+    message: `${flags.join(', ')} ${flags.length === 1 ? 'applies' : 'apply'} to an agent compiled from its source; ${packages.join(', ')} ${one ? 'is a package and lands' : 'are packages and land'} as ${one ? 'it is' : 'they are'}: deploy ${one ? 'it' : 'them'} without ${flags.join(' or ')}`,
   });
 }
 
 /** The workers among agents the tree holds: by the `Type:` line the
- * spec states, else by the type the tree's package of the agent
- * states; a spec that states none and whose package is not in the
+ * source states, else by the type the tree's package of the agent
+ * states; a source that states none and whose package is not in the
  * tree is not known to be one here. */
 function workersAmong(agentsRoot: string, agentIds: string[]): string[] {
   const tree = treePackages(agentsRoot).packages;
   return agentIds.filter((agentId) => {
-    const spec = workspaceSpecOf(agentsRoot, agentId);
+    const source = workspaceSourceOf(agentsRoot, agentId);
     const stated =
-      spec === undefined ? undefined : parseSpecLabels(readFileSync(spec, 'utf8')).type;
+      source === undefined ? undefined : parseSourceLabels(readFileSync(source, 'utf8')).type;
     if (stated !== undefined) return stated === 'worker';
     const held = tree[agentId];
     if (held === undefined) return false;
@@ -275,7 +278,7 @@ export async function fetchIntoTree(
   if (target.kind === 'file') {
     const bytes = readFileSync(target.path);
     const pkg = readCernPackage(bytes);
-    refuseShadow(agentsRoot, pkg.manifest.name);
+    refuseReplacing(agentsRoot, pkg.manifest.name);
     const landing = foreignLanding(agentsRoot, pkg.manifest.name);
     mkdirSync(dirname(landing), { recursive: true });
     writeFileSync(landing, bytes);
@@ -286,7 +289,7 @@ export async function fetchIntoTree(
   }
   const registry = new RegistryClient(endpoints ?? (await registryEndpoints()));
   const picked = await resolvePackageRef(registry, target.ref);
-  refuseShadow(agentsRoot, picked.name);
+  refuseReplacing(agentsRoot, picked.name);
   const landing = foreignLanding(agentsRoot, picked.name);
   mkdirSync(dirname(landing), { recursive: true });
   await fetchPackageToFile(registry, picked, landing);
@@ -306,12 +309,12 @@ export type DeployPlane = CompileClient &
   LandingPlane &
   ShipPlane &
   Pick<ServerClient, 'callsStream' | 'call'> & {
-    /** The fleet's generations, to tell a worker whose row the ship
+    /** The plane's versions, to tell a worker whose entry the ship
      * did not roll; a plane without them reads every worker as rolled. */
-    generations?(): Promise<{ agentId?: string; gen: number }[]>;
+    versions?(): Promise<{ agentId?: string; version: number }[]>;
     /** The plane's settings, for the registry's hosts; a plane without
      * the function leaves them at the public registry's. */
-    invoke?(agentId: string, fn: string, args: unknown): Promise<unknown>;
+    callAgent?(agentId: string, fn: string, args: unknown): Promise<unknown>;
     /** Runs a worker's program again. */
     agentStart?(agentId: string): Promise<unknown>;
     /** The plane's listing, for what a followed worker's traces stand
@@ -319,15 +322,15 @@ export type DeployPlane = CompileClient &
     ls?: TracesClient['ls'];
   };
 
-/** Each agent's newest generation number, off the fleet; none when
+/** Each agent's newest version number, off the plane; none when
  * the plane does not answer them. */
-async function newestGenerations(plane: DeployPlane): Promise<Map<string, number> | undefined> {
-  if (plane.generations === undefined) return undefined;
+async function newestVersions(plane: DeployPlane): Promise<Map<string, number> | undefined> {
+  if (plane.versions === undefined) return undefined;
   try {
     const newest = new Map<string, number>();
-    for (const generation of await plane.generations()) {
-      if (generation.agentId === undefined) continue;
-      newest.set(generation.agentId, Math.max(newest.get(generation.agentId) ?? 0, generation.gen));
+    for (const version of await plane.versions()) {
+      if (version.agentId === undefined) continue;
+      newest.set(version.agentId, Math.max(newest.get(version.agentId) ?? 0, version.version));
     }
     return newest;
   } catch {
@@ -336,14 +339,14 @@ async function newestGenerations(plane: DeployPlane): Promise<Map<string, number
 }
 
 /** What a proof hands a deploy in place of the process's own: the
- * plane, the workspace root, the two streams, the coder guard and the
+ * plane, the workspace root, the two streams, the coding assistant guard and the
  * asks' terminal. */
 export interface DeploySeams {
   client?: DeployPlane;
   agentsRoot?: string;
   stdout?: (text: string) => void;
   stderr?: (text: string) => void;
-  coder?: () => Promise<void>;
+  assistant?: () => Promise<void>;
   asks?: Pick<WatchedCompileOptions, 'onAsk' | 'pendingAsks'>;
   /** What ends the process once every followed run has ended. */
   exit?: (code: number) => void;
@@ -389,7 +392,7 @@ export async function deployAction(
     // plane every unchanged package lands as it is.
     agentIds = workspaceAgentIds(agentsRoot);
     if (agentIds.length === 0) {
-      throw new Error(`no specs under ${agentsRoot}; write one and deploy it`);
+      throw new Error(`no sources under ${agentsRoot}; write one and deploy it`);
     }
   }
   // The contract names one agent: the deploy's only target. Read here,
@@ -422,8 +425,8 @@ export async function deployAction(
   // stay silent while the deploy prints its own lines, then take over
   // until every followed run ends (a failed run exits 1). Ctrl-c
   // detaches: the run is the plane's and continues.
-  /** Each agent's newest generation before the ship, under --follow. */
-  let generationsBefore: Map<string, number> | undefined;
+  /** Each agent's newest version before the ship, under --follow. */
+  let versionsBefore: Map<string, number> | undefined;
   const follows = new Map<string, WorkerFollow>();
   const follow = (agentId: string): WorkerFollow => {
     const open =
@@ -497,7 +500,7 @@ export async function deployAction(
   /** The tests each compiled agent passed, off the compile's screen, for its card. */
   let testsByAgent: Record<string, number> = {};
   /** The diagnostics the deploy ends on: the size warning and the
-   * plan's spec issues. */
+   * plan's source issues. */
   let diagnostics: Diagnostic[] = [];
   const compileOptions = {
     // An ask is answered in this terminal, or named with its command on
@@ -522,13 +525,13 @@ export async function deployAction(
   };
   try {
     // The road: a target whose package in the tree is current for its
-    // spec lands as it is, with its current workspace dependencies,
+    // source lands as it is, with its current workspace dependencies,
     // through the plane's landing; the rest is the compiler's. A dry run,
     // a recompile, a given contract and a new contract are the compiler's
     // business whole.
-    // The fleet before the ship tells whether a named worker rolled.
+    // The plane's agents before the ship tell whether a named worker rolled.
     if (workersAmong(agentsRoot, named).length > 0) {
-      generationsBefore = await newestGenerations(client);
+      versionsBefore = await newestVersions(client);
     }
     const landing =
       options.dryRun === true ||
@@ -581,7 +584,7 @@ export async function deployAction(
         );
       }
     } else {
-      await (seams.coder ?? ((): Promise<void> => ensureCoder(currentPlane())))();
+      await (seams.assistant ?? ((): Promise<void> => ensureAssistant(currentPlane())))();
       const watched = await watchedCompile(client, compileTargets, compileOptions);
       report = watched.response;
       testsByAgent = watched.tests;
@@ -592,18 +595,18 @@ export async function deployAction(
         );
       } else {
         write(formatReport(report));
-        // The packages written back beside their specs: the tree is the
-        // record, so the author commits them with the specs; the log
+        // The packages written back beside their sources: the tree is the
+        // record, so the author commits them with the sources; the log
         // names them, the quiet form leaves it to the guide.
-        if (options.quiet !== true) write(writtenLines(written, true, 'commit it with its spec'));
+        if (options.quiet !== true) write(writtenLines(written, true, 'commit it with its source'));
       }
       if (report.status !== 'ok') {
         stopFollows();
-        // A compile that failed ends on its diagnostics: the spec issues
+        // A compile that failed ends on its diagnostics: the source issues
         // that stopped it.
         const refused = diagnosticsSummary(diagnostics);
         if (!json && refused !== '') write(`\n${refused}`);
-        process.exitCode = report.status === 'spec-gate-failure' ? 2 : 1;
+        process.exitCode = report.status === 'source-gate-failure' ? 2 : 1;
         return;
       }
       // A dry run ends at its plan, which the compile's log printed.
@@ -628,13 +631,13 @@ export async function deployAction(
                 agentsRoot,
                 landing.landed.map((landed) => landed.agentId),
               ),
-              ...(report?.rows ?? [])
-                .filter((row) => row.type === 'worker')
-                .map((row) => row.agentId),
+              ...(report?.entries ?? [])
+                .filter((entry) => entry.type === 'worker')
+                .map((entry) => entry.agentId),
             ]),
           ]
         : [];
-    // A worker named in this deploy whose row the ship did not roll (an
+    // A worker named in this deploy whose entry the ship did not roll (an
     // unchanged package lands as it is) runs its program again: for a
     // program, deploy means run. A worker the ship brought along is
     // left as it is.
@@ -642,12 +645,12 @@ export async function deployAction(
       landing.landed.some((landed) => landed.agentId === agentId),
     );
     if (namedWorkers.length > 0 && client.agentStart !== undefined) {
-      const generationsAfter = await newestGenerations(client);
+      const versionsAfter = await newestVersions(client);
       for (const agentId of namedWorkers) {
         const rolled =
-          generationsBefore === undefined ||
-          generationsAfter === undefined ||
-          (generationsAfter.get(agentId) ?? 0) > (generationsBefore.get(agentId) ?? 0);
+          versionsBefore === undefined ||
+          versionsAfter === undefined ||
+          (versionsAfter.get(agentId) ?? 0) > (versionsBefore.get(agentId) ?? 0);
         if (rolled) continue;
         write(`${agentId} is unchanged; running its program again\n`);
         await client.agentStart(agentId);
@@ -661,7 +664,7 @@ export async function deployAction(
       [
         ...named,
         ...landing.landed.map((landed) => landed.agentId),
-        ...(report?.rows ?? []).map((row) => row.agentId),
+        ...(report?.entries ?? []).map((entry) => entry.agentId),
       ],
       write,
     );
@@ -670,7 +673,7 @@ export async function deployAction(
       client,
       {
         agents: report?.agents ?? [],
-        rows: report?.rows ?? [],
+        entries: report?.entries ?? [],
         ...(report?.shipped === undefined ? {} : { shipped: report.shipped }),
         landed: landedTargets,
       },
@@ -683,10 +686,10 @@ export async function deployAction(
       },
     );
     if (report !== undefined) {
-      if (report.rows.length === 0 && linkedOnly === 0) {
+      if (report.entries.length === 0 && linkedOnly === 0) {
         throw new Error(`no package was produced for "${compileTargets.join(', ')}"`);
       }
-      if (shipped === 0) write('nothing joined the fleet\n');
+      if (shipped === 0) write('nothing joined the plane\n');
     }
     // The deploy ends on its diagnostics when it has any, after the
     // cards, as a compiler does: each on its line, then their count.
@@ -705,9 +708,9 @@ export function registerDeploy(program: Command): void {
       .command('deploy')
       .argument(
         '[targets...]',
-        'agents by id, spec file or folder (every spec under it), registry packages by name or name@version, .cern files (none: the whole workspace)',
+        'agents by id, source file or folder (every source under it), registry packages by name or name@version, .cern files (none: the whole workspace)',
       )
-      .description('compile an agent from its spec, prove it live, and run it on the plane'),
+      .description('compile an agent from its source, prove it live, and run it on the plane'),
   ).action(async (targets: string[], options: DeployFlags) => {
     try {
       await deployAction(targets, options);
@@ -717,7 +720,7 @@ export function registerDeploy(program: Command): void {
   });
 }
 
-/** The bare file form: `cernanto ops/greeter.cern.md` deploys the spec,
+/** The bare file form: `cernanto ops/greeter.cern.md` deploys the source,
  * `cernanto ./x.cern` the package file. Registered as the default
  * command; any other word is left to the verbs. */
 export function registerBareFileForm(program: Command, unknownVerb: (word: string) => never): void {

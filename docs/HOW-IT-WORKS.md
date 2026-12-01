@@ -2,7 +2,7 @@
 
 [Documentation](README.md) · [Project README](../README.md)
 
-This guide explains the translation from an English specification to a running agent. For the syntax and authoring rules, use [Writing agents](WRITING-AGENTS.md).
+This guide explains the translation from a source to a running agent. For the syntax and authoring rules, use [Writing agents](WRITING-AGENTS.md).
 
 ## From source to package
 
@@ -22,7 +22,7 @@ agent.cern.md     an agent in plain English, in git: the source you maintain
   the plane       durable processes on your laptop or your own servers, every call journaled
 ```
 
-A change to a sentence amends the code it wrote rather than starting over, and the tests move only when the promise did. At run time a model is asked only where the source calls for a judgment, and its answer is recorded.
+A change to a sentence edits the code it wrote rather than starting over, and the tests move only when the promise did. At run time a model is asked only where the source calls for a judgment, and its answer is recorded.
 
 The generated TypeScript is inspectable. After deploying an agent, these commands show its source, implementation, tests and public contract:
 
@@ -43,20 +43,20 @@ In the plane's [web UI](UI.md), an agent's Source, Compiled and Contract tabs sh
 
 ## Typed contracts and composition
 
-The spec is one part of a system, and the file's type says how each part lives:
+The source is one part of a system, and the file's kind says how each part lives:
 
 | Part                                   | Type      | Its responsibility                                                        |
 | -------------------------------------- | --------- | ------------------------------------------------------------------------- |
 | `examples/workflows/support-follow-up` | task      | applies the routing policy to one request: classify, route, wait, remind  |
 | `examples/sandbox/crm`                 | service   | owns the tickets and holds the wait for a response                        |
-| `connectors/chat`                      | interface | the chat operations the workflow depends on: send a message, wait for one |
+| `interfaces/chat`                      | interface | the chat operations the workflow depends on: send a message, wait for one |
 | `examples/sandbox/chat`                | service   | implements that interface over the fictional company's channels           |
-| `connectors/slack`                     | task      | implements the same interface against Slack                               |
+| `examples/connections/slack`           | task      | implements the same interface against Slack                               |
 | `teams.json`                           | file      | the teams by category and their channels, named by the workflow           |
 
-A contract is what one agent exposes, its operations, inputs and results, and consumers compile against that boundary. An interface is a shared contract several providers implement. The workflow calls the chat interface; the company's chat service and the Slack connector both implement it, so switching providers changes the binding while the workflow keeps the same contract. The invoice approval adds the email interface, a rate from a keyless connector, a PDF read by judgment with the arithmetic in code, and a purchasing service that owns the orders, the receipts and the books.
+A contract is what one agent exposes, its operations, inputs and results, and consumers compile against that boundary. An interface is a shared contract several providers implement. The workflow calls the chat interface; the company's chat service and the Slack example both implement it, so switching providers changes the binding while the workflow keeps the same contract. The invoice approval adds the email interface, a rate from an agent that needs no key, a PDF read by judgment with the arithmetic in code, and a purchasing service that owns the orders, the receipts and the books.
 
-A task handles a call, a service keeps state across calls within its version, a module runs inside its consumers, an interface exposes a shared contract, a worker keeps running, and a job performs a live operation that can be retried from the start. [Writing agents](WRITING-AGENTS.md#how-the-agent-lives) covers the six types.
+A task handles a call, a service keeps state across calls within its version, a module runs inside its consumers, an interface exposes a shared contract, a worker keeps running, and a job performs a live operation that can be retried from the start. [Writing agents](WRITING-AGENTS.md#how-the-agent-lives) covers the six kinds.
 
 ## Language-model calls: cernanto/llm
 
@@ -74,20 +74,20 @@ Each call takes a context object, a constant prompt and optional settings. The c
 
 The [expense desk](../agents/examples/workflows/expense-desk/README.md) demonstrates this with a receipt photo. It reads the merchant, purchase date and total separately, then checks the amount against its approval limit. The [helpdesk](../agents/examples/workflows/helpdesk/README.md) uses `llmDetailed` to answer from selected handbook pages.
 
-A typed result is not a guarantee that the model interpreted the source correctly. Missing information can produce a `judgment-inconclusive` error, which the generated program handles according to the specification. Read the [agent's specification](../cernanto/llm.cern.md) for its validation and prompt procedure.
+A typed result is not a guarantee that the model interpreted the source correctly. Missing information can produce a `judgment-inconclusive` error, which the generated program handles according to the source. Read the [agent's source](../cernanto/llm.cern.md) for its validation and prompt procedure.
 
 ## Decision models: Jev and LLMs
 
 A workflow is full of small decisions: is this a refund request, which
 team handles it, how severe is it, which of these articles answer the
-question. A spec says each in a sentence, and the generated code asks
+question. A source says each in a sentence, and the generated code asks
 it with one of five functions, `decideIf`, `decideWhich`,
 `decideLevel`, `decideFilter` and `decideRank`, each answering a
 boolean or one of the values the code passed, so the next line is an
 `if`, a `switch`, a comparison or a loop. A decision the case does not
 settle is an error the code catches, never a guess.
 
-Which engine decides is the plane's setting, not the spec's. By default
+Which engine decides is the plane's setting, not the source's. By default
 it is the language model you signed in with. With a Jev key it is
 TypeSafe's decision model, whose probabilities are shown in the trace
 beside the answer:
@@ -99,7 +99,7 @@ cernanto config cernanto/decision/jev token=YOUR_JEV_API_KEY
 cernanto config cernanto/decision default=cernanto/decision/jev
 ```
 
-The adapter's `endpoint` and `model` settings point it at Cloudflare's
+The implementor's `endpoint` and `model` settings point it at Cloudflare's
 Clef or at a local Ollama, which speak the same request. Reading a
 value out of text and writing text stay with cernanto/llm. A decision
 engine reads text; a picture in a decision is refused with a message
@@ -107,7 +107,7 @@ naming the key.
 
 ### Configuring a compatible decision endpoint
 
-The [decision interface](../cernanto/decision.cern.md) defines the shared contract. The [Jev adapter](../cernanto/decision/jev.cern.md) reads the settings below on each call:
+The [decision interface](../cernanto/decision.cern.md) defines the shared contract. The [Jev implementor](../cernanto/decision/jev.cern.md) reads the settings below on each call:
 
 | Setting on `cernanto/decision/jev` | Purpose                                                                                       |
 | ---------------------------------- | --------------------------------------------------------------------------------------------- |
@@ -116,13 +116,13 @@ The [decision interface](../cernanto/decision.cern.md) defines the shared contra
 | `token`                            | The provider's API key; may be absent for a local endpoint that accepts unauthenticated calls |
 | `certainty`                        | The default certainty threshold; defaults to `0.7`                                            |
 
-Changing the endpoint and model selects a compatible service without changing consumers. A local model must be exposed through the API this adapter expects. This adapter currently reads text, even if a provider supports additional input types elsewhere.
+Changing the endpoint and model selects a compatible service without changing consumers. A local model must be exposed through the API this implementor expects. This implementor currently reads text, even if a provider supports additional input types elsewhere.
 
 For the provider's own API, see [TypeSafe's documentation](https://docs.typesafe.ai/introduction).
 
 ## Testing, and when it is wrong
 
-The tests are written by a second session that sees the spec and the contract and never the code, and they run against the running agent before it ships. When a test fails, the failure goes back to the session at fault and the log shows it:
+The tests are written by a second session that sees the source and the contract and never the code, and they run against the running agent before it ships. When a test fails, the failure goes back to the session at fault and the log shows it:
 
 ```
 05:40:05  connectors/deepwiki  verify       FAIL says the documentation does not answer when DeepWiki holds none for the repository: Cannot read properties of undefined (reading 'split')  16s
@@ -136,20 +136,20 @@ The tests are written by a second session that sees the spec and the contract an
 
 ### When the source itself was ambiguous, and tests that must not act
 
-When the spec itself was ambiguous, the tests can share the misunderstanding, and the trace is where you see it. You fix the sentence, not the code, and you can pin the case. The support follow-up says a response counts whether it was there before the team was told or recorded any time after, and its paragraph on proving the desk pins it:
+When the source itself was ambiguous, the tests can share the misunderstanding, and the trace is where you see it. You fix the sentence, not the code, and you can pin the case. The support follow-up says a response counts whether it was there before the team was told or recorded any time after, and its paragraph on proving the desk pins it:
 
 ```md
 a response recorded on the ticket, even one recorded before the team
 was told, ends the wait as a response, with no reminder
 ```
 
-Tests run live, so a workflow that sends mail or refunds money is tested on a second account of the provider, logged in as the connector's `tester`, or with a `Mocks:` line that has the tests replace the one dependency whose real action a test must not cause; every other dependency stays real. `cernanto compiled <agent>` prints the generated code, `cernanto tests <agent>` its tests, and `cernanto trace` prints what ran; once the agent's traces stand at `debug` (`cernanto traces <agent> debug`), `--debug` adds the lines the compiled code writes at each operation. When prose is not enough, existing code is an npm package one `Uses:` line away.
+Tests run live, so a workflow that sends mail or refunds money is tested on a second account of the provider, logged in under the name `tester`, or with a `Mocks:` line that has the tests replace the one dependency whose real action a test must not cause; every other dependency stays real. `cernanto compiled <agent>` prints the generated code, `cernanto tests <agent>` its tests, and `cernanto trace` prints what ran; once the agent's traces stand at `debug` (`cernanto traces <agent> debug`), `--debug` adds the lines the compiled code writes at each operation. When prose is not enough, existing code is an npm package one `Uses:` line away.
 
 ## Connect your services
 
-Today an integration is written by hand, the client, the auth, the pagination, the retries and the tests, and kept working when the API changes; or rented from a service that charges per call, holds your credentials under its own app registration, and sees every record that passes through it. Here anything with a REST API and an OpenAPI document, an MCP server, or an npm package that talks to it is one `Uses:` line that names it and a sentence that says the work. The compiler turns its operations, tools or API into typed functions, your coding assistant reads the vendor's own documentation and writes the integration code, and the tests prove it against the real service before it ships; when the vendor's API document moves, the next deploy re-checks the code against it and names what broke. The code runs in your own process under your own credentials, connected once and held in your custody, and there is no per-call fee.
+Today an integration is written by hand, the client, the auth, the pagination, the retries and the tests, and kept working when the API changes; or rented from a service that charges per call, holds your credentials under its own app registration, and sees every record that passes through it. Here anything with a REST API and an OpenAPI document, an MCP server, or an npm package that talks to it is one `Uses:` line that names it and a sentence that says the work. The compiler turns its operations, tools or API into typed functions, your coding assistant reads the provider's own documentation and writes the integration code, and the tests prove it against the real service before it ships; when the provider's API document moves, the next deploy re-checks the code against it and names what broke. The code runs in your own process under your own credentials, connected once and held in your custody, and there is no per-call fee.
 
-### Two connectors in full, and what the setup is
+### Two connections in full, and what the setup is
 
 A public API, keyless, in one sentence, and an internal one, authenticated:
 
@@ -184,11 +184,11 @@ Given an order id, answer its status and its total.
 cernanto auth login acme/orders orders.acme.internal   # answers the agent's ask: paste the token
 ```
 
-The declaration is the `Uses:` line and the one sentence; the setup is named beside it: the account logged in once, as the agent's own, into the plane's safe; a file the source grants for a lookup table; and, for the tests, a second account of the provider logged in as `tester`, or a `Mocks:` line that has the tests replace the one dependency whose real action a test must not cause. The other direction is one line and one sentence too: an `Implements:` line that names the document and "serve the API that the document describes" make your agent the server of that document, listening on the port its spec names, as the refund desk is.
+The declaration is the `Uses:` line and the one sentence; the setup is named beside it: the account logged in once, as the agent's own, and kept by the plane; a file the source grants for a lookup table; and, for the tests, a second account of the provider logged in as `tester`, or a `Mocks:` line that has the tests replace the one dependency whose real action a test must not cause. The other direction is one line and one sentence too: an `Implements:` line that names the document and "serve the API that the document describes" make your agent the server of that document, listening on the port its source names, as the refund desk is.
 
 Events arrive through a wait. An agent that works with `cernanto/webhook` is its own endpoint, and on a laptop or a homelab the free hosted relay at hooks.cernanto.com fronts it with no public IP, DNS record or certificate on your side, so a Stripe payment, a GitHub push or a form submission reaches the wait your agent keeps open the moment it happens.
 
-The catalog under [`connectors/`](../agents/connectors/README.md) holds the email and chat interfaces, four keyless connectors (the ECB's euro rates, Open-Meteo, DeepWiki, ntfy) and seven connectors to real services (Slack, Gmail and the Google client module it shares, Jira, Postgres, Stripe and HubSpot), each a spec of a few lines beside its package, named by its id and asking for its account on the first call that needs it; each desk's README carries its real form as a diff. It is not a count: a service not in it is one `Uses:` line away, and the connector you write for your own tools is the same kind of file.
+Eleven examples under [`examples/connections/`](../agents/examples/connections/README.md) show it on real services: four that need no key (the ECB's euro rates, Open-Meteo, DeepWiki, ntfy) and seven with an account (Slack, Gmail and the Google client module it shares, Jira, Postgres, Stripe and HubSpot), each a source of a few lines beside its package, named by its id and asking for its account on the first call that needs it; each desk's README carries its real form as a diff. They are examples and no catalog: a service that is not among them is one `Uses:` line away, and the agent you write for your own tools is the same kind of file. The mail and the chat a workflow reaches people through are two published interfaces, [`interfaces/email` and `interfaces/chat`](../agents/README.md#the-two-interfaces), so a workflow is written once and bound to a provider by one setting.
 
 ## A minimal timer
 

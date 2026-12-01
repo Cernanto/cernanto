@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import open from 'open';
 
-// The connect flows (harness sign-ins, MCP account consents) hand the
+// The connect flows (a coding assistant's sign-in, MCP account consents) hand the
 // operator an authorize url; this opens it in their default browser,
 // through the package that knows each system's opener.
 

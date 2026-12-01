@@ -5,7 +5,7 @@ Type: worker
 Uses:
 
 - examples/workflows/chat-router
-- connectors/chat
+- interfaces/chat
 - cernanto/config
 
 Follow the conversations the configuration names under

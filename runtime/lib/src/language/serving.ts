@@ -14,13 +14,13 @@ import { serviceNameOf } from './naming.js';
 // The outbound road for code running outside any call (a standing
 // socket loop, an inbound server an agent runs itself, a module-scope
 // call at load): a granted call there is one plain wire call whose
-// callee journals itself. Agents own their sockets with plain Node.
+// called agent journals itself. Agents own their sockets with plain Node.
 
 /** The linked module whose code runs at the moment outside any
  * call (a linked call made where no execution stands: a loop the
  * agent keeps, a module's own road), so its wire calls name the module
  * and never its host. */
-const linkedOutsideInvocations = new AsyncLocalStorage<string>();
+const linkedOutsideCalls = new AsyncLocalStorage<string>();
 
 /** Runs a linked module's function outside any call under the
  * module's own identity: every wire call made inside names the module
@@ -28,7 +28,7 @@ const linkedOutsideInvocations = new AsyncLocalStorage<string>();
  * inside a call does. A link inside a link names the inner
  * module. */
 export function runAsLinkedModule<T>(agentId: string, fn: () => Promise<T>): Promise<T> {
-  return linkedOutsideInvocations.run(agentId, fn);
+  return linkedOutsideCalls.run(agentId, fn);
 }
 
 /** The calling agent's identity for caller headers on wire calls
@@ -36,7 +36,7 @@ export function runAsLinkedModule<T>(agentId: string, fn: () => Promise<T>): Pro
  * the moment, else the process's own one agent, from the facts it was
  * handed. */
 export function servingIdentity(): string {
-  const linked = linkedOutsideInvocations.getStore();
+  const linked = linkedOutsideCalls.getStore();
   if (linked !== undefined) return linked;
   const agentId = processFacts().agentId;
   return agentId === undefined || agentId === '' ? 'unknown' : agentId;
@@ -56,22 +56,22 @@ function plainIdentity(callId: string): { agentId: string; callId: string; hostA
 
 /** One plain wire call from outside any call with no calling
  * agent: the machine's own ask (the materialize step reading a package
- * from the store before any agent runs), which the callee sees as the
- * operator's. The callee journals itself; a transient failure (the
+ * from the store before any agent runs), which the called agent sees as the
+ * operator's. The called agent journals itself; a transient failure (the
  * target not served yet) is thrown for the caller to try again. */
 export async function machineCall(
   agentId: string,
-  handler: string,
+  functionName: string,
   args: unknown,
 ): Promise<unknown> {
   const callId = `c-${freshUUID()}`;
-  const reply = await wireRequest({ agentId, handler, args, callId });
+  const reply = await wireRequest({ agentId, function: functionName, args, callId });
   return unwrapReply(reply);
 }
 
 /** One plain wire call from outside any call to the copy of a platform
- * agent on one host, through its entry of the seam (the block's stop of
- * the host): the callee journals itself; a copy there that does not
+ * agent on one host, through its entry of the seam (`cernanto-agent`'s stop of
+ * the host): the called agent journals itself; a copy there that does not
  * take the call is thrown for the caller as the target unavailable. */
 export async function hostCall<Sends, Reads>(
   entry: SeamFunction<Sends, Reads>,
@@ -81,7 +81,7 @@ export async function hostCall<Sends, Reads>(
   const callId = `c-${freshUUID()}`;
   const reply = await wireRequest({
     agentId: entry.agentId,
-    handler: entry.handler,
+    function: entry.function,
     args: sends,
     callId,
     host,
@@ -89,15 +89,15 @@ export async function hostCall<Sends, Reads>(
   return unwrapReply(reply) as Reads;
 }
 
-/** One plain wire call from outside any call: the callee journals
+/** One plain wire call from outside any call: the called agent journals
  * itself. */
 export async function regionWireCall(
   agentId: string,
-  handler: string,
+  functionName: string,
   args: unknown,
   options?: {
     /** The calling execution's identity, when the call is made from
-     * inside one: the callee's records parent to the caller's call,
+     * inside one: the called agent's records parent to the caller's call,
      * as a journaled call's would. */
     identity?:
       | {
@@ -107,7 +107,7 @@ export async function regionWireCall(
           hostCallId?: string;
         }
       | undefined;
-    /** The interface the call is bound through, which the callee checks
+    /** The interface the call is bound through, which the called agent checks
      * it implements. */
     bound?: { interface: string; sha: string } | undefined;
     signal?: AbortSignal | undefined;
@@ -117,7 +117,7 @@ export async function regionWireCall(
   const identity = options?.identity ?? plainIdentity(callId);
   const reply = await wireRequest({
     agentId,
-    handler,
+    function: functionName,
     args,
     callId,
     identity: options?.bound === undefined ? identity : { ...identity, bound: options.bound },
@@ -128,12 +128,12 @@ export async function regionWireCall(
 
 /** One call from outside any call for a caller that asks for the
  * call itself: its id, and its result when the caller waited. A caller
- * that does not wait is answered once the callee has accepted the call,
+ * that does not wait is answered once the called agent has accepted the call,
  * durably, with an id that names no version yet, and nobody is sent the
  * call's answer. An idempotency key names the call. */
-export async function regionInvoke(
+export async function regionCallNamed(
   agentId: string,
-  handler: string,
+  functionName: string,
   args: unknown,
   options: {
     idempotencyKey?: string | undefined;
@@ -142,7 +142,7 @@ export async function regionInvoke(
     identity?: { agentId: string; callId: string } | undefined;
     /** The host the call goes to: the agent's copy on that host takes it. */
     host?: string | undefined;
-    /** The paths of the arguments that are credentials: the callee's
+    /** The paths of the arguments that are credentials: the called agent's
      * records name them without their values. */
     credentials?: string[] | undefined;
     /** Told the moment the call is accepted. */
@@ -160,12 +160,12 @@ export async function regionInvoke(
   };
   const addressed = options.host === undefined ? {} : { host: options.host };
   if (!options.wait) {
-    await wireStart({ agentId, handler, args, callId, identity, ...addressed });
+    await wireStart({ agentId, function: functionName, args, callId, identity, ...addressed });
     return { callId: callHandle(service, callId) };
   }
   const reply = await wireRequest({
     agentId,
-    handler,
+    function: functionName,
     args,
     callId,
     identity,
@@ -174,7 +174,7 @@ export async function regionInvoke(
   });
   const result = unwrapReply(reply);
   return {
-    callId: callHandle(service, callId, reply.generation),
+    callId: callHandle(service, callId, reply.version),
     ...(reply.story === undefined ? {} : { requestId: reply.story }),
     result,
   };

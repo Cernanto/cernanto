@@ -61,14 +61,14 @@ const plane_ = createServer((request, response) => {
     if (request.method === 'GET' && url.pathname === '/v1/auth/accounts') {
       const agent = url.searchParams.get('agent');
       json(200, {
-        accounts: [...safe.values()].filter((row) => agent === null || row.agent === agent),
+        accounts: [...safe.values()].filter((account) => agent === null || account.agent === agent),
         asks: state.asks.filter((ask) => agent === null || ask.agent === agent),
       });
       return;
     }
     if (request.method === 'POST' && url.pathname.startsWith('/v1/auth/asks/')) {
       const id = url.pathname.slice('/v1/auth/asks/'.length);
-      const ask = state.asks.find((row) => row.id === id);
+      const ask = state.asks.find((one) => one.id === id);
       if (ask === undefined) {
         json(404, { error: { kind: 'terminal', message: `no ask ${id}` } });
         return;
@@ -94,7 +94,7 @@ const plane_ = createServer((request, response) => {
         loggedInAt: '2026-09-28T10:00:00.000Z',
         loggedInBy: 'local',
       });
-      state.asks = state.asks.filter((row) => row.id !== id);
+      state.asks = state.asks.filter((one) => one.id !== id);
       // The resumed agent parks again: on its authorization, or on a
       // refusal of what was just pasted.
       if (fields['password'] === 'wrong') {
@@ -311,13 +311,13 @@ test('several waiting: a terminal picks one, a pipe is told to name one, --all w
   const picked = scriptedIo(['c', 's'], { pick: 1 });
   assert.equal(await loginCommand(plane, {}, picked.io, { quietPolls: 1 }), 1);
   assert.deepEqual(
-    state.answers.map((row) => row.id),
+    state.answers.map((answer) => answer.id),
     ['ask-b'],
   );
   const all = scriptedIo(['c', 's']);
   assert.equal(await loginCommand(plane, {}, all.io, { quietPolls: 1, all: true }), 1);
   assert.deepEqual(
-    state.answers.map((row) => row.id),
+    state.answers.map((answer) => answer.id),
     ['ask-b', 'ask-a'],
   );
   assert.equal(await loginCommand(plane, {}, all.io, { quietPolls: 1 }), 0);

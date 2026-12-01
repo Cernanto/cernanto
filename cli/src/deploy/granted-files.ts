@@ -11,11 +11,11 @@ import {
 } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
-import { parseSpecLabels } from '@cernanto/package-format';
+import { parseSourceLabels } from '@cernanto/package-format';
 import type { CernPackage, PackageManifest } from '@cernanto/package-format';
 
-// The files a spec grants, as the tree holds them: what a package compiled
-// from the spec now would carry under `files/` and `tests/assets/`. The
+// The files a source grants, as the tree holds them: what a package compiled
+// from the source now would carry under `files/` and `tests/assets/`. The
 // labels are read through the kit's twin of the compiler's grammar, so a
 // fenced label and a near miss mean the same thing on both sides; a
 // grant's path resolves by the compiler's grant rule, and a granted
@@ -23,7 +23,7 @@ import type { CernPackage, PackageManifest } from '@cernanto/package-format';
 // held to each other whole: a file that moved, one that left and one
 // that was added each make the package the compiler's to write again.
 
-/** Where a package keeps the files the spec grants its code. */
+/** Where a package keeps the files the source grants its code. */
 const FILES_DIR = 'files/';
 
 /** Where a package keeps the files the Tests section grants its tests. */
@@ -44,7 +44,7 @@ function fileGrantsOf(uses: readonly string[]): string[] {
     .filter(isFileGrantPath);
 }
 
-/** The document a spec implements, as written: the rest of the
+/** The document a source implements, as written: the rest of the
  * `openapi:` entry of its `Implements:`, a path in the tree or a url. */
 function implementedDocumentOf(implemented: readonly string[]): string | undefined {
   return implemented.find((entry) => entry.startsWith('openapi:'))?.slice('openapi:'.length);
@@ -59,17 +59,17 @@ interface GrantedFile {
 
 /** The files one written grant names, or the words for a grant the
  * tree cannot answer. A path with a leading slash is read from the
- * workspace root and any other from the spec's folder; a file rides
+ * workspace root and any other from the source's folder; a file rides
  * under its own name and a folder's files under the folder's name,
  * each at its path inside the folder. Dot names and `node_modules` are
  * left out of a folder, and so is anything that is neither a file nor
  * a folder. */
 function locate(
   agentsRoot: string,
-  specDir: string,
+  sourceDir: string,
   written: string,
 ): { files: GrantedFile[] } | { problem: string } {
-  const target = written.startsWith('/') ? join(agentsRoot, written) : resolve(specDir, written);
+  const target = written.startsWith('/') ? join(agentsRoot, written) : resolve(sourceDir, written);
   const fromRoot = relative(agentsRoot, target).split(sep).join('/');
   if (fromRoot === '' || fromRoot === '..' || fromRoot.startsWith('../') || isAbsolute(fromRoot)) {
     return { problem: `the granted file ${written} lies outside the workspace` };
@@ -99,12 +99,12 @@ function locate(
  * package's folder: every tree file that rides under the path. */
 function located(
   agentsRoot: string,
-  specDir: string,
+  sourceDir: string,
   grants: readonly string[],
 ): { files: Map<string, string[]> } | { problem: string } {
   const files = new Map<string, string[]>();
   for (const written of grants) {
-    const answer = locate(agentsRoot, specDir, written);
+    const answer = locate(agentsRoot, sourceDir, written);
     if ('problem' in answer) return answer;
     for (const file of answer.files) {
       const sources = files.get(file.path) ?? [];
@@ -151,26 +151,26 @@ function difference(
 }
 
 /**
- * Why a package no longer carries the files its spec grants, or
+ * Why a package no longer carries the files its source grants, or
  * undefined when it carries them all as the tree holds them: the files
- * the spec's `Uses:` grants and the document it implements from the
+ * the source's `Uses:` grants and the document it implements from the
  * tree, under `files/`, and the files its Tests section grants, under
  * `tests/assets/`, for a package that carries tests. A document
  * implemented from a url is the compiler's to fetch and is held to
- * nothing here. The spec is the one the package was compiled from, so its
+ * nothing here. The source is the one the package was compiled from, so its
  * grants are the package's own.
  */
 export function grantedFilesMoved(
   agentsRoot: string,
-  specPath: string,
-  specText: string,
+  sourcePath: string,
+  sourceText: string,
   manifest: PackageManifest,
 ): string | undefined {
-  const specDir = dirname(specPath);
-  const labels = parseSpecLabels(specText);
+  const sourceDir = dirname(sourcePath);
+  const labels = parseSourceLabels(sourceText);
   const document = implementedDocumentOf(labels.head.implements);
   const inTree = document !== undefined && isFileGrantPath(document);
-  const own = located(agentsRoot, specDir, [
+  const own = located(agentsRoot, sourceDir, [
     ...fileGrantsOf(labels.head.uses),
     ...(inTree ? [document] : []),
   ]);
@@ -184,12 +184,12 @@ export function grantedFilesMoved(
     );
   const moved = difference(recorded(FILES_DIR), own.files, 'the granted file');
   if (moved !== undefined || manifest.tests === undefined) return moved;
-  const forTests = located(agentsRoot, specDir, fileGrantsOf(labels.tests?.uses ?? []));
+  const forTests = located(agentsRoot, sourceDir, fileGrantsOf(labels.tests?.uses ?? []));
   if ('problem' in forTests) return forTests.problem;
   return difference(recorded(TEST_ASSETS_DIR), forTests.files, "the tests' granted file");
 }
 
-/** A file a package carries for one of its page's grants, where a tree
+/** A file a package carries for one of its source's grants, where a tree
  * holds it. */
 export interface GrantedPlace {
   path: string;
@@ -197,9 +197,9 @@ export interface GrantedPlace {
 }
 
 /**
- * Where the files a package carries for its page's grants lie in a
- * tree: the rule above read backwards, off the page's own grant lines.
- * A grant is read from the page's folder, or from the workspace root
+ * Where the files a package carries for its source's grants lie in a
+ * tree: the rule above read backwards, off the source's own grant lines.
+ * A grant is read from the source's folder, or from the workspace root
  * when it opens with a slash; the package's file of the grant's own
  * name goes to that path, and the files under a folder of that name go
  * under it, each at its path inside the folder. The files the code is
@@ -212,7 +212,7 @@ export interface GrantedPlace {
  * above calls current.
  *
  * @param agentsRoot - The workspace root.
- * @param specPath - Where the package's page lies, or will lie.
+ * @param sourcePath - Where the package's source lies, or will lie.
  * @param pkg - The package, read.
  * @returns The places of its granted files, or why they have none.
  * @example
@@ -220,11 +220,11 @@ export interface GrantedPlace {
  */
 export function grantedFilePlaces(
   agentsRoot: string,
-  specPath: string,
-  pkg: Pick<CernPackage, 'spec' | 'manifest' | 'files' | 'tests'>,
+  sourcePath: string,
+  pkg: Pick<CernPackage, 'source' | 'manifest' | 'files' | 'tests'>,
 ): { places: GrantedPlace[] } | { problem: string } {
-  const specDir = dirname(specPath);
-  const labels = parseSpecLabels(pkg.spec);
+  const sourceDir = dirname(sourcePath);
+  const labels = parseSourceLabels(pkg.source);
   const document = implementedDocumentOf(labels.head.implements);
   const inTree = document !== undefined && isFileGrantPath(document);
   const fetched =
@@ -240,7 +240,7 @@ export function grantedFilePlaces(
     for (const written of grants) {
       const target = written.startsWith('/')
         ? join(agentsRoot, written)
-        : resolve(specDir, written);
+        : resolve(sourceDir, written);
       const fromRoot = relative(agentsRoot, target).split(sep).join('/');
       if (
         fromRoot === '' ||
@@ -269,7 +269,7 @@ export function grantedFilePlaces(
     }
     for (const path of Object.keys(carried)) {
       if (!named.has(path) && !fetched.has(`${folder}${path}`)) {
-        return `${whose} ${path} is granted by no line of the page`;
+        return `${whose} ${path} is granted by no line of the source`;
       }
     }
     return undefined;
@@ -307,29 +307,29 @@ export interface LaidFile extends GrantedPlace {
 }
 
 /**
- * The page of a package and the files the page grants, as files of a
- * tree: the page at the path the agent's id names under the root, and
+ * The source of a package and the files the source grants, as files of a
+ * tree: the source at the path the agent's id names under the root, and
  * each granted file at the place the rule above reads it from.
  *
  * @param agentsRoot - The root the files are laid under.
- * @param specFileName - The page's file name from the root, by the agent's id.
+ * @param sourceFileName - The source's file name from the root, by the agent's id.
  * @param pkg - The package, read.
- * @returns The page first and the granted files after it, or why they have no place.
+ * @returns The source first and the granted files after it, or why they have no place.
  * @example
  * const answer = sourceFilesOf(root, 'ops/greeter.cern.md', pkg);
  */
 export function sourceFilesOf(
   agentsRoot: string,
-  specFileName: string,
-  pkg: Pick<CernPackage, 'spec' | 'manifest' | 'files' | 'tests'>,
+  sourceFileName: string,
+  pkg: Pick<CernPackage, 'source' | 'manifest' | 'files' | 'tests'>,
 ): { files: LaidFile[] } | { problem: string } {
   const agentId = pkg.manifest.name;
-  const specPath = join(agentsRoot, ...specFileName.split('/'));
-  const granted = grantedFilePlaces(agentsRoot, specPath, pkg);
+  const sourcePath = join(agentsRoot, ...sourceFileName.split('/'));
+  const granted = grantedFilePlaces(agentsRoot, sourcePath, pkg);
   if ('problem' in granted) return granted;
   return {
     files: [
-      { path: specPath, bytes: Buffer.from(pkg.spec, 'utf8'), agentId },
+      { path: sourcePath, bytes: Buffer.from(pkg.source, 'utf8'), agentId },
       ...granted.places.map((place) => ({ ...place, agentId })),
     ],
   };

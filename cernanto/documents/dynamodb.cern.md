@@ -15,9 +15,10 @@ refused in words.
 
 ## The place and the identity
 
-THE PLACE is the block's word `machine.substrate` in this copy's
-working folder's `materialized.json`, read with the file system's own
-read once and kept for the life of the process, when it is a
+THE PLACE is `machine.store` in the mark, the file `materialized.json`
+that `cernanto-agent` wrote into this copy's working folder, read with
+the file system's own read once and kept for the life of the process,
+when it is a
 `dynamodb:` url,
 `dynamodb://<region>/<table>?bucket=<bucket>`; when the mark names
 another kind of place (a laptop's `file:` url), the configuration's
@@ -86,7 +87,7 @@ ends before its first `/` are refused in words.
 Uses: cernanto/config, npm:@aws-sdk/client-s3@3.1159.0, npm:@aws-sdk/lib-dynamodb@3.1159.0, npm:fs-extra
 
 The tests learn the place the way the module does (the mark's
-`machine.substrate` when it is a `dynamodb:` url, otherwise the
+`machine.store` when it is a `dynamodb:` url, otherwise the
 configuration's `place` through cernanto/config)
 and make their own SDK clients for the table and the bucket it names,
 with the same default chain of identity. They run live against that

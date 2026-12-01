@@ -2,7 +2,7 @@
 
 Type: service
 
-Implements: connectors/chat
+Implements: interfaces/chat
 
 One workspace with its channels and its people. A conversation is a
 channel or a person, named by its id: `#` and the channel's name, or

@@ -260,7 +260,7 @@ export function paragraphBreak(state: EditorState): TransactionSpec | undefined 
     else if (!blank(char)) break;
   }
   if (from <= block.from) return undefined;
-  // At the block's end, what follows it stands an empty line away from the new paragraph too.
+  // At a block's end, what follows it stands an empty line away from the new paragraph too.
   const next = doc.sliceString(to, to + 2);
   const apart = to >= block.to && next.length === 2 && next.startsWith('\n') && next !== '\n\n';
   return {

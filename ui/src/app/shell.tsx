@@ -6,6 +6,7 @@ import {
   ChevronDown,
   LayoutGrid,
   Moon,
+  PanelRight,
   RefreshCw,
   Search,
   Settings as SettingsIcon,
@@ -14,13 +15,14 @@ import {
   Users,
 } from 'lucide-react';
 import { Popover, Tooltip } from 'radix-ui';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { MouseEvent, ReactNode } from 'react';
 
 import { PLANE_ADDRESS, PLANE_ORIGIN, PlaneError, unansweredWords, wordsOf } from '../api/plane.js';
 import { useAskAgain, useAuth, useLs, usePlaneReach } from '../api/queries.js';
 import { Mark } from '../components/mark.js';
 import { PlaneKinds, PlaneNameField, WhatAKindDecides } from '../components/plane.js';
+import { VibeMark } from '../components/vibe-mark.js';
 import {
   Button,
   Count,
@@ -35,12 +37,22 @@ import {
   Tip,
 } from '../components/ui.js';
 import { isPlatform } from '../model/agent.js';
-import { BESIDE } from '../model/layout.js';
 import { ownMachine, planeLabel } from '../model/plane.js';
-import { useMedia } from '../state/media.js';
+import { usePlaneAgents } from '../model/plane-agents.js';
+import { readTurn, turnNeedsReader } from '../model/vibe.js';
+import { VibePane } from '../screens/vibe/pane.js';
 import { usePlane } from '../state/plane.js';
 import { useClock, usePref } from '../state/prefs.js';
 import { useLook } from '../state/theme.js';
+import {
+  openVibe,
+  useAgentPanel,
+  useListBeside,
+  useVibeConversation,
+  useVibeOpen,
+  useVibeOpenings,
+  vibeWorking,
+} from '../state/vibe.js';
 import { SearchField } from './search-field.js';
 
 /** What the reader says of this plane, under the bar: its kind, one of
@@ -288,7 +300,7 @@ function ReaderMenu(): ReactNode {
  * afresh: its tab and its place in the conversation stay. */
 function useAgentOpen(): boolean {
   const path = useRouterState({ select: (state) => state.location.pathname });
-  const beside = useMedia(BESIDE);
+  const beside = useListBeside();
   return beside && path.startsWith('/agents/') && path.length > '/agents/'.length;
 }
 
@@ -299,12 +311,130 @@ const STAY = {
   },
 };
 
+/**
+ * A button of the right column, in the bar. The column holds one thing
+ * at a time, the open agent's info or the coding assistant, and the
+ * buttons that open them stand side by side and look alike: a drawing
+ * with no word, named when the reader points at it, as the column's
+ * head names what it holds. They are the largest buttons of the bar, a
+ * step over every other drawing of the screen, since with no word
+ * beside them the drawing is all a reader has to find them by. The one
+ * whose thing is open stands pressed, and a press on it closes the
+ * column. Pressed, it is drawn as the bar's field is, since the bar's
+ * own ground is the tone a pressed button has elsewhere.
+ */
+function ColumnButton({
+  label,
+  pressed,
+  onPress,
+  children,
+}: {
+  label: string;
+  pressed: boolean;
+  onPress: () => void;
+  children: ReactNode;
+}): ReactNode {
+  return (
+    <Tip label={label}>
+      <button
+        type="button"
+        aria-pressed={pressed}
+        aria-label={label}
+        onClick={onPress}
+        className={cx(
+          'relative flex size-9 shrink-0 items-center justify-center rounded-md border transition-colors duration-150',
+          pressed
+            ? 'border-line-strong bg-surface text-ink'
+            : 'border-transparent text-ink-secondary hover:bg-hover hover:text-ink',
+        )}
+      >
+        {children}
+      </button>
+    </Tip>
+  );
+}
+
+/** Whether an agent the plane holds stands open: the screen that has an agent's info. */
+function useAgentShown(): boolean {
+  const path = useRouterState({ select: (state) => state.location.pathname });
+  const planeAgents = usePlaneAgents();
+  if (!path.startsWith('/agents/') || path.length <= '/agents/'.length) return false;
+  return planeAgents.byId.has(decodeURIComponent(path.slice('/agents/'.length)));
+}
+
+/** The button of the open agent's info: there while an agent is open. */
+function InfoButton(): ReactNode {
+  const [shown, show] = useAgentPanel();
+  return (
+    <ColumnButton
+      label="Agent info"
+      pressed={shown}
+      onPress={() => {
+        show(!shown);
+      }}
+    >
+      <PanelRight size={20} />
+    </ColumnButton>
+  );
+}
+
+/**
+ * The coding assistant's button, on every screen. While the pane is
+ * closed a small mark on it says how the conversation stands: working,
+ * or ended with something the reader has not seen.
+ */
+function VibeButton(): ReactNode {
+  const [open, setOpen] = useVibeOpen();
+  const conversation = useVibeConversation();
+  const working = vibeWorking(conversation);
+  const last = conversation.turns.at(-1);
+  const [seen, setSeen] = usePref<string | null>('vibe.seen', null);
+  // What ended while the pane stood open was seen.
+  useEffect(() => {
+    if (open && last?.endedAt !== undefined && seen !== last.id) setSeen(last.id);
+  }, [open, last?.id, last?.endedAt, seen, setSeen]);
+  const unseen = !open && last?.endedAt !== undefined && seen !== last.id;
+  const needs = useMemo(
+    () =>
+      last !== undefined &&
+      turnNeedsReader(last.state !== 'done', readTurn(last.lines), last.text ?? ''),
+    [last],
+  );
+  const standing = working ? 'Working' : !unseen ? undefined : needs ? 'Needs you' : 'Done';
+  const label = standing === undefined ? 'Coding assistant' : `Coding assistant · ${standing}`;
+  return (
+    <ColumnButton
+      label={label}
+      pressed={open}
+      onPress={() => {
+        if (open) setOpen(false);
+        else openVibe();
+      }}
+    >
+      <VibeMark size={20} />
+      {!open && working && (
+        <span className="ring absolute top-0 right-0 text-[10px]" aria-hidden="true" />
+      )}
+      {!working && unseen && (
+        <span
+          className={cx(
+            'absolute top-0.5 right-0.5 size-2 rounded-full',
+            needs ? 'bg-bad' : 'bg-accent',
+          )}
+          aria-hidden="true"
+        />
+      )}
+    </ColumnButton>
+  );
+}
+
 /** The bar across the top. */
 function TopBar(): ReactNode {
   const [plane] = usePlane();
   const [clock] = useClock();
   const [searching, setSearching] = useState(false);
   const agentOpen = useAgentOpen();
+  const agentShown = useAgentShown();
   return (
     <header
       className={cx(
@@ -341,6 +471,11 @@ function TopBar(): ReactNode {
         >
           <Search size={16} />
         </IconButton>
+        {/* The buttons of the right column, side by side and alike; then
+            what is the reader's own, at the bar's end. */}
+        {agentShown && <InfoButton />}
+        <VibeButton />
+        <span className="mx-1 h-5 w-px shrink-0 bg-line-strong" aria-hidden="true" />
         {clock === 'utc' && <Tag title="Every time on the screen is in UTC">UTC</Tag>}
         <Freshness />
         <ReaderMenu />
@@ -401,8 +536,8 @@ function Rail(): ReactNode {
   const ls = useLs();
   const waiting = auth.data?.asks.length ?? 0;
   const failed =
-    ls.data?.agents.filter((row) => row.status === 'Failed' && !isPlatform(row.agentId)).length ??
-    0;
+    ls.data?.agents.filter((line) => line.status === 'Failed' && !isPlatform(line.agentId))
+      .length ?? 0;
   return (
     <nav
       aria-label="Screens"
@@ -462,18 +597,35 @@ function Refused(): ReactNode {
   );
 }
 
-/** The window: the bar across the top, the rail, and the screen. */
+/** The window: the bar across the top, the rail, the screen, and at
+ * its right the coding assistant's pane while the reader has it open. */
 export function Shell(): ReactNode {
   const ls = useLs();
   const refused =
     ls.data === undefined && ls.error instanceof PlaneError && ls.error.status === 401;
+  const [vibe] = useVibeOpen();
+  // Each opening of the pane puts the cursor in its box.
+  const openings = useVibeOpenings();
+  // One key opens the pane from anywhere, with the cursor in its box.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key !== '.' || !(event.metaKey || event.ctrlKey) || event.altKey) return;
+      event.preventDefault();
+      openVibe();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+    };
+  }, []);
   return (
     <Tooltip.Provider delayDuration={350} skipDelayDuration={200}>
       <div className="flex h-full flex-col">
         <TopBar />
-        <div className="flex min-h-0 flex-1">
+        <div className="relative flex min-h-0 flex-1">
           <Rail />
           <main className="flex min-w-0 flex-1">{refused ? <Refused /> : <Outlet />}</main>
+          {vibe && !refused && <VibePane focus={openings} />}
         </div>
       </div>
     </Tooltip.Provider>

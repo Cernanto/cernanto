@@ -19,7 +19,7 @@ of this agent that makes the thing happen emits on it; a call that
 waits costs nothing and holds nobody up.
 
 The contract rules are the platform language's (The contract, below):
-every async function `src/index.ts` exports is a handler other agents
+every async function `src/index.ts` exports is a function other agents
 may call, and a synchronous export is a plain helper, never an
 operation.
 

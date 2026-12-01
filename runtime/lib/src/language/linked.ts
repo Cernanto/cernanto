@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 import { CernantoError } from './errors.js';
 
-// A module composed into a process is named by the generation's own
+// A module composed into a process is named by the version's own
 // table (`dist/linked.js`, emitted at materialize from the composition
 // the plane decided). What is left to the runtime is one check on the
 // module's surface.

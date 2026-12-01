@@ -7,10 +7,10 @@
  * `=` itself as `==`. The marker is `=` because `~` and `:` carry
  * meanings of their own: a linked module's call id is its host's id,
  * `~` and an ordinal, and every reader of the traces roots a record on
- * the first `~` of its call id; a handle is service, generation and
+ * the first `~` of its call id; a handle is service, version and
  * call id joined by `:`. */
-export function escaped(text: string, safe: RegExp): string {
-  return text.replaceAll(safe, (char) => {
+export function escaped(text: string, authAgent: RegExp): string {
+  return text.replaceAll(authAgent, (char) => {
     if (char === '=') return '==';
     const code = char.codePointAt(0) ?? 0;
     return `=${code.toString(16).padStart(4, '0')}`;

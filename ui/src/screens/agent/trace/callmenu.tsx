@@ -8,20 +8,22 @@ import { plane, unwrap, wordsOf } from '../../../api/plane.js';
 import { readCall, readCallInput, useAgents, useAskAfterCall } from '../../../api/queries.js';
 import { partyWord } from '../../../components/party.js';
 import { Button, cx, ErrorLine, Menu, MenuItem, MenuLine, Sheet } from '../../../components/ui.js';
+import { VibeMark } from '../../../components/vibe-mark.js';
 import * as gateway from '../../../gateway/sdk.gen.js';
 import { linkedFunctionOf, spoken } from '../../../model/agent.js';
 import { cliLine } from '../../../model/contract.js';
 import { Conversation, callMark, conversationMarkdown } from '../../../model/conversation.js';
-import { insideOfLinked, ranInside, useFleet } from '../../../model/fleet.js';
+import { insideOfLinked, ranInside, usePlaneAgents } from '../../../model/plane-agents.js';
 import { exactMoment, timeOfDay } from '../../../model/time.js';
 import { useClock } from '../../../state/prefs.js';
 import { copyText, saveFile } from '../../../state/save.js';
+import { openVibeOn } from '../../../state/vibe.js';
 
 /** What a call's menu acts on. */
 export interface CallTarget {
   callId: string;
   agentId: string;
-  handler: string;
+  function: string;
   at: string;
   status: 'running' | 'ok' | 'error';
 }
@@ -29,7 +31,7 @@ export interface CallTarget {
 /** A file's name for a call: its agent's last part, its function and its mark. */
 function fileStem(call: CallTarget): string {
   const agent = call.agentId.split('/').at(-1) ?? 'call';
-  return [agent, call.handler, callMark(call.callId)].filter((part) => part !== '').join('-');
+  return [agent, call.function, callMark(call.callId)].filter((part) => part !== '').join('-');
 }
 
 /**
@@ -50,7 +52,7 @@ export function CallMenu({
   /** Fills the send box with the call's function and what it was asked,
    * once that is read; absent where no box stands. Whether the box
    * still takes it by then is the box's keeper's to say. */
-  onLoad?: (handler: string, read: () => Promise<unknown>) => Promise<void>;
+  onLoad?: (fn: string, read: () => Promise<unknown>) => Promise<void>;
   /** Shown always, where the call is the screen's one subject; under the pointer alone in a list. */
   standing?: boolean;
 }): ReactNode {
@@ -61,20 +63,20 @@ export function CallMenu({
   // of the agent it ran inside from the name the agent answered it
   // under, which is the module's function and no function of its own.
   // A call the module ran by itself names no agent, on either page.
-  const fleet = useFleet();
+  const planeAgents = usePlaneAgents();
   const shipped = useAgents();
-  const linked = linkedFunctionOf(call.handler);
+  const linked = linkedFunctionOf(call.function);
   const line =
     linked === undefined
       ? {
           agentId: call.agentId,
-          handler: call.handler,
-          inside: ranInside(call, fleet, shipped.data?.generations ?? []),
+          function: call.function,
+          inside: ranInside(call, planeAgents, shipped.data?.versions ?? []),
         }
       : {
           agentId: linked.module,
-          handler: linked.fn,
-          inside: insideOfLinked(call.agentId, linked.module, fleet),
+          function: linked.fn,
+          inside: insideOfLinked(call.agentId, linked.module, planeAgents),
         };
   const [cancelling, setCancelling] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -106,7 +108,7 @@ export function CallMenu({
       answer.records.forEach((record, index) =>
         conversation.add(record, answer.lines[index] ?? []),
       );
-      const title = `${spoken(call.handler)} · ${call.agentId} · ${exactMoment(call.at, clock)}`;
+      const title = `${spoken(call.function)} · ${call.agentId} · ${exactMoment(call.at, clock)}`;
       saveFile(
         `${fileStem(call)}.md`,
         conversationMarkdown(
@@ -121,7 +123,7 @@ export function CallMenu({
   };
 
   const mark = callMark(call.callId);
-  const which = mark === '' ? spoken(call.handler) : `${spoken(call.handler)} · ${mark}`;
+  const which = mark === '' ? spoken(call.function) : `${spoken(call.function)} · ${mark}`;
 
   return (
     <>
@@ -158,12 +160,20 @@ export function CallMenu({
             Cancel {which}
           </MenuItem>
         )}
+        <MenuItem
+          icon={<VibeMark size={15} />}
+          onSelect={() => {
+            openVibeOn({ agent: call.agentId, call: call.callId });
+          }}
+        >
+          Ask the coding assistant
+        </MenuItem>
         <MenuLine />
         {onLoad !== undefined && (
           <MenuItem
             hint="Fills the box and sends nothing"
             onSelect={() => {
-              act(() => onLoad(call.handler, asked));
+              act(() => onLoad(call.function, asked));
             }}
           >
             Load in send box
@@ -173,7 +183,7 @@ export function CallMenu({
           hint="The same call as the cli's line"
           onSelect={() => {
             act(async () => {
-              await copyText(cliLine(line.agentId, line.handler, await asked(), line.inside));
+              await copyText(cliLine(line.agentId, line.function, await asked(), line.inside));
             });
           }}
         >

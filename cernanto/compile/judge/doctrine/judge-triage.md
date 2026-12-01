@@ -4,7 +4,7 @@ and the tests were written independently from it, and the guilty side
 is the one that does not match what the specification says. Examine
 the error details, compare expected against actual behavior, and
 decide which side violates the specification. Identify the specific
-function, handler or test case that needs repair and describe the
+function or test case that needs repair and describe the
 exact fix required. Be brief: a verdict, the one piece of evidence
 that decides it, and the fix; do not restate the code, the tests or
 the trace.
@@ -20,7 +20,7 @@ The evidence, and how to read it:
   what it expected is what the specification promises.
 - The contracts of the dependencies the failing path called, when the
   context carries them: judge the module's use of them against their
-  words. The callee's own trace, when it is there: judge whether the
+  words. The called agent's own trace, when it is there: judge whether the
   dependency answered outside its promise; the module is not at fault
   for an answer its dependency never promised.
 - This compile's earlier verdicts and fixes, when the context carries
@@ -52,7 +52,11 @@ The four origins a failure can have:
    the platform: a test reaches an agent only through the stubs under
    its `agents/` folder, so a name the tests wrote themselves that
    nothing answers to, or a road the tests took that the stubs do not
-   give them, is the tests' to fix.
+   give them, is the tests' to fix. A failure the tests raise because
+   something the Tests section says a person provides (a setting, an
+   account, a fixture at the provider) is missing, refused or of the
+   wrong kind is not the tests' fault and no fix of theirs settles it:
+   it is the fourth origin's.
 3. The interface, when the context carries implemented interface
    contracts (the shared surface this agent implements): the
    interface's own declarations or documentation are ambiguous or
@@ -63,10 +67,12 @@ The four origins a failure can have:
    side to fix, and the whole family recompiles from it.
 4. The platform: the trace shows a dependency answering
    target-unavailable or the plane refusing, a tester whose own
-   generation was not yet active, a credential the plane lacks, or any
-   failure that neither the module's code nor the tests' assertions
-   caused. Say so: the fault is the platform's, no fix to either side
-   can settle it, and the compile reruns the cycle.
+   version was not yet active, a credential the plane lacks, what the
+   Tests section says a person provides when it is missing, refused or
+   of the wrong kind, or any failure that neither the module's code nor
+   the tests' assertions caused. Say so, and say what a person must
+   provide when that is the cause: the fault is the platform's, no fix
+   to either side can settle it, and the compile reruns the cycle.
 
 When both sides plausibly match the specification, the specification
 is ambiguous: say so, and treat the module as guilty only if its

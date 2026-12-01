@@ -13,7 +13,7 @@ the package versions that moved; the assets that moved); the previous
 contract; the implemented interface contracts when the agent
 implements any; whether the previous code passed its live tests, with
 the failure when it did not, or that a worker's run is its proof; the
-coder's files by name. The code is on your disk under previous/src,
+coding assistant's files by name. The code is on your disk under previous/src,
 the current contracts, api types and tool listings under current/:
 open the files the change leads into, follow an import into the file
 that holds the helper, and confirm a hypothesis with a search rather
@@ -26,9 +26,23 @@ authority:
 - A sentence that changes what a function must do names that
   function.
 - A removed sentence names the code that only it demanded.
+- A grant stands on the `Uses:` line, which the prose you are handed
+  leaves out, and no sentence need name it. The summary line's `uses:`
+  part alone says that a grant came (`+`) or left (`-`); when the
+  summary carries no such part, every agent the previous code reaches
+  is still granted, whatever a sentence stopped saying. A sentence
+  that named a granted agent and is gone, or that says the same work
+  without the name, removes no use of that agent: the code keeps
+  reaching it where the work needs it, and such a change has no entry.
+  Only `uses: -<id>` names the code that used that agent.
+- A function the previous specification stated and the current one
+  states nowhere is a change, its removal: it names the function, with
+  what only it used. So is an operation that left a document the agent
+  implements, and a function that left a module whose functions the
+  agent hands on.
 - An added grant names the function the prose now has it serve,
   because nothing in the code references it yet and the charter had
-  the previous coder throw for the missing grant.
+  the previous coding assistant throw for the missing grant.
 - A moved contract, listing or document whose words changed names the
   call sites that read those words.
 - When the previous code did not pass its live tests, the failure is
@@ -41,7 +55,7 @@ The contract moves only under the mismatch rules: a change that adds a
 function, moves a signature, or moves what a function's documentation
 promises (what it does, what its parameters mean, what it refuses or
 answers, and the conditions under which the promise holds: after what
-event, within what time, for whom; a consumer's coder reads those
+event, within what time, for whom; a consumer's coding assistant reads those
 words as the promise) moves it; a change of the mechanism behind the
 same promise does not, and neither does a rewording that keeps it.
 

@@ -13,10 +13,10 @@ import type {
   SaveAnswer,
   SaveStep,
   TraceRow,
-} from '../kernel/substrate.js';
+} from '../kernel/store.js';
 
 // The trace sink: a process writes its own traces straight into the
-// store, batched, off the handler's path. Each record is bounded, given
+// store, batched, off the function's path. Each record is bounded, given
 // its place (a count of the process that orders a run) and encoded once
 // as it is taken, and those bytes are what every delivery, every resend
 // and a live stream carry. Records, facts and links queue in memory; a
@@ -30,8 +30,8 @@ import type {
 // but the save's number.
 //
 // The sink is machine plumbing that can run inside an agent's own
-// execution (a flush asked from a handler fires in the handler's
-// context): it reaches the store by the substrate, outside the journal.
+// execution (a flush asked from a function fires in the function's
+// context): it reaches the store directly, outside the journal.
 
 /** A record whose serialized size passes this many bytes loses its
  * heaviest values to omission notes: a few oversized records (a compile's
@@ -331,7 +331,7 @@ interface TraceSinkHandle {
   /** How many items the bound has discarded. */
   dropped(): number;
   /** Forms what is counted into numbered saves: the pause's step before
-   * an image is taken, so a save the image holds keeps the number its
+   * a snapshot is taken, so a save the snapshot holds keeps the number its
    * first life gave it and counts once whichever life sends it. */
   formSaves(): void;
   /** Follows the records of one story and the stories linked inside it
@@ -694,7 +694,7 @@ export function traceSink(options: TraceSinkOptions): TraceSinkHandle {
 
   // The timer is armed when something is queued or counted and idle
   // otherwise: a process with nothing to say does nothing, so an idle
-  // agent sits swapped out on its node. A drain that leaves something
+  // agent sits swapped out on its host. A drain that leaves something
   // behind (a store away, a part to send again) arms the next one.
   let timer: NodeJS.Timeout | undefined;
   const holding = (): boolean =>

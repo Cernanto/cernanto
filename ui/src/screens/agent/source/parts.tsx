@@ -6,7 +6,7 @@ import type { ReactNode } from 'react';
 import { TypeWord } from '../../../components/agent-type.js';
 import { MarkdownBox } from '../../../components/markdown-box.js';
 import type { FileStanding, WaitingFile } from '../../../model/files.js';
-import type { Fleet } from '../../../model/fleet.js';
+import type { PlaneAgents } from '../../../model/plane-agents.js';
 import { entryLead, scanSource, sectionText, typeOf } from '../../../model/source.js';
 import type { Scope } from '../../../model/source.js';
 import { FileSheet, useFileStandings } from './files.js';
@@ -17,7 +17,7 @@ import { Chip } from './grants.js';
 // tests' labels and their text, and the notice. The source an agent
 // runs is read and written on one page, the editor's, whose rows hold
 // fields and whose boxes take typing. What is read alone, the source of
-// a generation the agent no longer runs, is the same page with nothing
+// a version the agent no longer runs, is the same page with nothing
 // to type in, drawn here from the same rows, chips and boxes. The
 // agent's own labels and text open the page under no head: they are the
 // source's body, and a text stands in its box unnamed, the agent's and
@@ -65,12 +65,12 @@ const NO_FILES: WaitingFile[] = [];
  * where it leads somewhere, and a file's opening its file. */
 function Entries({
   entries,
-  fleet,
+  planeAgents,
   standingOf,
   onOpen,
 }: {
   entries: string[];
-  fleet: Fleet;
+  planeAgents: PlaneAgents;
   standingOf: (entry: string) => FileStanding | undefined;
   onOpen: (entry: string) => void;
 }): ReactNode {
@@ -80,7 +80,7 @@ function Entries({
         <Chip
           key={entry}
           entry={entry}
-          lead={entryLead(entry, (id) => fleet.byId.has(id))}
+          lead={entryLead(entry, (id) => planeAgents.byId.has(id))}
           onOpen={
             standingOf(entry) === undefined
               ? undefined
@@ -101,12 +101,12 @@ function Entries({
  */
 export function SourceParts({
   text,
-  fleet,
+  planeAgents,
   agentId,
   digest,
 }: {
   text: string;
-  fleet: Fleet;
+  planeAgents: PlaneAgents;
   agentId: string;
   /** The package the source is read from, which carries the files it names. */
   digest: string | undefined;
@@ -115,14 +115,16 @@ export function SourceParts({
   // The files the source names are the package's own: each is opened from its chip.
   const standings = useFileStandings(text, agentId, NO_FILES, digest);
   const [opened, setOpened] = useState<{ scope: Scope; entry: string } | undefined>(undefined);
-  const row = (scope: Scope): Pick<Parameters<typeof Entries>[0], 'standingOf' | 'onOpen'> => ({
+  const entriesFor = (
+    scope: Scope,
+  ): Pick<Parameters<typeof Entries>[0], 'standingOf' | 'onOpen'> => ({
     standingOf: (entry) =>
       standings.find((one) => one.named.scope === scope && one.named.entry === entry),
     onOpen: (entry) => {
       setOpened({ scope, entry });
     },
   });
-  const agent = useMemo(() => sectionText(text, 'spec'), [text]);
+  const agent = useMemo(() => sectionText(text, 'source'), [text]);
   const tests = useMemo(() => sectionText(text, 'tests'), [text]);
   const type = typeOf(labels);
   const testsUses = labels.tests?.uses ?? [];
@@ -140,12 +142,20 @@ export function SourceParts({
         </Row>
         {labels.head.uses.length > 0 && (
           <Row name="Uses">
-            <Entries entries={labels.head.uses} fleet={fleet} {...row('spec')} />
+            <Entries
+              entries={labels.head.uses}
+              planeAgents={planeAgents}
+              {...entriesFor('source')}
+            />
           </Row>
         )}
         {labels.head.implements.length > 0 && (
           <Row name="Implements">
-            <Entries entries={labels.head.implements} fleet={fleet} {...row('spec')} />
+            <Entries
+              entries={labels.head.implements}
+              planeAgents={planeAgents}
+              {...entriesFor('source')}
+            />
           </Row>
         )}
         {agent.trim() !== '' && (
@@ -158,12 +168,12 @@ export function SourceParts({
             <PartHead word="Tests" />
             {testsUses.length > 0 && (
               <Row name="Uses">
-                <Entries entries={testsUses} fleet={fleet} {...row('tests')} />
+                <Entries entries={testsUses} planeAgents={planeAgents} {...entriesFor('tests')} />
               </Row>
             )}
             {testsMocks.length > 0 && (
               <Row name="Mocks">
-                <Entries entries={testsMocks} fleet={fleet} {...row('tests')} />
+                <Entries entries={testsMocks} planeAgents={planeAgents} {...entriesFor('tests')} />
               </Row>
             )}
             {tests.trim() !== '' && (

@@ -12,6 +12,7 @@ import { readPackageFile, useAskAgain } from '../../api/queries.js';
 import { TypeWord } from '../../components/agent-type.js';
 import { FileMark } from '../../components/file-mark.js';
 import { KindMark } from '../../components/party.js';
+import { VibeMark } from '../../components/vibe-mark.js';
 import {
   Button,
   ErrorLine,
@@ -22,12 +23,13 @@ import {
   Sheet,
 } from '../../components/ui.js';
 import * as gateway from '../../gateway/sdk.gen.js';
-import type { Fleet } from '../../model/fleet.js';
+import type { PlaneAgents } from '../../model/plane-agents.js';
 import { MANIFEST } from '../../model/package.js';
 import type { PackageManifest } from '../../model/package.js';
 import { importStandings, newSource, scanSource, titleFromId, typeOf } from '../../model/source.js';
 import { currentDrafts, draftHeld, freeId, useDrafts } from '../../state/drafts.js';
 import { packageDigest } from '../../state/sha256.js';
+import { openVibeOn } from '../../state/vibe.js';
 import { RegistrySheet } from './registry.js';
 
 /** A source chosen from the reader's computer, before anything is done with it. */
@@ -62,12 +64,12 @@ const STANDING_WORDS: Record<NonNullable<ReturnType<typeof importStandings>[numb
 function SourcesSheet({
   sources,
   setSources,
-  fleet,
+  planeAgents,
   onDone,
 }: {
   sources: ChosenSource[];
   setSources: (sources: ChosenSource[]) => void;
-  fleet: Fleet;
+  planeAgents: PlaneAgents;
   onDone: (first: string | undefined) => void;
 }): ReactNode {
   const { drafts, create } = useDrafts();
@@ -81,7 +83,7 @@ function SourcesSheet({
   // the button does with it, and no source is written over what stands.
   const standings = importStandings(
     sources.map((source) => ({ id: idOf(source), ticked: source.ticked })),
-    { agent: (id) => fleet.occupied(id), draft: (id) => draftHeld(drafts, id) },
+    { agent: (id) => planeAgents.occupied(id), draft: (id) => draftHeld(drafts, id) },
   );
   const taken = sources.filter((source, at) => source.ticked && standings[at] === undefined);
   return (
@@ -320,7 +322,7 @@ const SIGN = 20;
  * own. Writing one is the pen of a new message; the registry is its box,
  * as wherever the UI names it; and a file from the reader's computer
  * wears the mark of its format. */
-export function AddMenu({ fleet }: { fleet: Fleet }): ReactNode {
+export function AddMenu({ planeAgents }: { planeAgents: PlaneAgents }): ReactNode {
   const navigate = useNavigate();
   const askAgain = useAskAgain();
   const { create } = useDrafts();
@@ -353,7 +355,7 @@ export function AddMenu({ fleet }: { fleet: Fleet }): ReactNode {
         const held = currentDrafts();
         const id = freeId(
           (candidate) =>
-            left.has(candidate) || fleet.occupied(candidate) || draftHeld(held, candidate),
+            left.has(candidate) || planeAgents.occupied(candidate) || draftHeld(held, candidate),
         );
         const draft = { id, text: newSource(titleFromId(id)), updatedAt: new Date().toISOString() };
         if (await create(draft)) {
@@ -483,6 +485,16 @@ export function AddMenu({ fleet }: { fleet: Fleet }): ReactNode {
         >
           From .cern packages
         </MenuItem>
+        <MenuItem
+          picture={<VibeMark size={SIGN} strokeWidth={1.75} />}
+          hint="Say what it does, and it is written and deployed"
+          onSelect={() => {
+            // A new agent is about nothing that stands on the screen.
+            openVibeOn({});
+          }}
+        >
+          With the coding assistant
+        </MenuItem>
       </Menu>
       <input
         ref={sourceInput}
@@ -515,7 +527,7 @@ export function AddMenu({ fleet }: { fleet: Fleet }): ReactNode {
       <SourcesSheet
         sources={sources}
         setSources={setSources}
-        fleet={fleet}
+        planeAgents={planeAgents}
         onDone={(first) => {
           open(first);
         }}
@@ -531,7 +543,7 @@ export function AddMenu({ fleet }: { fleet: Fleet }): ReactNode {
       <RegistrySheet
         open={registry}
         onOpenChange={setRegistry}
-        fleet={fleet}
+        planeAgents={planeAgents}
         onInstalled={(agentId, lead) => {
           askAgain();
           if (!lead) return;

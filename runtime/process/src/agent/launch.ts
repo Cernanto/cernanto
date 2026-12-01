@@ -7,21 +7,21 @@
 // the code it starts is an author's with its npm packages; with CRIU
 // present a copy with a journal (a service, a task, a worker) runs as
 // the init of pid and mount namespaces of its own under a holder, since
-// CRIU dumps and restores a process reliably in no other form, and a
-// job, which keeps no journal, takes no image; the release's host job
+// CRIU saves and restores a process reliably in no other form, and a
+// job, which keeps no journal, takes no snapshot; the release's host job
 // alone keeps the launcher's privileges, when the package it runs is
 // the release's own by digest.
 // On a laptop nobody is root and none of this runs. The words are
-// security-critical and stay hand-written here, never a spec's prose.
+// security-critical and stay hand-written here, never a source's prose.
 //
 // `--detach` starts the copy as its own process and exits: the host job
 // starts copies from inside a call, and the kernel ends a call's
 // commands when the call ends. For a copy on a plane the launcher
 // writes the attempt on the record before the spawn, hands it to the
 // copy on its command line, and writes the pid with its start and boot
-// identities after. `--prepare` lays a generation's folder out for a
+// identities after. `--prepare` lays a version's folder out for a
 // CRIU restore and reserves the restore's attempt, naming the life the
-// image holds.
+// snapshot holds.
 
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -53,7 +53,7 @@ import type { Holding } from '@cernanto/runtime-lib/serve';
 
 import { agentUserOf, rootsAloneFolder } from '../agent-user.js';
 import type { AgentUser } from '../agent-user.js';
-import type { GenerationFacts } from '../generation.js';
+import type { VersionFacts } from '../version.js';
 import { blobDigestOf, releaseVersionOf } from '../materialize/platform.js';
 import { releasePackages } from '../materialize/release-packages.js';
 import { AGENT_BIN } from '../release-layout.js';
@@ -69,7 +69,7 @@ export const KEPT_MOUNTS: readonly string[] = ['/', '/proc', '/dev', '/run'];
  * read it, and a proc of this pid namespace takes the old one's place.
  * It opens nothing: the copy's streams are opened after the drop, by
  * the agents' user, inside the namespace (a descriptor opened outside
- * names a mount the image does not hold, and CRIU refuses it, whatever
+ * names a mount the snapshot does not hold, and CRIU refuses it, whatever
  * it is told). */
 export const NAMESPACE_PROGRAM: string = [
   'set -e',
@@ -91,7 +91,7 @@ export const NAMESPACE_PROGRAM: string = [
  * that file. The launcher, root, opens and makes nothing in a folder
  * the agents' user can write: a link planted there leads only where
  * that user could write anyway. In a namespace the mounts that stayed
- * are said first, since a mount CRIU does not know refuses the dump. */
+ * are said first, since a mount CRIU does not know refuses the snapshot. */
 export function copyProgram(namespaced: boolean): string {
   return [
     'set -e',
@@ -187,23 +187,23 @@ export function machineRule(root: string): MachineRule {
 }
 
 /** Whether a copy keeps the launcher's privileges: the host job, the
- * one agent of the release whose acts on the machine (a dump, a
+ * one agent of the release whose acts on the machine (a snapshot, a
  * restore, the forwarding table) are root's, when the package it runs
  * is the release's own by digest; it runs dropped like any other copy
  * otherwise. */
-export function privileged(release: string, facts: GenerationFacts): boolean {
+export function privileged(release: string, facts: VersionFacts): boolean {
   if (facts.agentId !== HOST_AGENT) return false;
-  if (facts.artifact === undefined) return true;
+  if (facts.digest === undefined) return true;
   try {
     const own = releasePackages(release).get(HOST_AGENT);
-    return own !== undefined && blobDigestOf(own) === facts.artifact;
+    return own !== undefined && blobDigestOf(own) === facts.digest;
   } catch {
     return false;
   }
 }
 
 /** The form the rule gives a copy. */
-export function formOf(facts: GenerationFacts, release: string, machine: MachineRule): LaunchForm {
+export function formOf(facts: VersionFacts, release: string, machine: MachineRule): LaunchForm {
   if (!machine.root) return 'plain';
   if (privileged(release, facts)) return 'privileged';
   // Namespaces of its own where the machine has both tools for them.
@@ -221,7 +221,7 @@ export interface CopyPlace {
  * holder, the mount program, a session of its own, the drop and the
  * copy program before the command for a namespaced copy; the drop and
  * the copy program for a dropped one, the drop alone when no place is
- * given (the block's own work under the drop, its streams the
+ * given (`cernanto-agent`'s own work under the drop, its streams the
  * caller's); the command itself otherwise. A form that drops refuses
  * when it cannot: an agent never runs as root, so a plane whose root
  * folder is root's own, or a machine without the drop's tool, starts
@@ -261,7 +261,7 @@ export function commandLineOf(
     return { file: first, args: [...tail, ...copy, file, ...rest] };
   }
   if (machine.unshare === undefined)
-    throw new Error('the copy parks into images and this machine has no unshare command');
+    throw new Error('the copy parks into snapshots and this machine has no unshare command');
   if (place === undefined) throw new Error('a namespaced copy names its folder and its error file');
   return {
     file: machine.unshare,
@@ -291,9 +291,9 @@ export function commandLineOf(
  * none, a proxy from either spelling), the clock and the locale the
  * same on every machine, the proofs' one switch when it is set, and the agent's
  * debug section for a copy of a compile's verification pair (its
- * generation's launch carries the form `test` or `tester`) and for a
+ * version's launch carries the form `test` or `tester`) and for a
  * copy of an agent whose traces are set to debug (its launch says so),
- * so the coder's debug lines reach the trace of a test run and of an
+ * so the coding assistant's debug lines reach the trace of a test run and of an
  * agent a person set to debug, and nothing of a normal run, a module
  * started by itself among them: Node reads the section when the
  * process starts. Nothing of the launcher's own environment beyond
@@ -325,12 +325,12 @@ export function freshAttempt(): string {
 export interface DetachAsk {
   release: string;
   machine: MachineFacts;
-  facts: GenerationFacts;
+  facts: VersionFacts;
   /** The copy and its attempt, for a copy on a plane whose record is
    * written; none for a copy of the release's own package at boot. */
   slot?: { copy: number; attempt: string } | undefined;
   folder: string;
-  /** The block's own words after the program: the generation, the copy
+  /** `cernanto-agent`'s own words after the program: the version, the copy
    * and the attempt, or the agent id. */
   words: string[];
 }
@@ -365,7 +365,7 @@ export function openErrorFile(path: string): number {
 /** Starts the copy detached in the form the rule gives it, its error
  * stream into its folder's control file, with a fresh environment, and
  * answers its pid: the pid of the holder for a namespaced copy, which
- * is what a kill, a dump or an adoption addresses. A copy the drop
+ * is what a kill, a snapshot or an adoption addresses. A copy the drop
  * hands to the agents' user makes its folder and opens its error file
  * itself, after the drop: the launcher, root, touches nothing in the
  * agents' folders, and the copy's home is the agents' root, never the
@@ -443,17 +443,17 @@ export async function identityOf(pid: number): Promise<ProcessIdentity> {
  * the life the launch names, or the life the agent's name stands under
  * when it names none (the copy's boot asks the same record). */
 export async function issueGrant(
-  substrateUrl: string,
+  storeUrl: string,
   agentId: string,
-  generation: number,
+  version: number,
   copy: number,
   life?: string,
 ): Promise<number> {
   const service = serviceNameOf(agentId);
   return issueLaunch(
-    substrateUrl,
-    logNameOf({ service, generation: String(generation), copy }),
-    life ?? (await lifeOnPlane(substrateUrl, service)),
+    storeUrl,
+    logNameOf({ service, version: String(version), copy }),
+    life ?? (await lifeOnPlane(storeUrl, service)),
   );
 }
 
@@ -461,8 +461,8 @@ export async function issueGrant(
  * process field anew, the pid to come. A record that is gone is a copy
  * with no place on the plane, refused in words. */
 export async function reserveAttempt(
-  substrateUrl: string,
-  generation: number,
+  storeUrl: string,
+  version: number,
   copy: number,
   attempt: string,
   /** The holder this launch acts for: the record must name this host at
@@ -474,9 +474,9 @@ export async function reserveAttempt(
    * copy owns its log by. */
   launch?: number,
 ): Promise<void> {
-  const key = copyKey(generation, copy);
+  const key = copyKey(version, copy);
   let moved: string | undefined;
-  const written = await updateRecord(substrateUrl, key, (current) => {
+  const written = await updateRecord(storeUrl, key, (current) => {
     if (current === undefined) return undefined;
     if (current['host'] !== holder.host || current['epoch'] !== holder.epoch) {
       moved = `the slot ${key} is ${String(current['host'])}'s at epoch ${String(current['epoch'])} now, not ${holder.host}'s at ${String(holder.epoch)}; this launch is not its holder's`;
@@ -505,13 +505,13 @@ export async function reserveAttempt(
  * an attempt with no pid for long reads as a launch that failed, and is
  * launched again beside the copy that runs. */
 export async function recordProcess(
-  substrateUrl: string,
-  generation: number,
+  storeUrl: string,
+  version: number,
   copy: number,
   attempt: string,
   identity: { pid: number } & Partial<ProcessIdentity>,
 ): Promise<void> {
-  await updateRecord(substrateUrl, copyKey(generation, copy), (current) => {
+  await updateRecord(storeUrl, copyKey(version, copy), (current) => {
     const standing = current?.['process'];
     if (
       current === undefined ||
@@ -525,8 +525,8 @@ export async function recordProcess(
 }
 
 /** The host job's place: a record of its own at the lowest copy index
- * of its generation that no other host's record holds, with this
- * process as its process (the host job is the block's own process and
+ * of its version that no other host's record holds, with this
+ * process as its process (the host job is `cernanto-agent`'s own process and
  * names its own pid). A record of this host is taken over whether its
  * process lives or not: the host job that comes back keeps its place,
  * and the copy of an earlier one is fenced by the attempt and leaves.
@@ -534,7 +534,7 @@ export async function recordProcess(
 export async function placeHostJob(options: {
   machine: MachineFacts;
   release: string;
-  facts: GenerationFacts;
+  facts: VersionFacts;
   identity: { pid: number } & ProcessIdentity;
   attempt: string;
 }): Promise<Holding> {
@@ -542,21 +542,21 @@ export async function placeHostJob(options: {
   const version = releaseVersionOf(release);
   const service = serviceNameOf(facts.agentId);
   // The host job runs under the life its name stands under, made when
-  // none stands: the launch names it, so the rows that land later are
+  // none stands: the launch names it, so the agents that land later are
   // answered the same life.
-  const life = facts.life ?? (await lifeOnPlane(machine.substrate, service));
+  const life = facts.life ?? (await lifeOnPlane(machine.store, service));
   for (let copy = 0; copy < 64; copy += 1) {
     const key = copyKey(facts.port, copy);
-    const standing = await readHolding(machine.substrate, facts.port, copy).catch(() => undefined);
+    const standing = await readHolding(machine.store, facts.port, copy).catch(() => undefined);
     if (standing !== undefined && standing.holder.host !== machine.id) continue;
     // The grant of the copy's log, issued before the record names the
     // process: the host job owns its log by it.
     const grant = await issueLaunch(
-      machine.substrate,
-      logNameOf({ service, generation: String(facts.port), copy }),
+      machine.store,
+      logNameOf({ service, version: String(facts.port), copy }),
       life,
     );
-    const written = await updateRecord(machine.substrate, key, (current) => {
+    const written = await updateRecord(machine.store, key, (current) => {
       const now = Date.now();
       const launched = { attempt, at: now + 1, launch: grant, ...identity };
       if (current === undefined)
@@ -583,7 +583,7 @@ export async function placeHostJob(options: {
       };
     });
     if (written === undefined) continue;
-    const placed = await readHolding(machine.substrate, facts.port, copy);
+    const placed = await readHolding(machine.store, facts.port, copy);
     if (placed === undefined)
       throw new Error(
         `the record ${String(facts.port)}/${String(copy)} of ${facts.agentId} left the plane as it was placed`,

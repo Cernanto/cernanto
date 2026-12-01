@@ -20,7 +20,7 @@ const openApiParameterSchema = z.object({
  * schemes. `bearer` covers http bearer, oauth2, and openid connect
  * (all bearer tokens at the wire); the apiKey schemes name the header
  * or query parameter that carries the secret. The secret itself
- * resolves from custody at call time and stays out of every binding,
+ * resolves from the auth agent at call time and stays out of every binding,
  * journal and trace. */
 const openApiSecuritySchema = z.object({
   scheme: z.enum(['bearer', 'apiKeyHeader', 'apiKeyQuery']),

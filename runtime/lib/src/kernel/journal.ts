@@ -3,7 +3,7 @@
 
 // A copy's journal: its log as the process holds it, and the replay
 // engine over it. The log is one table the copy owns by a grant
-// (log.ts, substrate.ts): every record this process writes is
+// (log.ts, store.ts): every record this process writes is
 // appended under the head, serialized, write-ahead, and refused for
 // good once another process owns the log. The journal keeps the state
 // the records make (the requests taken and answered here, the
@@ -20,7 +20,7 @@
 // when a done completes a mark, the memory is read again from the
 // mark, as a process opening the log then would read it: of the
 // records below, the journal and its engine keep those of the bodies
-// still active here, which the image holds and the log no longer does.
+// still active here, which the snapshot holds and the log no longer does.
 //
 // The code's durable operations are commands, numbered in the order the
 // code creates them inside one body (the lane named by the request the
@@ -48,11 +48,13 @@ import { setImmediate as nextTurn } from 'node:timers/promises';
 import {
   CernantoError,
   errorWords,
+  isRoadAnswer,
   isSecretFailure,
+  markRoadAnswer,
   markSecretFailure,
 } from '../language/errors.js';
 import { wallElapsedMs, wallNowMs } from './clock.js';
-import { repeatsAttempt, substrate, substrateTrouble } from './connection.js';
+import { repeatsAttempt, planeStore, storeTrouble } from './connection.js';
 import { crashAt } from './faults.js';
 import type { FaultPoint } from './faults.js';
 import { LEASE_MS, processFacts } from './facts.js';
@@ -88,8 +90,8 @@ import type {
   Sent,
   Taken,
 } from './log.js';
-import { logRefused } from './substrate.js';
-import type { LogHead, Logs, Substrate } from './substrate.js';
+import { logRefused } from './store.js';
+import type { LogHead, Logs, Store } from './store.js';
 import { kernelSay } from '../traces/observe.js';
 
 export type { RecordedError } from './log.js';
@@ -107,9 +109,13 @@ export function recordedError(error: unknown): RecordedError {
   const message = errorWords(error);
   const status = (error as { status?: unknown } | null)?.status;
   const body = (error as { body?: unknown } | null)?.body;
+  // An answer of the road stands in the log: its record's kind is
+  // final, and the kind the code reads is kept beside it.
+  const answer = isRoadAnswer(error) && (kind === 'retryable' || kind === 'target-unavailable');
   return {
-    kind,
+    kind: answer ? 'terminal' : kind,
     message,
+    ...(answer ? { said: kind } : {}),
     ...(typeof status === 'number' ? { status } : {}),
     ...(body === undefined ? {} : { body }),
     ...(error instanceof Error && error.stack !== undefined ? { stack: error.stack } : {}),
@@ -127,8 +133,11 @@ export function errorFromRecord(recorded: RecordedError): Error {
     'contract-violation',
     'target-unavailable',
   ]);
+  // An answer of the road reads to the code as the road said it.
+  const said = recorded.said !== undefined && kinds.has(recorded.said) ? recorded.said : undefined;
   const error = new CernantoError({
-    kind: (kinds.has(recorded.kind) ? recorded.kind : 'terminal') as CernantoError['kind'],
+    kind: (said ??
+      (kinds.has(recorded.kind) ? recorded.kind : 'terminal')) as CernantoError['kind'],
     message: recorded.message,
     ...(recorded.status === undefined
       ? {}
@@ -146,6 +155,7 @@ export function errorFromRecord(recorded: RecordedError): Error {
     });
   }
   if (recorded.secret === true) markSecretFailure(error);
+  if (said !== undefined) markRoadAnswer(error);
   return error;
 }
 
@@ -199,7 +209,7 @@ export function newerHolderOwns(error: unknown): boolean {
 
 /** What a logical mark fails with when a body is active in the chain's
  * turn: a take that landed since the look would stand below the mark
- * with no image to continue it. */
+ * with no snapshot to continue it. */
 function markDeclined(active: number): CernantoError {
   return new CernantoError({
     kind: 'retryable',
@@ -225,10 +235,10 @@ function isAckedMeanwhile(error: unknown): boolean {
  * kernel retires the process, so the next life reads the log as it
  * stands (a response that landed is posted again, a take that never
  * landed is met anew) where this one can neither read nor write it. */
-let unsureHandler: ((log: string, cause: string) => void) | undefined;
+let unsureListener: ((log: string, cause: string) => void) | undefined;
 
-export function onUnsureWrite(handler: ((log: string, cause: string) => void) | undefined): void {
-  unsureHandler = handler;
+export function onUnsureWrite(listener: ((log: string, cause: string) => void) | undefined): void {
+  unsureListener = listener;
 }
 
 /** What a command of a body ended by its recorded answer fails with:
@@ -256,7 +266,7 @@ export interface Settled<Done> {
 }
 
 /** What a command declares. */
-export interface CommandSpec<Done> {
+export interface JournalCommand<Done> {
   /** The kind names the records: a `call` (request sent, response ack),
    * a `lane` operation, a `timer` (armed, then fired or cleared), a
    * `cancel`, a program's `take` (request ack) and a body's `answered`
@@ -271,12 +281,22 @@ export interface CommandSpec<Done> {
   /** Mints the creation record the first time the command runs, from
    * the ordinal (a call chooses its destination first); a replay hands
    * the recorded one back instead. A making that fails for good is the
-   * command's failure, kept by `failure` like a run's. */
-  creation?: (ordinal: number) => LogRecord | Promise<LogRecord>;
+   * command's failure, kept by `failure` like a run's. A command
+   * asked again is handed the request of its own that the road closed,
+   * as the log holds it, so that it asks what it asked. The signal
+   * ends the making, as it ends the run, when a record lands that the
+   * command goes on from: a word that closed a request of its place,
+   * another life's answer. */
+  creation?: (
+    ordinal: number,
+    closed?: ClosedRequest,
+    signal?: AbortSignal,
+  ) => LogRecord | Promise<LogRecord>;
   /** Settles the command in the world; the signal ends it when the
-   * body's attempt does. A retryable failure stays out of the journal:
-   * it unwinds the attempt, and the next attempt creates the command
-   * again. */
+   * body's attempt does. A failure that says again stays out of the
+   * journal: whoever asks the command tries its run again where it
+   * stands, and one that reaches the journal all the same rejects the
+   * command and leaves no record. */
   run: (creation: Entry | undefined, signal: AbortSignal) => Promise<Done>;
   /** The record of a failure for good of the command, when the kind
    * keeps one: of its run (a lane operation the world refused, a call
@@ -302,13 +322,24 @@ export interface CommandSpec<Done> {
   settle: (entry: Entry, creation: Entry | undefined) => Done;
   /** Called once the completion is in the journal, with it. */
   recorded?: (entry: Entry) => void;
+  /** Whether a record that closed the command's request has the
+   * command ask again where it stands: the road's word that the
+   * version which held a call is replaced. The command then makes its
+   * request anew at its place, and the code that waits for it hears
+   * nothing. */
+  again?: (closing: Entry) => boolean;
+  /** The end of the body that asks the command, where the body can end
+   * while its scope's attempt goes on: a service's call, cancelled or
+   * ended while the program serves the others. An ended body's command
+   * writes nothing more. */
+  ends?: AbortSignal;
 }
 
 /** What the facade's backend needs of a journal: one lane of it. */
 export interface CommandJournal {
   readonly log: string;
   readonly lane: string;
-  command<Done>(spec: CommandSpec<Done>): Promise<Settled<Done>>;
+  command<Done>(asked: JournalCommand<Done>): Promise<Settled<Done>>;
   /** The call id of the lane's command at an ordinal: the body's own
    * call id and the ordinal, replay-stable. */
   callIdFor(ordinal: number): string;
@@ -331,19 +362,22 @@ interface Pending {
   lane: string;
   created: number;
   ordinal: number;
-  spec: CommandSpec<unknown>;
-  creation: Entry | undefined;
+  command: JournalCommand<unknown>;
   resolve: (settled: Settled<unknown>) => void;
   reject: (error: unknown) => void;
   activated: boolean;
   attempt: number;
   signal: AbortSignal;
-  /** The run's own end: a completion of the command that landed from
-   * elsewhere (another life's record, taken in at a resume), after
-   * which the run has nothing left to do and the command settles from
-   * the record. */
+  /** The run's own end, and the making's: a completion of the command
+   * that landed from elsewhere (another life's record, taken in at a
+   * resume), after which the run has nothing left to do and the
+   * command settles from the record; a word that closed a request of
+   * its place, after which it makes its request anew. */
   own: AbortController;
   letGo?: boolean;
+  /** A record closed the command's request with a word the command
+   * asks again for: its run is over, and it makes its request anew. */
+  again?: boolean;
 }
 
 /** What an append's creator throws when the record it would write
@@ -359,11 +393,34 @@ class RecordStands extends Error {
   }
 }
 
+/** What an append's creator throws when the request it would write was
+ * made from another closed request than the one the log holds for the
+ * command's place now (a first life's, taken in at a resume while this
+ * one chose its copy): the command makes its request anew, from that
+ * one. */
+class MadeFromAnother extends Error {
+  constructor() {
+    super('the request was made from another than the log holds');
+    this.name = 'MadeFromAnother';
+  }
+}
+
 interface Slot {
   creation?: Entry | undefined;
   completion?: Entry | undefined;
   /** The request the slot's pair is of, for a call. */
   request?: string | undefined;
+}
+
+/** A command's request that the road closed with a word that only says
+ * again: the request as the log holds it, the last of them, and how
+ * many of the command's requests ended so. What the log says, so a
+ * command that is asked again asks what it asked (the arguments its
+ * record holds, the life its first request was of), in the process
+ * that heard the word or in the next. */
+export interface ClosedRequest {
+  creation: Entry;
+  times: number;
 }
 
 /** One record's place in the engine: its key (the lane and the ordinal
@@ -411,7 +468,7 @@ class Scope {
   readonly journal: Journal;
   readonly name: string;
   /** The scope starts live, past the records that stand: a program
-   * whose memory was in an image that is gone begins anew, and
+   * whose memory was in a snapshot that is gone begins anew, and
    * replays nothing of the history the lost memory continued. */
   liveFromStart = false;
   /** Whether an entry belongs to this scope. */
@@ -429,6 +486,7 @@ class Scope {
   private mainReleasesLeft = 0;
   private readonly consumed = new Set<string>();
   private openCreations = new Map<string, Entry>();
+  private closedRequests = new Map<string, ClosedRequest>();
   private readonly mainLive = new Set<string>();
   private readonly deferred: Pending[] = [];
   /** The recorded completions each lane that runs again is answered
@@ -555,6 +613,7 @@ class Scope {
     this.byOrdinal = new Map();
     this.releases = [];
     this.openCreations = new Map();
+    this.closedRequests = new Map();
     this.releasedAtWall = wallNowMs();
     this.lastResumeAt = undefined;
     this.takes = 0;
@@ -611,12 +670,20 @@ class Scope {
     )
       return false;
     if (entry.type === 'response ack' && saysAgain(entry.data.outcome)) {
+      if (slot?.creation !== undefined)
+        this.closedRequests.set(placed.key, {
+          creation: slot.creation,
+          times: (this.closedRequests.get(placed.key)?.times ?? 0) + 1,
+        });
       this.byOrdinal.delete(placed.key);
       return false;
     }
     if (slot === undefined)
       this.byOrdinal.set(placed.key, { completion: entry, request: placed.request });
     else slot.completion = entry;
+    // The command at this place has its end: the request of its own
+    // that the road closed before it is of use to nobody any more.
+    this.closedRequests.delete(placed.key);
     if (atReset) this.releases.push(entry);
     return true;
   }
@@ -633,22 +700,33 @@ class Scope {
     this.takes = count.takes;
     if (placed === undefined) return;
     const waiting = this.pending.get(placed.key);
+    const held = this.byOrdinal.get(placed.key)?.request;
     const completion = this.note(placed, entry, false);
     if (!completion) {
       if (placed.creation && !this.pending.has(placed.key))
         this.openCreations.set(placed.key, entry);
-      // An answer taken in at a resume that says again, for a command
-      // whose run waits here on an answer nobody will hand it: the
-      // command hears the recorded failure in its turn of the releases
-      // and its attempt asks anew, the pair closed.
       if (
-        imported &&
         waiting?.activated === true &&
         entry.type === 'response ack' &&
         saysAgain(entry.data.outcome)
       ) {
-        waiting.own.abort();
-        this.release(placed, entry);
+        // THE RECORD DECIDES, whichever road brought it, the desk's own
+        // write or a tail taken in at a resume: a record that closed
+        // the request the command holds with a word the command asks
+        // again for has it make its request anew, at its place.
+        if (held === placed.request && waiting.command.again?.(entry) === true) {
+          waiting.again = true;
+          waiting.own.abort();
+          return;
+        }
+        // An answer taken in at a resume that says again, for a command
+        // whose run waits here on an answer nobody will hand it: the
+        // command hears the recorded failure in its turn of the
+        // releases and its attempt asks anew, the pair closed.
+        if (imported) {
+          waiting.own.abort();
+          this.release(placed, entry);
+        }
       }
       return;
     }
@@ -706,7 +784,7 @@ class Scope {
     return {
       log: scope.journal.log,
       lane: name,
-      command: (spec) => scope.command(spec, name),
+      command: (asked) => scope.command(asked, name),
       callIdFor: (ordinal) => scope.journal.callIdFor(name, ordinal),
       isReplaying: () => scope.isReplaying(),
       observe: (live, site) => scope.observe(live, name, site),
@@ -719,8 +797,8 @@ class Scope {
    * as a reading of the command's own, beside the creation the slot
    * holds. What the code is handed of it holds nothing of the
    * journal's memory. */
-  private settled<Done>(spec: CommandSpec<Done>, key: string, completion: Entry): Done {
-    return spec.settle(readingOf(completion), this.byOrdinal.get(key)?.creation);
+  private settled<Done>(asked: JournalCommand<Done>, key: string, completion: Entry): Done {
+    return asked.settle(readingOf(completion), this.byOrdinal.get(key)?.creation);
   }
 
   /** THE JOURNAL LET RECORDS GO AT A CUT: the engine lets go of every
@@ -742,6 +820,8 @@ class Scope {
       this.openCreations.delete(key);
       if (slot.completion?.type === 'response sent') ended.add(slot.completion.data.request);
     }
+    for (const [key, closed] of this.closedRequests)
+      if (!this.pending.has(key) && gone(closed.creation)) this.closedRequests.delete(key);
     if (ended.size === 0) return;
     for (const lane of [...this.counters.keys()])
       if (ended.has(mainLaneOf(lane))) this.counters.delete(lane);
@@ -760,7 +840,7 @@ class Scope {
   outstanding(lane: string): number {
     let count = 0;
     for (const pending of this.pending.values())
-      if (mainLaneOf(pending.lane) === lane && pending.spec.kind !== 'take') count += 1;
+      if (mainLaneOf(pending.lane) === lane && pending.command.kind !== 'take') count += 1;
     return count;
   }
 
@@ -772,7 +852,7 @@ class Scope {
     const lanes = new Map<string, { waits: number; work: number }>();
     for (const pending of this.pending.values()) {
       const main = mainLaneOf(pending.lane);
-      const kind = pending.spec.kind;
+      const kind = pending.command.kind;
       if (kind === 'take' || kind === 'cancel' || kind === 'answered') continue;
       const lane = lanes.get(main) ?? { waits: 0, work: 0 };
       if (kind === 'call' || kind === 'timer' || !pending.activated) lane.waits += 1;
@@ -846,7 +926,7 @@ class Scope {
           pending.letGo = true;
           try {
             pending.resolve({
-              done: this.settled(pending.spec, key, next),
+              done: this.settled(pending.command, key, next),
               replayed: true,
               ordinal: pending.ordinal,
             });
@@ -916,33 +996,29 @@ class Scope {
 
   /** Runs one command: matched against the history when the history
    * holds it, settled in the world otherwise. */
-  command<Done>(spec: CommandSpec<Done>, mainLane: string): Promise<Settled<Done>> {
-    const lane = spec.site === undefined ? mainLane : softLane(mainLane, 't', spec.site);
-    const ordinal = spec.kind === 'answered' ? 0 : (this.counters.get(lane) ?? 0) + 1;
-    if (spec.kind !== 'answered') this.counters.set(lane, ordinal);
+  command<Done>(asked: JournalCommand<Done>, mainLane: string): Promise<Settled<Done>> {
+    const lane = asked.site === undefined ? mainLane : softLane(mainLane, 't', asked.site);
+    const ordinal = asked.kind === 'answered' ? 0 : (this.counters.get(lane) ?? 0) + 1;
+    if (asked.kind !== 'answered') this.counters.set(lane, ordinal);
     this.created += 1;
     const created = this.created;
-    const key = spec.kind === 'answered' ? answeredKey(mainLane) : laneKey(lane, ordinal);
+    const key = asked.kind === 'answered' ? answeredKey(mainLane) : laneKey(lane, ordinal);
     const slot = this.byOrdinal.get(key);
-    if (slot !== undefined) {
-      this.openCreations.delete(key);
-      try {
-        this.assertMatches(ordinal, slot, spec as unknown as CommandSpec<unknown>);
-      } catch (error) {
-        if (error instanceof Error) {
-          this.diverged = error;
-          this.onDiverge?.(error);
-        }
-        throw error;
-      }
+    // A request of this place that the road closed is a record of the
+    // command asked here, as one that stands open is: another command
+    // asked at its place is a body off its log's path.
+    const closed = slot === undefined ? this.closedRequests.get(key) : undefined;
+    const recorded = slot ?? (closed === undefined ? undefined : { creation: closed.creation });
+    if (recorded !== undefined) {
+      if (slot !== undefined) this.openCreations.delete(key);
+      this.heldTo(ordinal, recorded, asked as unknown as JournalCommand<unknown>);
     }
     return new Promise<Settled<Done>>((resolve, reject) => {
       const pending: Pending = {
         lane,
         created,
         ordinal,
-        spec: spec as unknown as CommandSpec<unknown>,
-        creation: slot?.creation,
+        command: asked as unknown as JournalCommand<unknown>,
         resolve: resolve as (settled: Settled<unknown>) => void,
         reject,
         activated: false,
@@ -951,8 +1027,8 @@ class Scope {
         own: new AbortController(),
       };
       this.pending.set(key, pending);
-      if (slot === undefined && spec.site === undefined) this.mainLive.add(mainLane);
-      if (spec.site !== undefined && slot?.completion !== undefined) {
+      if (slot === undefined && asked.site === undefined) this.mainLive.add(mainLane);
+      if (asked.site !== undefined && slot?.completion !== undefined) {
         // A soft record is its site's own, answered when the code asks
         // for it whatever the stream's order.
         const completion = slot.completion;
@@ -960,7 +1036,7 @@ class Scope {
         this.pending.delete(key);
         this.resumeAt(completion);
         try {
-          resolve({ done: this.settled(spec, key, completion), replayed: true, ordinal });
+          resolve({ done: this.settled(asked, key, completion), replayed: true, ordinal });
         } catch (error) {
           reject(error instanceof Error ? error : new Error(String(error)));
         }
@@ -974,30 +1050,45 @@ class Scope {
         else this.pump();
         return;
       }
-      if (this.isReplaying() && spec.site === undefined) {
+      if (this.isReplaying() && asked.site === undefined) {
         this.deferred.push(pending);
         this.pump();
         return;
       }
-      if (spec.site !== undefined && slot === undefined) this.pump();
+      if (asked.site !== undefined && slot === undefined) this.pump();
       void this.activate(pending, key);
     });
   }
 
-  private assertMatches(ordinal: number, slot: Slot, spec: CommandSpec<unknown>): void {
+  /** Holds a command to the record that stands for its place: another
+   * command asked there is a body off its log's path, which the scope
+   * says and the body ends with. */
+  private heldTo(ordinal: number, recorded: Slot, asked: JournalCommand<unknown>): void {
+    try {
+      this.assertMatches(ordinal, recorded, asked);
+    } catch (error) {
+      if (error instanceof Error) {
+        this.diverged = error;
+        this.onDiverge?.(error);
+      }
+      throw error;
+    }
+  }
+
+  private assertMatches(ordinal: number, slot: Slot, asked: JournalCommand<unknown>): void {
     const recorded = slot.creation ?? slot.completion;
     if (recorded === undefined) return;
     const kind = kindOfEntry(recorded);
     const label = labelOfEntry(recorded);
     if (
-      kind !== spec.kind ||
-      (label !== undefined && spec.label !== undefined && label !== spec.label)
+      kind !== asked.kind ||
+      (label !== undefined && asked.label !== undefined && label !== asked.label)
     ) {
       throw new CernantoError({
         kind: 'terminal',
         message:
-          `journal mismatch on replay: the code's operation ${String(ordinal)} is ${spec.kind}` +
-          `${spec.label === undefined ? '' : ` "${spec.label}"`} but the journal recorded ${kind}` +
+          `journal mismatch on replay: the code's operation ${String(ordinal)} is ${asked.kind}` +
+          `${asked.label === undefined ? '' : ` "${asked.label}"`} but the journal recorded ${kind}` +
           `${label === undefined ? '' : ` "${label}"`}. The code took a different path on replay than it took live; ` +
           'the usual causes: unseeded randomness, machine-varying reads inside a granted package, ' +
           'nondeterministic command output, or live values crossing awaits',
@@ -1048,7 +1139,7 @@ class Scope {
           pending.letGo = true;
           try {
             pending.resolve({
-              done: this.settled(pending.spec, key, next),
+              done: this.settled(pending.command, key, next),
               replayed: true,
               ordinal: pending.ordinal,
             });
@@ -1090,9 +1181,12 @@ class Scope {
   private async activate(pending: Pending, key: string): Promise<void> {
     if (pending.activated) return;
     pending.activated = true;
-    const { spec, ordinal } = pending;
+    const { command, ordinal } = pending;
     const ended = (): boolean =>
-      pending.letGo === true || pending.attempt !== this.attempt || pending.signal.aborted;
+      pending.letGo === true ||
+      pending.attempt !== this.attempt ||
+      pending.signal.aborted ||
+      command.ends?.aborted === true;
     const settle = (): void => {
       if (this.pending.get(key) === pending) this.pending.delete(key);
     };
@@ -1102,7 +1196,11 @@ class Scope {
         pending.reject(attemptEnded());
         return;
       }
-      let creation = pending.creation;
+      // The creation that stands for the command now, as the log
+      // holds it: a record may have closed the request the command was
+      // asked over while the command waited its turn behind the
+      // history, and a request that was closed is posted by nobody.
+      let creation = this.byOrdinal.get(key)?.creation;
       const recordedMeanwhile = (): Entry | undefined => this.byOrdinal.get(key)?.completion;
       // A command past the body's own recorded answer: one the history
       // holds open (its creation there, no completion), or one the
@@ -1112,7 +1210,7 @@ class Scope {
       // answer rather than run on into the world; nothing of the command
       // is written.
       const lane = mainLaneOf(pending.lane);
-      if (lane !== ROOT_LANE && spec.kind !== 'answered' && spec.kind !== 'take') {
+      if (lane !== ROOT_LANE && command.kind !== 'answered' && command.kind !== 'take') {
         const answer = this.byOrdinal.get(answeredKey(lane))?.completion;
         if (
           answer !== undefined &&
@@ -1130,8 +1228,8 @@ class Scope {
         settle();
         this.lastResumeAt = wallNowMs();
         try {
-          const settled = this.settled(spec, key, stood);
-          spec.recorded?.(stood);
+          const settled = this.settled(command, key, stood);
+          command.recorded?.(stood);
           pending.resolve({ done: settled, replayed: false, ordinal });
         } catch (settled) {
           pending.reject(settled instanceof Error ? settled : new Error(String(settled)));
@@ -1152,21 +1250,49 @@ class Scope {
           return;
         }
         if (
-          spec.failure !== undefined &&
+          command.failure !== undefined &&
           !ended() &&
           !pending.own.signal.aborted &&
           !repeatsAttempt(error) &&
           !(error instanceof CernantoError && error.details?.['fenced'] === true)
         ) {
-          const record = spec.failure(error, ordinal, creation);
+          const record = command.failure(error, ordinal, creation);
           if (record !== undefined) {
-            try {
-              const completion = await this.journal.append(() => {
+            const kept = (made: LogRecord): Promise<Entry> =>
+              this.journal.append(() => {
                 const stood = recordedMeanwhile();
                 if (stood !== undefined) throw new RecordStands(stood);
-                return record;
+                if (ended()) throw attemptEnded();
+                return made;
               });
-              spec.recorded?.(completion);
+            try {
+              let completion: Entry;
+              try {
+                completion = await kept(record);
+              } catch (recording) {
+                // A FAILURE FOR GOOD IS ALWAYS WRITTEN: one no row can
+                // carry whole (what it holds cannot be written) is kept
+                // in its words alone, so its place holds a record and a
+                // replay meets the failure there. A log that took no
+                // write is another matter, and ends the attempt.
+                const lost =
+                  recording instanceof RecordStands ||
+                  ended() ||
+                  (recording instanceof CernantoError && recording.details?.['fenced'] === true);
+                const plain = lost
+                  ? undefined
+                  : command.failure(
+                      new CernantoError({
+                        kind: 'terminal',
+                        message: `${errorWords(error)}; what the failure carried could not be written (${errorWords(recording)})`,
+                      }),
+                      ordinal,
+                      creation,
+                    );
+                if (plain === undefined) throw recording;
+                completion = await kept(plain);
+              }
+              command.recorded?.(completion);
             } catch (recording) {
               // A completion landed meanwhile (another life's, taken in
               // at a resume while this append waited behind the gate):
@@ -1185,91 +1311,153 @@ class Scope {
         settle();
         pending.reject(error);
       };
-      if (creation === undefined && spec.creation !== undefined) {
-        let record: LogRecord | undefined;
+      /** Whether a record closed the command's request with a word the
+       * command asks again for: its run is over, and the command makes
+       * its request anew at its place, a request the first life made
+       * there meanwhile standing for it. */
+      const asksAgain = (): boolean => {
+        if (pending.again !== true) return false;
+        pending.again = false;
+        if (ended() || recordedMeanwhile() !== undefined) return false;
+        pending.own = new AbortController();
+        creation = this.byOrdinal.get(key)?.creation;
+        return true;
+      };
+      /** Whether a word that closed a request of this place was heard
+       * and not yet answered: read anew each time, since a record lands
+       * while a making or a run is out. */
+      const heardAgain = (): boolean => pending.again === true;
+      for (;;) {
+        if (creation === undefined && command.creation !== undefined) {
+          // A word that closed a request of this place was heard while
+          // the command made its own: that making is over, and the next
+          // begins under a signal of its own.
+          if (heardAgain()) {
+            pending.again = false;
+            pending.own = new AbortController();
+          }
+          let record: LogRecord | undefined;
+          // What the log holds of this place when the making begins: the
+          // request is made from it, and it is read again where the
+          // making ends, since a tail taken in at a resume may bring a
+          // first life's request, and the word that closed it, meanwhile.
+          const from = this.closedRequests.get(key);
+          // Whenever it came, at the asking or taken in since: a closed
+          // request is a record of the command asked at its place.
+          if (from !== undefined) this.heldTo(ordinal, { creation: from.creation }, command);
+          try {
+            record = await command.creation(ordinal, from, pending.own.signal);
+          } catch (error) {
+            // The making failed (a call's destination could not be
+            // chosen). A creation standing for the ordinal meanwhile (the
+            // first life's, taken in at a resume while this one chose) is
+            // the command's, which goes on from it; a closed request that
+            // came meanwhile has the making begin anew, from it; else the
+            // failure is the command's own.
+            const standing = this.byOrdinal.get(key)?.creation;
+            if (
+              standing === undefined &&
+              !ended() &&
+              (heardAgain() || this.closedRequests.get(key) !== from)
+            )
+              continue;
+            if (standing === undefined || ended()) {
+              await fails(error);
+              return;
+            }
+            creation = standing;
+          }
+          if (record !== undefined) {
+            // The attempt may have ended while its record was made (the
+            // destination chosen): read again before the append and in the
+            // chain's own turn, so an abandoned attempt writes no request
+            // beside its retry's, which the resend would post as a second
+            // ask of the same call.
+            if (ended()) {
+              settle();
+              pending.reject(attemptEnded());
+              return;
+            }
+            const made = record;
+            try {
+              creation = await this.journal.append(() => {
+                if (ended()) throw attemptEnded();
+                // A creation standing for the ordinal (the retry's, or the
+                // first life's taken in at a resume while this one waited
+                // behind the gate): the command goes on from it.
+                const standing = this.byOrdinal.get(key)?.creation;
+                if (standing !== undefined) throw new RecordStands(standing);
+                if (this.closedRequests.get(key) !== from) throw new MadeFromAnother();
+                return made;
+              });
+            } catch (error) {
+              if (error instanceof RecordStands) creation = error.entry;
+              else if (error instanceof MadeFromAnother) continue;
+              else {
+                // A request no row can carry (what it is asked with
+                // cannot be written) is the command's failure for good,
+                // as the making's own is: kept as its completion.
+                await fails(error);
+                return;
+              }
+            }
+            if (ended()) {
+              settle();
+              pending.reject(attemptEnded());
+              return;
+            }
+          }
+        }
+        let done: unknown;
         try {
-          record = await spec.creation(ordinal);
+          done = await command.run(creation, AbortSignal.any([pending.signal, pending.own.signal]));
         } catch (error) {
-          // The making failed (a call's destination could not be
-          // chosen). A creation standing for the ordinal meanwhile (the
-          // first life's, taken in at a resume while this one chose) is
-          // the command's, which goes on from it; else the failure is
-          // the command's own.
-          const standing = this.byOrdinal.get(key)?.creation;
-          if (standing === undefined || ended()) {
-            await fails(error);
-            return;
-          }
-          creation = standing;
+          if (asksAgain()) continue;
+          await fails(error);
+          return;
         }
-        if (record !== undefined) {
-          // The attempt may have ended while its record was made (the
-          // destination chosen): read again before the append and in the
-          // chain's own turn, so an abandoned attempt writes no request
-          // beside its retry's, which the resend would post as a second
-          // ask of the same call.
-          if (ended()) {
-            settle();
-            pending.reject(attemptEnded());
-            return;
-          }
-          const made = record;
+        if (ended()) {
+          settle();
+          pending.reject(attemptEnded());
+          return;
+        }
+        if (asksAgain()) continue;
+        let completion = recordedMeanwhile();
+        if (completion === undefined) {
           try {
-            creation = await this.journal.append(() => {
-              if (ended()) throw attemptEnded();
-              // A creation standing for the ordinal (the retry's, or the
-              // first life's taken in at a resume while this one waited
-              // behind the gate): the command goes on from it.
-              const standing = this.byOrdinal.get(key)?.creation;
-              if (standing !== undefined) throw new RecordStands(standing);
-              return made;
-            });
+            const record = command.completion(done, ordinal, creation);
+            if (record !== undefined) {
+              // Read again in the chain's own turn, past the gate a pause
+              // held this append behind: the first life's completion,
+              // taken in at the resume, stands in its place.
+              completion = await this.journal.append(() => {
+                const stood = recordedMeanwhile();
+                if (stood !== undefined) throw new RecordStands(stood);
+                // The body's end is read in the write's own turn, behind
+                // whatever the write waited for: an ended body's record
+                // is never written, the answer it holds no more than
+                // the request it would send.
+                if (ended()) throw attemptEnded();
+                return record;
+              });
+            }
           } catch (error) {
-            if (!(error instanceof RecordStands)) throw error;
-            creation = error.entry;
-          }
-          if (ended()) {
-            settle();
-            pending.reject(attemptEnded());
-            return;
+            if (error instanceof RecordStands) completion = error.entry;
+            else {
+              // An answer no row can carry is the command's failure
+              // for good: kept as its completion, so a replay meets the
+              // failure where it stood and runs the command no more.
+              await fails(error);
+              return;
+            }
           }
         }
-      }
-      let done: unknown;
-      try {
-        done = await spec.run(creation, AbortSignal.any([pending.signal, pending.own.signal]));
-      } catch (error) {
-        await fails(error);
-        return;
-      }
-      if (ended()) {
+        if (completion !== undefined) command.recorded?.(completion);
         settle();
-        pending.reject(attemptEnded());
+        this.lastResumeAt = wallNowMs();
+        pending.resolve({ done, replayed: false, ordinal });
         return;
       }
-      let completion = recordedMeanwhile();
-      if (completion === undefined) {
-        const record = spec.completion(done, ordinal, creation);
-        if (record !== undefined) {
-          try {
-            // Read again in the chain's own turn, past the gate a pause
-            // held this append behind: the first life's completion,
-            // taken in at the resume, stands in its place.
-            completion = await this.journal.append(() => {
-              const stood = recordedMeanwhile();
-              if (stood !== undefined) throw new RecordStands(stood);
-              return record;
-            });
-          } catch (error) {
-            if (!(error instanceof RecordStands)) throw error;
-            completion = error.entry;
-          }
-        }
-      }
-      if (completion !== undefined) spec.recorded?.(completion);
-      settle();
-      this.lastResumeAt = wallNowMs();
-      pending.resolve({ done, replayed: false, ordinal });
     } catch (error) {
       settle();
       pending.reject(error);
@@ -1341,7 +1529,7 @@ function kindOfEntry(entry: Entry): string {
 }
 
 function labelOfEntry(entry: Entry): string | undefined {
-  if (entry.type === 'request sent') return `${entry.data.to.service}/${entry.data.handler}`;
+  if (entry.type === 'request sent') return `${entry.data.to.service}/${entry.data.function}`;
   if (entry.type === 'observed' && entry.data.kind === 'lane')
     return typeof entry.data.ask === 'string' ? entry.data.ask : undefined;
   return undefined;
@@ -1398,9 +1586,9 @@ export class Journal {
    * response await one write, so the log holds one completion of the
    * command, which a replay then meets once. */
   private readonly acking = new Map<string, Promise<Entry | undefined>>();
-  /** The substrate the journal writes through: the process's own, or
+  /** The store the journal writes through: the process's own, or
    * one handed for a resume with every other reach held. */
-  private handles: Substrate | undefined;
+  private handles: Store | undefined;
   /** Who hears a body's answer met in the history while the body runs. */
   onAnsweredInHistory: AnsweredInHistory | undefined;
   /** Asked when a replayed body reaches a command the log holds open
@@ -1435,7 +1623,7 @@ export class Journal {
       launch?: number | undefined;
     },
   ): Promise<Journal> {
-    const handles = await substrate();
+    const handles = await planeStore();
     const logs = handles.logsOf(options.life);
     const launch = options.launch ?? (await logs.issue(log));
     let head: LogHead;
@@ -1460,7 +1648,7 @@ export class Journal {
     return () => `${String(this.launch)}.${String(count)}`;
   }
 
-  private async load(handles: Substrate): Promise<void> {
+  private async load(handles: Store): Promise<void> {
     const read = await handles.logsOf(this.life).read(this.log, 0);
     if (read.head !== undefined) this.head = read.head;
     this.entries.length = 0;
@@ -1473,7 +1661,7 @@ export class Journal {
    * gained past what this process knows taken in (a restored life
    * reads what the first life wrote after the freeze). Answers how
    * many came in. */
-  async takeInTail(handles: Substrate): Promise<number> {
+  async takeInTail(handles: Store): Promise<number> {
     const read = await handles.logsOf(this.life).read(this.log, this.last + 1);
     if (read.head !== undefined) this.head = read.head;
     let taken = 0;
@@ -1508,7 +1696,7 @@ export class Journal {
 
   /** Takes the head anew under a new grant: a restored life's own.
    * Refused, fenced, when the grant cannot take it. */
-  async reown(handles: Substrate, attempt: string, launch: number): Promise<void> {
+  async reown(handles: Store, attempt: string, launch: number): Promise<void> {
     try {
       this.head = await handles.logsOf(this.life).own(this.log, attempt, launch);
     } catch (error) {
@@ -1687,7 +1875,7 @@ export class Journal {
    * the gate a pause holds. Answers the mark's position. A task's
    * logical mark is declined, in the chain's own turn, while a body is
    * active: a take that landed since the look would stand below the
-   * mark with no image to continue it, and the next life would read
+   * mark with no snapshot to continue it, and the next life would read
    * its history as lost. */
   async mark(options: { unlessBodiesActive?: boolean } = {}): Promise<number> {
     const entry = await this.append(
@@ -1703,10 +1891,10 @@ export class Journal {
     return entry.seq;
   }
 
-  /** The done: the image named (none for a logical mark), and the log
+  /** The done: the snapshot named (none for a logical mark), and the log
    * truncated below the mark. A done already written for the mark is
    * written no second time. */
-  async done(markSeq: number, image: string | undefined): Promise<void> {
+  async done(markSeq: number, snapshot: string | undefined): Promise<void> {
     // The mark must be one the log holds; a mark this done or a newer
     // one completed already is completed no second time.
     if (!this.state.marks.has(markSeq)) return;
@@ -1719,7 +1907,11 @@ export class Journal {
       await this.append(
         {
           type: 'checkpoint done',
-          data: { at: wallNowMs(), mark: markSeq, ...(image === undefined ? {} : { image }) },
+          data: {
+            at: wallNowMs(),
+            mark: markSeq,
+            ...(snapshot === undefined ? {} : { snapshot }),
+          },
         },
         { through: true },
       );
@@ -1728,7 +1920,7 @@ export class Journal {
     // done completed leave, and only when the recovery reads that mark's
     // open state in their place.
     if (this.state.boundary?.seq !== markSeq) return;
-    const handles = this.handles ?? (await substrate());
+    const handles = this.handles ?? (await planeStore());
     await handles.logsOf(this.life).truncate(this.log, this.attempt, markSeq);
     this.head.floor = markSeq;
     // The rows below the mark leave the store, and the memory keeps of
@@ -1763,7 +1955,7 @@ export class Journal {
   // --- The gate --------------------------------------------------------
 
   /** Holds every append not yet handed to the store behind the gate: a
-   * pause raises it before it lets the substrate go. */
+   * pause raises it before it lets the store go. */
   holdWrites(): void {
     if (this.gate !== undefined) return;
     this.gate = new Promise<void>((resolve) => {
@@ -1806,7 +1998,7 @@ export class Journal {
 
   /** Writes through the handles given from here (a resume's), or the
    * process's own when none. */
-  useHandles(handles: Substrate | undefined): void {
+  useHandles(handles: Store | undefined): void {
     this.handles = handles;
   }
 
@@ -1843,7 +2035,7 @@ export class Journal {
       throw journalEnded(this.log, this.endedBy ?? 'the journal ended before this append');
     this.writing += 1;
     try {
-      const handles = this.handles ?? (await substrate());
+      const handles = this.handles ?? (await planeStore());
       return await this.write(handles.logsOf(this.life), record);
     } finally {
       this.writing -= 1;
@@ -1900,7 +2092,7 @@ export class Journal {
           if (found !== undefined && found.type === row.type && found.text === row.text) break;
           throw this.noteUnsure(error.message);
         }
-        if (!substrateTrouble(error) || wallElapsedMs() - asked >= unconfirmedPatienceMs()) {
+        if (!storeTrouble(error) || wallElapsedMs() - asked >= unconfirmedPatienceMs()) {
           throw this.noteUnsure(error instanceof Error ? error.message : String(error));
         }
         await sleepMs(Math.min(200 * tries, 2000));
@@ -1931,7 +2123,7 @@ export class Journal {
   private noteUnsure(cause: string): CernantoError {
     if (this.unsure === undefined) {
       this.unsure = cause;
-      unsureHandler?.(this.log, cause);
+      unsureListener?.(this.log, cause);
     }
     return unconfirmed(this.log, this.unsure);
   }
@@ -1971,7 +2163,7 @@ function laneOfBody(entry: Entry): string | undefined {
   }
 }
 
-/** A write of unknown outcome: the substrate never said whether it took
+/** A write of unknown outcome: the store never said whether it took
  * the record. The journal that asked stops, and the log is read again
  * by whoever holds it next. */
 /** Whether a failure is a write the log did not confirm: the record

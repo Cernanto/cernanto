@@ -4,11 +4,11 @@ A plane is the running system: one laptop, or one or more Linux servers. On a
 laptop `cernanto dev` is the whole of it. This page is the servers: one machine
 first, more as capacity asks, each running the Cernanto host, `cernanto-host`
 (the host job `cernanto/host`, which does the plane's work on the machine, run
-by the release's block), over one store the servers share. The hosts cooperate over the
+by the release's `cernanto-agent`), over one store the servers share. The hosts cooperate over the
 plane's records in that store: the controller writes what each agent is to run
 and places every copy on a host, the host job on each host starts and stops the
 copies placed on it, and a dead server's agents come back on another from their
-journals and, on Linux, from their checkpoint images, which the host job on each
+journals and, on Linux, from their snapshots, which the host job on each
 server takes and restores. The same software runs on a laptop and on the
 servers, under the same license, free for production use at any size on your
 own machines; what this page adds is the procedure, which is the operator's own
@@ -19,7 +19,7 @@ hostname, a store it can reach, and a private address the servers reach one
 another at. The store has two implementors today: the files and SQLite of one
 machine (a laptop, or a single server with the store on its own disk), and
 DynamoDB with S3 on AWS, where the plane's records and journals live in
-one table and its packages, payloads and images in one bucket, both across
+one table and its packages, payloads and snapshots in one bucket, both across
 three zones by the store's own nature; a server reaches them through its
 instance role, and no credential of the plane's reaches any process.
 
@@ -53,16 +53,16 @@ instance role, and no credential of the plane's reaches any process.
 
 Each server: a supported Linux (the servers we prove on run Debian 13, whose
 repository ships CRIU 4.1.1; Ubuntu 24.04 and Amazon Linux 2023 run the plane
-too, with checkpoints off because their CRIU is 3.17), x86_64 or arm64, with:
+too, with snapshots off because their CRIU is 3.17), x86_64 or arm64, with:
 
 - Node.js 26 or later with npm, to install a release with; the plane itself
   runs on the release's own Node, which the install lays (below).
 - The tools the host job uses: `nftables` (the port forwarding and the host's
-  own wall), `util-linux` (`unshare`, `setpriv`, `mount`: the agents'
+  own firewall table), `util-linux` (`unshare`, `setpriv`, `mount`: the agents'
   namespaces and the drop to their user), `procps` (the measurements and
   `kill`), `tar`, `gzip`, `libatomic1` on Debian and Ubuntu (`libatomic` on
   Fedora and Amazon Linux), and `criu` 3.18 or newer
-  where the distribution ships one (checkpoints stay off without it, and the
+  where the distribution ships one (snapshots stay off without it, and the
   host says so in its heartbeat).
 - The store: a DynamoDB table and an S3 bucket as above, and an instance role
   that may use them (the policy is a dozen actions on the two resources).
@@ -94,12 +94,12 @@ chown -R cernanto:cernanto /var/lib/cernanto/agents
 ```
 
 Every agent process runs as `cernanto`, one fixed uid on every server, which a
-checkpoint image records and a restore needs. The data folder,
+snapshot records and a restore needs. The data folder,
 `/var/lib/cernanto`, is the host job's home and root's alone: the release's
 host job runs there with the launcher's privileges and keeps its own folders,
-the plane's secrets and the images it takes. One folder inside it,
+the plane's secrets and the snapshots it takes. One folder inside it,
 `/var/lib/cernanto/agents`, is the agents' user's, the plane's root: the
-generations' folders of every other agent and their closure store. Nothing an
+versions' folders of every other agent and their closure store. Nothing an
 agent can write is run or trusted by root.
 
 ## The machine file
@@ -111,7 +111,7 @@ copies' call servers bind; the file carries these two facts and nothing else:
 
 ```sh
 cat > /etc/cernanto/machine.json <<EOF
-{ "substrate": "dynamodb://us-east-1/cernanto-plane-prod?bucket=cernanto-plane-prod-123456789012", "address": "$(hostname -I | awk '{ print $1 }')" }
+{ "store": "dynamodb://us-east-1/cernanto-plane-prod?bucket=cernanto-plane-prod-123456789012", "address": "$(hostname -I | awk '{ print $1 }')" }
 EOF
 ```
 
@@ -126,7 +126,7 @@ store here.
 
 A release is the runtime and the platform's packages at one version. It is
 laid under `/opt/cernanto/releases/<version>`, never under a `current` link: a
-generation keeps the release it was born with, and a restore maps the same
+version of an agent keeps the release it was born with, and a restore maps the same
 binaries by path.
 
 The runtime and the cli are two packages on npm, and the platform's agents
@@ -187,17 +187,17 @@ holds the other store's packages: run `install-release` again, which pulls the
 ones that fit, before the host starts. A plane that finds one installed for
 another store says so in words at its first call and binds nothing.
 
-## The image key
+## The snapshot key
 
-A copy's checkpoint image is signed with the plane's image key, one secret
-every server shares: the file `/etc/cernanto/image.key`, root's alone. A
-privileged host without it refuses every dump and restore by name (`no image
-key at /etc/cernanto/image.key`) and keeps the journals alone. Make the key
+A copy's snapshot is signed with the plane's snapshot key, one secret
+every server shares: the file `/etc/cernanto/snapshot.key`, root's alone. A
+privileged host without it refuses every snapshot and restore by name (`no snapshot
+key at /etc/cernanto/snapshot.key`) and keeps the journals alone. Make the key
 once, on the first server, and lay the same file on every server after it:
 
 ```sh
-head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > /etc/cernanto/image.key
-chmod 600 /etc/cernanto/image.key
+head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > /etc/cernanto/snapshot.key
+chmod 600 /etc/cernanto/snapshot.key
 ```
 
 ## The kernel's settings
@@ -212,7 +212,7 @@ EOF
 sysctl --system
 ```
 
-io_uring off, since Node's event loop opens rings CRIU cannot dump; IP
+io_uring off, since Node's event loop opens rings CRIU cannot save; IP
 forwarding on, since the kernel forwards a listener's connections to the
 holder; the plane's call ports reserved, so the system never hands one of them
 to an outbound connection as its source.
@@ -279,37 +279,37 @@ systemctl daemon-reload && systemctl enable --now cernanto-host
 The lease on a copy is thirty seconds, the plane measures each copy's memory and
 never limits it (the figure is the copy's own process as it counts itself; what a
 copy starts, a coding tool's session during a compile among it, is in no count),
-and the checkpoints and the forwarding follow CRIU's and nftables'
+and the snapshots and the forwarding follow CRIU's and nftables'
 presence; services stay resident until the operator lets them park
 (`cernanto config cernanto/controller/reconcile park-services=true`, and the
 autoscaler's `cernanto/controller/autoscaler/park-services` with it), and every copy with a
-journal (a service, a task's long call, a worker's run) bounds it by images
-of its own process where CRIU is (`cernanto/host/images`, on where CRIU is): at
+journal (a service, a task's long call, a worker's run) bounds it by snapshots
+of its own process where CRIU is (`cernanto/host/snapshots`, on where CRIU is): at
 a hundred entries once the copy is at rest, at five hundred whatever it does,
-the copy asks the host job for its image and cuts its journal behind it, and
-a copy with an image is restored from it wherever its process is found gone.
-The host is the release's block, `cernanto-agent`, the one command that
-materializes a package and runs it, running the host job, `cernanto/host`, the
+the copy asks the host job for its snapshot and cuts its journal behind it, and
+a copy with a snapshot is restored from it wherever its process is found gone.
+The host is the release's `cernanto-agent`, the one command that
+makes a package ready and runs it, running the host job, `cernanto/host`, the
 release's own package of that name, with its privileges kept on every server.
 The host job does the plane's work on the machine: it beats the host's heartbeat,
 starts every copy the plane places on the server by the same command (the
 controller's among them, at a fresh plane) and stops it by a word on its record,
-dumps a service's process into its checkpoint image with CRIU, restores one from
-its image, and applies the firewall table, the forwarding and the wall together,
+takes a snapshot of a service's process with CRIU, restores one from
+its snapshot, and applies the firewall table and the forwarding together,
 each asked by the plane's controller of the copy on that very server. The host
 runs as root, as every program that runs other users' processes does; every
 agent process but the host job runs as `cernanto` with no capability, a service
 in a pid and mount namespace of its own where CRIU is. The unit's stop says one
 word on the plane (`cernanto-host --stop`): the host job stops every copy on the
-host in order, the platform's own agents last and the package warehouse the very last, so
+host in order, the platform's agents last and the packages agent the very last, so
 each serves the ones leaving before it; it ends what is still there when the
 grace is over, and exits as soon as nothing is left. A host that crashes comes
 back by its unit, which the journal records.
 
 ## The first start
 
-At a fresh plane the first host's host job writes the orders and its own records of
-the platform's first processes (the warehouse, the configuration, the trace
+At a fresh plane the first host's host job writes what is to run and its own records of
+the platform's first processes (the packages agent, the configuration, the trace
 agent, the controller), and starts them; the controller places the gateway;
 once the gateway answers, the controller puts the release's packages onto the
 plane, with no compile. A cold start takes a minute or two. The host job writes no
@@ -331,11 +331,11 @@ printed:
 ```sh
 cernanto login https://plane.example.com --token <the operator token> --name prod
 cernanto ls
-cernanto call cernanto/controller nodes                   # the hosts and their pressure
+cernanto call cernanto/controller/execution hosts --in cernanto/controller   # the hosts and their pressure
 ```
 
 The plane is up when `cernanto ls` lists the platform's agents ready and the
-nodes answer shows every host live. Bind the plane's coding assistant (below), and deploy
+hosts answer shows every host live. Bind the plane's coding assistant (below), and deploy
 your agents with `cernanto deploy` from their workspace.
 
 ## The engines and their keys
@@ -349,25 +349,25 @@ a write echoes the key alone. The verb takes the agent first, then a name
 to read it or `name=value` to write it, and `name=null` removes it.
 
 ```sh
-cernanto config cernanto/harness/codex api-key=<api key>         # or cernanto/harness/claude-code
-cernanto config cernanto/harness/codex mode=api-key              # plan is a laptop's mode
-cernanto config cernanto/harness default=cernanto/harness/codex  # the coding assistant: compiles, and every judgment by default
+cernanto config cernanto/assistant/codex api-key=<api key>            # or cernanto/assistant/claude-code
+cernanto config cernanto/assistant/codex mode=api-key                 # plan is a laptop's mode
+cernanto config cernanto/assistant default=cernanto/assistant/codex   # the coding assistant: compiles, and every judgment by default
 
-cernanto config cernanto/llm-prompt/openai token=<api key>       # values and decisions on an OpenAI-compatible endpoint instead
+cernanto config cernanto/llm-prompt/openai token=<api key>            # values and decisions on an OpenAI-compatible endpoint instead
 cernanto config cernanto/llm-prompt/openai endpoint=<chat-completions url>
 cernanto config cernanto/llm-prompt/openai model=<model>
 cernanto config cernanto/llm-prompt default=cernanto/llm-prompt/openai
 
-cernanto config cernanto/decision/jev token=<api key>            # decisions on Jev instead
+cernanto config cernanto/decision/jev token=<api key>                 # decisions on Jev instead
 cernanto config cernanto/decision default=cernanto/decision/jev
 
-cernanto config cernanto/harness                                 # an interface's default beside its settings
-cernanto config                                                  # every agent's settings on the plane
+cernanto config cernanto/assistant                                    # an interface's default beside its settings
+cernanto config                                                       # every agent's settings on the plane
 ```
 
 The host job writes the prompt and decision defaults at a fresh plane's start,
-`cernanto/llm-prompt/harness` and `cernanto/decision/llm`, so a plane with a
-coding assistant bound answers every judgment on it. `cernanto/harness` is the
+`cernanto/llm-prompt/assistant` and `cernanto/decision/llm`, so a plane with a
+coding assistant bound answers every judgment on it. `cernanto/assistant` is the
 setting's name for the coding assistant, and that binding is yours to set.
 A binding takes effect on the next call, with no restart, and a call of the
 interface by its id (`cernanto call cernanto/decision decideIf ...`) goes to its
@@ -383,26 +383,26 @@ and the cli looks for a plane on its own machine there.
 
 - **A server dies**: within a lease its heartbeat lapses, the controller's next
   pass places its copies on the other servers, and the agents come back from
-  their journals, or from their checkpoint images where the host job took them,
+  their journals, or from their snapshots where the host job took them,
   with their memory. A plane of one server is down until the server is back or
   replaced; the store, in three zones, loses nothing.
 - **An agent's fixed port**: one agent across the plane; every server's address
   accepts it and forwards to the holder.
-- **A long-lived service**: its journal is cut behind each image, so its replay
+- **A long-lived service**: its journal is cut behind each snapshot, so its replay
   at a restore is bounded. Without CRIU it replays its whole journal, correct and
   slower.
-- **The plane's own traces**: the plane's own agents, the ones its release
+- **The platform's own traces**: the platform's agents, the ones a release
   installs (the gateway, the controller, the trace agent and the rest), store
   nothing of their calls unless you set them, so the store holds your agents'
-  traces and not the plane's. Their call totals in `cernanto ls` count all the same. To
+  traces and not the platform's. Their call totals in `cernanto ls` count all the same. To
   read what one of them does, turn it on,
   `cernanto traces cernanto/controller on`, and off again after: each change
   starts that agent again as a new version, and what it stores is what it does
   from then on. The compiler and the model agents (`cernanto/compile`,
   `cernanto/llm` and the ones under `cernanto/decision/`) are on from the
   start, since a deploy's progress and a judgment's model and cost are read
-  from their records. After an upgrade from a release before this, the plane's
-  own agents go off as the upgrade rolls them.
+  from their records. After an upgrade from a release before this, the
+  platform's agents go off as the upgrade rolls them.
 
 ## Upgrading
 
@@ -411,33 +411,33 @@ and the `install-release` of the new version, under its own folders), then
 name it to the plane:
 
 ```sh
-cernanto cluster upgrade <version>
+cernanto cluster upgrade <release>
 ```
 
 Each host, one at a time by a token, drains and ends; its unit starts the
-launcher, which runs the highest version installed under the releases folder,
-so a word naming a lower version is refused by every host. A generation keeps the
-release it was born with, so a service's checkpoint images restore on the
-binaries they were taken under, and a new generation takes the new release.
-Nothing rolls to the new version while a host still runs the one before, so a
+launcher, which runs the highest release installed under the releases folder,
+so a word naming a lower release is refused by every host. A version of an agent keeps the
+release it was born with, so a service's snapshots restore on the
+binaries they were taken under, and a new version takes the new release.
+Nothing rolls to the new release while a host still runs the one before, so a
 host draining for its turn keeps the room the others need: once every host runs
-the new version, the controller lands the release's packages and the platform's
-generations roll to it; when the packages bring a new controller, that
+the new release, the controller lands the release's packages and the platform's
+agents roll to it; when the packages bring a new controller, that
 controller lands them once more before the release counts as landed, so a
 release is always landed by its own rules.
 `cernanto cluster drain <host>` drains one host for the others to take its
 copies, before you take the machine down.
 
 **After an upgrade, deploy again the agents that reach a secured API or a
-remote MCP server.** Such an agent keeps the release its generation was born
-with, and it gains what the new release changed for it when a generation of it
+remote MCP server.** Such an agent keeps the release its version was born
+with, and it gains what the new release changed for it when a version of it
 is born under that release: at its next deploy that changes its package, or
-when it is deleted and deployed again. A connector taken from the registry at
+when it is deleted and deployed again. An agent taken from the registry at
 the new version is a new package, so getting it and deploying it is enough.
 A call that reached a secured operation comes back from its journal when its
-copy died past that operation. A call an older generation took under a release
+copy died past that operation. A call an older version took under a release
 that recorded a secured operation in another order is ended when the new
-generation meets it, and says so in its answer: ask it again.
+version meets it, and says so in its answer: ask it again.
 
 ## Installing again over a previous plane
 
@@ -448,9 +448,9 @@ read the old records as its own and never serve.
 
 ## The same, automated
 
-Nobody installs a fleet by hand twice. The steps above are what a configuration
+Nobody installs a plane's servers by hand twice. The steps above are what a configuration
 management role or a first-boot script performs per server: the packages, the
-launcher with its chooser, the image key, the machine file, the sysctl, the
+launcher with its chooser, the snapshot key, the machine file, the sysctl, the
 unit. Our own automation for one cloud is ours and not
 published; a reference role is a later deliverable, driven by the operators who
 ask for it.

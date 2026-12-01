@@ -1,7 +1,7 @@
 # Workflows
 
 Business processes to copy and adapt, one folder each, self-contained:
-the spec named for the desk, its own files in the folder of the same
+the source named for the desk, its own files in the folder of the same
 name (a lookup table, a template, a document, a docs folder), its
 README with the walkthrough and the diff to its real form, and its
 package under `.cern/`. Every desk's local form runs on the sandbox
@@ -20,7 +20,7 @@ with no account.
 | `examples/workflows/chat-router/desk`  | worker | follows the help channel and hands every message that counts to the chat router                      | a worker keeping the conversations, the rest stateless                                             |
 | `examples/workflows/mail-router`       | task   | sends each mail of the shared inbox where it belongs: a desk, a mailbox, a person                    | two rules before one judgment; a handler entered by a forward and one called with what it takes    |
 | `examples/workflows/mail-router/desk`  | worker | follows the company's mailbox and hands every mail to the mail router                                | a worker on a mail feed, from the last day on                                                      |
-| `examples/workflows/renewal-desk`      | task   | asks a contract's provider for a renewal quote by mail, counters once, records the outcome           | the conversation an agent starts: send, wait a week, follow up, in the spec and in the code        |
+| `examples/workflows/renewal-desk`      | task   | asks a contract's provider for a renewal quote by mail, counters once, records the outcome           | the conversation an agent starts: send, wait a week, follow up, in the source and in the code      |
 
 The front page is the support follow-up's walkthrough,
 `support-follow-up/README.md`: run it, change a policy sentence, switch

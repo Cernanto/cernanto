@@ -10,12 +10,12 @@ import { test } from 'node:test';
 import { CernantoError, composePackageManifest, writeCernPackage } from '@cernanto/package-format';
 import type { PackageManifest } from '@cernanto/package-format';
 
-import { CODE, CONTRACT, SPEC, TEST } from '../agent-package.fixture.js';
+import { CODE, CONTRACT, SOURCE, TEST } from '../agent-package.fixture.js';
 import { fakeCompileClient, progressOf, responseOf } from './plane.fixture.js';
 import { assertTargetsExist, packWorkspace, planeCompile } from './upload.js';
 import type { CompileClient } from './upload.js';
 
-test('packWorkspace uploads specs relative to the workspace root and skips vendored trees', () => {
+test('packWorkspace uploads sources relative to the workspace root and skips vendored trees', () => {
   const root = mkdtempSync(join(tmpdir(), 'pack-'));
   mkdirSync(join(root, 'ops'), { recursive: true });
   writeFileSync(join(root, 'ops', 'greeter.md'), '# Greeter\n');
@@ -50,7 +50,7 @@ test("packWorkspace carries the marker's folders alone, and never a workspace ne
   assert.deepEqual(Object.keys(packWorkspace(whole)).sort(), ['cernanto.json', 'ops/x.cern.md']);
 });
 
-test('packWorkspace refuses an upload that is clearly not a spec workspace', () => {
+test('packWorkspace refuses an upload that is clearly not a source workspace', () => {
   const root = mkdtempSync(join(tmpdir(), 'pack-big-'));
   writeFileSync(join(root, 'blob.md'), Buffer.alloc(65 * 1024 * 1024));
   assert.throws(() => packWorkspace(root), /exceeds/);
@@ -149,17 +149,17 @@ test("planeCompile ships the tree's packages by digest, names them in the reques
   writeFileSync(join(root, 'ops', 'other.cern.md'), '# Other\n\n\nOther.\n');
   const previous = Buffer.from('the package in the tree');
   writeFileSync(join(root, 'ops', '.cern', 'greeter.cern'), previous);
-  // A package with no spec beside it is an orphan: named and left out.
+  // A package with no source beside it is an orphan: named and left out.
   writeFileSync(join(root, 'ops', '.cern', 'ghost.cern'), Buffer.from("nobody's"));
-  // A file with a suffix of before is no spec: the package beside it
+  // A file with a suffix of before is no source: the package beside it
   // is an orphan like any other, and the file itself goes unmentioned.
   writeFileSync(join(root, 'ops', 'legacy.cerns.md'), '# Legacy\n\n\nKeep.\n');
   writeFileSync(join(root, 'ops', '.cern', 'legacy.cern'), Buffer.from('an old package'));
   const previousDigest = `sha256:${createHash('sha256').update(previous).digest('hex')}`;
   const compiled = Buffer.from('the package the compile composed');
-  const builtDigest = `sha256:${createHash('sha256').update(compiled).digest('hex')}`;
-  const otherBuilt = Buffer.from('another package');
-  const otherDigest = `sha256:${createHash('sha256').update(otherBuilt).digest('hex')}`;
+  const compiledDigest = `sha256:${createHash('sha256').update(compiled).digest('hex')}`;
+  const otherPackage = Buffer.from('another package');
+  const otherDigest = `sha256:${createHash('sha256').update(otherPackage).digest('hex')}`;
   const client = fakeCompileClient({
     callId: 'inv-p',
     stream: [],
@@ -172,7 +172,7 @@ test("planeCompile ships the tree's packages by digest, names them in the reques
           attempts: 1,
           triageCount: 0,
           costUsd: 0,
-          package: builtDigest,
+          package: compiledDigest,
         },
         {
           agentId: 'ops/other',
@@ -194,8 +194,8 @@ test("planeCompile ships the tree's packages by digest, names them in the reques
       ],
     }),
   });
-  client.store.set(builtDigest, compiled);
-  client.store.set(otherDigest, otherBuilt);
+  client.store.set(compiledDigest, compiled);
+  client.store.set(otherDigest, otherPackage);
   const lines: string[] = [];
   const written: { agentId: string; path: string; digest: string }[] = [];
   await planeCompile(client, ['ops/greeter', 'ops/other'], {
@@ -211,22 +211,22 @@ test("planeCompile ships the tree's packages by digest, names them in the reques
   const request = client.submitted[0] as { packages?: Record<string, string> };
   assert.deepEqual(request.packages, { 'ops/greeter': previousDigest });
   assert.deepEqual(lines, [
-    'orphan package ops/.cern/ghost.cern: no spec beside it; remove it or restore the spec\n',
-    'orphan package ops/.cern/legacy.cern: no spec beside it; remove it or restore the spec\n',
+    'orphan package ops/.cern/ghost.cern: no source beside it; remove it or restore the source\n',
+    'orphan package ops/.cern/legacy.cern: no source beside it; remove it or restore the source\n',
   ]);
   // The write-back: the compiled package replaced the tree's, the current
-  // one landed beside its spec, the failed one did not.
+  // one landed beside its source, the failed one did not.
   assert.equal(
     readFileSync(join(root, 'ops', '.cern', 'greeter.cern')).toString(),
     compiled.toString(),
   );
   assert.equal(
     readFileSync(join(root, 'ops', '.cern', 'other.cern')).toString(),
-    otherBuilt.toString(),
+    otherPackage.toString(),
   );
   assert.deepEqual(
     written.map(
-      (entry) => `${entry.agentId} ${entry.digest === builtDigest ? 'compiled' : 'other'}`,
+      (entry) => `${entry.agentId} ${entry.digest === compiledDigest ? 'compiled' : 'other'}`,
     ),
     ['ops/greeter compiled', 'ops/other other'],
   );
@@ -246,7 +246,7 @@ test("planeCompile ships the tree's packages by digest, names them in the reques
           attempts: 0,
           triageCount: 0,
           costUsd: 0,
-          package: builtDigest,
+          package: compiledDigest,
         },
         {
           agentId: 'ops/other',
@@ -259,8 +259,8 @@ test("planeCompile ships the tree's packages by digest, names them in the reques
       ],
     }),
   });
-  again.store.set(builtDigest, compiled);
-  again.store.set(otherDigest, otherBuilt);
+  again.store.set(compiledDigest, compiled);
+  again.store.set(otherDigest, otherPackage);
   again.store.set('sha256:0000', Buffer.from('not what the digest says'));
   const secondWritten: string[] = [];
   const secondLines: string[] = [];
@@ -281,17 +281,17 @@ test("planeCompile ships the tree's packages by digest, names them in the reques
   assert.deepEqual(secondWritten, []);
   assert.equal(
     readFileSync(join(root, 'ops', '.cern', 'other.cern')).toString(),
-    otherBuilt.toString(),
+    otherPackage.toString(),
   );
   assert.ok(secondLines.some((line) => line.startsWith('the package of ops/other did not verify')));
   // Both packages were already in the store: nothing was put again.
   assert.deepEqual((again.submitted[0] as { packages?: Record<string, string> }).packages, {
-    'ops/greeter': builtDigest,
+    'ops/greeter': compiledDigest,
     'ops/other': otherDigest,
   });
 });
 
-test('a dry run writes no package: neither the one its answer names nor the row the plane shipped', async () => {
+test('a dry run writes no package: neither the one its answer names nor the agent the plane shipped', async () => {
   const root = mkdtempSync(join(tmpdir(), 'plane-dry-run-'));
   mkdirSync(join(root, 'ops', '.cern'), { recursive: true });
   writeFileSync(join(root, 'ops', 'greeter.cern.md'), '# Greeter\n\n\nGreet.\n');
@@ -333,16 +333,16 @@ test('a dry run writes no package: neither the one its answer names nor the row 
   assert.deepEqual(readFileSync(join(root, 'ops', '.cern', 'greeter.cern')), previous);
 });
 
-test("a deploy keeps each compiled package beside its spec as its agent lands, before the compile's answer", async () => {
+test("a deploy keeps each compiled package beside its source as its agent lands, before the compile's answer", async () => {
   const root = mkdtempSync(join(tmpdir(), 'plane-landed-'));
   mkdirSync(join(root, 'ops', '.cern'), { recursive: true });
   writeFileSync(join(root, 'ops', 'greeter.cern.md'), '# Greeter\n\n\nGreet.\n');
   writeFileSync(join(root, 'ops', 'other.cern.md'), '# Other\n\n\nOther.\n');
   const compiled = Buffer.from('the package the compile composed');
-  const builtDigest = `sha256:${createHash('sha256').update(compiled).digest('hex')}`;
+  const compiledDigest = `sha256:${createHash('sha256').update(compiled).digest('hex')}`;
   // The narration: the greeter is done and compiled while the compile still
-  // runs (the other agent is still compiling), and its row on the
-  // fleet names the package it shipped.
+  // runs (the other agent is still compiling), and its entry on the
+  // plane names the package it shipped.
   const client = fakeCompileClient({
     callId: 'inv-l',
     stream: [],
@@ -368,12 +368,12 @@ test("a deploy keeps each compiled package beside its spec as its agent lands, b
       ],
     }),
   });
-  client.store.set(builtDigest, compiled);
-  let rowReads = 0;
-  client.rows = () => {
-    rowReads += 1;
+  client.store.set(compiledDigest, compiled);
+  let entryReads = 0;
+  client.entries = () => {
+    entryReads += 1;
     return Promise.resolve([
-      { agentId: 'ops/greeter', artifact: builtDigest, handlers: ['greet'], uses: [] },
+      { agentId: 'ops/greeter', digest: compiledDigest, functions: ['greet'], uses: [] },
     ]);
   };
   const written: { agentId: string; digest: string; atRead: number }[] = [];
@@ -385,12 +385,12 @@ test("a deploy keeps each compiled package beside its spec as its agent lands, b
     onPackageWritten: (entry) =>
       written.push({ agentId: entry.agentId, digest: entry.digest, atRead: client.progressReads }),
   });
-  // Written once, from the row, while the compile was still running.
-  assert.equal(rowReads, 1);
+  // Written once, from the entry, while the compile was still running.
+  assert.equal(entryReads, 1);
   assert.deepEqual(
     written.map(
       (entry) =>
-        `${entry.agentId} ${entry.digest === builtDigest ? 'compiled' : 'other'} at read ${String(entry.atRead)}`,
+        `${entry.agentId} ${entry.digest === compiledDigest ? 'compiled' : 'other'} at read ${String(entry.atRead)}`,
     ),
     ['ops/greeter compiled at read 1'],
   );
@@ -401,8 +401,8 @@ test("a deploy keeps each compiled package beside its spec as its agent lands, b
   assert.ok(!existsSync(join(root, 'ops', '.cern', 'other.cern')));
 });
 
-test('a target with no spec under the workspace root fails before anything is uploaded', async () => {
-  // A typo or a renamed spec fails at once, with where the deploy
+test('a target with no source under the workspace root fails before anything is uploaded', async () => {
+  // A typo or a renamed source fails at once, with where the deploy
   // looked.
   const root = mkdtempSync(join(tmpdir(), 'plane-missing-'));
   mkdirSync(join(root, 'fun'), { recursive: true });
@@ -412,11 +412,11 @@ test('a target with no spec under the workspace root fails before anything is up
   });
   assert.throws(() => {
     assertTargetsExist(root, ['text/word-count']);
-  }, /no spec for "text\/word-count" under .* \(looked for .*text\/word-count\.cern\.md/);
+  }, /no source for "text\/word-count" under .* \(looked for .*text\/word-count\.cern\.md/);
   const client = fakeCompileClient({ callId: 'inv-m', stream: [], doneAfter: 1 });
   await assert.rejects(
     planeCompile(client, ['text/word-count'], { agentsRoot: root, pollMs: 1 }),
-    /no spec for "text\/word-count"/,
+    /no source for "text\/word-count"/,
   );
   assert.equal(client.submitted.length, 0, 'nothing was uploaded');
 });
@@ -437,7 +437,7 @@ test("planeCompile surfaces a failed compile as the document's error", async () 
 });
 
 test('a read the gateway cannot answer for a moment is asked again, within the patience', async () => {
-  // The gateway rolls under its own ship, a substrate hiccups: the
+  // The gateway rolls under its own ship, a store hiccups: the
   // poll asks again instead of failing the deploy; a gateway that stays
   // silent past the patience fails it with the last refusal.
   const root = mkdtempSync(join(tmpdir(), 'plane-refused-'));
@@ -602,19 +602,19 @@ test('a compile the plane stored and the compiler has not taken yet is waited fo
 test('a package answered under other bytes with the same manifest leaves the tree file as it is', async () => {
   const root = mkdtempSync(join(tmpdir(), 'plane-same-content-'));
   mkdirSync(join(root, 'ops', '.cern'), { recursive: true });
-  writeFileSync(join(root, 'ops', 'greeter.cern.md'), SPEC);
+  writeFileSync(join(root, 'ops', 'greeter.cern.md'), SOURCE);
   const packageWith = (provenance: PackageManifest['provenance']): Buffer =>
     writeCernPackage({
       manifest: composePackageManifest({
         name: 'ops/greeter',
         version: '0.0.0',
         type: 'task',
-        spec: SPEC,
+        source: SOURCE,
         contract: CONTRACT,
-        handlers: ['greet'],
+        functions: ['greet'],
         provenance,
       }),
-      spec: SPEC,
+      source: SOURCE,
       contract: CONTRACT,
       code: { 'index.ts': CODE },
       tests: { 'greeter.test.ts': TEST },
@@ -684,7 +684,7 @@ test("the package of a test round is taken while the round's pair stands: an age
   const digest = `sha256:${createHash('sha256').update(compiled).digest('hex')}`;
   // The narration opens the round's verify on its pair; the answer
   // leaves the agent waiting for a setting and names the round's
-  // package, which no row names any more.
+  // package, which no entry names any more.
   const client = fakeCompileClient({
     callId: 'inv-w',
     stream: [],
@@ -710,16 +710,16 @@ test("the package of a test round is taken while the round's pair stands: an age
           package: digest,
         },
       ],
-      rows: [],
+      entries: [],
     }),
   });
   client.store.set(digest, compiled);
-  client.rows = () =>
+  client.entries = () =>
     Promise.resolve([
       {
         agentId: 'ops/greeter-under-test-compile-w-r1',
-        artifact: digest,
-        handlers: ['greet'],
+        digest: digest,
+        functions: ['greet'],
         uses: [],
       },
     ]);
@@ -776,7 +776,7 @@ test('an agent left waiting whose package the plane let go before the watch took
           package: digest,
         },
       ],
-      rows: [],
+      entries: [],
     }),
   });
   let reads = 0;

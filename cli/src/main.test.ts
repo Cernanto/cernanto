@@ -41,10 +41,10 @@ async function fakePlane(): Promise<FakePlane> {
     } else if (path === '/v1/status') {
       response.end(
         JSON.stringify({
-          substrate: true,
-          survives: 'one node',
+          store: true,
+          survives: 'one host',
           problems: [{ fault: 'the store is behind', remedy: 'give it a minute' }],
-          fleet: { draining: 0, conditions: [] },
+          agents: { draining: 0, conditions: [] },
         }),
       );
     } else if (path.startsWith('/v1/tokens')) {

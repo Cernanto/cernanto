@@ -56,16 +56,16 @@ export function functionCards(contract: string, served?: readonly string[]): Fun
     contract,
     served !== undefined && served.length > 0 ? served : undefined,
   );
-  return parsed.handlers.map((handler) => {
-    const sections = docSections(handler.doc);
+  return parsed.functions.map((fn) => {
+    const sections = docSections(fn.doc);
     return {
-      name: handler.name,
-      spoken: spoken(handler.name),
+      name: fn.name,
+      spoken: spoken(fn.name),
       summary: firstSentence(sections.description),
       description: sections.description,
-      fields: parameterFields(handler, parsed.declared),
-      unread: handler.unread === true,
-      answers: plainTypeOf(handler.resultType, parsed.declared, [], 0),
+      fields: parameterFields(fn, parsed.declared),
+      unread: fn.unread === true,
+      answers: plainTypeOf(fn.resultType, parsed.declared, [], 0),
       returns: sections.returns,
     };
   });
@@ -76,7 +76,7 @@ export function functionCards(contract: string, served?: readonly string[]): Fun
  * text. */
 export interface TypedAgainst {
   kind: string;
-  contractSha: string | undefined;
+  contractHash: string | undefined;
 }
 
 /**
@@ -108,7 +108,7 @@ export function heldBecause(
   if (!now.found) return 'gone';
   if (!typed) return undefined;
   if (typedAgainst.kind !== now.kind) return 'rekinded';
-  return typedAgainst.contractSha === now.contractSha ? undefined : 'redeployed';
+  return typedAgainst.contractHash === now.contractHash ? undefined : 'redeployed';
 }
 
 /** A plain type in a few words, as the cli's card says it: `text`,
@@ -341,8 +341,8 @@ function shellWord(text: string): string {
  * would run the function in another place, the module started by
  * itself.
  */
-export function cliLine(agentId: string, handler: string, args: unknown, inside?: string): string {
-  const head = `cernanto --context <the-plane-you-mean> call ${shellWord(agentId)} ${shellWord(handler)}`;
+export function cliLine(agentId: string, fn: string, args: unknown, inside?: string): string {
+  const head = `cernanto --context <the-plane-you-mean> call ${shellWord(agentId)} ${shellWord(fn)}`;
   const placed = inside === undefined ? head : `${head} --in ${shellWord(inside)}`;
   if (args === undefined) return placed;
   return `${placed} --args ${shellWord(JSON.stringify(args))}`;

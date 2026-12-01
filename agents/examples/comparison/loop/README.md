@@ -1,6 +1,6 @@
 # The loop
 
-The refund policy as a prompt-driven agent on the vendor SDK: the
+The refund policy as a prompt-driven agent on the model provider's SDK: the
 policy is the system prompt, the shop and the chat are tools whose
 schemas are written by hand, the model decides which to call, and the
 program supplies what the language gives the compiled desk for

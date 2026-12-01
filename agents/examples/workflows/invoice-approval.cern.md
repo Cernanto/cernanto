@@ -2,9 +2,9 @@
 
 Uses:
 
-- connectors/email
-- connectors/chat
-- connectors/frankfurter
+- interfaces/email
+- interfaces/chat
+- examples/connections/frankfurter
 - examples/sandbox/purchasing
 - file:invoice-approval/approvers.json
 - npm:pdf-parse
@@ -64,7 +64,7 @@ Uses:
 - examples/sandbox/inbox
 - examples/sandbox/chat
 - examples/sandbox/purchasing
-- connectors/frankfurter
+- examples/connections/frankfurter
 - cernanto/config
 - npm:pdf-lib
 

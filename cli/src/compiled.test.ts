@@ -21,7 +21,7 @@ import { compiledOf } from './compiled.js';
 const HELPER = 'export function shout(text: string): string {\n  return text.toUpperCase();\n}\n';
 const ABOUT = "export const about = 'greets';";
 
-test('compiled prints every file the coder wrote, each under its path in the package, the entry module first', async () => {
+test('compiled prints every file the coding assistant wrote, each under its path in the package, the entry module first', async () => {
   const { file } = treeWith(
     packageBytes({ code: { 'words.ts': HELPER, 'index.ts': CODE, 'about.ts': ABOUT } }),
   );
@@ -41,13 +41,12 @@ test('compiled prints every file the coder wrote, each under its path in the pac
   });
 });
 
-test("compiled reads a deployed agent's package back by the digest its row names", async () => {
+test("compiled reads a deployed agent's package back by the digest its entry names", async () => {
   const bytes = packageBytes();
   const digest = `sha256:${'d'.repeat(64)}`;
   const asked: string[] = [];
   const plane = fakePlane({
-    describe: () =>
-      Promise.resolve({ agent: { agentId: 'ops/greeter', uses: [], artifact: digest } }),
+    describe: () => Promise.resolve({ agent: { agentId: 'ops/greeter', uses: [], digest } }),
     packageGet: (wanted: string) => {
       asked.push(wanted);
       return Promise.resolve(bytes);

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
 
-// The materialize's reader of a .cern package (format 4): the tar
+// The materialize's reader of a .cern package (format 6): the tar
 // parsed with the process package's own reader, the record and the three digests
 // verified with node's crypto, the manifest's fields the glue needs
 // read through a schema, every folder's files answered. What the client
@@ -35,8 +35,8 @@ const versions = z.record(z.string(), z.object({ version: text }));
 const useSchema = z.object({ type: z.enum(AGENT_TYPES), contractHash: text.optional() });
 const implementsEntrySchema = z.object({
   id: text,
-  contractSha: text.optional(),
-  specHash: text.optional(),
+  contractHash: text.optional(),
+  documentHash: text.optional(),
   file: text.optional(),
 });
 const testsSchema = z.object({
@@ -52,8 +52,8 @@ export interface PackageUse {
 
 export interface PackageImplementsEntry {
   id: string;
-  contractSha?: string | undefined;
-  specHash?: string | undefined;
+  contractHash?: string | undefined;
+  documentHash?: string | undefined;
   file?: string | undefined;
 }
 
@@ -72,17 +72,20 @@ interface ManifestFields {
   type: AgentType;
   target: { language: string; runtime: string };
   version: string;
-  specSha: string;
+  sourceHash: string;
   contractHash?: string | undefined;
   /** The earlier contracts this one is compatible with, as the compile
    * judged them; a consumer pinned to one of them is served this one. */
   contractCompatibleWith?: string[] | undefined;
-  handlers: string[];
+  functions: string[];
   uses: Record<string, PackageUse>;
   npm: Record<string, { version: string }>;
   implements: PackageImplementsEntry[];
-  openapi: Record<string, { specHash: string; file: string; onboarding?: Onboarding | undefined }>;
-  mcp: Record<string, { schemaHash: string; file: string }>;
+  openapi: Record<
+    string,
+    { documentHash: string; file: string; onboarding?: Onboarding | undefined }
+  >;
+  mcp: Record<string, { listingHash: string; file: string }>;
   files: string[];
   tests?: PackageTests | undefined;
 }
@@ -113,25 +116,25 @@ const onboardingSchema: z.ZodType<Onboarding> = z.object({
 // The schema's output is the manifest's shape: what it reads is what
 // the glue holds.
 const manifestSchema: z.ZodType<ManifestFields> = z.object({
-  packageFormat: z.literal(4),
+  packageFormat: z.literal(6),
   name: z.string().regex(AGENT_ID_PATTERN),
   type: z.enum(AGENT_TYPES),
   target: z.object({ language: text, runtime: text }),
   version: text,
-  specSha: text,
+  sourceHash: text,
   contractHash: text.optional(),
   contractCompatibleWith: z.array(text).optional(),
-  handlers: z.array(z.string()).default([]),
+  functions: z.array(z.string()).default([]),
   uses: z.record(z.string(), useSchema).default({}),
   npm: versions.default({}),
   implements: z.array(implementsEntrySchema).default([]),
   openapi: z
     .record(
       z.string(),
-      z.object({ specHash: text, file: text, onboarding: onboardingSchema.optional() }),
+      z.object({ documentHash: text, file: text, onboarding: onboardingSchema.optional() }),
     )
     .default({}),
-  mcp: z.record(z.string(), z.object({ schemaHash: text, file: text })).default({}),
+  mcp: z.record(z.string(), z.object({ listingHash: text, file: text })).default({}),
   files: z.array(z.string()).default([]),
   tests: testsSchema.optional(),
 });
@@ -150,9 +153,9 @@ export interface ReadPackage {
   contentDigest: string;
   /** sha256 of the whole file: the storage and transport key. */
   fileDigest: string;
-  spec: string;
-  /** The spec's file name at the package root (`agent.cern.md`). */
-  specName: string;
+  source: string;
+  /** The source's file name at the package root (`agent.cern.md`). */
+  sourceName: string;
   contract?: string;
   lock?: Buffer;
   testsLock?: Buffer;
@@ -163,7 +166,7 @@ export interface ReadPackage {
   mcp: Record<string, Buffer>;
 }
 
-const SPEC_PATH = 'agent.cern.md';
+const SOURCE_PATH = 'agent.cern.md';
 const FOLDERS = ['code', 'tests', 'files', 'openapi', 'mcp'] as const;
 type Folder = (typeof FOLDERS)[number];
 
@@ -198,8 +201,8 @@ function refuse(message: string): never {
 /** Reads the manifest's fields the materialize needs off the parsed JSON. */
 export function parseManifest(raw: unknown): PackageManifest {
   if (!isRecord(raw)) refuse('not a cernanto package manifest');
-  if (raw['packageFormat'] !== 4) {
-    refuse(`this package is format ${String(raw['packageFormat'])} and this runtime speaks 4`);
+  if (raw['packageFormat'] !== 6) {
+    refuse(`this package is format ${String(raw['packageFormat'])} and this runtime speaks 6`);
   }
   const parsed = manifestSchema.safeParse(raw);
   if (!parsed.success) {
@@ -283,7 +286,7 @@ function verifyNpmAgainstLock(
 
 /**
  * Reads one package: the record verified against every stored file,
- * the content digest against the record, the spec against its sha,
+ * the content digest against the record, the source against its hash,
  * the contract against its hash; the folders split out.
  */
 export function readPackage(bytes: Buffer): ReadPackage {
@@ -325,11 +328,11 @@ export function readPackage(bytes: Buffer): ReadPackage {
   if (`sha256:${sha256Hex(canonicalJson(record))}` !== contentDigest) {
     refuse('the content digest does not match the record; the package is corrupt or edited');
   }
-  const specEntry = [...stored].find(([path]) => path === SPEC_PATH);
-  if (specEntry === undefined) refuse('not a cernanto package: no agent spec at the root');
-  const spec = specEntry[1].toString('utf8');
-  if (sha256Hex(spec) !== manifest.specSha) {
-    refuse("the spec does not match the manifest's specSha; the package is corrupt or edited");
+  const sourceEntry = [...stored].find(([path]) => path === SOURCE_PATH);
+  if (sourceEntry === undefined) refuse('not a cernanto package: no agent source at the root');
+  const source = sourceEntry[1].toString('utf8');
+  if (sha256Hex(source) !== manifest.sourceHash) {
+    refuse("the source does not match the manifest's sourceHash; the package is corrupt or edited");
   }
   const contractBytes = stored.get('contract.d.ts');
   if (manifest.contractHash !== undefined) {
@@ -366,8 +369,8 @@ export function readPackage(bytes: Buffer): ReadPackage {
     packageDigest: `sha256:${sha256Hex(manifestBytes)}`,
     contentDigest,
     fileDigest: `sha256:${sha256Hex(bytes)}`,
-    spec,
-    specName: specEntry[0],
+    source,
+    sourceName: sourceEntry[0],
     ...(contractBytes === undefined ? {} : { contract: contractBytes.toString('utf8') }),
     ...(lock === undefined ? {} : { lock }),
     ...(testsLock === undefined ? {} : { testsLock }),

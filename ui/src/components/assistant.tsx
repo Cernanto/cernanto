@@ -28,13 +28,13 @@ const MIDDLE = 0.36;
  * a reader knows it under. One the UI has no mark for is said by its
  * name alone. */
 export function AssistantWord({
-  harness,
+  assistant,
   className,
 }: {
-  harness: string | undefined;
+  assistant: string | undefined;
   className?: string;
 }): ReactNode {
-  const mark = ASSISTANT_MARKS[harness?.split('/').at(-1) ?? ''];
+  const mark = ASSISTANT_MARKS[assistant?.split('/').at(-1) ?? ''];
   const side = mark === undefined ? 0 : BOX * mark.fit;
   return (
     <span className={cx('whitespace-nowrap', className)}>
@@ -50,7 +50,7 @@ export function AssistantWord({
           dangerouslySetInnerHTML={{ __html: mark.svg }}
         />
       )}
-      {assistantName(harness)}
+      {assistantName(assistant)}
     </span>
   );
 }

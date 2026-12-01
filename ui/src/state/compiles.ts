@@ -199,7 +199,7 @@ function letGo(compileId: string): void {
 }
 
 /** Asks the plane again for what a compile of an agent may have
- * changed: the fleet's rows carry each agent's contract, so the box
+ * changed: the plane's entries carry each agent's contract, so the box
  * that calls its functions follows this one read. */
 function askAfter(): void {
   void queryClient.invalidateQueries({ queryKey: keys.ls });
@@ -238,7 +238,7 @@ export function shipped(run: CompileRun): boolean {
 
 /** The package a deploy shipped its agent as, where the plane's answer names it. */
 function shippedPackage(run: CompileRun): string | undefined {
-  return run.answer?.rows.find((row) => row.agentId === run.agentId)?.artifact;
+  return run.answer?.entries.find((entry) => entry.agentId === run.agentId)?.digest;
 }
 
 /**
@@ -504,8 +504,8 @@ export function useCompiles(): ReadonlyMap<string, CompileRun> {
   );
 }
 
-/** One row of a compile's narration: a step, begun and maybe ended. */
-export interface StepRow {
+/** One line of a compile's narration: a step, begun and maybe ended. */
+export interface StepLine {
   key: string;
   subject: string | undefined;
   step: string;
@@ -547,20 +547,20 @@ export function installedOnTheWay(steps: CompileStepRecord[]): InstalledOnTheWay
 
 /** The step a compile is at: the last that runs. An agent's own line
  * holds the steps and is none of them, so it is never the step named. */
-export function stepAt(rows: StepRow[]): string | undefined {
-  return rows.findLast((row) => row.state === 'running' && row.step !== 'agent')?.step;
+export function stepAt(lines: StepLine[]): string | undefined {
+  return lines.findLast((line) => line.state === 'running' && line.step !== 'agent')?.step;
 }
 
-/** A compile's steps as rows: a step's end closes the row its begin
+/** A compile's steps as lines: a step's end closes the line its begin
  * opened, and a note stands under the step it speaks of. */
-export function stepRows(steps: CompileStepRecord[]): StepRow[] {
-  const rows: StepRow[] = [];
-  const open = new Map<string, StepRow>();
+export function stepLines(steps: CompileStepRecord[]): StepLine[] {
+  const lines: StepLine[] = [];
+  const open = new Map<string, StepLine>();
   const ordered = [...steps].sort((a, b) => a.seq - b.seq);
   for (const record of ordered) {
     const slot = `${record.subject ?? ''}|${record.step}`;
     if (record.state === 'begin') {
-      const row: StepRow = {
+      const line: StepLine = {
         key: `${record.attemptId}:${String(record.seq)}`,
         subject: record.subject,
         step: record.step,
@@ -572,21 +572,21 @@ export function stepRows(steps: CompileStepRecord[]): StepRow[] {
         notes: [],
         at: record.at,
       };
-      rows.push(row);
-      open.set(slot, row);
+      lines.push(line);
+      open.set(slot, line);
       continue;
     }
     if (record.state === 'end') {
-      const row = open.get(slot);
+      const line = open.get(slot);
       const failed = record.ok === false || record.result === 'failed';
-      if (row !== undefined) {
-        row.state = failed ? 'failed' : 'ok';
-        row.durationMs = record.durationMs;
-        if (record.detail !== '') row.detail = record.detail;
-        row.failures = record.failures ?? [];
+      if (line !== undefined) {
+        line.state = failed ? 'failed' : 'ok';
+        line.durationMs = record.durationMs;
+        if (record.detail !== '') line.detail = record.detail;
+        line.failures = record.failures ?? [];
         open.delete(slot);
       } else {
-        rows.push({
+        lines.push({
           key: `${record.attemptId}:${String(record.seq)}`,
           subject: record.subject,
           step: record.step,
@@ -601,11 +601,11 @@ export function stepRows(steps: CompileStepRecord[]): StepRow[] {
       }
       continue;
     }
-    const row = open.get(slot);
-    if (row !== undefined) {
-      row.notes.push(record.detail);
+    const line = open.get(slot);
+    if (line !== undefined) {
+      line.notes.push(record.detail);
     } else {
-      rows.push({
+      lines.push({
         key: `${record.attemptId}:${String(record.seq)}`,
         subject: record.subject,
         step: record.step,
@@ -619,5 +619,5 @@ export function stepRows(steps: CompileStepRecord[]): StepRow[] {
       });
     }
   }
-  return rows;
+  return lines;
 }

@@ -38,8 +38,8 @@ documentation tells the consumer to hand the url to the provider's
 subscription api, to renew before expiry, and to clean up when the
 agent retires.
 
-THE RELAY URL is `wss://hooks.cernanto.com/connect`, the vendor's
-relay, a constant of this agent wherever this specification says the
+THE RELAY URL is `wss://hooks.cernanto.com/connect`, the cloud
+relay, a constant of this agent wherever this source says the
 relay url.
 
 ## The hand-over
@@ -82,7 +82,7 @@ case and the provider's exact bytes as base64, and `body` is the raw
 bytes parsed as JSON when they parse, absent otherwise (for form
 posts and empty bodies the raw bytes are the truth).
 
-The event's documentation carries what a consumer's coder needs. A
+The event's documentation carries what a consumer's coding assistant needs. A
 delivery reaches the consumer through a wait open for it, or through
 its next wait when it arrived within the last thirty seconds while
 none was open; so a consumer that takes every delivery keeps a wait
@@ -108,11 +108,11 @@ up first keeps its own failure and retries, or not, by its own rules,
 and the acknowledgement is then the consumer's record of having
 handled the delivery. The documentation shows how a consumer verifies
 a delivery's signature over the exact raw bytes with node's
-deterministic crypto and the secret its own specification names,
+deterministic crypto and the secret its own source names,
 compared in constant time, for the common forms (a Stripe header
 `t=<ts>,v1=<hex>` signing `<ts>.<rawBody>`, a Slack or Zoom header
 `v0=<hex>` signing `v0:<ts>:<rawBody>`, a plain hex hmac of the raw
-body); the coder writes that example.
+body); the coding assistant writes that example.
 
 ## Acknowledging
 

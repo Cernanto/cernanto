@@ -19,7 +19,7 @@
 // EADDRINUSE and the holder's name, and a port taken on the machine by
 // a process that is not the plane's holder ends the copy with the
 // bind's error. Where the system takes it, a fixed port is bound with
-// reusePort, so two generations of one agent share a port on one host
+// reusePort, so two versions of one agent share a port on one host
 // during a roll; whether it does is learned once, by one bind. A test form owns
 // no port: its fixed bind, whatever the address, lands on the loopback
 // at a port the OS chooses, shown like any ephemeral port and never
@@ -30,7 +30,7 @@ import dgram from 'node:dgram';
 import net from 'node:net';
 
 import { sayEntry } from './copy-entry.js';
-import { substrateConfigured } from './connection.js';
+import { storeConfigured } from './connection.js';
 import { processFacts } from './facts.js';
 import { claimPort, refusedBind, unconfirmedBind } from './ports.js';
 import { kernelSay } from '../traces/observe.js';
@@ -83,7 +83,7 @@ function inUse(port: number, protocol: 'tcp' | 'udp', cause: Error): NodeJS.Errn
 }
 
 /** How long a copy waits on a fixed port that is taken before it ends:
- * the holder is most often this agent's previous generation, which the
+ * the holder is most often this agent's previous version, which the
  * controller removes within a pass once this copy reported ready, and
  * the code's own retry of the bind (the gateway's, every generated
  * server's) lands as soon as the port frees; a holder that is a
@@ -235,10 +235,10 @@ function familyOf(socket: dgram.Socket): 4 | 6 {
 }
 
 /** Whether the plane's claims apply to this process: it speaks a
- * substrate and serves an agent. A tool, a proof's world or a package
+ * store and serves an agent. A tool, a proof's world or a package
  * run on its own claims nothing. */
 function claimsApply(): boolean {
-  return substrateConfigured() && processFacts().agentId !== undefined;
+  return storeConfigured() && processFacts().agentId !== undefined;
 }
 
 /** The claim before a fixed, non-loopback bind: the bind goes on when
@@ -298,7 +298,7 @@ function claimed(
 let sharesPorts: boolean | undefined;
 
 /** The arguments of a listen with reusePort added for a fixed port,
- * where the system takes it: two generations of one agent share a port
+ * where the system takes it: two versions of one agent share a port
  * on one host during a roll. */
 function withReusePort(
   args: unknown[],
@@ -545,7 +545,7 @@ function patchedSocketClose(this: dgram.Socket, ...args: unknown[]): dgram.Socke
   return realSocketClose.apply(this, args);
 }
 
-/** What the observer is told: the block installs it before the
+/** What the observer is told: `cernanto-agent` installs it before the
  * agent's code loads, since a server opened at the agent's load is a
  * listener too. */
 interface ListenerObserverOptions {

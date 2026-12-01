@@ -422,7 +422,7 @@ class LocalServer implements McpWire {
 
   /** The hash of the tools the server lists, read once for every
    * caller that holds it to a pin. */
-  schemaHash(): Promise<string> {
+  listingHash(): Promise<string> {
     if (this.listing === undefined) {
       const listing = listToolsOver(this).then((tools) =>
         mcpSchemaHashOf(tools.map((tool) => keptMcpToolOf(tool, this.label))),
@@ -880,7 +880,7 @@ export class LocalMcpKeeper {
       let server: LocalServer;
       try {
         server = await (signal === undefined ? kept : untilAborted(kept, signal));
-        if (this.held === undefined && server.serves() && lane.schemaHash !== undefined) {
+        if (this.held === undefined && server.serves() && lane.listingHash !== undefined) {
           await this.holdToPin(server, lane);
         }
       } catch (error) {
@@ -1018,12 +1018,12 @@ export class LocalMcpKeeper {
   private async holdToPin(server: LocalServer, lane: LocalMcpLane): Promise<void> {
     let hash: string;
     try {
-      hash = await server.schemaHash();
+      hash = await server.listingHash();
     } catch (error) {
       if (errorKindOf(error) !== undefined || error instanceof McpRpcError) throw error;
       throw terminal(error instanceof Error ? error.message : String(error));
     }
-    if (hash === lane.schemaHash) return;
+    if (hash === lane.listingHash) return;
     const agent = currentExecution()?.context.agentId ?? 'this agent';
     throw terminal(
       `the tools of ${server.label} moved since ${agent} was compiled; compile it again`,

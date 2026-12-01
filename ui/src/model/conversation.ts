@@ -64,7 +64,7 @@ export interface Message {
 export interface CallState {
   callId: string;
   agentId: string;
-  handler: string;
+  function: string;
   at: string;
   /** The agent that called it; the gateway for a call an operator sent; none for the plane's own. */
   caller?: string;
@@ -88,7 +88,7 @@ export function recordKey(record: TraceRecord): string {
     record.attemptId ?? '',
     String(record.seq),
     record.kind,
-    record.kind === 'handler' ? (record.run ?? '') : '',
+    record.kind === 'function' ? (record.run ?? '') : '',
   ].join('|');
 }
 
@@ -114,10 +114,10 @@ export function callMark(callId: string): string {
   return /^[0-9a-f]{8,}$/.test(own) ? own.slice(0, 4) : '';
 }
 
-/** The generation a call ran in, read from its id; undefined when the id names none. */
-export function generationOf(callId: string): number | undefined {
-  const generation = Number(callId.split(':')[1]);
-  return Number.isInteger(generation) && generation > 0 ? generation : undefined;
+/** The version a call ran in, read from its id; undefined when the id names none. */
+export function versionOf(callId: string): number | undefined {
+  const version = Number(callId.split(':')[1]);
+  return Number.isInteger(version) && version > 0 ? version : undefined;
 }
 
 /** The view writes what is said under a head line, twelve spaces in. */
@@ -355,12 +355,12 @@ export class Conversation {
   private note(record: TraceRecord): void {
     const held = this.calls.get(record.callId);
     if (held !== undefined && record.at > held.lastAt) held.lastAt = record.at;
-    if (record.kind === 'begin' && record.of === 'handler') {
+    if (record.kind === 'begin' && record.of === 'function') {
       if (held === undefined) {
         this.calls.set(record.callId, {
           callId: record.callId,
           agentId: record.agentId,
-          handler: record.handler ?? '',
+          function: record.function ?? '',
           at: record.at,
           ...(record.callerAgentId === undefined ? {} : { caller: record.callerAgentId }),
           ...(record.parentCallId === undefined ? {} : { parentCallId: record.parentCallId }),
@@ -370,7 +370,7 @@ export class Conversation {
       }
       return;
     }
-    if (record.kind === 'handler') {
+    if (record.kind === 'function') {
       const at =
         held?.at ?? new Date(Date.parse(record.at) - Math.round(record.durationMs)).toISOString();
       // A call that ended well stays so, whatever an older attempt says later.
@@ -378,7 +378,7 @@ export class Conversation {
       this.calls.set(record.callId, {
         callId: record.callId,
         agentId: record.agentId,
-        handler: record.handler,
+        function: record.function,
         at,
         ...(record.callerAgentId === undefined
           ? held?.caller === undefined
@@ -402,8 +402,8 @@ export class Conversation {
     const base = { key, record, callId: record.callId, at: record.at };
     switch (record.kind) {
       case 'begin': {
-        if (record.of === 'handler') {
-          const fn = spoken(record.handler ?? '');
+        if (record.of === 'function') {
+          const fn = spoken(record.function ?? '');
           const message: Message = {
             ...base,
             kind: 'arrival',
@@ -417,7 +417,7 @@ export class Conversation {
           return message;
         }
         if (record.of === 'call') {
-          const fn = spoken(record.handler ?? '');
+          const fn = spoken(record.function ?? '');
           const message: Message = {
             ...base,
             kind: 'ask',
@@ -438,7 +438,7 @@ export class Conversation {
           ask.open = false;
           this.asks.delete(pairKey(record));
         }
-        const fn = spoken(record.handler);
+        const fn = spoken(record.function);
         return {
           ...base,
           kind: 'reply',
@@ -456,7 +456,7 @@ export class Conversation {
           open: false,
         };
       }
-      case 'handler': {
+      case 'function': {
         const arrival = this.arrivals.get(record.callId);
         if (arrival !== undefined) arrival.open = false;
         const call = this.calls.get(record.callId);
@@ -469,7 +469,7 @@ export class Conversation {
           body: record.error === undefined ? bodyOf(lines) : [],
           quote: {
             key: arrival?.key ?? '',
-            fn: spoken(record.handler),
+            fn: spoken(record.function),
             lines: (arrival?.body ?? []).slice(0, QUOTE_LINES),
           },
           durationMs: record.durationMs,
@@ -579,8 +579,8 @@ export function childAsked(
         ? message.quote?.key
         : undefined;
   const target = message.kind === 'ask' ? message.to : message.author;
-  const handler = 'handler' in message.record ? message.record.handler : undefined;
-  if (asked === undefined || asked === '' || target === undefined || handler === undefined) {
+  const fn = 'function' in message.record ? message.record.function : undefined;
+  if (asked === undefined || asked === '' || target === undefined || fn === undefined) {
     return undefined;
   }
   const alike = conversation.messages.filter(
@@ -588,10 +588,10 @@ export function childAsked(
       entry.callId === message.callId &&
       entry.kind === 'ask' &&
       entry.to === target &&
-      'handler' in entry.record &&
-      entry.record.handler === handler,
+      'function' in entry.record &&
+      entry.record.function === fn,
   );
-  const listed = children.filter((child) => child.agentId === target && child.handler === handler);
+  const listed = children.filter((child) => child.agentId === target && child.function === fn);
   const place = alike.findIndex((entry) => entry.key === asked);
   if (place < 0 || listed.length !== alike.length) return undefined;
   return listed[place];
@@ -702,19 +702,20 @@ export function valueLines(value: unknown): string[] {
 export type Side = 'left' | 'right' | 'line';
 
 /**
- * The side a message stands on, by who speaks: THE AGENT WHOSE
- * CONVERSATION IT IS ON THE LEFT, what it asks of another and what it
- * answers; WHOEVER TALKS WITH IT ON THE RIGHT, the request that arrives
+ * The side a message stands on, by whose conversation it is: THE AGENT
+ * WHOSE CONVERSATION IT IS ON THE RIGHT, what it asks of another and
+ * what it answers, where a chat sets the messages of the one whose chat
+ * it is; WHOEVER TALKS WITH IT ON THE LEFT, the request that arrives
  * from an operator, from another agent or from the plane, and another
  * agent's reply to what it asked. A step, a wait and a log line are the
- * agent's own thin lines, under its side.
+ * agent's own thin lines, on neither side.
  *
  * It goes by what a message is and not by who is named in it, so an
  * agent that calls itself keeps its two sides.
  */
 export function sideOf(kind: MessageKind): Side {
-  if (kind === 'arrival' || kind === 'reply') return 'right';
-  if (kind === 'ask' || kind === 'answer') return 'left';
+  if (kind === 'ask' || kind === 'answer') return 'right';
+  if (kind === 'arrival' || kind === 'reply') return 'left';
   return 'line';
 }
 

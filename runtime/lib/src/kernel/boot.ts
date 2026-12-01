@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 // Booting a served process: the commands owned, the console captured,
-// the substrate opened before the agent's code loads, the copy's log
+// the store opened before the agent's code loads, the copy's log
 // owned by its grant (the launcher's, or one issued here when none was
 // handed), the agent named in the directory, the one served agent of
 // the process on its call server, the words to it taken, every request
@@ -28,13 +28,13 @@ import { getCallContext, outsideExecution } from './execution.js';
 import { serviceNameOf } from '../language/naming.js';
 import { isLinkedStory } from '../traces/story.js';
 import {
-  closeSubstrate,
-  openSubstrate,
-  releaseSubstrate,
-  reopenSubstrate,
-  substrate,
-  substrateSuspended,
-  suspendSubstrate,
+  closeStore,
+  openStore,
+  releaseStore,
+  reopenStore,
+  planeStore,
+  storeSuspended,
+  suspendStore,
 } from './connection.js';
 import { installCommandOwnership } from './commands.js';
 import { agentCodeLiesUnder, installTransparentGlobals } from './globals.js';
@@ -42,7 +42,7 @@ import { closeBootCall, openBootCall } from '../traces/boot-call.js';
 import { installConsoleCapture, installStreamCapture } from '../traces/observe.js';
 import { traceSink } from '../traces/sink.js';
 import type { TraceSink } from '../traces/trace.js';
-import { HAND_ON_HANDLER, PROGRAM_HANDLER } from '../language/program.js';
+import { HAND_ON_FUNCTION, PROGRAM_FUNCTION } from '../language/program.js';
 import { callIdOfKey } from './durable-backend.js';
 import { HOST_AGENT, SEAM } from './seam.js';
 import type { CopyNamed } from './seam.js';
@@ -85,14 +85,14 @@ import { CONTROL_FOLDER } from './control.js';
 import { drainAdapter } from './drain.js';
 import { drainRandomness, installPause } from './pause.js';
 import { installIdleFile } from './idle.js';
-import { installImageBound, refuseStartOverImage } from './image.js';
+import { installSnapshotBound, refuseStartOverSnapshot } from './snapshot.js';
 import { announceListeners, installListenerObserver, learnPortSharing } from './listeners.js';
 import { fence, installWords, readWordsAtBoot } from './fence.js';
 import { Journal, newerHolderOwns, onUnsureWrite } from './journal.js';
 import { callIdOfRequest } from './log.js';
 import { callEnvelopeOf } from './envelope.js';
-import { agentKey } from './substrate.js';
-import type { Substrate } from './substrate.js';
+import { agentKey } from './store.js';
+import type { Store } from './store.js';
 import type { Holding } from './plane.js';
 import type { Definition } from '../language/core.js';
 import { kernelSay } from '../traces/observe.js';
@@ -103,7 +103,7 @@ import { kernelSay } from '../traces/observe.js';
  * the links from its calls to the calls they made), and a link to a
  * linked call of an agent that is off goes with it, the call having
  * left nothing to lead to. A link to a call over the wire is kept
- * whatever its callee stands at, which this process cannot know. The
+ * whatever its called agent stands at, which this process cannot know. The
  * totals are counted all the same. */
 function keptBySetting(sink: TraceSink): TraceSink {
   const off = (agentId: string): boolean => tracesOf(agentId) === 'off';
@@ -160,7 +160,7 @@ function refuseOtherLife(
  * otherwise. Answers how many records came in. */
 async function resumeJournals(
   unit: ServedUnit,
-  handles: Substrate,
+  handles: Store,
   attemptChanged: boolean,
 ): Promise<number> {
   let records = 0;
@@ -217,17 +217,17 @@ async function resumeJournals(
 export interface ServeOptions {
   /** A proof's own sink: one file of records per served agent. */
   traceDir?: string;
-  /** Where traces go when no file is named: `substrate` writes them
+  /** Where traces go when no file is named: `store` writes them
    * into the plane's store under the agent's life, the road of a process
    * the plane runs; absent, nothing is kept. */
-  traces?: 'substrate';
+  traces?: 'store';
   /** A worker's run number: the process starts that run itself once it
    * serves. */
   run?: number;
   /** The working folder: the pause's words land under its control
    * folder, the idle file beside them. */
   workingDir?: string;
-  /** The copy's holding, read anew after a pause: the block's read of
+  /** The copy's holding, read anew after a pause: `cernanto-agent`'s read of
    * its record. None in a process the plane does not run. */
   holding?: () => Promise<Holding | undefined>;
   /** The host the process runs on, read from its machine at the ask:
@@ -237,7 +237,7 @@ export interface ServeOptions {
 }
 
 /**
- * Serves the one agent of this process on the substrate, the agent its
+ * Serves the one agent of this process on the store, the agent its
  * facts name. The returned promise resolves once the agent takes its
  * calls.
  */
@@ -279,7 +279,7 @@ export async function serveAgent(definition: Definition, options: ServeOptions):
         );
       },
     });
-  } else if (options.traces === 'substrate') {
+  } else if (options.traces === 'store') {
     const sink = traceSink({
       write: writeTracePart,
       own: ownLife,
@@ -287,8 +287,8 @@ export async function serveAgent(definition: Definition, options: ServeOptions):
       retentionMs,
     });
     closers.push(() => sink.close());
-    // Before an image is taken, what is counted is formed into numbered
-    // saves: the image keeps the number its first life gave each, so a
+    // Before a snapshot is taken, what is counted is formed into numbered
+    // saves: the snapshot keeps the number its first life gave each, so a
     // save counts once whichever life sends it.
     flushTraces = () => {
       sink.formSaves();
@@ -302,21 +302,21 @@ export async function serveAgent(definition: Definition, options: ServeOptions):
     setTraceSink(keptBySetting(sink.sink));
   }
   drainRandomness();
-  const handles = await openSubstrate();
+  const handles = await openStore();
   // The lives the traces and the journal are kept under, before the
   // journal opens: the launch's, else the names'.
   await resolveTraceFacts(handles);
   await openDesk();
-  const generation = String(processFacts().generationPort ?? 0);
-  const unit = new ServedUnit(agentId, definition, generation, {
+  const version = String(processFacts().versionPort ?? 0);
+  const unit = new ServedUnit(agentId, definition, version, {
     workingDir: options.workingDir,
   });
   // The folder the process boots from is where the agent's own code
   // lies: its timers and draws are named by their place in it.
   agentCodeLiesUnder(options.workingDir);
-  // The copy's log, owned by its grant: a record that names an image is
+  // The copy's log, owned by its grant: a record that names a snapshot is
   // restored by the host job, never booted afresh over the log.
-  await refuseStartOverImage();
+  await refuseStartOverSnapshot();
   const facts = processFacts();
   const life = facts.life;
   if (life === undefined)
@@ -377,7 +377,7 @@ export async function serveAgent(definition: Definition, options: ServeOptions):
     });
   };
   if (definition.kind === 'service') {
-    const program = new ProgramUnit(unit, unit.handlers);
+    const program = new ProgramUnit(unit, unit.functions);
     unit.program = program;
     lanes({ has: () => true, holds: (id) => unit.holdsRequest(id) }, (posted, handed) => {
       const envelope = callEnvelopeOf(handed.body);
@@ -385,8 +385,8 @@ export async function serveAgent(definition: Definition, options: ServeOptions):
         notACall(posted, handed.id);
         return;
       }
-      if (envelope.handler === HAND_ON_HANDLER) return serveHandOn(unit, posted, envelope);
-      if (asksLifeWord(envelope.handler)) return serveLifeWord(posted, envelope);
+      if (envelope.function === HAND_ON_FUNCTION) return serveHandOn(unit, posted, envelope);
+      if (asksLifeWord(envelope.function)) return serveLifeWord(posted, envelope);
       if (otherLife(envelope)) {
         refuseOtherLife(posted, envelope);
         return;
@@ -402,8 +402,8 @@ export async function serveAgent(definition: Definition, options: ServeOptions):
           notACall(posted, handed.id);
           return;
         }
-        if (envelope.handler === HAND_ON_HANDLER) return serveHandOn(unit, posted, envelope);
-        if (asksLifeWord(envelope.handler)) return serveLifeWord(posted, envelope);
+        if (envelope.function === HAND_ON_FUNCTION) return serveHandOn(unit, posted, envelope);
+        if (asksLifeWord(envelope.function)) return serveLifeWord(posted, envelope);
         if (otherLife(envelope)) {
           refuseOtherLife(posted, envelope);
           return;
@@ -444,13 +444,13 @@ export async function serveAgent(definition: Definition, options: ServeOptions):
   const ownRun = options.run;
   const startOwnRun = (): void => {
     if (ownRun === undefined || unit.definition.kind !== 'worker') return;
-    const callId = callIdOfKey(workerRunKey(unit.agentId, generation, ownRun));
+    const callId = callIdOfKey(workerRunKey(unit.agentId, version, ownRun));
     const request = `${callId}:run`;
-    const handler =
-      PROGRAM_HANDLER in unit.definition.handlers
-        ? PROGRAM_HANDLER
-        : Object.keys(unit.definition.handlers)[0];
-    if (handler === undefined) return;
+    const functionName =
+      PROGRAM_FUNCTION in unit.definition.functions
+        ? PROGRAM_FUNCTION
+        : Object.keys(unit.definition.functions)[0];
+    if (functionName === undefined) return;
     unit.runRequest = request;
     void untilServed(`the run of ${unit.service}`, async () => {
       const taken = journal.takenOf(request);
@@ -473,7 +473,7 @@ export async function serveAgent(definition: Definition, options: ServeOptions):
       await journal.take({
         request,
         from: '',
-        handler,
+        function: functionName,
         args: {},
         shape: RECORDING_SHAPE,
         at: Date.now(),
@@ -502,9 +502,9 @@ export async function serveAgent(definition: Definition, options: ServeOptions):
   const copyNamed = (): CopyNamed | undefined => {
     const now = processFacts();
     const host = now.holder?.host ?? now.host;
-    if (now.generationPort === undefined || now.copy === undefined || host === undefined)
+    if (now.versionPort === undefined || now.copy === undefined || host === undefined)
       return undefined;
-    return { agentId, port: now.generationPort, copy: now.copy, host };
+    return { agentId, port: now.versionPort, copy: now.copy, host };
   };
   closers.push(() => forgetEntry());
   closers.push(async () => {
@@ -514,9 +514,9 @@ export async function serveAgent(definition: Definition, options: ServeOptions):
       () => undefined,
     );
   });
-  closers.push(closeSubstrate);
+  closers.push(closeStore);
   let leaving = 'signal';
-  openBootCall(agentId, definition.kind, generation);
+  openBootCall(agentId, definition.kind, version);
   closers.unshift(() => {
     closeBootCall(leaving);
     return Promise.resolve();
@@ -544,9 +544,9 @@ export async function serveAgent(definition: Definition, options: ServeOptions):
     endIdleFile();
     return Promise.resolve();
   });
-  const endImageBound = installImageBound(unit);
+  const endSnapshotBound = installSnapshotBound(unit);
   closers.unshift(() => {
-    endImageBound();
+    endSnapshotBound();
     return Promise.resolve();
   });
   const copy = processFacts().copy;
@@ -563,14 +563,14 @@ export async function serveAgent(definition: Definition, options: ServeOptions):
       for (const taken of journal.state.taken.values()) meetTaken(unit, journal, taken);
       return Promise.resolve();
     },
-    suspendSubstrate: () => suspendSubstrate(),
-    reopenSubstrate: () => reopenSubstrate(),
+    suspendStore: () => suspendStore(),
+    reopenStore: () => reopenStore(),
     resumeJournals: (reopened, attemptChanged) => resumeJournals(unit, reopened, attemptChanged),
-    releaseSubstrate: () => {
-      releaseSubstrate();
+    releaseStore: () => {
+      releaseStore();
       void openDesk().catch(() => undefined);
     },
-    substrateSuspended,
+    storeSuspended,
     dueWaitMoments,
     rearmDueWaits,
     markReady: () => {
@@ -624,10 +624,10 @@ export async function serveAgent(definition: Definition, options: ServeOptions):
         () => undefined,
       );
   }
-  await substrate();
+  await planeStore();
 }
 
-/** Runs a boot-time ask until it settles: a substrate away at boot only
+/** Runs a boot-time ask until it settles: a store away at boot only
  * delays it, and a draining process lets it go. */
 async function untilServed(what: string, ask: () => Promise<void>): Promise<void> {
   for (let attempt = 1; !isDraining(); attempt += 1) {

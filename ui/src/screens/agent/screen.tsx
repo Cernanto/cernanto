@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
 import { getRouteApi, Link, useNavigate, useRouterState } from '@tanstack/react-router';
-import { ArrowLeft, PanelRight, Search } from 'lucide-react';
+import { ArrowLeft, Search } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
@@ -11,12 +11,11 @@ import { useAgents } from '../../api/queries.js';
 import { TypeWord } from '../../components/agent-type.js';
 import { AgentName, Avatar, Count, cx, IconButton, Quiet } from '../../components/ui.js';
 import { callable, dotOf } from '../../model/agent.js';
-import { useFleet } from '../../model/fleet.js';
-import type { FleetAgent } from '../../model/fleet.js';
-import { SIDE_PANEL_FROM, sidePanelOpen } from '../../model/layout.js';
+import { usePlaneAgents } from '../../model/plane-agents.js';
+import type { PlaneAgent } from '../../model/plane-agents.js';
 import { currentDraft, useDrafts, withFiles } from '../../state/drafts.js';
-import { useMedia } from '../../state/media.js';
-import { usePref } from '../../state/prefs.js';
+import { useAgentPanel, useListBeside } from '../../state/vibe.js';
+import { AskVibe } from '../vibe/ask.js';
 import { CallsTab } from './calls/tab.js';
 import { CodeTab } from './code/tab.js';
 import { ContractTab } from './contract/tab.js';
@@ -29,9 +28,6 @@ import type { Loaded } from './trace/sendbox.js';
 import { TraceTab } from './trace/tab.js';
 
 const route = getRouteApi('/agents/$');
-
-/** The reader has not pressed the side panel's button yet. */
-const PANEL_NOT_CHOSEN: boolean | null = null;
 
 const TAB_WORDS: Record<AgentTab, string> = {
   trace: 'Trace',
@@ -46,34 +42,34 @@ const TAB_WORDS: Record<AgentTab, string> = {
 
 /** What an agent is and how it stands, beside its id: its kind, its
  * status in the plane's own word, its copies ready of those wanted, and
- * the generation that serves. */
+ * the version that serves. */
 function Standing({
   agent,
-  generation,
+  version,
 }: {
-  agent: FleetAgent;
-  generation: number | undefined;
+  agent: PlaneAgent;
+  version: number | undefined;
 }): ReactNode {
-  const row = agent.ls;
-  const parts: string[] = [row.status];
-  if (row.type !== 'module' && row.type !== 'interface') {
-    const [ready, wanted] = row.ready.split('/');
+  const line = agent.ls;
+  const parts: string[] = [line.status];
+  if (line.type !== 'module' && line.type !== 'interface') {
+    const [ready, wanted] = line.ready.split('/');
     if (wanted !== undefined && wanted !== '0') {
       parts.push(`${ready ?? '0'} of ${wanted} ${wanted === '1' ? 'copy' : 'copies'}`);
     }
-    if (generation !== undefined) parts.push(`generation ${String(generation)}`);
+    if (version !== undefined) parts.push(`version ${String(version)}`);
   }
   return (
     <span
       className="flex min-w-0 items-center text-xs text-ink-muted"
-      title={`${row.type} · ${parts.join(' · ')}`}
+      title={`${line.type} · ${parts.join(' · ')}`}
     >
       {/* The kind's point stands as the points between the words after it do. */}
       <span className="hidden shrink-0 items-center whitespace-pre sm:flex">
-        <TypeWord type={row.type} />
+        <TypeWord type={line.type} />
         <span aria-hidden="true">{' · '}</span>
       </span>
-      <span className={cx('min-w-0 truncate', row.status === 'Failed' && 'text-bad')}>
+      <span className={cx('min-w-0 truncate', line.status === 'Failed' && 'text-bad')}>
         {parts.join(' · ')}
       </span>
     </span>
@@ -86,17 +82,18 @@ function Standing({
 export function AgentScreen(): ReactNode {
   const { _splat: agentId = '' } = route.useParams();
   const search = route.useSearch();
-  const fleet = useFleet();
+  const planeAgents = usePlaneAgents();
   const shipped = useAgents();
-  // The side panel stands as the reader last chose with its button; before
-  // they chose, open on a wide window and closed on a narrow one.
-  const [chosenPanel, setPanel] = usePref<boolean | null>('panel.shown', PANEL_NOT_CHOSEN);
-  const wide = useMedia(`(min-width: ${String(SIDE_PANEL_FROM)}px)`);
-  const panel = sidePanelOpen(chosenPanel, wide);
+  // The agent's info shares the right column with the coding assistant,
+  // and its button stands beside the coding assistant's in the top bar.
+  const [panel, showPanel] = useAgentPanel();
+  // The way back to the list stands where the list and the agent are
+  // the screen one at a time.
+  const beside = useListBeside();
   const navigate = useNavigate();
   const { drafts, save, discard, rename } = useDrafts();
   const draft = drafts[agentId];
-  const agent = fleet.byId.get(agentId);
+  const agent = planeAgents.byId.get(agentId);
   const tab: AgentTab = search.tab ?? 'trace';
   // What the reader asked the send box to hold: a function chosen in the
   // bar's field, or a call loaded from a conversation or from the Calls
@@ -115,7 +112,7 @@ export function AgentScreen(): ReactNode {
   // while its own count is still the last.
   const asking = useRef(0);
   const load = async (
-    handler: string,
+    fn: string,
     read: () => Promise<unknown>,
     taken?: () => void,
   ): Promise<void> => {
@@ -124,7 +121,7 @@ export function AgentScreen(): ReactNode {
     const here = standingHere();
     const args = await read();
     if (asking.current !== mine || !here()) return;
-    setBoxed({ agent: agentId, loaded: { handler, args, stamp: Date.now() } });
+    setBoxed({ agent: agentId, loaded: { function: fn, args, stamp: Date.now() } });
     taken?.();
   };
   // The same count answers for what leads the reader away from the
@@ -143,7 +140,7 @@ export function AgentScreen(): ReactNode {
   useEffect(() => {
     if (enter === undefined) return;
     asking.current += 1;
-    setBoxed({ agent: agentId, loaded: { handler: enter, args: undefined, stamp: Date.now() } });
+    setBoxed({ agent: agentId, loaded: { function: enter, args: undefined, stamp: Date.now() } });
     void navigate({ to: '.', search: (previous) => previous, replace: true });
   }, [enter, agentId, navigate]);
   // The tab that is open stands in sight in a row that was moved sideways.
@@ -191,14 +188,17 @@ export function AgentScreen(): ReactNode {
     // whether one stands under the draft's id: the draft is written on,
     // and is neither said to be new nor deployed as new until a listing
     // was read.
-    if (draft !== undefined && !fleet.loading) {
+    if (draft !== undefined && !planeAgents.loading) {
       return (
         <div className="flex h-full min-w-0 flex-1 flex-col">
           <header className="flex h-[52px] shrink-0 items-center gap-3 border-b bg-ground pr-3 pl-5">
             <Link
               to="/agents"
               search={agentsSearch(search)}
-              className="-ml-2 flex size-8 items-center justify-center rounded-md text-ink-muted hover:bg-hover hover:text-ink md:hidden"
+              className={cx(
+                '-ml-2 size-8 items-center justify-center rounded-md text-ink-muted hover:bg-hover hover:text-ink',
+                beside ? 'hidden' : 'flex',
+              )}
               aria-label="Back to the agents"
             >
               <ArrowLeft size={18} />
@@ -206,9 +206,9 @@ export function AgentScreen(): ReactNode {
             <Avatar agentId={draft.id} faded ground="var(--ground)" />
             <AgentName agentId={draft.id} className="text-left text-[15px]" />
             <span className="text-xs text-ink-muted">
-              {!fleet.read
+              {!planeAgents.read
                 ? 'Not checked against the plane'
-                : fleet.occupied(draft.id)
+                : planeAgents.occupied(draft.id)
                   ? 'An agent stands under this id'
                   : 'Not deployed'}
             </span>
@@ -219,8 +219,8 @@ export function AgentScreen(): ReactNode {
             // A new agent is a draft from its first line on.
             held
             deployed={undefined}
-            fleet={fleet}
-            unchecked={!fleet.read}
+            planeAgents={planeAgents}
+            unchecked={!planeAgents.read}
             onChange={(text, files) => {
               // The draft as the browser holds it now: a file's bytes are
               // kept before the change that names it is made.
@@ -264,20 +264,20 @@ export function AgentScreen(): ReactNode {
     }
     return (
       <Quiet className="flex-1">
-        {fleet.loading
+        {planeAgents.loading
           ? 'Asking the plane…'
-          : !fleet.read
+          : !planeAgents.read
             ? "The plane's agents could not be read."
-            : fleet.occupied(agentId)
+            : planeAgents.occupied(agentId)
               ? `The plane's listing does not show "${agentId}" yet.`
               : `This plane holds no agent "${agentId}".`}
       </Quiet>
     );
   }
 
-  const generation = shipped.data?.generations.find(
+  const version = shipped.data?.versions.find(
     (entry) => entry.agentId === agentId && entry.status === 'active',
-  )?.gen;
+  )?.version;
   const waiting = agent.asks.length;
   // A conversation stands on the Trace tab and on one call opened in Calls.
   const searchable =
@@ -293,7 +293,10 @@ export function AgentScreen(): ReactNode {
             <Link
               to="/agents"
               search={agentsSearch(search)}
-              className="-ml-2 flex size-8 items-center justify-center rounded-md text-ink-muted hover:bg-hover hover:text-ink md:hidden"
+              className={cx(
+                '-ml-2 size-8 items-center justify-center rounded-md text-ink-muted hover:bg-hover hover:text-ink',
+                beside ? 'hidden' : 'flex',
+              )}
               aria-label="Back to the agents"
             >
               <ArrowLeft size={18} />
@@ -308,13 +311,17 @@ export function AgentScreen(): ReactNode {
               type="button"
               className="flex min-w-0 shrink items-baseline text-left text-[15px]"
               onClick={() => {
-                setPanel(true);
+                showPanel(true);
               }}
-              title="Open the side panel"
+              title="Agent info"
             >
               <AgentName agentId={agent.id} className="text-left" />
             </button>
-            <Standing agent={agent} generation={generation} />
+            <Standing agent={agent} version={version} />
+            {/* An agent that failed or waits offers the coding assistant, with the agent as what is asked about. */}
+            {(agent.ls.status === 'Failed' || agent.ls.status === 'Waiting') && (
+              <AskVibe about={{ agent: agent.id }} />
+            )}
             <span className="flex-1" />
             {searchable && (
               <IconButton
@@ -327,18 +334,9 @@ export function AgentScreen(): ReactNode {
                 <Search size={16} />
               </IconButton>
             )}
-            <IconButton
-              label={panel ? 'Close the side panel' : 'Open the side panel'}
-              active={panel}
-              onClick={() => {
-                setPanel(!panel);
-              }}
-            >
-              <PanelRight size={16} />
-            </IconButton>
             {/* What a menu or a panel holds of one agent, a dialog that is open or a field
                 half typed, is that agent's alone: each is made anew for another agent. */}
-            <AgentMenu key={agent.id} agent={agent} fleet={fleet} />
+            <AgentMenu key={agent.id} agent={agent} planeAgents={planeAgents} />
           </div>
           {/* Where the window is too narrow for the six, the row is moved sideways. */}
           <nav
@@ -382,7 +380,7 @@ export function AgentScreen(): ReactNode {
             <TraceTab
               key={agent.id}
               agent={agent}
-              fleet={fleet}
+              planeAgents={planeAgents}
               arriveAt={search.call}
               loaded={loaded}
               onLoad={load}
@@ -408,8 +406,8 @@ export function AgentScreen(): ReactNode {
               // it was asked; the reader is taken to the box once it was read.
               {...(callable(agent.ls.type)
                 ? {
-                    onLoad: (handler: string, read: () => Promise<unknown>) =>
-                      load(handler, read, () => {
+                    onLoad: (fn: string, read: () => Promise<unknown>) =>
+                      load(fn, read, () => {
                         void navigate({
                           to: '.',
                           search: (previous) =>
@@ -420,8 +418,10 @@ export function AgentScreen(): ReactNode {
                 : {})}
             />
           )}
-          {tab === 'source' && <SourceTab key={agent.id} agent={agent} fleet={fleet} />}
-          {tab === 'settings' && <SettingsTab key={agent.id} agent={agent} fleet={fleet} />}
+          {tab === 'source' && <SourceTab key={agent.id} agent={agent} planeAgents={planeAgents} />}
+          {tab === 'settings' && (
+            <SettingsTab key={agent.id} agent={agent} planeAgents={planeAgents} />
+          )}
           {tab === 'contract' && <ContractTab key={agent.id} agent={agent} />}
           {tab === 'code' && <CodeTab key={agent.id} agent={agent} />}
         </div>
@@ -430,9 +430,9 @@ export function AgentScreen(): ReactNode {
         <SidePanel
           key={agent.id}
           agent={agent}
-          fleet={fleet}
+          planeAgents={planeAgents}
           onClose={() => {
-            setPanel(false);
+            showPanel(false);
           }}
         />
       )}

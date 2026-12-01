@@ -42,11 +42,11 @@ the life read keeps that request.
 call's id with one request reads that request; a call's id with several is refused
 with `call <id> rides several requests: <their ids, newest first,
 joined ", ">; ask for one of them`. A call's id with an empty
-generation part (`<service>::<call>`) matches every generation.
+version part (`<service>::<call>`) matches every version.
 
 A request's summary is read from what its runs stored: the agent, the
 function, when the request was accepted, the request that made it and
-that request's agent, and the copy that runs it (`{generation, copy}`,
+that request's agent, and the copy that runs it (`{version, copy}`,
 where a follower reaches its stream). A fact's text is one flat JSON
 object: what the fact says (a begin's, an end's or the request's
 end's fields, as the reader states them) stands at its top level
@@ -121,11 +121,11 @@ cernanto/llm-prompt by default, then ask this agent for
 the totals of cernanto/config and see its calls in at one or more,
 wait two seconds for the traces to be stored, and find that `totals`
 call among the newest calls of every agent (a finished call whose
-handler is `totals`, served by the agent under test, whose id starts
+function is `totals`, served by the agent under test, whose id starts
 with `cernanto/trace`). They read its records with `trace` and with
-`records`, each answering the records the call stored, the handler's
+`records`, each answering the records the call stored, the function's
 two among them, the record of kind `begin` and the one of kind
-`handler` that ends it (a second read past the returned cursor brings
+`function` that ends it (a second read past the returned cursor brings
 nothing), and see `over` answer true for that call. They prove
 the refusal of a records read that names both a request and an agent
 or neither, null for a request nothing was stored for and `over` false

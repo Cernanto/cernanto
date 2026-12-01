@@ -55,24 +55,24 @@ import { noticeOf } from './landing.js';
 import { fakeCompileClient } from './plane.fixture.js';
 import { packWorkspace } from './upload.js';
 
-const specOf = (title: string): string => `# ${title}\n\n\n${title}.\n`;
+const sourceOf = (title: string): string => `# ${title}\n\n\n${title}.\n`;
 
-function packageOf(name: string, spec: string, uses: Record<string, string>): Buffer {
+function packageOf(name: string, source: string, uses: Record<string, string>): Buffer {
   const contract = `export declare function run(): Promise<{ ${name.replace('/', '_')}: number }>;\n`;
   return writeCernPackage({
     manifest: composePackageManifest({
       name,
       version: '1.0.0',
       type: 'task',
-      spec,
+      source,
       contract,
-      handlers: ['run'],
+      functions: ['run'],
       uses: Object.fromEntries(
         Object.entries(uses).map(([id, contractHash]) => [id, { type: 'task', contractHash }]),
       ),
       provenance: {},
     }),
-    spec,
+    source,
     contract,
     code: { 'index.ts': Buffer.from('export async function run() { return {}; }\n') },
     tests: {},
@@ -82,11 +82,11 @@ function packageOf(name: string, spec: string, uses: Record<string, string>): Bu
   });
 }
 
-test('a package is current for the page it was compiled from, by its sha, and for the files the page grants', () => {
-  const root = mkdtempSync(join(tmpdir(), 'plane-page-'));
+test('a package is current for the source it was compiled from, by its hash, and for the files the source grants', () => {
+  const root = mkdtempSync(join(tmpdir(), 'plane-source-'));
   mkdirSync(join(root, 'ops', '.cern'), { recursive: true });
   mkdirSync(join(root, 'ops', 'notes'), { recursive: true });
-  const page =
+  const source =
     '# Notes\n\nUses:\n\n- file:notes/team.md\n\nAnswer a question from the file notes/team.md.\n';
   const contract = 'export declare function run(): Promise<string>;\n';
   const write = (team: string): void => {
@@ -97,13 +97,13 @@ test('a package is current for the page it was compiled from, by its sha, and fo
           name: 'ops/notes',
           version: '1.0.0',
           type: 'task',
-          spec: page,
+          source,
           contract,
-          handlers: ['run'],
+          functions: ['run'],
           files: ['notes/team.md'],
           provenance: {},
         }),
-        spec: page,
+        source,
         contract,
         code: { 'index.ts': Buffer.from('export async function run() { return ""; }\n') },
         tests: {},
@@ -113,22 +113,22 @@ test('a package is current for the page it was compiled from, by its sha, and fo
       }),
     );
   };
-  writeFileSync(join(root, 'ops', 'notes.cern.md'), page);
+  writeFileSync(join(root, 'ops', 'notes.cern.md'), source);
   writeFileSync(join(root, 'ops', 'notes', 'team.md'), 'the team\n');
   write('the team\n');
   assert.equal(packageCurrency(root, 'ops/notes', treePackages(root)).current, true);
-  // The granted file is found through the label the page writes.
+  // The granted file is found through the label the source writes.
   writeFileSync(join(root, 'ops', 'notes', 'team.md'), 'the team, edited\n');
   assert.deepEqual(packageCurrency(root, 'ops/notes', treePackages(root)), {
     current: false,
     reason: 'the granted file team.md moved since the package was compiled',
   });
-  // An edit of the page is a spec that moved.
+  // An edit of its text is a source that moved.
   writeFileSync(join(root, 'ops', 'notes', 'team.md'), 'the team\n');
-  writeFileSync(join(root, 'ops', 'notes.cern.md'), `${page}\nSay so when it is not there.\n`);
+  writeFileSync(join(root, 'ops', 'notes.cern.md'), `${source}\nSay so when it is not there.\n`);
   assert.deepEqual(packageCurrency(root, 'ops/notes', treePackages(root)), {
     current: false,
-    reason: 'its spec moved since the package was compiled',
+    reason: 'its source moved since the package was compiled',
   });
 });
 
@@ -137,21 +137,21 @@ test('the tree road: a current package lands with its current dependencies, a st
   mkdirSync(join(root, 'ops', '.cern'), { recursive: true });
   const hex = (text: string): string => createHash('sha256').update(text).digest('hex');
   // util: current; app uses util at util's contract: current; stale:
-  // its spec moved after its package was written.
-  writeFileSync(join(root, 'ops', 'util.cern.md'), specOf('Util'));
-  const util = packageOf('ops/util', specOf('Util'), {});
+  // its source moved after its package was written.
+  writeFileSync(join(root, 'ops', 'util.cern.md'), sourceOf('Util'));
+  const util = packageOf('ops/util', sourceOf('Util'), {});
   writeFileSync(join(root, 'ops', '.cern', 'util.cern'), util);
   const utilContract = readCernPackage(util).manifest.contractHash;
   assert.ok(utilContract);
-  writeFileSync(join(root, 'ops', 'app.cern.md'), specOf('App'));
+  writeFileSync(join(root, 'ops', 'app.cern.md'), sourceOf('App'));
   writeFileSync(
     join(root, 'ops', '.cern', 'app.cern'),
-    packageOf('ops/app', specOf('App'), { 'ops/util': utilContract }),
+    packageOf('ops/app', sourceOf('App'), { 'ops/util': utilContract }),
   );
-  writeFileSync(join(root, 'ops', 'stale.cern.md'), specOf('Stale, moved'));
+  writeFileSync(join(root, 'ops', 'stale.cern.md'), sourceOf('Stale, moved'));
   writeFileSync(
     join(root, 'ops', '.cern', 'stale.cern'),
-    packageOf('ops/stale', specOf('Stale'), {}),
+    packageOf('ops/stale', sourceOf('Stale'), {}),
   );
   const client = fakeCompileClient({ callId: 'inv-l', stream: [], doneAfter: 1 });
   const lines: string[] = [];
@@ -166,7 +166,7 @@ test('the tree road: a current package lands with its current dependencies, a st
     ['ops/util', 'ops/app'],
   );
   assert.deepEqual(landing.toCompile, [
-    { agentId: 'ops/stale', reason: 'its spec moved since the package was compiled' },
+    { agentId: 'ops/stale', reason: 'its source moved since the package was compiled' },
   ]);
   assert.deepEqual(
     client.landings.map((one) => [one.body.targets, one.body.installed]),
@@ -178,14 +178,15 @@ test('the tree road: a current package lands with its current dependencies, a st
   assert.ok(lines.some((line) => line.startsWith('landed ops/app 1.0.0 (sha256:')));
   assert.ok(
     lines.some(
-      (line) => line === 'ops/stale: its spec moved since the package was compiled; compiling it\n',
+      (line) =>
+        line === 'ops/stale: its source moved since the package was compiled; compiling it\n',
     ),
   );
   assert.equal(client.submitted.length, 0, 'the landing submits no compile');
   // The bytes the store lacked were uploaded by digest.
   assert.equal(client.store.size, 2);
-  assert.equal(hex(specOf('Util')), readCernPackage(util).manifest.specSha);
-  // A dependency whose contract moved makes its dependent stale.
+  assert.equal(hex(sourceOf('Util')), readCernPackage(util).manifest.sourceHash);
+  // A dependency whose contract moved makes its consumer stale.
   writeFileSync(
     join(root, 'ops', '.cern', 'util.cern'),
     writeCernPackage({
@@ -193,12 +194,12 @@ test('the tree road: a current package lands with its current dependencies, a st
         name: 'ops/util',
         version: '1.0.1',
         type: 'task',
-        spec: specOf('Util'),
+        source: sourceOf('Util'),
         contract: 'export declare function run(): Promise<{ moved: true }>;\n',
-        handlers: ['run'],
+        functions: ['run'],
         provenance: {},
       }),
-      spec: specOf('Util'),
+      source: sourceOf('Util'),
       contract: 'export declare function run(): Promise<{ moved: true }>;\n',
       code: { 'index.ts': Buffer.from('export async function run() { return {}; }\n') },
       tests: {},
@@ -221,24 +222,24 @@ test('an interface lands before its implementors, and both before the package th
   const root = mkdtempSync(join(tmpdir(), 'plane-land-iface-'));
   mkdirSync(join(root, 'x', '.cern'), { recursive: true });
   const contract = 'export declare function serve(): Promise<{ ok: true }>;\n';
-  const contractSha = createHash('sha256').update(contract).digest('hex');
+  const contractHash = createHash('sha256').update(contract).digest('hex');
   const write = (name: string, bytes: Buffer): void => {
-    writeFileSync(join(root, 'x', `${name.split('/')[1] ?? name}.cern.md`), specOf(name));
+    writeFileSync(join(root, 'x', `${name.split('/')[1] ?? name}.cern.md`), sourceOf(name));
     writeFileSync(join(root, 'x', '.cern', `${name.split('/')[1] ?? name}.cern`), bytes);
   };
   const packageWith = (
     name: string,
     type: 'interface' | 'module' | 'task',
-    extra: { uses?: Record<string, string>; implements?: { id: string; contractSha: string }[] },
+    extra: { uses?: Record<string, string>; implements?: { id: string; contractHash: string }[] },
   ): Buffer =>
     writeCernPackage({
       manifest: composePackageManifest({
         name,
         version: '1.0.0',
         type,
-        spec: specOf(name),
+        source: sourceOf(name),
         contract,
-        handlers: type === 'interface' ? [] : ['serve'],
+        functions: type === 'interface' ? [] : ['serve'],
         uses: Object.fromEntries(
           Object.entries(extra.uses ?? {}).map(([id, contractHash]) => [
             id,
@@ -248,7 +249,7 @@ test('an interface lands before its implementors, and both before the package th
         ...(extra.implements === undefined ? {} : { implements: extra.implements }),
         provenance: {},
       }),
-      spec: specOf(name),
+      source: sourceOf(name),
       contract,
       code:
         type === 'interface'
@@ -265,7 +266,9 @@ test('an interface lands before its implementors, and both before the package th
   assert.ok(backendContract);
   write(
     'x/native',
-    packageWith('x/native', 'module', { implements: [{ id: 'x/backend', contractSha }] }),
+    packageWith('x/native', 'module', {
+      implements: [{ id: 'x/backend', contractHash: contractHash }],
+    }),
   );
   write('x/user', packageWith('x/user', 'task', { uses: { 'x/backend': backendContract } }));
   const client = fakeCompileClient({ callId: 'inv-i', stream: [], doneAfter: 1 });
@@ -282,8 +285,8 @@ test('a landing refused for the bytes the plane lacks uploads them and asks once
   // ship) and names its cure: the landing uploads the bytes and lands.
   const root = mkdtempSync(join(tmpdir(), 'plane-land-retry-'));
   mkdirSync(join(root, 'ops', '.cern'), { recursive: true });
-  writeFileSync(join(root, 'ops', 'util.cern.md'), specOf('Util'));
-  const util = packageOf('ops/util', specOf('Util'), {});
+  writeFileSync(join(root, 'ops', 'util.cern.md'), sourceOf('Util'));
+  const util = packageOf('ops/util', sourceOf('Util'), {});
   writeFileSync(join(root, 'ops', '.cern', 'util.cern'), util);
   const base = fakeCompileClient({ callId: 'inv-r', stream: [], doneAfter: 1 });
   const digest = `sha256:${createHash('sha256').update(util).digest('hex')}`;
@@ -301,7 +304,7 @@ test('a landing refused for the bytes the plane lacks uploads them and asks once
         refusals -= 1;
         return Promise.reject(
           new Error(
-            'ops/util: the package catalog holds no tester artifact for ops/util; upload its complete .cern package',
+            'ops/util: the package catalog holds no tester package for ops/util; upload its complete .cern package',
           ),
         );
       }
@@ -322,8 +325,8 @@ test('a landing refused for the bytes the plane lacks uploads them and asks once
 test("a package whose bytes left between the existence read and the landing is uploaded on the plane's other word", async () => {
   const root = mkdtempSync(join(tmpdir(), 'plane-cure-gone-'));
   mkdirSync(join(root, 'ops', '.cern'), { recursive: true });
-  writeFileSync(join(root, 'ops', 'util.cern.md'), specOf('Util'));
-  const util = packageOf('ops/util', specOf('Util'), {});
+  writeFileSync(join(root, 'ops', 'util.cern.md'), sourceOf('Util'));
+  const util = packageOf('ops/util', sourceOf('Util'), {});
   writeFileSync(join(root, 'ops', '.cern', 'util.cern'), util);
   const base = fakeCompileClient({ callId: 'inv-r', stream: [], doneAfter: 1 });
   const digest = `sha256:${createHash('sha256').update(util).digest('hex')}`;
@@ -357,14 +360,14 @@ test("a package whose bytes left between the existence read and the landing is u
   assert.deepEqual(landing.toCompile, []);
 });
 
-test("a package whose bytes left before the admission's catalog read is uploaded on the admission's word; another artifact's absence is no cure", async () => {
+test("a package whose bytes left before the admission's catalog read is uploaded on the admission's word; another package's absence is no cure", async () => {
   // A delete's retirement removes the package between the landing's
   // read of it and the admission's catalog read, which names the
-  // landed artifact by its first nineteen characters.
+  // landed package by its first nineteen characters.
   const root = mkdtempSync(join(tmpdir(), 'plane-cure-catalog-'));
   mkdirSync(join(root, 'ops', '.cern'), { recursive: true });
-  writeFileSync(join(root, 'ops', 'util.cern.md'), specOf('Util'));
-  const util = packageOf('ops/util', specOf('Util'), {});
+  writeFileSync(join(root, 'ops', 'util.cern.md'), sourceOf('Util'));
+  const util = packageOf('ops/util', sourceOf('Util'), {});
   writeFileSync(join(root, 'ops', '.cern', 'util.cern'), util);
   const digest = `sha256:${createHash('sha256').update(util).digest('hex')}`;
   const landedWith = async (refusal: string): Promise<{ landed: string[]; puts: number }> => {
@@ -390,22 +393,22 @@ test("a package whose bytes left before the admission's catalog read is uploaded
     return { landed: landing.landed.map((one) => one.agentId), puts };
   };
   const cured = await landedWith(
-    `ops/util: artifact ${digest.slice(0, 19)} is not in the package catalog; redeploy it with: cernanto deploy ops/util`,
+    `ops/util: the package ${digest.slice(0, 19)} is not among the packages the plane holds; redeploy it with: cernanto deploy ops/util`,
   );
   assert.deepEqual(cured.landed, ['ops/util']);
   assert.equal(cured.puts, 1, "the bytes were uploaded on the admission's word");
   const other = await landedWith(
-    'ops/util: tester artifact sha256:0123456789ab is not in the package catalog; redeploy it with: cernanto deploy ops/util',
+    "ops/util: the tester's package sha256:0123456789ab is not among the packages the plane holds; redeploy it with: cernanto deploy ops/util",
   );
-  assert.deepEqual(other.landed, [], "another artifact's absence is the landing's own refusal");
+  assert.deepEqual(other.landed, [], "another package's absence is the landing's own refusal");
   assert.equal(other.puts, 0);
 });
 
-test('a landing the plane refuses hands the target to the compile; a verified deploy takes an unstamped row on', async () => {
+test('a landing the plane refuses hands the target to the compile; a verified deploy takes an unstamped agent on', async () => {
   const root = mkdtempSync(join(tmpdir(), 'plane-refuse-'));
   mkdirSync(join(root, 'a', '.cern'), { recursive: true });
-  writeFileSync(join(root, 'a', 'a.cern.md'), specOf('A'));
-  writeFileSync(join(root, 'a', '.cern', 'a.cern'), packageOf('a/a', specOf('A'), {}));
+  writeFileSync(join(root, 'a', 'a.cern.md'), sourceOf('A'));
+  writeFileSync(join(root, 'a', '.cern', 'a.cern'), packageOf('a/a', sourceOf('A'), {}));
   const client = fakeCompileClient({ callId: 'inv-r', stream: [], doneAfter: 1 });
   client.refusals.set('a/a', 'the plane says no');
   const lines: string[] = [];
@@ -415,12 +418,12 @@ test('a landing the plane refuses hands the target to the compile; a verified de
   });
   assert.deepEqual(refused.toCompile, [{ agentId: 'a/a', reason: 'the plane says no' }]);
   assert.ok(lines.includes('a/a: the plane says no; compiling it\n'));
-  // A verified deploy: a landed target whose row carries no verified
+  // A verified deploy: a landed target whose entry carries no verified
   // stamp goes on to the compile, where the plane re-gates the held
   // package and runs its tests.
   client.refusals.clear();
-  client.rows = () =>
-    Promise.resolve([{ agentId: 'a/a', artifact: 'sha256:x', handlers: ['run'], uses: [] }]);
+  client.entries = () =>
+    Promise.resolve([{ agentId: 'a/a', digest: 'sha256:x', functions: ['run'], uses: [] }]);
   const verified = await landPackages(client, ['a/a'], {
     agentsRoot: root,
     verify: true,
@@ -432,25 +435,25 @@ test('a landing the plane refuses hands the target to the compile; a verified de
   assert.deepEqual(verified.toCompile, [{ agentId: 'a/a', reason: 'deployed, not verified' }]);
   // A worker or an interface never carries a stamp (a worker's run is
   // its proof, an interface runs nothing), so a verified deploy leaves
-  // such a row as it landed instead of recompiling it every time.
+  // such an entry as it landed instead of recompiling it every time.
   for (const type of ['worker', 'interface'] as const) {
-    client.rows = () =>
-      Promise.resolve([{ agentId: 'a/a', artifact: 'sha256:x', handlers: [], uses: [], type }]);
+    client.entries = () =>
+      Promise.resolve([{ agentId: 'a/a', digest: 'sha256:x', functions: [], uses: [], type }]);
     const proven = await landPackages(client, ['a/a'], {
       agentsRoot: root,
       verify: true,
     });
-    assert.deepEqual(proven.toCompile, [], `a ${type} row without a stamp stays landed`);
+    assert.deepEqual(proven.toCompile, [], `a ${type} without a stamp stays landed`);
   }
 });
 
 test("a foreign package in the root's .cern folder lands as a third party's, and a command above the workspace root is refused with where to run", async () => {
   const root = mkdtempSync(join(tmpdir(), 'plane-foreign-'));
   mkdirSync(join(root, '.cern'), { recursive: true });
-  // A registry package, kept in the root's .cern/ with no spec beside it.
+  // A registry package, kept in the root's .cern/ with no source beside it.
   writeFileSync(
     join(root, '.cern', 'acme-greeter.cern'),
-    packageOf('acme/greeter', specOf('G'), {}),
+    packageOf('acme/greeter', sourceOf('G'), {}),
   );
   const tree = treePackages(root);
   assert.equal(tree.packages['acme/greeter']?.foreign, true);
@@ -473,10 +476,10 @@ test("a foreign package in the root's .cern folder lands as a third party's, and
   // to run instead of compiling everything under wrong ids.
   const above = mkdtempSync(join(tmpdir(), 'plane-above-'));
   mkdirSync(join(above, 'platform', 'ops', '.cern'), { recursive: true });
-  writeFileSync(join(above, 'platform', 'ops', 'x.cern.md'), specOf('X'));
+  writeFileSync(join(above, 'platform', 'ops', 'x.cern.md'), sourceOf('X'));
   writeFileSync(
     join(above, 'platform', 'ops', '.cern', 'x.cern'),
-    packageOf('ops/x', specOf('X'), {}),
+    packageOf('ops/x', sourceOf('X'), {}),
   );
   assert.equal(workspaceRootHint('platform/ops/x', 'ops/x'), 'platform');
   assert.equal(workspaceRootHint('ops/x', 'ops/x'), undefined);
@@ -498,18 +501,18 @@ test('the workspace is the nearest folder above the command that holds the marke
   const repo = mkdtempSync(join(tmpdir(), 'root-marked-'));
   writeFileSync(join(repo, WORKSPACE_MARKER), '{"version": 1, "folders": ["cernanto"]}\n');
   mkdirSync(join(repo, 'cernanto', 'compile'), { recursive: true });
-  writeFileSync(join(repo, 'cernanto', 'decision.cern.md'), specOf('Decision'));
-  writeFileSync(join(repo, 'cernanto', 'compile.cern.md'), specOf('Compile'));
-  writeFileSync(join(repo, 'cernanto', 'compile', 'plan.cern.md'), specOf('Plan'));
+  writeFileSync(join(repo, 'cernanto', 'decision.cern.md'), sourceOf('Decision'));
+  writeFileSync(join(repo, 'cernanto', 'compile.cern.md'), sourceOf('Compile'));
+  writeFileSync(join(repo, 'cernanto', 'compile', 'plan.cern.md'), sourceOf('Plan'));
   mkdirSync(join(repo, 'tests', 'fixtures'), { recursive: true });
-  writeFileSync(join(repo, 'tests', 'fixtures', 'echo.cern.md'), specOf('Echo'));
+  writeFileSync(join(repo, 'tests', 'fixtures', 'echo.cern.md'), sourceOf('Echo'));
   mkdirSync(join(repo, 'agents', 'examples', 'basics'), { recursive: true });
   writeFileSync(join(repo, 'agents', WORKSPACE_MARKER), '{"version": 1}\n');
-  writeFileSync(join(repo, 'agents', 'examples', 'basics', 'counter.cern.md'), specOf('Counter'));
+  writeFileSync(join(repo, 'agents', 'examples', 'basics', 'counter.cern.md'), sourceOf('Counter'));
   assert.equal(agentsRootOf(repo), repo);
   assert.equal(agentsRootOf(join(repo, 'cernanto', 'compile')), repo);
   assert.equal(agentsRootOf(join(repo, 'tests')), repo);
-  // The listed folders are the workspace: a spec elsewhere under the
+  // The listed folders are the workspace: a source elsewhere under the
   // root is not an agent of it, and a nested workspace is its own.
   assert.deepEqual(workspaceAgentIds(repo), [
     'cernanto/compile',
@@ -523,9 +526,9 @@ test('the workspace is the nearest folder above the command that holds the marke
   const whole = mkdtempSync(join(tmpdir(), 'root-whole-'));
   writeFileSync(join(whole, WORKSPACE_MARKER), '{"version": 1}\n');
   mkdirSync(join(whole, 'ops', 'inner'), { recursive: true });
-  writeFileSync(join(whole, 'ops', 'x.cern.md'), specOf('X'));
+  writeFileSync(join(whole, 'ops', 'x.cern.md'), sourceOf('X'));
   writeFileSync(join(whole, 'ops', 'inner', WORKSPACE_MARKER), '{"version": 1}\n');
-  writeFileSync(join(whole, 'ops', 'inner', 'y.cern.md'), specOf('Y'));
+  writeFileSync(join(whole, 'ops', 'inner', 'y.cern.md'), sourceOf('Y'));
   assert.deepEqual(workspaceAgentIds(whole), ['ops/x']);
   assert.deepEqual(workspaceAgentIds(join(whole, 'ops', 'inner')), ['y']);
   // A marker that does not read is named, not guessed around.
@@ -537,15 +540,15 @@ test('the workspace is the nearest folder above the command that holds the marke
   );
 });
 
-test('a folder argument selects every spec under it; an agent beside its own folder stays an agent', () => {
+test('a folder argument selects every source under it; an agent beside its own folder stays an agent', () => {
   const repo = mkdtempSync(join(tmpdir(), 'folder-select-'));
   writeFileSync(join(repo, WORKSPACE_MARKER), '{"version": 1, "folders": ["cernanto"]}\n');
   mkdirSync(join(repo, 'cernanto', 'compile'), { recursive: true });
   mkdirSync(join(repo, 'cernanto', 'decision', 'prompts'), { recursive: true });
-  writeFileSync(join(repo, 'cernanto', 'decision.cern.md'), specOf('Decision'));
-  writeFileSync(join(repo, 'cernanto', 'compile.cern.md'), specOf('Compile'));
-  writeFileSync(join(repo, 'cernanto', 'compile', 'plan.cern.md'), specOf('Plan'));
-  writeFileSync(join(repo, 'cernanto', 'compile', 'gates.cern.md'), specOf('Gates'));
+  writeFileSync(join(repo, 'cernanto', 'decision.cern.md'), sourceOf('Decision'));
+  writeFileSync(join(repo, 'cernanto', 'compile.cern.md'), sourceOf('Compile'));
+  writeFileSync(join(repo, 'cernanto', 'compile', 'plan.cern.md'), sourceOf('Plan'));
+  writeFileSync(join(repo, 'cernanto', 'compile', 'gates.cern.md'), sourceOf('Gates'));
   mkdirSync(join(repo, 'cli'));
   // The folder, with or without its slash, from the root or from below it.
   assert.deepEqual(folderSelection('cernanto/', repo), [
@@ -583,31 +586,31 @@ test('a folder argument selects every spec under it; an agent beside its own fol
   ]);
   assert.throws(
     () => expandFolders(['cernanto/decision/'], repo),
-    /no specs under cernanto\/decision\//,
+    /no sources under cernanto\/decision\//,
   );
-  assert.throws(() => expandFolders(['missing/'], repo), /no specs under missing\//);
+  assert.throws(() => expandFolders(['missing/'], repo), /no sources under missing\//);
 });
 
-test('resolveAgentSelector reads a tab-completed spec file as its agent id', () => {
+test('resolveAgentSelector reads a tab-completed source file as its agent id', () => {
   const root = mkdtempSync(join(tmpdir(), 'selector-'));
   mkdirSync(join(root, 'domains'), { recursive: true });
-  writeFileSync(join(root, 'domains', 'godaddy-check.cern.md'), '# spec\n');
+  writeFileSync(join(root, 'domains', 'godaddy-check.cern.md'), '# source\n');
   mkdirSync(join(root, 'ops', 'mailer'), { recursive: true });
-  writeFileSync(join(root, 'ops', 'mailer', 'agent.cern.md'), '# spec\n');
+  writeFileSync(join(root, 'ops', 'mailer', 'agent.cern.md'), '# source\n');
   // The tab-completed file form, at the workspace root.
   assert.equal(
     resolveAgentSelector('domains/godaddy-check.cern.md', root),
     'domains/godaddy-check',
   );
-  // A spec named agent is an agent named agent: there is no directory layout.
+  // A source named agent is an agent named agent: there is no directory layout.
   assert.equal(resolveAgentSelector('ops/mailer/agent.cern.md', root), 'ops/mailer/agent');
-  // A spec path that is not on disk still strips the extension.
+  // A source path that is not on disk still strips the extension.
   assert.equal(resolveAgentSelector('ops/other.cern.md', root), 'ops/other');
-  // A plain markdown file is not a spec: the argument passes through untouched.
+  // A plain markdown file is not a source: the argument passes through untouched.
   assert.equal(resolveAgentSelector('ops/other.md', root), 'ops/other.md');
   // An id passes through untouched.
   assert.equal(resolveAgentSelector('domains/godaddy-check', root), 'domains/godaddy-check');
-  // The bare file form: an existing spec or package file, never a word.
+  // The bare file form: an existing source or package file, never a word.
   assert.equal(isBareFileTarget('domains/godaddy-check.cern.md', root), true);
   assert.equal(isBareFileTarget('domains/missing.cern.md', root), false);
   assert.equal(isBareFileTarget('domains/godaddy-check', root), false);
@@ -616,20 +619,20 @@ test('resolveAgentSelector reads a tab-completed spec file as its agent id', () 
   assert.equal(isBareFileTarget('x.cern', root), true);
 });
 
-test("a stale dependency is the compile's own target; its current dependent lands as it is", async () => {
+test("a stale dependency is the compile's own target; its current consumer lands as it is", async () => {
   const root = mkdtempSync(join(tmpdir(), 'plane-land-dep-'));
   mkdirSync(join(root, 'ops', '.cern'), { recursive: true });
-  // util's package was written for an earlier spec; app is current and
+  // util's package was written for an earlier source; app is current and
   // pins util at the contract the tree's package still carries.
-  writeFileSync(join(root, 'ops', 'util.cern.md'), specOf('Util, reworded'));
-  const util = packageOf('ops/util', specOf('Util'), {});
+  writeFileSync(join(root, 'ops', 'util.cern.md'), sourceOf('Util, reworded'));
+  const util = packageOf('ops/util', sourceOf('Util'), {});
   writeFileSync(join(root, 'ops', '.cern', 'util.cern'), util);
   const utilContract = readCernPackage(util).manifest.contractHash;
   assert.ok(utilContract);
-  writeFileSync(join(root, 'ops', 'app.cern.md'), specOf('App'));
+  writeFileSync(join(root, 'ops', 'app.cern.md'), sourceOf('App'));
   writeFileSync(
     join(root, 'ops', '.cern', 'app.cern'),
-    packageOf('ops/app', specOf('App'), { 'ops/util': utilContract }),
+    packageOf('ops/app', sourceOf('App'), { 'ops/util': utilContract }),
   );
   const client = fakeCompileClient({ callId: 'inv-d', stream: [], doneAfter: 1 });
   const lines: string[] = [];
@@ -638,9 +641,9 @@ test("a stale dependency is the compile's own target; its current dependent land
     onLine: (line) => lines.push(line),
   });
   // The stale leaf goes to the compile under its own name, never under
-  // its dependent's: the compiler compiles what it is given.
+  // its consumer's: the compiler compiles what it is given.
   assert.deepEqual(landing.toCompile, [
-    { agentId: 'ops/util', reason: 'its spec moved since the package was compiled' },
+    { agentId: 'ops/util', reason: 'its source moved since the package was compiled' },
   ]);
   assert.deepEqual(
     landing.landed.map((one) => one.agentId),
@@ -648,7 +651,8 @@ test("a stale dependency is the compile's own target; its current dependent land
   );
   assert.ok(
     lines.some(
-      (line) => line === 'ops/util: its spec moved since the package was compiled; compiling it\n',
+      (line) =>
+        line === 'ops/util: its source moved since the package was compiled; compiling it\n',
     ),
   );
 });
@@ -657,21 +661,21 @@ test("a stale implementor of a landed interface goes to the compile with the con
   const root = mkdtempSync(join(tmpdir(), 'plane-land-impl-'));
   mkdirSync(join(root, 'x', '.cern'), { recursive: true });
   const contract = 'export declare function serve(): Promise<{ ok: true }>;\n';
-  const contractSha = createHash('sha256').update(contract).digest('hex');
+  const contractHash = createHash('sha256').update(contract).digest('hex');
   const packageWith = (
     name: string,
     type: 'interface' | 'module' | 'task',
-    spec: string,
-    extra: { uses?: Record<string, string>; implements?: { id: string; contractSha: string }[] },
+    source: string,
+    extra: { uses?: Record<string, string>; implements?: { id: string; contractHash: string }[] },
   ): Buffer =>
     writeCernPackage({
       manifest: composePackageManifest({
         name,
         version: '1.0.0',
         type,
-        spec,
+        source,
         contract,
-        handlers: type === 'interface' ? [] : ['serve'],
+        functions: type === 'interface' ? [] : ['serve'],
         uses: Object.fromEntries(
           Object.entries(extra.uses ?? {}).map(([id, contractHash]) => [
             id,
@@ -681,7 +685,7 @@ test("a stale implementor of a landed interface goes to the compile with the con
         ...(extra.implements === undefined ? {} : { implements: extra.implements }),
         provenance: {},
       }),
-      spec,
+      source,
       contract,
       code:
         type === 'interface'
@@ -692,35 +696,35 @@ test("a stale implementor of a landed interface goes to the compile with the con
       openapi: {},
       mcp: {},
     });
-  const write = (name: string, spec: string, bytes: Buffer): void => {
-    writeFileSync(join(root, 'x', `${name.split('/')[1] ?? name}.cern.md`), spec);
+  const write = (name: string, source: string, bytes: Buffer): void => {
+    writeFileSync(join(root, 'x', `${name.split('/')[1] ?? name}.cern.md`), source);
     writeFileSync(join(root, 'x', '.cern', `${name.split('/')[1] ?? name}.cern`), bytes);
   };
   write(
     'x/backend',
-    specOf('x/backend'),
-    packageWith('x/backend', 'interface', specOf('x/backend'), {}),
+    sourceOf('x/backend'),
+    packageWith('x/backend', 'interface', sourceOf('x/backend'), {}),
   );
   const backendContract = readCernPackage(readFileSync(join(root, 'x', '.cern', 'backend.cern')))
     .manifest.contractHash;
   assert.ok(backendContract);
-  const claim = { implements: [{ id: 'x/backend', contractSha }] };
+  const claim = { implements: [{ id: 'x/backend', contractHash: contractHash }] };
   write(
     'x/native',
-    specOf('x/native'),
-    packageWith('x/native', 'module', specOf('x/native'), claim),
+    sourceOf('x/native'),
+    packageWith('x/native', 'module', sourceOf('x/native'), claim),
   );
-  // pods2 implements the interface too, but its spec moved since its
+  // pods2 implements the interface too, but its source moved since its
   // package was written.
   write(
     'x/native2',
-    specOf('x/native2, reworded'),
-    packageWith('x/native2', 'task', specOf('x/native2'), claim),
+    sourceOf('x/native2, reworded'),
+    packageWith('x/native2', 'task', sourceOf('x/native2'), claim),
   );
   write(
     'x/user',
-    specOf('x/user'),
-    packageWith('x/user', 'task', specOf('x/user'), { uses: { 'x/backend': backendContract } }),
+    sourceOf('x/user'),
+    packageWith('x/user', 'task', sourceOf('x/user'), { uses: { 'x/backend': backendContract } }),
   );
   const client = fakeCompileClient({ callId: 'inv-s', stream: [], doneAfter: 1 });
   const landing = await landPackages(client, ['x/user'], { agentsRoot: root });
@@ -729,7 +733,7 @@ test("a stale implementor of a landed interface goes to the compile with the con
     ['x/backend', 'x/native', 'x/user'],
   );
   assert.deepEqual(landing.toCompile, [
-    { agentId: 'x/native2', reason: 'its spec moved since the package was compiled' },
+    { agentId: 'x/native2', reason: 'its source moved since the package was compiled' },
   ]);
   // An implementor deployed alone lands after the interface it
   // implements: the plane reads its stamp as a need of the package and
@@ -748,10 +752,10 @@ test("a stale implementor of a landed interface goes to the compile with the con
   // inside a sibling's visit.
   write(
     'x/usher',
-    specOf('x/usher'),
-    packageWith('x/usher', 'task', specOf('x/usher'), {
+    sourceOf('x/usher'),
+    packageWith('x/usher', 'task', sourceOf('x/usher'), {
       implements: claim.implements,
-      uses: { 'x/native': contractSha },
+      uses: { 'x/native': contractHash },
     }),
   );
   const family = fakeCompileClient({ callId: 'inv-s3', stream: [], doneAfter: 1 });
@@ -767,36 +771,36 @@ test("a stale implementor of a landed interface goes to the compile with the con
 test('a stale front with a stale module below it hands both to the compile', async () => {
   const root = mkdtempSync(join(tmpdir(), 'plane-land-deep-'));
   mkdirSync(join(root, 'ops', '.cern'), { recursive: true });
-  writeFileSync(join(root, 'ops', 'util.cern.md'), specOf('Util, reworded'));
-  const util = packageOf('ops/util', specOf('Util'), {});
+  writeFileSync(join(root, 'ops', 'util.cern.md'), sourceOf('Util, reworded'));
+  const util = packageOf('ops/util', sourceOf('Util'), {});
   writeFileSync(join(root, 'ops', '.cern', 'util.cern'), util);
   const utilContract = readCernPackage(util).manifest.contractHash;
   assert.ok(utilContract);
-  writeFileSync(join(root, 'ops', 'app.cern.md'), specOf('App, reworded'));
+  writeFileSync(join(root, 'ops', 'app.cern.md'), sourceOf('App, reworded'));
   writeFileSync(
     join(root, 'ops', '.cern', 'app.cern'),
-    packageOf('ops/app', specOf('App'), { 'ops/util': utilContract }),
+    packageOf('ops/app', sourceOf('App'), { 'ops/util': utilContract }),
   );
   const client = fakeCompileClient({ callId: 'inv-e', stream: [], doneAfter: 1 });
   const landing = await landPackages(client, ['ops/app'], { agentsRoot: root });
   assert.deepEqual(landing.landed, []);
   assert.deepEqual(landing.toCompile, [
-    { agentId: 'ops/app', reason: 'its spec moved since the package was compiled' },
-    { agentId: 'ops/util', reason: 'its spec moved since the package was compiled' },
+    { agentId: 'ops/app', reason: 'its source moved since the package was compiled' },
+    { agentId: 'ops/util', reason: 'its source moved since the package was compiled' },
   ]);
 });
 
-test("a dependency's compatible contract change leaves its dependent current, as the plane reads pins", async () => {
+test("a dependency's compatible contract change leaves its consumer current, as the plane reads pins", async () => {
   const root = mkdtempSync(join(tmpdir(), 'plane-land-compat-'));
   mkdirSync(join(root, 'ops', '.cern'), { recursive: true });
-  writeFileSync(join(root, 'ops', 'util.cern.md'), specOf('Util'));
-  const util = packageOf('ops/util', specOf('Util'), {});
+  writeFileSync(join(root, 'ops', 'util.cern.md'), sourceOf('Util'));
+  const util = packageOf('ops/util', sourceOf('Util'), {});
   const utilContract = readCernPackage(util).manifest.contractHash;
   assert.ok(utilContract);
-  writeFileSync(join(root, 'ops', 'app.cern.md'), specOf('App'));
+  writeFileSync(join(root, 'ops', 'app.cern.md'), sourceOf('App'));
   writeFileSync(
     join(root, 'ops', '.cern', 'app.cern'),
-    packageOf('ops/app', specOf('App'), { 'ops/util': utilContract }),
+    packageOf('ops/app', sourceOf('App'), { 'ops/util': utilContract }),
   );
   // util's contract moved compatibly: its new package lists the old
   // contract among the ones it is compatible with.
@@ -808,13 +812,13 @@ test("a dependency's compatible contract change leaves its dependent current, as
         name: 'ops/util',
         version: '1.0.1',
         type: 'task',
-        spec: specOf('Util'),
+        source: sourceOf('Util'),
         contract: moved,
-        handlers: ['run'],
+        functions: ['run'],
         contractCompatibleWith: [utilContract],
         provenance: {},
       }),
-      spec: specOf('Util'),
+      source: sourceOf('Util'),
       contract: moved,
       code: { 'index.ts': Buffer.from('export async function run() { return {}; }\n') },
       tests: {},
@@ -832,13 +836,13 @@ test("a dependency's compatible contract change leaves its dependent current, as
   );
 });
 
-test('a package whose manifest lags the notice labels of its unchanged spec is stale, with why', () => {
+test('a package whose manifest lags the notice labels of its unchanged source is stale, with why', () => {
   const root = mkdtempSync(join(tmpdir(), 'plane-notice-'));
   mkdirSync(join(root, 'ops', '.cern'), { recursive: true });
-  // The spec moved only in its labels and the package was respun under
+  // The source moved only in its labels and the package was respun under
   // the new text but kept the previous manifest's notice.
-  const spec = `${specOf('Labelled')}\n## License\n\nCopyright: 2026 Cernanto\n\nLicense: BUSL-1.1\n`;
-  writeFileSync(join(root, 'ops', 'labelled.cern.md'), spec);
+  const source = `${sourceOf('Labelled')}\n## License\n\nCopyright: 2026 Cernanto\n\nLicense: BUSL-1.1\n`;
+  writeFileSync(join(root, 'ops', 'labelled.cern.md'), source);
   const contract = 'export declare function run(): Promise<{ ops_labelled: number }>;\n';
   writeFileSync(
     join(root, 'ops', '.cern', 'labelled.cern'),
@@ -847,14 +851,14 @@ test('a package whose manifest lags the notice labels of its unchanged spec is s
         name: 'ops/labelled',
         version: '1.0.0',
         type: 'task',
-        spec,
+        source,
         contract,
-        handlers: ['run'],
+        functions: ['run'],
         license: 'LicenseRef-Old',
         copyright: ['2026 Cernanto. All rights reserved.'],
         provenance: {},
       }),
-      spec,
+      source,
       contract,
       code: {
         'index.ts': Buffer.from('export async function run() { return { ops_labelled: 1 }; }\n'),
@@ -870,7 +874,7 @@ test('a package whose manifest lags the notice labels of its unchanged spec is s
     current: false,
     reason: 'its notice labels moved since the package was compiled',
   });
-  assert.deepEqual(noticeOf(spec), { license: 'BUSL-1.1', copyright: ['2026 Cernanto'] });
+  assert.deepEqual(noticeOf(source), { license: 'BUSL-1.1', copyright: ['2026 Cernanto'] });
   assert.deepEqual(noticeOf('Copyright:\n\n- A\n- B\n\nLicense: MIT\n'), {
     license: 'MIT',
     copyright: ['A', 'B'],
@@ -884,7 +888,7 @@ test("a marker's folders lie under the workspace root: any other folder refuses 
   const refused = (folders: string[]): void => {
     const root = mkdtempSync(join(tmpdir(), 'root-contained-'));
     mkdirSync(join(root, 'agents'));
-    writeFileSync(join(root, 'agents', 'x.cern.md'), specOf('X'));
+    writeFileSync(join(root, 'agents', 'x.cern.md'), sourceOf('X'));
     // A link under the root to a folder outside it.
     if (makesLinks()) symlinkSync(outside, join(root, 'linked'));
     writeFileSync(join(root, WORKSPACE_MARKER), JSON.stringify({ version: 1, folders }));
@@ -940,10 +944,10 @@ test('a home folder, a folder that holds it and the root of a file system are no
 test('no walk of the workspace reads a home folder its author did not mark, whatever it holds', async () => {
   const home = mkdtempSync(join(tmpdir(), 'unfit-home-'));
   mkdirSync(join(home, 'examples', '.cern'), { recursive: true });
-  writeFileSync(join(home, 'examples', 'x.cern.md'), specOf('X'));
+  writeFileSync(join(home, 'examples', 'x.cern.md'), sourceOf('X'));
   writeFileSync(
     join(home, 'examples', '.cern', 'x.cern'),
-    packageOf('examples/x', specOf('X'), {}),
+    packageOf('examples/x', sourceOf('X'), {}),
   );
   mkdirSync(join(home, 'letters'));
   writeFileSync(join(home, 'letters', 'private.txt'), 'not an agent\n');
@@ -992,7 +996,7 @@ test('an entry of the workspace the system will not read is said in words, with 
   if (!hasUsers || process.getuid?.() === 0) return;
   const closed = mkdtempSync(join(tmpdir(), 'unreadable-closed-'));
   mkdirSync(join(closed, 'ops', 'locked'), { recursive: true });
-  writeFileSync(join(closed, 'ops', 'x.cern.md'), specOf('X'));
+  writeFileSync(join(closed, 'ops', 'x.cern.md'), sourceOf('X'));
   chmodSync(join(closed, 'ops', 'locked'), 0o000);
   try {
     for (const read of [workspaceAgentIds, treePackages, packWorkspace]) {
@@ -1022,20 +1026,20 @@ test("a foreign package is found in the root's .cern folder whichever folders th
   const root = mkdtempSync(join(tmpdir(), 'plane-scoped-'));
   writeFileSync(join(root, WORKSPACE_MARKER), '{"version": 1, "folders": ["agents"]}\n');
   mkdirSync(join(root, 'agents', '.cern'), { recursive: true });
-  writeFileSync(join(root, 'agents', 'own.cern.md'), specOf('Own'));
+  writeFileSync(join(root, 'agents', 'own.cern.md'), sourceOf('Own'));
   writeFileSync(
     join(root, 'agents', '.cern', 'own.cern'),
-    packageOf('agents/own', specOf('Own'), {}),
+    packageOf('agents/own', sourceOf('Own'), {}),
   );
   mkdirSync(join(root, '.cern'), { recursive: true });
   writeFileSync(
     join(root, '.cern', 'acme--greeter.cern'),
-    packageOf('acme/greeter', specOf('G'), {}),
+    packageOf('acme/greeter', sourceOf('G'), {}),
   );
-  // A spec at the root is outside the listed folders: its package is
+  // A source at the root is outside the listed folders: its package is
   // another workspace's business.
-  writeFileSync(join(root, 'stray.cern.md'), specOf('Stray'));
-  writeFileSync(join(root, '.cern', 'stray.cern'), packageOf('stray', specOf('Stray'), {}));
+  writeFileSync(join(root, 'stray.cern.md'), sourceOf('Stray'));
+  writeFileSync(join(root, '.cern', 'stray.cern'), packageOf('stray', sourceOf('Stray'), {}));
   const tree = treePackages(root);
   assert.deepEqual(Object.keys(tree.packages).sort(), ['acme/greeter', 'agents/own']);
   assert.equal(tree.packages['acme/greeter']?.foreign, true);
@@ -1052,8 +1056,11 @@ test("a foreign package is found in the root's .cern folder whichever folders th
 test('a landing the plane asks to try again is asked again: a target that is away, a retryable refusal', async () => {
   const root = mkdtempSync(join(tmpdir(), 'plane-again-'));
   mkdirSync(join(root, 'ops', '.cern'), { recursive: true });
-  writeFileSync(join(root, 'ops', 'util.cern.md'), specOf('Util'));
-  writeFileSync(join(root, 'ops', '.cern', 'util.cern'), packageOf('ops/util', specOf('Util'), {}));
+  writeFileSync(join(root, 'ops', 'util.cern.md'), sourceOf('Util'));
+  writeFileSync(
+    join(root, 'ops', '.cern', 'util.cern'),
+    packageOf('ops/util', sourceOf('Util'), {}),
+  );
   const client = fakeCompileClient({ callId: 'inv-a', stream: [], doneAfter: 1 });
   const land = client.land.bind(client);
   const refusals = [
@@ -1077,46 +1084,46 @@ test('a landing the plane asks to try again is asked again: a target that is awa
   );
 });
 
-test('what the plane pulled from the registry for an agent is kept in the workspace: each installed use once, its own uses too, never one with a spec here', async () => {
+test('what the plane pulled from the registry for an agent is kept in the workspace: each installed use once, its own uses too, never one with a source here', async () => {
   const root = mkdtempSync(join(tmpdir(), 'plane-kept-'));
   mkdirSync(join(root, 'demo'), { recursive: true });
-  writeFileSync(join(root, 'demo', 'welcome.cern.md'), specOf('Welcome'));
-  // A spec of the greeter's base lives here: its road is its spec.
+  writeFileSync(join(root, 'demo', 'welcome.cern.md'), sourceOf('Welcome'));
+  // A source of the greeter's base lives here: its road is its source.
   mkdirSync(join(root, 'acme'), { recursive: true });
-  writeFileSync(join(root, 'acme', 'base.cern.md'), specOf('Base'));
-  const greeter = packageOf('acme/greeter', specOf('G'), {});
-  const words = packageOf('acme/words', specOf('W'), {});
+  writeFileSync(join(root, 'acme', 'base.cern.md'), sourceOf('Base'));
+  const greeter = packageOf('acme/greeter', sourceOf('G'), {});
+  const words = packageOf('acme/words', sourceOf('W'), {});
   const store = new Map<string, Buffer>([
     [sha256Of(greeter), greeter],
     [sha256Of(words), words],
   ]);
-  const rows = [
-    { agentId: 'demo/welcome', artifact: 'sha256:own', handlers: [], uses: ['acme/greeter'] },
+  const entries = [
+    { agentId: 'demo/welcome', digest: 'sha256:own', functions: [], uses: ['acme/greeter'] },
     {
       agentId: 'acme/greeter',
-      artifact: sha256Of(greeter),
-      handlers: [],
+      digest: sha256Of(greeter),
+      functions: [],
       uses: ['acme/words', 'acme/base'],
       package: { digest: sha256Of(greeter), version: '0.0.1', publisher: 'acme' },
     },
     {
       agentId: 'acme/words',
-      artifact: sha256Of(words),
-      handlers: [],
+      digest: sha256Of(words),
+      functions: [],
       uses: [],
       package: { digest: sha256Of(words) },
     },
     {
       agentId: 'acme/base',
-      artifact: 'sha256:base',
-      handlers: [],
+      digest: 'sha256:base',
+      functions: [],
       uses: [],
       package: { digest: 'sha256:base' },
     },
   ];
   const asked: string[] = [];
   const client = {
-    rows: () => Promise.resolve(rows),
+    entries: () => Promise.resolve(entries),
     packageGet: (digest: string) => {
       asked.push(digest);
       const bytes = store.get(digest);
@@ -1132,7 +1139,7 @@ test('what the plane pulled from the registry for an agent is kept in the worksp
     greeter.toString('hex'),
   );
   assert.ok(existsSync(join(root, '.cern', 'acme--words.cern')));
-  assert.ok(!existsSync(join(root, '.cern', 'acme--base.cern')), 'a spec here is its own road');
+  assert.ok(!existsSync(join(root, '.cern', 'acme--base.cern')), 'a source here is its own road');
   assert.deepEqual(lines, [
     'kept acme/greeter 0.0.1 at .cern/acme--greeter.cern; commit it with your agents\n',
     'kept acme/words at .cern/acme--words.cern; commit it with your agents\n',
@@ -1141,28 +1148,28 @@ test('what the plane pulled from the registry for an agent is kept in the worksp
   asked.length = 0;
   assert.deepEqual(await keepPulledPackages(client, root, ['demo/welcome']), []);
   assert.deepEqual(asked, []);
-  // A plane that answers no rows keeps nothing.
+  // A plane that answers no entries keeps nothing.
   assert.deepEqual(await keepPulledPackages({}, root, ['demo/welcome']), []);
 });
 
 test("a platform package an agent uses is never kept in the workspace: it is the release's own", async () => {
   const root = mkdtempSync(join(tmpdir(), 'plane-kept-platform-'));
   mkdirSync(join(root, 'demo'), { recursive: true });
-  writeFileSync(join(root, 'demo', 'welcome.cern.md'), specOf('Welcome'));
-  const llm = packageOf('cernanto/llm', specOf('L'), {});
-  const rows = [
-    { agentId: 'demo/welcome', artifact: 'sha256:own', handlers: [], uses: ['cernanto/llm'] },
+  writeFileSync(join(root, 'demo', 'welcome.cern.md'), sourceOf('Welcome'));
+  const llm = packageOf('cernanto/llm', sourceOf('L'), {});
+  const entries = [
+    { agentId: 'demo/welcome', digest: 'sha256:own', functions: [], uses: ['cernanto/llm'] },
     {
       agentId: 'cernanto/llm',
-      artifact: sha256Of(llm),
-      handlers: [],
+      digest: sha256Of(llm),
+      functions: [],
       uses: [],
       package: { digest: sha256Of(llm), version: '0.5.3', publisher: 'cernanto' },
     },
   ];
   const asked: string[] = [];
   const client = {
-    rows: () => Promise.resolve(rows),
+    entries: () => Promise.resolve(entries),
     packageGet: (digest: string) => {
       asked.push(digest);
       return Promise.resolve(llm);
@@ -1177,7 +1184,7 @@ test("a platform package an agent uses is never kept in the workspace: it is the
 
 /** A platform folder as a pull lays it and a pack of a release writes
  * it: the marker, the record and each package at the place its id
- * names, no spec anywhere. Answers the packages by id. */
+ * names, no source anywhere. Answers the packages by id. */
 function platformFolder(
   folder: string,
   version: string,
@@ -1185,7 +1192,7 @@ function platformFolder(
 ): Record<string, Buffer> {
   const stamped: Record<string, Buffer> = {};
   for (const [id, uses] of Object.entries(packages)) {
-    stamped[id] = stampCernPackage(packageOf(id, specOf(id), uses), {
+    stamped[id] = stampCernPackage(packageOf(id, sourceOf(id), uses), {
       version,
       publisher: 'cernanto',
     });
@@ -1214,15 +1221,15 @@ function platformFolder(
 test("a platform folder lands by its record: exactly the record's packages, a package before the ones that use it, as one landing marked installed", async () => {
   const folder = mkdtempSync(join(tmpdir(), 'plane-platform-'));
   const contractOf = (id: string): string =>
-    readCernPackage(packageOf(id, specOf(id), {})).manifest.contractHash ?? '';
+    readCernPackage(packageOf(id, sourceOf(id), {})).manifest.contractHash ?? '';
   const stamped = platformFolder(folder, '0.5.3', {
     'cernanto/gateway': { 'cernanto/compile/judge': contractOf('cernanto/compile/judge') },
     'cernanto/compile/judge': {},
     'cernanto/auth': {},
   });
-  // The workspace road finds nothing to land in such a folder: no spec
+  // The workspace road finds nothing to land in such a folder: no source
   // names an agent, and a package below the root's own .cern/ with no
-  // spec beside it is an orphan to it.
+  // source beside it is an orphan to it.
   assert.deepEqual(workspaceAgentIds(folder), []);
   assert.equal(treePackages(folder).orphans.length, 3);
   const platform = readPlatformFolder(folder);
@@ -1283,7 +1290,7 @@ test('a platform folder that disagrees with its record is refused in words namin
   const swapped = made();
   writeFileSync(
     join(swapped, 'cernanto', '.cern', 'auth.cern'),
-    stampCernPackage(packageOf('cernanto/auth', specOf('another page'), {}), {
+    stampCernPackage(packageOf('cernanto/auth', sourceOf('another source'), {}), {
       version: '0.5.3',
       publisher: 'cernanto',
     }),
@@ -1297,7 +1304,7 @@ test('a platform folder that disagrees with its record is refused in words namin
   mkdirSync(join(extra, 'cernanto', 'compile', '.cern'), { recursive: true });
   writeFileSync(
     join(extra, 'cernanto', 'compile', '.cern', 'judge.cern'),
-    packageOf('cernanto/compile/judge', specOf('J'), {}),
+    packageOf('cernanto/compile/judge', sourceOf('J'), {}),
   );
   assert.throws(
     () => readPlatformFolder(extra),

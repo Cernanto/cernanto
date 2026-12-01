@@ -21,9 +21,9 @@ import type {
 // resource metadata and the authorization server's metadata, the
 // resource indicator, dynamic registration, PKCE, the exchange, the
 // refresh): the emitted mcp and openapi modules compose these into
-// their ladders around the safe's `pin` and `authorize`, which pin the
+// their ladders around the auth agent's `pin` and `authorize`, which pin the
 // state and hold for the callback at the plane's own url. Every token
-// answered is the caller's to hand to the safe.
+// answered is the caller's to hand to the auth agent.
 
 /** An authorization server as a lane found it, kept beside the tokens
  * it minted so a refresh needs no second discovery. */
@@ -118,8 +118,8 @@ export async function registerOauthClient(
 }
 
 /** The authorization url the browser opens, built locally with a fresh
- * PKCE pair and the state the safe pinned. The verifier is the
- * caller's to hand to the safe with the url, so a call resumed after a
+ * PKCE pair and the state the auth agent pinned. The verifier is the
+ * caller's to hand to the auth agent with the url, so a call resumed after a
  * restart still holds the verifier its challenge was made from. */
 export async function oauthAuthorizationUrl(
   server: OauthServer,

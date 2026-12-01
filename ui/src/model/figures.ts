@@ -84,12 +84,12 @@ export function cpuWord(millicores: number): string {
  * question mark when none of the copies asked did.
  */
 export function activeWord(
-  row: { copiesAsked?: number; copiesAnswered?: number },
+  line: { copiesAsked?: number; copiesAnswered?: number },
   sum: number | undefined,
 ): string {
   if (sum === undefined) return '-';
-  const asked = row.copiesAsked ?? 0;
-  const answered = row.copiesAnswered ?? asked;
+  const asked = line.copiesAsked ?? 0;
+  const answered = line.copiesAnswered ?? asked;
   if (asked > 0 && answered === 0) return '?';
   return answered < asked ? `${String(sum)}+` : String(sum);
 }

@@ -16,7 +16,7 @@ import type { ReadPlane, ReadSeams } from './agent-package.js';
 import { RegistryClient } from './registry.js';
 
 // The reading verbs' fixture: the package of a small agent with its
-// spec, contract, code, tests and lock, the tree it lies in, and a
+// source, contract, code, tests and lock, the tree it lies in, and a
 // registry of it served in process, for the proofs of `contract`,
 // `compiled` and `tests`.
 
@@ -39,7 +39,7 @@ export const OFFLINE_SEAMS: ReadSeams = {
   },
 };
 
-export const SPEC = '# Greeter\n\nUses: npm:left-pad\n\nGreets whoever asks, by name.\n';
+export const SOURCE = '# Greeter\n\nUses: npm:left-pad\n\nGreets whoever asks, by name.\n';
 export const CONTRACT =
   'export declare function greet(input: { name: string }): Promise<string>;\n';
 export const CODE =
@@ -70,17 +70,17 @@ export function packageBytes(shape: PackageShape = {}): Buffer {
       name: 'ops/greeter',
       version: '0.0.0',
       type,
-      spec: SPEC,
+      source: SOURCE,
       contract: CONTRACT,
-      handlers: ['greet'],
+      functions: ['greet'],
       npm: { 'left-pad': { grant: '^1', version: '1.3.0' } },
       license: 'MIT',
       copyright: ['2026 Acme'],
       provenance: {
         cernanto: '0.4.0',
         doctrine: '36.0.0',
-        harness: {
-          name: 'cernanto/harness/claude-code',
+        assistant: {
+          name: 'cernanto/assistant/claude-code',
           cli: '2.1.250',
           model: 'claude-opus-5',
           effort: 'medium',
@@ -88,7 +88,7 @@ export function packageBytes(shape: PackageShape = {}): Buffer {
         verified: { at: '2026-09-17T00:00:00.000Z' },
       },
     }),
-    spec: SPEC,
+    source: SOURCE,
     contract: CONTRACT,
     lock: LOCK,
     code: shape.code ?? { 'index.ts': CODE },
@@ -96,11 +96,11 @@ export function packageBytes(shape: PackageShape = {}): Buffer {
   });
 }
 
-/** A tree holding the greeter's spec and its package beside it. */
+/** A tree holding the greeter's source and its package beside it. */
 export function treeWith(bytes: Buffer = packageBytes()): { agentsRoot: string; file: string } {
   const agentsRoot = mkdtempSync(join(tmpdir(), 'cli-read-'));
   mkdirSync(join(agentsRoot, 'ops', '.cern'), { recursive: true });
-  writeFileSync(join(agentsRoot, 'ops', 'greeter.cern.md'), SPEC);
+  writeFileSync(join(agentsRoot, 'ops', 'greeter.cern.md'), SOURCE);
   const file = join(agentsRoot, 'ops', '.cern', 'greeter.cern');
   writeFileSync(file, bytes);
   return { agentsRoot, file };
@@ -112,7 +112,7 @@ export function stampedBytes(version: string): Buffer {
   const pkg = readCernPackage(packageBytes());
   return writeCernPackage({
     manifest: { ...pkg.manifest, version },
-    spec: pkg.spec,
+    source: pkg.source,
     ...(pkg.contract === undefined ? {} : { contract: pkg.contract }),
     ...(pkg.lock === undefined ? {} : { lock: pkg.lock }),
     code: pkg.code,

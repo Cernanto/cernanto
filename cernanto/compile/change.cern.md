@@ -6,28 +6,28 @@ Uses:
 - cernanto/compile/contract
 
 Given what an agent's previous compile recorded and what this compile
-holds, say what changed between the two: the specification, the
+holds, say what changed between the two: the source, the
 grants, the contracts, the api types, the tool listings, the package
 versions, the granted files and the versions of the doctrine and the
 compiler. Answer one record the compile plans the change from and
-hands to the coder's amend session, and answer where an agent's code
+hands to the coding assistant's amend session, and answer where an agent's code
 comes from. Everything is computed from the texts and lists handed in.
 
 ## The normalized text
 
-`normalizeSpec` answers the form two specification texts are compared
+`normalizeSource` answers the form two source texts are compared
 in: the text split into paragraphs at blank lines (a line that is
 empty or whitespace alone), each paragraph's lines trimmed and joined
 with one space with every run of whitespace inside it collapsed to one
 space, the paragraphs in order, each as one line, joined by one
-newline; a text with no paragraph is the empty string. `foldedSpec`
+newline; a text with no paragraph is the empty string. `foldedSource`
 answers the normalized text lower-cased, the form the comparison
 reads, so a reflowed paragraph, an added blank line, a trailing space
 and a capital letter compare equal.
 
 ## The diff
 
-`specDiff` takes `previous` and `current`, the two texts, and answers
+`sourceDiff` takes `previous` and `current`, the two texts, and answers
 `{changed, diff, paragraphs}`. `changed` is whether the folded forms
 differ. `diff` is the unified diff of the two normalized texts, in
 their original case, one paragraph per line, when they changed, else
@@ -44,7 +44,7 @@ prefixed `-` or `+`, zero when not changed.
 `changeRecord` takes the two sides of every input and answers the
 record. Its input:
 
-1. `spec`: `{previous, current}`, the texts.
+1. `source`: `{previous, current}`, the texts.
 2. `grants`: `{previous, current}`, each the list of the grants a
    `Uses:` line writes, as it writes them: an agent or interface id
    as is, `npm:<package>`, `openapi:<url>`, `mcp:<server>` (a remote
@@ -57,7 +57,7 @@ record. Its input:
    contract text the previous compile recorded, absent when it recorded
    none.
 5. `openapi`: a list of `{url, module, previous?, current?}`, the
-   elaborated types source of each openapi grant on both sides.
+   elaborated types of each openapi grant on both sides.
 6. `mcp`: a list of `{server, previous?, current?}`, the tool listing
    of each mcp grant (`server` its url or its command) on both sides as
    JSON text: an object whose `tools` is a list of tools, each with
@@ -81,7 +81,7 @@ record. Its input:
 
 The record:
 
-- `spec`: `{diff, paragraphs}` of `specDiff`, present only when the
+- `source`: `{diff, paragraphs}` of `sourceDiff`, present only when the
   texts changed.
 - `uses`: `{added, removed}`, the grants on the current list and not
   the previous, and the reverse, each sorted.
@@ -96,7 +96,7 @@ The record:
 - `mcp`: one drift per entry whose sides differ, its `id` the server.
 - `npm`: `{name, from, to}` per entry whose sides differ, `from` the
   previous version or `none`, `to` the current or `none`.
-- `assets`: `{changed, added, removed}`, the paths whose sha differs,
+- `assets`: `{changed, added, removed}`, the paths whose hash differs,
   the paths only on the current side, the paths only on the previous
   side, each sorted.
 - `testsAssets`: `{changed, added, removed}`, the same over the Tests
@@ -108,12 +108,12 @@ The record:
 - `doctrine`: `{from, to}` when the doctrine versions differ, else
   absent; `compiler`: the same for the family digests.
 - `summary`: the one line below.
-- `empty`: true when `spec` is absent, `uses` adds and removes
+- `empty`: true when `source` is absent, `uses` adds and removes
   nothing, `contracts`, `openapi`, `mcp` and `npm` are empty,
   `implements` adds, removes and moves nothing, `surface` adds and
   removes nothing, and `assets` changes, adds and removes nothing;
   the versions and `testsAssets` are left out of this reading.
-- `needsReading`: true when `spec` is present, or `uses.added` is not
+- `needsReading`: true when `source` is present, or `uses.added` is not
   empty, or any drift of `contracts`, `implements.moved`, `openapi` or
   `mcp` is of kind `docs`, `both` or `unknown`.
 
@@ -132,13 +132,13 @@ the move:
    `docs`; two texts that differ in whitespace alone are no drift. The
    lines: for a structural move, the contract module's drift lines of
    the current text against the previous; for `docs`, the unified
-   diff of the two texts' lines (as `specDiff` renders one, over the
+   diff of the two texts' lines (as `sourceDiff` renders one, over the
    raw lines); for `both`, the drift lines followed by that diff.
-3. An openapi types source: the structural part moved when the two
-   sources differ with their comment text removed (the same comment
+3. An openapi grant's types: the structural part moved when the two
+   sides differ with their comment text removed (the same comment
    reading), the words when their comment texts differ; the kinds and
    the lines as for a contract, the structural lines the unified diff
-   of the comment-stripped sources.
+   of the comment-stripped types.
 4. An mcp listing: a side that does not parse as the shape above is
    `unknown` (the line `the listing could not be read`). The
    structural part moved when a tool's name is on one side only or a
@@ -153,7 +153,7 @@ THE SUMMARY LINE is the parts below that have something to say,
 joined by `; `; `unchanged` when the record is `empty` and no version
 moved:
 
-1. `spec: <n> paragraph(s) changed` (`paragraph` for one).
+1. `source: <n> paragraph(s) changed` (`paragraph` for one).
 2. `uses: +<added joined ", ">, -<removed joined ", ">` (either half
    alone when the other is empty).
 3. `contracts moved: <id> (<kind>), ...`.
@@ -168,42 +168,42 @@ moved:
 11. `doctrine <from> to <to>`; `compiler <from> to <to>` (the digests'
    first 10 characters).
 
-## The code source
+## The code's origin
 
-`codeSource` answers where a compile's code comes from, `{kind, note}`,
+`codeOrigin` answers where a compile's code comes from, `{kind, note}`,
 `kind` one of `given`, `resume`, `amend`, `fresh`, down this ladder,
 the first rung that applies. Its input: `recompile` (the request's
 flag), `seeded` (the request gave this agent's files), `resumeSeed`
 (this compile's resume seed holds gate-passed files for the agent),
-`row` (`{artifact?, package?, type?}`, the fleet's row for the agent
-when there is one; a row without `type` is a service; a row with a
-`package` and no `artifact` was projected from a package held in the
-tree, and has a previous compile), `specType` (the spec's type), and
-`previous` (`{readable, reason?, snapshot, coderFiles}`: whether the
-row's artifact was read, why not, whether it carries a spec snapshot,
-and how many coder files it carries; absent when no read was
+`entry` (`{digest?, package?, type?}`, the plane's entry for the agent
+when there is one; an entry without `type` is a service; an entry with a
+`package` and no `digest` was projected from a package held in the
+tree, and has a previous compile), `sourceType` (the source's type), and
+`previous` (`{readable, reason?, hasSource, assistantFiles}`: whether the
+entry's package was read, why not, whether it carries its source,
+and how many of the coding assistant's files it carries; absent when no read was
 attempted).
 
 1. `seeded`: `given`, `gating the given code: no session`.
 2. `resumeSeed` without `recompile`: `resume`, `resuming the
    gate-passed code from the previous attempt`.
-3. `recompile`: `fresh`, `writing from the specification (--recompile)`.
-4. No `row`, or a row with neither `artifact` nor `package`: `fresh`,
-   `no previous compile: writing from the specification`.
-5. `specType` is `interface` and the row carries an `artifact` or no
+3. `recompile`: `fresh`, `writing from the source (--recompile)`.
+4. No `entry`, or an entry with neither `digest` nor `package`: `fresh`,
+   `no previous compile: writing from the source`.
+5. `sourceType` is `interface` and the entry carries a `digest` or no
    `package`: `fresh`, `an interface compiles to a contract alone`. An
-   interface's package carries the declarations the model wrote, so a
-   row projected from one has a previous compile and the ladder goes
+   interface's package carries the declarations the model wrote, so an
+   entry projected from one has a previous compile and the ladder goes
    on as for any agent.
-6. The row's type (a service when absent) differs from `specType`:
-   `fresh`, `the agent's type changed from <the row's> to <the
-   spec's>: writing from the specification`.
+6. The entry's type (a service when absent) differs from `sourceType`:
+   `fresh`, `the agent's type changed from <the entry's> to <the
+   source's>: writing from the source`.
 7. No `previous`, or one that is not `readable`: `fresh`, `the
    previous compile could not be read (<reason, or "not read">):
-   writing from the specification`.
-8. A `previous` without a `snapshot` or with no coder file: `fresh`,
-   `the previous compile carries no <spec snapshot|coder files>: writing
-   from the specification`.
+   writing from the source`.
+8. A `previous` without `hasSource` or with no file of the coding assistant: `fresh`,
+   `the previous compile carries no <source|code files>: writing
+   from the source`.
 9. Otherwise `amend`, `amending the previous compile`.
 
 ## Tests
@@ -215,7 +215,7 @@ and a capitalized heading are no change and no diff; a reworded
 sentence is a diff of one paragraph with `- ` and `+ ` lines in the
 original case; a grant added lands in `uses.added` and the record
 needs a reading, a grant removed in `uses.removed` and does not; a
-tests file whose sha moved lands in `testsAssets.changed` and leaves
+tests file whose hash moved lands in `testsAssets.changed` and leaves
 `assets` and `empty` alone; a function on the previous surface and
 not on the current lands in `surface.removed` and the record is not
 empty; a
@@ -227,7 +227,7 @@ needs a reading; a listing with a tool gained is structural with a
 version moved reads `<from> to <to>`; a record with nothing moved is
 `empty` with the summary `unchanged`, and the same with a doctrine
 moved is still `empty` with the summary naming the versions; the
-code-source ladder answers every rung in order with its note.
+code-origin ladder answers every rung in order with its note.
 
 ## License
 

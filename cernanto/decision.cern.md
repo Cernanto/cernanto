@@ -54,7 +54,7 @@ when none exist; the decision answers from the context and the
 constant prompt, the model bringing its understanding of language and
 categories, and a fact the context lacks fails the call as
 inconclusive. The prompt is a constant string, every value riding the
-context, and defines what qualifies in the specification's own words,
+context, and defines what qualifies in the source's own words,
 and it names the thing judged: a condition
 over a search report judges the claim, "the fact is true, per the
 report". A question about the world belongs to `cernanto/search`,
@@ -81,7 +81,7 @@ engine's own, an engine that answers in picks gives the same three
 outcomes at any certainty, and `certainty: 0.5` asks a plain yes or no
 for a low-stakes branch. THE TUNE, a model and
 an effort as the bound engine names them, rides the same settings and
-is set only when a specification asks for it on a particular decision.
+is set only when a source asks for it on a particular decision.
 
 WHICH FUNCTION, in one short table: over ONE CASE, `decideIf` for a
 yes or no, `decideWhich` for one of named kinds, `decideLevel` for a

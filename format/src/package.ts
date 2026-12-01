@@ -18,46 +18,46 @@ import { VERSION_PATTERN } from './version.js';
 export const agentTypeSchema = z.enum(['service', 'task', 'job', 'worker', 'module', 'interface']);
 export type AgentType = z.infer<typeof agentTypeSchema>;
 
-/** The spec file suffix: a spec is `<id>.cern.md`, whatever its type.
+/** The source file suffix: a source is `<id>.cern.md`, whatever its type.
  * It ends in `.md` so the file renders as markdown everywhere. The type
- * is what the page states on its `Type:` line, a task when it states
+ * is what the source states on its `Type:` line, a task when it states
  * nothing. */
-export const SPEC_SUFFIX = '.cern.md';
+export const SOURCE_SUFFIX = '.cern.md';
 
-/** The suffix a spec path ends with, `.cern.md`, or undefined for any
+/** The suffix a source path ends with, `.cern.md`, or undefined for any
  * other path: a plain `.md` is documentation, and any other name is a
  * file like any other. */
-export function specSuffixOf(path: string): string | undefined {
-  return path.endsWith(SPEC_SUFFIX) ? SPEC_SUFFIX : undefined;
+export function sourceSuffixOf(path: string): string | undefined {
+  return path.endsWith(SOURCE_SUFFIX) ? SOURCE_SUFFIX : undefined;
 }
 
-/** Whether a path names a spec file. */
-export function isSpecPath(path: string): boolean {
-  return specSuffixOf(path) !== undefined;
+/** Whether a path names a source file. */
+export function isSourcePath(path: string): boolean {
+  return sourceSuffixOf(path) !== undefined;
 }
 
-/** The spec file name of an agent (or of any base name):
+/** The source file name of an agent (or of any base name):
  * `payments/payment-retry` is `payments/payment-retry.cern.md`. */
-export function specFileNameOf(base: string): string {
-  return `${base}${SPEC_SUFFIX}`;
+export function sourceFileNameOf(base: string): string {
+  return `${base}${SOURCE_SUFFIX}`;
 }
 
-/** A spec file's name taken apart: the leaf that names the agent and
- * the suffix. Undefined when the path is no spec file. A dot in the leaf is kept as
+/** A source file's name taken apart: the leaf that names the agent and
+ * the suffix. Undefined when the path is no source file. A dot in the leaf is kept as
  * the leaf's own (`digest.svc.cern.md` is the leaf `digest.svc`, which
- * the agent path rule refuses): the kind is stated on the page, by its
+ * the agent path rule refuses): the kind is stated in the source, by its
  * `Type:` line, never by the name. */
-export function parseSpecFileName(path: string): { leaf: string; suffix: string } | undefined {
-  const suffix = specSuffixOf(path);
+export function parseSourceFileName(path: string): { leaf: string; suffix: string } | undefined {
+  const suffix = sourceSuffixOf(path);
   if (suffix === undefined) return undefined;
   return { leaf: path.slice(path.lastIndexOf('/') + 1, -suffix.length), suffix };
 }
 
-/** The agent id a spec path names: the path relative to the workspace
+/** The agent id a source path names: the path relative to the workspace
  * root with forward slashes, minus its suffix. Undefined when the path
- * is no spec file. */
-export function agentIdOfSpecPath(relativePath: string): string | undefined {
-  const parsed = parseSpecFileName(relativePath);
+ * is no source file. */
+export function agentIdOfSourcePath(relativePath: string): string | undefined {
+  const parsed = parseSourceFileName(relativePath);
   if (parsed === undefined) return undefined;
   const slash = relativePath.lastIndexOf('/');
   const dir = slash < 0 ? '' : relativePath.slice(0, slash);
@@ -68,34 +68,38 @@ export function agentIdOfSpecPath(relativePath: string): string | undefined {
 /** The package file extension: `chain-report-1.2.0.cern`. */
 export const PACKAGE_EXTENSION = '.cern';
 
-/** The spec inside a package: `agent.cern.md`, whatever the type; the
+/** The source inside a package: `agent.cern.md`, whatever the type; the
  * manifest carries the type. */
-export const PACKAGE_SPEC_PATH = 'agent.cern.md';
+export const PACKAGE_SOURCE_PATH = 'agent.cern.md';
 
-/** The AI coder that wrote the bytes: the vendor agent that ran the
- * session (`cernanto/harness/claude-code`, `cernanto/harness/codex`,
- * any vendor behind the cernanto/harness interface), its CLI's
+/** The coding assistant that wrote the bytes: the implementor that ran the
+ * session (`cernanto/assistant/claude-code`, `cernanto/assistant/codex`,
+ * any implementor of the cernanto/assistant interface), its CLI's
  * version as the plane probed it, the model that actually served as
- * the vendor reported it (the version-bearing id, in place of the
+ * the coding assistant reported it (the version-bearing id, in place of the
  * alias that was asked for) and the effort asked. */
-export const packageHarnessSchema = z.looseObject({
+export const packageAssistantSchema = z.looseObject({
   name: z.string().min(1),
   cli: z.string().min(1).optional(),
   model: z.string().min(1).optional(),
   effort: z.string().min(1).optional(),
 });
-export type PackageHarness = z.infer<typeof packageHarnessSchema>;
+export type PackageAssistant = z.infer<typeof packageAssistantSchema>;
 
-// The package format, version 4: the package is what the model wrote,
+// The package format, version 5: the package is what the model wrote,
 // the author's inputs and the pins of the world at compile time; whatever
 // a machine derives from them is left to its reader. One manifest at
 // the root records every content file's sha256, so the manifest's own
 // sha256 covers the package whole.
 
-/** The package format major this code speaks. Format 4 carries the
- * coder's code, the tester's tests, the spec, the contract, the lock,
- * the granted files and the fetched documents. */
-export const PACKAGE_FORMAT = 4;
+/** The package format major this code speaks. Format 6 carries the
+ * coding assistant's code, the tester's tests, the source, the contract, the lock,
+ * the granted files and the fetched documents, under a manifest that
+ * names every hash a `...Hash` (`sourceHash`, `contractHash`,
+ * `documentHash`, `listingHash`, `testsSectionHash`), the exported
+ * functions `functions` and the coding assistant that wrote the code
+ * `provenance.assistant`. */
+export const PACKAGE_FORMAT = 6;
 
 /** The manifest at the package root: ours, and named so. */
 export const PACKAGE_MANIFEST_PATH = 'cernanto.json';
@@ -106,7 +110,7 @@ export const PACKAGE_CONTRACT_PATH = 'contract.d.ts';
 /** The reserved detached signature over the manifest bytes: the one
  * file a package may carry outside its record. */
 export const PACKAGE_SIGNATURE_PATH = 'cernanto.sig';
-/** What the coder wrote. */
+/** What the coding assistant wrote. */
 export const PACKAGE_CODE_DIR = 'code';
 /** What the tester wrote; `tests/package-lock.json` is the tester's
  * own lock when the tests grant npm packages. */
@@ -147,29 +151,29 @@ export const packageUseSchema = z.looseObject({
   type: agentTypeSchema,
   contractHash: z.string().regex(SHA256_HEX).optional(),
   range: z.string().min(1).optional(),
-  builtAgainst: z.string().regex(VERSION_PATTERN).optional(),
+  compiledAgainst: z.string().regex(VERSION_PATTERN).optional(),
 });
 
-/** An npm grant: what the author wrote (`grant`, absent when the spec
+/** An npm grant: what the author wrote (`grant`, absent when the source
  * named no pin) and what the compile chose (`version`, always present). */
 export const packageNpmEntrySchema = z.looseObject({
   grant: z.string().min(1).optional(),
   version: z.string().min(1),
 });
 
-/** An implemented interface by its contract sha (an agent interface,
- * or an implemented document `openapi:<doc>` stamped with the sha of
+/** An implemented interface by its contract hash (an agent interface,
+ * or an implemented document `openapi:<doc>` stamped with the hash of
  * the contract rendered from it, the document itself riding under
  * `files/`), or an implemented document by its own hash and its file
  * under `openapi/`. */
 export const packageImplementsEntrySchema = z.union([
   z.looseObject({
     id: z.string().min(1),
-    contractSha: z.string().regex(SHA256_HEX),
+    contractHash: z.string().regex(SHA256_HEX),
   }),
   z.looseObject({
     id: z.string().regex(/^openapi:.+/),
-    specHash: z.string().min(1),
+    documentHash: z.string().min(1),
     file: z.string().min(1),
   }),
 ]);
@@ -186,23 +190,23 @@ export const packageOnboardingSchema = z.looseObject({
 });
 
 export const packageOpenapiEntrySchema = z.looseObject({
-  specHash: z.string().min(1),
+  documentHash: z.string().min(1),
   file: z.string().min(1),
   onboarding: packageOnboardingSchema.optional(),
 });
 export const packageMcpEntrySchema = z.looseObject({
-  schemaHash: z.string().min(1),
+  listingHash: z.string().min(1),
   file: z.string().min(1),
 });
 
 /** What the tests were written against (the contract hash and the
- * `## Tests` section sha decide their reuse) and the tester's own
+ * `## Tests` section hash decide their reuse) and the tester's own
  * grants; `tests/package-lock.json` exists when `npm` has entries, and
  * the tester's granted files sit under `tests/assets/`. */
 export const packageTestsSchema = z.looseObject({
   contractHash: z.string().regex(SHA256_HEX).optional(),
-  testsSectionSha: z.string().regex(SHA256_HEX).optional(),
-  /** The agents the tests replaced with mocks (the spec's `Mocks:`),
+  testsSectionHash: z.string().regex(SHA256_HEX).optional(),
+  /** The agents the tests replaced with mocks (the source's `Mocks:`),
    * each with the hash of the contract its mock was written against;
    * absent when the tests ran against every dependency live. */
   mocks: z
@@ -225,23 +229,23 @@ export const packageProvenanceSchema = z.looseObject({
   cernanto: z.string().min(1).optional(),
   compiler: z.string().min(1).optional(),
   doctrine: z.string().min(1).optional(),
-  harness: packageHarnessSchema.optional(),
+  assistant: packageAssistantSchema.optional(),
   tools: z.record(z.string(), z.string()).optional(),
   attempts: z.number().int().positive().optional(),
   triageCount: z.number().int().nonnegative().optional(),
   /** The live verification the compile passed, with the digests of the
-   * artifact and tester it produced, kept as evidence. */
+   * package and the tester it produced, kept as evidence. */
   verified: z
     .looseObject({
       at: z.iso.datetime(),
-      /** The agents the tests replaced with mocks when the row was
+      /** The agents the tests replaced with mocks when the agent was
        * verified: the weaker proof, named wherever the bytes go. */
       mocks: z.array(z.string().min(1)).optional(),
-      artifact: z.string().regex(DIGEST_PATTERN).optional(),
+      digest: z.string().regex(DIGEST_PATTERN).optional(),
       tester: z.string().regex(DIGEST_PATTERN).optional(),
     })
     .optional(),
-  /** Where the spec that produced this lives, when the tree was a
+  /** Where the source that produced this lives, when the tree was a
    * repository at deploy. */
   source: z
     .looseObject({
@@ -262,10 +266,10 @@ export const packageManifestSchema = z.looseObject({
   license: z.string().min(1).optional(),
   copyright: z.array(z.string().min(1)).optional(),
   publisher: z.string().min(1).optional(),
-  specSha: z.string().regex(SHA256_HEX),
+  sourceHash: z.string().regex(SHA256_HEX),
   contractHash: z.string().regex(SHA256_HEX).optional(),
   contractCompatibleWith: z.array(z.string().regex(SHA256_HEX)).optional(),
-  handlers: z.array(z.string().min(1)).default([]),
+  functions: z.array(z.string().min(1)).default([]),
   uses: z.record(z.string(), packageUseSchema).default({}),
   implements: z.array(packageImplementsEntrySchema).optional(),
   npm: z.record(z.string(), packageNpmEntrySchema).default({}),
@@ -290,9 +294,9 @@ export const packageManifestDraftSchema = packageManifestSchema.omit({
 export type PackageManifestDraft = z.infer<typeof packageManifestDraftSchema>;
 
 /**
- * Parses a format 4 manifest: an older format is refused by name, an
- * unknown target by name. Unknown fields pass through (additive
- * evolution).
+ * Parses a format 6 manifest: any other format is refused by its
+ * number, an unknown target by name. Unknown fields pass through
+ * (additive evolution).
  */
 export function parsePackageManifest(value: unknown): PackageManifest {
   if (typeof value !== 'object' || value === null) {

@@ -2,17 +2,17 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
 
-// The block's entry: the arguments and nothing else. It reads its first
+// `cernanto-agent`'s entry: the arguments and nothing else. It reads its first
 // word before it loads anything, so a word about the machine (a
 // measure, an end, a toolbox: words.ts) loads the process adapter
-// alone and answers in a fraction of what the block's own forms take
+// alone and answers in a fraction of what `cernanto-agent`'s own forms take
 // to load: the host job says such a word in every sweep. Every other
-// use is one of the block's forms (block.ts).
+// use is one of `cernanto-agent`'s forms (forms.ts).
 //
-//   cernanto-agent <generation> <copy> <attempt>
+//   cernanto-agent <version> <copy> <attempt>
 //   cernanto-agent cernanto/host
 //   cernanto-agent --detach <what to run>
-//   cernanto-agent --prepare <generation> <copy>
+//   cernanto-agent --prepare <version> <copy>
 //   cernanto-agent --stop [--grace <ms>]
 //   cernanto-agent --measure
 //   cernanto-agent --end [--at-once | --left-only] <pid> <start> <boot> [<word>]
@@ -43,6 +43,6 @@ if (given[0] !== undefined && MACHINE_WORDS.includes(given[0])) {
     },
   );
 } else {
-  const { block } = await import('./block.js');
-  block(given);
+  const { runForm } = await import('./forms.js');
+  runForm(given);
 }

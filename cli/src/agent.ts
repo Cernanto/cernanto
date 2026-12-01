@@ -16,7 +16,7 @@ export function oneAgentWords(given: string[]): string {
 }
 
 // What the operator does to an agent: `delete` removes it from the plane,
-// dependents blocking it unless forced. A worker runs again by its
+// consumers blocking it unless forced. A worker runs again by its
 // deploy.
 
 export function registerAgent(program: Command): void {
@@ -33,9 +33,9 @@ export function registerAgent(program: Command): void {
         agentId = resolveAgentSelector(agentId);
         const outcome = await new ServerClient().agentDelete(agentId, options.force === true);
         process.stdout.write(`removed ${outcome.removed}\n`);
-        if (outcome.dependents.length > 0) {
+        if (outcome.consumers.length > 0) {
           process.stdout.write(
-            `deployed agents still depend on it: ${outcome.dependents.join(', ')}\n`,
+            `deployed agents still depend on it: ${outcome.consumers.join(', ')}\n`,
           );
         }
       } catch (error) {

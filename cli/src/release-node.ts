@@ -20,7 +20,7 @@ import { execute } from './programs.js';
 // The release's own Node on a server. A release names the Node it runs
 // on, a fact of the release beside its version, and a release folder
 // keeps that very Node at `bin/node`, with npm beside it: a restore maps
-// the same binaries by path, on the server that took an image and on
+// the same binaries by path, on the server that took a snapshot and on
 // any other, so every server of a plane holds one Node at one path, and
 // no upgrade of a machine's own Node moves it under a running plane.
 // The Node a machine has to run npm with is a tool of the install and

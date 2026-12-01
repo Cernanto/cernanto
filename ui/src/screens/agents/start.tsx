@@ -6,11 +6,10 @@ import type { ReactNode } from 'react';
 
 import { wordsOf } from '../../api/plane.js';
 import { Quiet } from '../../components/ui.js';
-import { agentToOpen, useFleet } from '../../model/fleet.js';
-import { BESIDE } from '../../model/layout.js';
+import { agentToOpen, usePlaneAgents } from '../../model/plane-agents.js';
 import { useDrafts } from '../../state/drafts.js';
-import { useMedia } from '../../state/media.js';
 import { usePref } from '../../state/prefs.js';
+import { useListBeside } from '../../state/vibe.js';
 import { FirstSteps } from './first-steps.js';
 
 const route = getRouteApi('/agents/');
@@ -25,10 +24,10 @@ const route = getRouteApi('/agents/');
  * the table stood here still leads to it, on the Overview.
  */
 export function NoAgent(): ReactNode {
-  const fleet = useFleet();
+  const planeAgents = usePlaneAgents();
   const search = route.useSearch();
   const navigate = useNavigate();
-  const beside = useMedia(BESIDE);
+  const beside = useListBeside();
   const { drafts } = useDrafts();
   const [last] = usePref<string | null>('list.last', null);
   // The table's own words in an address: its view, its order, a state it is narrowed to.
@@ -37,9 +36,9 @@ export function NoAgent(): ReactNode {
   // The one open last is opened as soon as the plane's agents are read. Without one, the
   // choice is by the agents' newest calls, and waits until each was read: it is made once.
   const kept =
-    last !== null && (drafts[last] !== undefined || fleet.byId.has(last)) ? last : undefined;
-  const asking = fleet.loading || (kept === undefined && !fleet.callsRead);
-  const open = asking ? undefined : (kept ?? agentToOpen(fleet, null));
+    last !== null && (drafts[last] !== undefined || planeAgents.byId.has(last)) ? last : undefined;
+  const asking = planeAgents.loading || (kept === undefined && !planeAgents.callsRead);
+  const open = asking ? undefined : (kept ?? agentToOpen(planeAgents, null));
 
   useEffect(() => {
     if (table) {
@@ -49,11 +48,11 @@ export function NoAgent(): ReactNode {
     }
   }, [table, beside, open, search, navigate]);
 
-  if (fleet.error !== null && fleet.error !== undefined) {
+  if (planeAgents.error !== null && planeAgents.error !== undefined) {
     return (
       <Quiet>
         The plane does not answer.
-        <span className="mt-1 block text-xs">{wordsOf(fleet.error)}</span>
+        <span className="mt-1 block text-xs">{wordsOf(planeAgents.error)}</span>
       </Quiet>
     );
   }

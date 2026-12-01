@@ -47,30 +47,30 @@ from any other address is.
 ## The roads
 
 An operation whose name a used agent's function carries is that call,
-answered as the callee answers. An agent the API does not use at
-compile time (an operator's invoke) is called by its id and waited for
+answered as the called agent answers. An agent the API does not use at
+compile time (an operator's call) is called by its id and waited for
 as long as the call runs. `compile` and `deploy` start the compiler's
 compile, `deploy` the one that ships, under the body's compile id as
-the idempotency key, and answer once the plane has stored the call. An
-invoke of the configuration agent's `setAt`, and a `configSet`, that
+the idempotency key, and answer once the plane has stored the call. A
+call of the configuration agent's `setAt`, and a `configSet`, that
 answered is followed by one controller pass, asked by an awaited
-invoke that does not wait for the answer (`wait: false`): the request
+call that does not wait for the answer (`wait: false`): the request
 answers once the pass is on its way, and the pass outlives it.
 
 ## Behind the operations
 
-- `invoke` refuses an id nothing is deployed as in the document's
+- `callAgent` refuses an id nothing is deployed as in the document's
   words. A CALL IS REFUSED WHERE THE CONTRACT IT WAS PREPARED AGAINST
-  IS NOT THE ONE DEPLOYED: a body's `contractSha` is the sha256 hex of
-  the contract text its arguments were read against, and the row the
-  request names fits it when the sha256 hex of the row's `contract`
+  IS NOT THE ONE DEPLOYED: a body's `contractHash` is the sha256 hex of
+  the contract text its arguments were read against, and the entry the
+  request names fits it when the sha256 hex of the entry's `contract`
   text (an absent one hashing as the empty text) equals it, by that
   equality alone: a call's arguments ride under their parameters'
   names, so a contract of any other text is another contract to a
-  call, whatever the row says it is compatible with; a body whose
-  `contractSha` the row does not fit is answered the document's 409,
-  in its words, before anything else of the row is judged. It is
-  judged against the row the request names, whatever its kind. A MODULE IS
+  call, whatever the entry says it is compatible with; a body whose
+  `contractHash` the entry does not fit is answered the document's 409,
+  in its words, before anything else of the entry is judged. It is
+  judged against the entry the request names, whatever its kind. A MODULE IS
   CALLED WHERE IT RUNS: a module's function is
   called inside an agent that links the module, the one the body's
   `in` names, else the module's standalone agent, as one call of that
@@ -78,40 +78,40 @@ answers once the pass is on its way, and the pass outlives it.
   under the
   body's key and with the body's arguments, answered as it answers.
   THE MARK is the first twelve characters of the hex of the module's
-  row's `artifact`, the ones after its `sha256:`. An agent answers a
+  entry's `digest`, the ones after its `sha256:`. An agent answers a
   module's function under the mark of the package it links the module
   from, so a copy that links another package of the module than the
   one deployed has no function of that name, and refuses the call at
   its dispatch, before anything of it runs. A
-  module's composing agents are the fleet's agents whose newest
-  generation composes it (an agent that left the fleet is none, while
-  its generation drains), a verification pair's agents aside: an agent
-  whose row carries the form `test` or `tester` is the compile's own,
+  module's composing agents are the plane's agents whose newest
+  version composes it (an agent that left the plane is none, while
+  its version drains), a verification pair's agents aside: an agent
+  whose entry carries the form `test` or `tester` is the compile's own,
   told by that form alone and never by its name, and is no place to
-  call a module. Its standalone agent is the fleet's agent
+  call a module. Its standalone agent is the plane's agent
   `<the module's id>-standalone` whose `form` is `standalone` and whose
-  `target` is the module, from the moment it is on the fleet, whatever
-  generations it has yet: it is one of the composing agents, and a
+  `target` is the module, from the moment it is on the plane, whatever
+  versions it has yet: it is one of the composing agents, and a
   call made before its copy serves waits for it, as a call of any
   agent being deployed does. THE MODULE'S GATE refuses in the document's words,
-  the first of these that holds: a function the module's row does not
+  the first of these that holds: a function the module's entry does not
   list, as any agent's (the 404, with the module's id); with `in`, an
   agent that is not among
   the composing agents, then one whose type is `worker`, then one whose
-  own row's `composition`, the pinned one a row carries beside what the
-  document names, maps the module to another artifact than the
-  module's row carries (the plane pins every agent that fits the
+  own entry's `composition`, the pinned one an entry carries beside what the
+  document names, maps the module to another digest than the
+  module's entry carries (the plane pins every agent that fits the
   module to it as deployed, in the write that deploys it, so such an
   agent is held to an earlier contract of the module, and arguments
   read against the module as it stands would be taken wrong there; an
-  agent whose row is pinned to the module as deployed is a place to
-  call it whatever its generations compose yet). An `in` on an agent that is
+  agent whose entry is pinned to the module as deployed is a place to
+  call it whatever its versions compose yet). An `in` on an agent that is
   neither a module nor an interface is refused in the document's
   words. A MODULE CALLED WITH NO `in` RUNS BY ITSELF, AND IS STARTED
   WHEN IT IS NOT: where the body names no `in` and the module has no
-  standalone agent on the fleet, the module is started by itself
+  standalone agent on the plane, the module is started by itself
   first, which answers its standalone agent's id and whether this ask
-  put it on the fleet (another request may have started it a moment
+  put it on the plane (another request may have started it a moment
   before, and that is an answer, never a refusal); a start that is
   refused, a failure of the kind `terminal`, is answered the
   document's 400 in the refusal's own words, and a start that fails
@@ -119,48 +119,48 @@ answers once the pass is on its way, and the pass outlives it.
   that is unavailable, in the failure's words; either way nothing is
   called. The call is then that standalone agent's,
   made as for a module that was started, and waits for its copy. A
-  request whose own ask put the standalone agent on the fleet says so
+  request whose own ask put the standalone agent on the plane says so
   beside what it answers: `started`, the standalone agent's id, in the
-  answer of `invoke` and in the `accepted` event of `invokeStream`,
+  answer of `callAgent` and in the `accepted` event of `callAgentStream`,
   absent from every other answer. A COPY THAT HAS NOT THE FUNCTION: when the call of a module's
   function, made with `in` or without, fails with the kind
   `contract-violation` and exactly the words `agent "<the agent
-  called>" has no handler "<the name called>"`, the copy that took it
+  called>" has no function "<the name called>"`, the copy that took it
   refused it at its dispatch and nothing of it ran. Every other
   failure is the function's own, whatever its kind and whatever agent
   its words name (a function that ran and called a function another
   agent has not fails in words of the same form), and is answered as
-  it is. After such a refusal read the fleet again and pass the gate
+  it is. After such a refusal read the plane's agents again and pass the gate
   again, since the module may have been deployed again meanwhile and
-  the name is made from its row as it stands; where the gate then
+  the name is made from its entry as it stands; where the gate then
   chooses another call than the one refused (another name, another
   agent, or the named agent's own function, the module having become
   another kind), that call is made in its place, at once. Otherwise
-  THE AGENT CALLED IS ROLLING once a read of the fleet made for this
+  THE AGENT CALLED IS ROLLING once a read of the plane's agents made for this
   request, the one before its first call among them, listed a
-  generation of it that composes the module under another artifact
-  than the module's row carries, or listed no generation of it: the
-  copy that refused was of a generation listed before the call, which
-  may have left the fleet by the read after it. While it is rolling
+  version of it that composes the module under another digest
+  than the module's entry carries, or listed no version of it: the
+  copy that refused was of a version listed before the call, which
+  may have left the plane by the read after it. While it is rolling
   make the call again under the
   same key, every 300 milliseconds for up to sixty seconds from the
   request's start, as for a target that is unavailable, and answer the
   document's 503 as for one when they end: a copy that links the
   package deployed takes the call once it serves. And when it is not
-  rolling, every generation the fleet listed for the agent called at
+  rolling, every version the plane listed for the agent called at
   every such read composing the module
-  under the artifact the module's row carries, no copy of it will have
+  under the digest the module's entry carries, no copy of it will have
   the function, as a copy started by an earlier release of the plane
   has none of its modules' (an upgrade leaves such copies running):
   answer the document's 400 for it at once, in its words, the
   standalone agent's own where the agent called is the module's
   standalone agent. WHICH AGENT IS THE MODULE'S STANDALONE AGENT IS
-  SAID BY ITS ROW, NEVER BY ITS ID: the row whose `form` is
+  SAID BY ITS ENTRY, NEVER BY ITS ID: the entry whose `form` is
   `standalone` and whose `target` is the module, as above. An agent of
   the reader's own may be named `<the module's id>-standalone` and
   link the module like any agent: named with `in`, it is called and
   judged like any agent that links the module, and where its copy has
-  not the function the words are an agent's (a new generation of it
+  not the function the words are an agent's (a new version of it
   answers), never the standalone agent's, which tell the reader to
   delete it.
   An interface is called through its default implementor, the one the
@@ -170,25 +170,25 @@ answers once the pass is on its way, and the pass outlives it.
   answers, and an interface
   with no default is refused in the document's words, which name its
   implementors and end there. AN IMPLEMENTOR TAKES A PREPARED CALL AT
-  THE INTERFACE'S CONTRACT IT IMPLEMENTS: its row's `implements`
-  carries an entry whose `id` is the interface and whose `contractSha`
+  THE INTERFACE'S CONTRACT IT IMPLEMENTS: its entry's `implements`
+  carries a stamp whose `id` is the interface and whose `contractHash`
   is the sha256 hex of the interface's contract it was compiled
-  against; where the body names `contractSha` and that entry's
-  `contractSha` is not the body's, or the row carries no entry for
+  against; where the body names `contractHash` and that stamp's
+  `contractHash` is not the body's, or the entry carries no stamp for
   the interface, answer the document's 400 for it, in its words, and
   call nothing: the interface was deployed again and its implementor
-  still reads the arguments of the contract before. The entry is read
-  off the implementor's row in the very reading of the fleet its own
-  gate is passed on, the one whose row names the package the call is
-  made under: a row read before it may be of a package the implementor
-  runs no more. The gate is skipped when the fleet
+  still reads the arguments of the contract before. The stamp is read
+  off the implementor's entry in the very reading of the plane's agents its own
+  gate is passed on, the one whose entry names the package the call is
+  made under: an entry read before it may be of a package the implementor
+  runs no more. The gate is skipped when the plane's agents
   cannot be read: the call is the named agent's own function then. A
-  body that names `in` or `contractSha` is answered the document's 503
+  body that names `in` or `contractHash` is answered the document's 503
   then, in its words for it: a module's function is named from the
-  module's row, and neither can be judged without the fleet. Its
+  module's entry, and neither can be judged without the plane's agents. Its
   `callId` is the id of the call's request, the
-  `requestId` the language's `invoke` answers beside the call's id,
-  under which the request's records are kept. `invokeStream` passes
+  `requestId` the language's `call` answers beside the call's id,
+  under which the request's records are kept. `callAgentStream` passes
   the same gate first, and makes and follows the call the gate chose,
   by the same rules: a copy's refusal at its dispatch comes before any
   copy accepted the call, so the call is made again, or answered in
@@ -196,15 +196,15 @@ answers once the pass is on its way, and the pass outlives it.
 - `land` asks the controller once with every target the body names,
   however many there are, so they land together as one landing.
 - `ls` answers the controller's listing with the calls each agent's
-  copies hold now added to its rows, asked of the copies themselves
+  copies hold now added to its lines, asked of the copies themselves
   (THE ACTIVE CALLS below).
-- `packagePut`: when the warehouse (cernanto/packages) refuses the
+- `packagePut`: when the packages agent (cernanto/packages) refuses the
   commit because a slice is missing (a removal of the digest moved the
   number its next commit takes while the slices were put), the slices
   are put again and the commit is asked once more.
 - `packageFile` answers the text of the one entry the query names in
-  the package, asked of the warehouse as one entry and never as the
-  package whole: the warehouse's refusal of a name is the document's
+  the package, asked of the packages agent as one entry and never as the
+  package whole: the packages agent's refusal of a name is the document's
   400 in its words, and a package or an entry it does not hold is the
   document's not-found answer.
 - `healthz` probes the plane's records by asking config for this agent's own setting `port`; an answer,
@@ -218,29 +218,59 @@ answers once the pass is on its way, and the pass outlives it.
   module. It answers `{ok: true}`, whether a process holding it was reached
   or the call had ended; a cancel of a compile's call (a call whose
   key begins `k-compile-`) is followed by one controller pass, asked by
-  an awaited invoke that does not wait for the answer (`wait: false`),
+  an awaited call that does not wait for the answer (`wait: false`),
   so the pass is on its way before the request answers and outlives
   it, and the compile's verification pair leaves with it.
-- `compileProgress` asked with the call its start answered hands that
-  call to the compiler with the compile's id; while the compiler
-  answers `waiting`, the trace agent is asked whether that call is
-  over, and once it is the compile ended before it wrote anything: the
-  read is refused with the compiler's words for an unknown compile,
-  `no compile "<compileId>"`.
+- `compileProgress` ASKED WITH NO CALL (the query names none) IS THE
+  COMPILER'S ANSWER AS IT IS, in every status: the trace agent is asked
+  nothing, and a compile that stopped without writing an end reads
+  `running` there for as long as its document stands, the compiler's
+  own word. Everything that follows is for a read that names the call
+  its start answered (the query's `call`), and for no other. Such a
+  read hands that call to the compiler with the compile's id; while the
+  compiler answers `waiting`, the trace agent is asked whether that
+  call is over, and while it answers `running` with no step in its
+  answer yet, or with a newest step more than ten seconds old, the
+  trace agent is asked the same of THE CALL THE DOCUMENT IS OF, the
+  `callId` the compiler's answer names: a document another call claimed
+  under the same compile id is that call's, and the end of the call the
+  query named says nothing of it. The query's `take` rides on the ask
+  whose answer is given back and on no other, so no take is spent on an
+  answer the read goes on to replace. ONCE THE CALL ASKED ABOUT IS OVER, THE
+  COMPILER IS ASKED ONCE MORE, with the same request, and that second
+  answer is the one judged: a compile writes its end before its call
+  ends, so an end it wrote between the two asks stands, and a `done` or
+  a `failed` it answers then is answered as it is. A second answer
+  still `waiting` is a compile that ended before it wrote anything: the
+  read is refused with the compiler's words for an unknown compile, `no
+  compile "<compileId>"`. A second answer still `running`, and of the
+  same call, is THE COMPILE THAT ENDED WITH ITS CALL, before it wrote an
+  end (it was cancelled, or its process stopped); one that names another
+  call by then is that call's compile, answered as it is. For the
+  compile that ended with its call the answer is that second one, its
+  steps as they
+  stand, with `status` `failed` and `error` `{kind: 'terminal', message:
+  'the compile ended with its call, before it wrote an end'}`, so
+  whoever follows the compile stops following; the compiler's own
+  document is left as it stands.
 - `authLogin` answers the ask with the request's operator as the one
   who answered it.
-- `harnessView` and `harnessSet` read and write the plane's coder in
-  the shape `{vendor, mode}`: a set writes, one after another and each awaited, the vendor's
-  own setting `cernanto/harness/<vendor>/mode`
-  through the operator's road of config (`setAt`), and the harness
-  interface's default, `cernanto/harness/default`, to
-  `cernanto/harness/<vendor>` last, so
-  a set that fails before the default leaves the previous coder bound
-  and a reader never sees a vendor bound without its mode; a view reads the default and that vendor's mode on the same road
-(`getAt`), the vendor being the default's last segment, the mode `plan` when the vendor has none set
-  (the vendors' own default), answering no coder when no default
+- `assistantView` and `assistantSet` read and write the plane's coding assistant in
+  the shape `{assistant, mode}`: a set of the mode `bedrock` for an
+  assistant other than `claude-code` is refused before anything is
+  written, 400, in the words `<assistant> is not credentialed by
+  Bedrock: Bedrock is Claude Code's alone; choose plan or api-key`;
+  every other set writes, one after another and each awaited, the coding assistant's
+  own setting `cernanto/assistant/<assistant>/mode`
+  through the operator's road of config (`setAt`), and the default of
+  the interface `cernanto/assistant`, `cernanto/assistant/default`, to
+  `cernanto/assistant/<assistant>` last, so
+  a set that fails before the default leaves the previous coding assistant bound
+  and a reader never sees a coding assistant bound without its mode; a view reads the default and that coding assistant's mode on the same road
+(`getAt`), the coding assistant being the default's last segment, the mode `plan` when the coding assistant has none set
+  (the coding assistants' own default), answering no coding assistant when no default
   stands.
-- `configGet`, `configSet` and `configList` are the operator's config verbs, as the operator: `configGet` one call of the config agent's `getAt`, `configSet` one of its `setAt`, and `configList` one of its `listAt` with the query's `place` when the request names one (the whole map of the fleet without one);
+- `configGet`, `configSet` and `configList` are the operator's config verbs, as the operator: `configGet` one call of the config agent's `getAt`, `configSet` one of its `setAt`, and `configList` one of its `listAt` with the query's `place` when the request names one (the whole map of the plane without one);
   the three operations are secrets' (the document says so), as the config agent's asks are, so no record of this agent keeps
   a path, a value or the listing. `configSet` answers whether a value now
   stands at the path.
@@ -268,11 +298,11 @@ agent. Every stream ends the moment the client goes, which the
 operation hears by the request's signal it takes.
 
 A COPY'S STREAM: the copy's record, the plane's record
-`copies/<port>/<n>` (a generation's copies numbered from 0) read
+`copies/<port>/<n>` (a version's copies numbered from 0) read
 through cernanto/documents, bound with no name, so the plane binds its
 implementor. A request's summary names the copy that runs it as
-`copy: {generation, copy}`, the generation by its port and the copy by
-its number, so its record is `copies/<generation>/<copy>`, read under
+`copy: {version, copy}`, the version by its port and the copy by
+its number, so its record is `copies/<version>/<copy>`, read under
 that key as it is. The record names its `address`
 `{host, port}` and its `epoch`; the stream is an HTTP POST with the
 fetch the language offers to `http://<host>:<port>/stream` (an IPv6
@@ -308,21 +338,21 @@ before an earlier one, so the last 25 of each run are read again and
 passed over by their keys. A linked call is followed as a request
 is. (1) Read, and tell what is new, until a read brings nothing new.
 (2) When the trace agent says the request is over (for a follow that
-knows the call's answer, `invokeStream`'s, only once that answer
+knows the call's answer, `callAgentStream`'s, only once that answer
 came), go to (5): a copy keeps the word that a story is over for a
 while and not for good. Otherwise open the stream of the
 copy its summary names and hold what it sends, ask the trace agent
 once more from the cursor, order the two together with the view module
 and tell each whose key was not told, so a request that ran again is
-told every end in the order of its runs and every other record in its
-first run's version, then tell each held and arriving record whose key
+told every end in the order of its runs and every other record as its
+first run made it, then tell each held and arriving record whose key
 was not told, until the copy's line that says the request is over (its
 `over` line; for a linked call, the `over` line of the request it ran
 inside or its own `ended` line), or until the copy lets the stream go. (3) When more than 4 MiB of records are held
 untold, let the stream go and go back to (1). (4) When no copy answers,
 or the copy its summary names is not reached, the request is over if
 the trace agent says it is over (for a follow that knows the call's
-answer, `invokeStream`'s, only once that answer came), and otherwise
+answer, `callAgentStream`'s, only once that answer came), and otherwise
 go back to (1) after a pause that doubles from a quarter second to
 five seconds. A summary's status is never the word that a request is
 over: a request between two attempts reads `ok` or `error` before it
@@ -331,16 +361,16 @@ as its first. (5) When the request is over, ask the trace agent from
 the cursor one last time once the copy let its stream go or is gone,
 tell what is new, and end.
 
-`invokeStream` makes the call with the language's `invoke`: once a copy
+`callAgentStream` makes the call with the language's `call`: once a copy
 took the call, the event `{accepted: {callId}}` with the request's id,
 then the request followed from the copy that took it, each record an
 event `{record}` (with `lines` under a view). A copy whose stream's
 first line says `traces: 'off'` keeps no record of the request: the
 follow ends at that line, nothing more is read for it, and the stream
-ends with the answer the moment `invoke` answers. The call's answer ends
+ends with the answer the moment `call` answers. The call's answer ends
 the follow, whatever its records say and never a summary's status (a
 secret's call keeps no records and is never over in them; a call
-between two attempts reads `error` and is not over): once `invoke` answered, the follow goes on
+between two attempts reads `error` and is not over): once `call` answered, the follow goes on
 until the request is over (its copy's `over` line, or, while no copy
 answers, the trace agent saying it is over), for ten seconds
 at most, and for two seconds at most when it has told no record of the
@@ -353,7 +383,7 @@ follow outlasts that bound: a pause, a wait or a read of the trace
 agent still pending at that moment, the last read among them, is let
 go where it stands and its answer, when one comes, is not told, so a
 trace agent that is slow or away never withholds the call's answer. A call refused before a
-copy took it answers in `invoke`'s statuses before the stream opens.
+copy took it answers in `callAgent`'s statuses before the stream opens.
 
 The call stream (`callStream`) follows the request the path names, a
 call's id turned into its request as the trace agent turns it, the
@@ -363,7 +393,7 @@ entered once; under a view the view module renders the records, and
 the conversation's closing lines ride after them.
 
 The agent stream (`callsStream`) merges the streams of the agent's
-copies that serve when it opens, the copies of its active generations,
+copies that serve when it opens, the copies of its active versions,
 each copy's stream for everything it runs, as their lines arrive, each
 copy's in its own order. With `since`, it first tells the agent's
 records stored at or after that moment (the trace agent's records of
@@ -410,16 +440,16 @@ time, and one that has not answered a 2xx status carrying `calls`
 with its two numbers within 300 milliseconds is let go and counts as
 not answered.
 
-Every row of the controller's listing gains four numbers,
+Every line of the controller's listing gains four numbers,
 `copiesAsked`, `copiesAnswered`, `incomingActive` and
 `outgoingActive`, by its `type`:
 
-- A row that is neither a `module` nor an `interface`: `copiesAsked`
+- A line that is neither a `module` nor an `interface`: `copiesAsked`
   counts the copies asked whose record names its agent as
   `launch.agentId`, `copiesAnswered` those of them that answered, and
   the two sums add their answers' `calls` (zero with none). The
   request that asks is itself a call this agent holds: one is taken
-  off the `incomingActive` of this agent's own row
+  off the `incomingActive` of this agent's own line
   (`cernanto/gateway`) when the listing carries it, never below zero.
 - A `module`: `copiesAsked` counts the copies asked whose record's
   `launch.composition`, a mapping keyed by the ids of the modules
@@ -427,18 +457,18 @@ Every row of the controller's listing gains four numbers,
   them that answered, and the two sums add, over every copy that
   answered, what its answer's `modules` holds under the module's id.
 - An `interface`: each of the four is the sum of that number over the
-  rows of its implementors in the listing, computed after theirs; with
-  none of them in the listing the row stays as the controller gave
-  it. An interface's implementors are the agents of the fleet whose
-  row names the interface's id under `implements`, a module or an
+  lines of its implementors in the listing, computed after theirs; with
+  none of them in the listing the line stays as the controller gave
+  it. An interface's implementors are the plane's agents whose
+  entry names the interface's id under `implements`, a module or an
   agent that runs alike, read from the controller's view of the
-  fleet's agents, which is asked together with its listing (a
-  listing's own rows name what they implement for modules alone).
+  plane's agents, which is asked together with its listing (a
+  listing's own lines name what they implement for modules alone).
 
-For each row that is neither a `module` nor an `interface` with a
-copy that did not answer, in the rows' order, the listing's `notices`
+For each line that is neither a `module` nor an `interface` with a
+copy that did not answer, in the lines' order, the listing's `notices`
 gain `<agentId>: <k> of <n> copies did not answer for their active
-calls`. When the records cannot be listed, every row stays as the
+calls`. When the records cannot be listed, every line stays as the
 controller gave it and `notices` gain `the copies could not be
 listed: <why>`.
 
@@ -455,7 +485,7 @@ module by itself on the plane the tests run on, so no test makes
 one, and no test expects a module started: a module's gate is
 exercised by its refusals alone, a function the module has not (the
 404, which comes before every other refusal of the gate), and an `in`
-that is refused, asked with a function the module's row lists, read
+that is refused, asked with a function the module's entry lists, read
 from `describe` when the test runs. The plane's own tier proves the
 rest of the surface.
 

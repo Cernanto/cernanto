@@ -2,7 +2,7 @@
 
 Type: service
 
-Implements: connectors/email
+Implements: interfaces/email
 
 Uses: file:inbox/mail/
 

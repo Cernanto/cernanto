@@ -3,8 +3,8 @@
 Uses:
 
 - examples/sandbox/crm
-- connectors/email
-- connectors/chat
+- interfaces/email
+- interfaces/chat
 - cernanto/config
 - cernanto/decision
 - cernanto/llm

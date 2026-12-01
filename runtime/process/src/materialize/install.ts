@@ -9,7 +9,7 @@
 // own configuration alone. Where the machine keeps a closure store, a
 // lock's closure is installed there once and linked into every directory
 // that carries the lock, so a plane's bring-up installs each distinct
-// closure once instead of once per generation: of the processes that
+// closure once instead of once per version: of the processes that
 // start together and carry one lock, the first to ask installs it and
 // the others wait for its tree. An install whose home is another user's
 // (a server's root runs with the agents' home) keeps npm's cache in the

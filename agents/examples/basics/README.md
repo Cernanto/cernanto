@@ -2,8 +2,8 @@
 
 Seventeen agents, one lesson each, in the order to read them: a job you
 recognize, and beside it the one thing of the language it shows. Every
-spec sits beside its compiled package under `.cern/`, so `cernanto
-deploy` lands the whole folder without a compile, and only a spec you
+source sits beside its compiled package under `.cern/`, so `cernanto
+deploy` lands the whole folder without a compile, and only a source you
 edit is compiled.
 
 | agent        | type      | the job                                         | the lesson                                                 |
@@ -26,19 +26,19 @@ edit is compiled.
 | `severity`   | task      | rate an incident and page at a threshold        | a degree on a scale, compared and weighed in code          |
 
 Every command below runs from the `agents/` folder against the dev
-plane (`cernanto dev up`). Each section shows the spec, a call and
-its answer, then one sentence to change: edit the spec, deploy it, and
-call it again for the changed answer. A deploy of an edited spec is an
+plane (`cernanto dev up`). Each section shows the source, a call and
+its answer, then one sentence to change: edit the source, deploy it, and
+call it again for the changed answer. A deploy of an edited source is an
 amend, two or three minutes: the change is judged in words, the code
 amended against the previous compile, the tests updated where the promise
 moved, and the result proved live before it lands. Put the sentence
 back and deploy once more to undo an exercise.
 
-A spec is plain English with a few labeled lines: `Uses:` grants what
+A source is plain English with a few labeled lines: `Uses:` grants what
 the agent works with, as `team-notes` and `triage` do, `Type:` says
 the kind when it is not a task, as `counter` and `ping` do, and
 `## Tests` opens the sentences about testing, as `notice` has. Each
-spec ends with its terms, the two labels under `## License`.
+source ends with its terms, the two labels under `## License`.
 
 `cernanto contract examples/basics/<agent>` prints an agent's functions,
 what each takes and answers, and the `cernanto call` line that calls
@@ -63,10 +63,10 @@ calls arrive together.
 A service keeps memory for the life of its deployed version and serves
 its calls side by side. That is why this is a service: the number lives
 in its memory, and "never twice, even together" is what a service is
-for. The spec says so on its `Type:` line, and its first sentence says
+for. The source says so on its `Type:` line, and its first sentence says
 what that means, "one count this agent keeps for everyone who calls
 it"; the compile prints the line back: `reads a service, from the
-Type: label`. A spec without the line is a task.
+Type: label`. A source without the line is a task.
 
 ```
 $ cernanto deploy examples/basics/counter
@@ -81,7 +81,7 @@ times in a row, the other five times at once and checks that the five
 numbers are distinct and continue the count. `cernanto tests
 examples/basics/counter` shows them.
 
-Try a crash. The spec says nothing about one: carrying on is what a
+Try a crash. The source says nothing about one: carrying on is what a
 service does. The counter's process runs from a folder whose name ends
 in `basics-counter-s<port>`; kill it, and the plane brings it back.
 It carries on, because a service restores its memory by replaying the
@@ -103,8 +103,8 @@ ended with the system's own kill, in PowerShell:
 PS> taskkill /F /PID (Get-CimInstance Win32_Process -Filter "Name='node.exe' AND CommandLine LIKE '%basics-counter-s%'").ProcessId
 ```
 
-A new version starts over at 1: a redeploy of a changed spec is a new
-generation with fresh memory. Anything that must
+A new version starts over at 1: a redeploy of a changed source is a new
+version with fresh memory. Anything that must
 outlive a redeploy belongs in an agent that owns storage.
 
 **Change one sentence.** Start the count at a hundred: `1, then 2, then
@@ -145,8 +145,8 @@ or not it holds the answer.
 ```
 
 Three markdown notes about a fictional company ride with the agent
-under `team-notes/notes/`. The spec grants the folder as
-`file:team-notes/notes/`, a path from the spec's folder, and says
+under `team-notes/notes/`. The source grants the folder as
+`file:team-notes/notes/`, a path from the source's folder, and says
 "the notes folder" where the work needs it; the compile prints the
 line back:
 
@@ -167,7 +167,7 @@ $ cernanto call examples/basics/team-notes ask question="What is the office wifi
 {"answered":false,"answer":"The team notes do not contain the answer to this question.","notes":[]}
 ```
 
-Replace the notes with your own handbook and deploy; the spec does not
+Replace the notes with your own handbook and deploy; the source does not
 change. (The helpdesk in `examples/workflows/` is this agent with a chat bot in
 front of it.)
 
@@ -200,7 +200,7 @@ answer the category and the order id.
 
 A decision with a fixed set of answers: the code asks the plane's
 decision engine which of the three it is, and the answer is one of the
-three words the spec names, never free text. "Both at the same time" is the one word about how:
+three words the source names, never free text. "Both at the same time" is the one word about how:
 the classification and the order id are independent judgments, and
 without it the code asks them one after another.
 
@@ -326,9 +326,9 @@ $   # the first terminal answers, ten minutes after it was asked:
 {"category":"billing","orderId":"A-1042"}
 ```
 
-The number in a call's id is its generation's: `20011` took the first
+The number in a call's id is its version's: `20011` took the first
 call and `20014` is the new one, and for those minutes both ran. The
-old generation took no new call, stayed up for the one it held and
+old version took no new call, stayed up for the one it held and
 answered it in the form it was compiled with; then the plane retired
 it. A task's new version starts beside the old one. A service's
 replaces it and starts with fresh memory, as the counter's count
@@ -391,7 +391,7 @@ same time, and answer the ones that are true; every claim picked out
 is checked, and none is dropped.
 ```
 
-The spec never says "check each claim with the fact checker". It grants
+The source never says "check each claim with the fact checker". It grants
 the checker and says what to answer; the compile reads the checker's
 contract and calls it once per claim. Restating what the checker does
 would be a second copy of its contract, and the two would drift. "At
@@ -428,7 +428,7 @@ $ cernanto call examples/basics/facts facts text="Mount Everest is the tallest m
 Type: service
 
 Accept an approval request with a name and a time limit in
-minutes. Wait for a person to approve or reject it by name, then
+minutes, wait for a person to approve or reject it by name, then
 answer their decision. If the time limit passes first, answer that no
 one decided in time.
 ```
@@ -520,7 +520,8 @@ $ cernanto call examples/basics/ping ping hostName=192.0.2.1
 ```
 Uses: cernanto/webhook
 
-When asked for the url, answer the url a provider posts its deliveries
+Take the deliveries a provider posts and answer each one's event. When
+asked for the url, answer the url a provider posts its deliveries
 to. When asked for the next delivery, wait for it and answer the value
 of its body's "event" field, or "unknown" when the body has none or
 that field is not text; the provider's own request gets the same
@@ -653,7 +654,7 @@ relay is the same.
 ```
 Uses:
 
-- connectors/ntfy
+- examples/connections/ntfy
 
 Given an incident's title and its severity, announce the incident
 on the team's public board, the topic `cernanto-examples-incidents`,
@@ -663,43 +664,47 @@ when the severity is high, and answer whether it was announced.
 
 Mocks:
 
-- connectors/ntfy
+- examples/connections/ntfy
 
 Prove a high severity is announced once, with the incident's title, and a low one never.
+Every test announces the incident `Database down`. The mock of the
+board keeps no memory and judges each post by what it brings: it
+refuses a post to another topic and a post that does not carry that
+title.
 ```
 
 The second half of the alert road: what the hook took in, the notice
-announces. The spec grants the connector it announces with and, under
+announces. The source grants the agent it announces with and, under
 `## Tests`, names it among the mocks and says what to prove; the
 compile prints the labels back before it writes anything:
 
 ```
-examples/basics/notice  plan  reads Uses: connectors/ntfy
-examples/basics/notice  plan  reads the tests; Mocks: connectors/ntfy
+examples/basics/notice  plan  reads Uses: examples/connections/ntfy
+examples/basics/notice  plan  reads the tests; Mocks: examples/connections/ntfy
 ```
 
-The board is public (`connectors/ntfy` posts to ntfy.sh, where anyone
+The board is public (`examples/connections/ntfy` posts to ntfy.sh, where anyone
 who knows a topic reads it), so a verify must never post there. Every
 other agent in this folder is verified against its real dependencies;
 this one says its tests replace the single dependency that must not
 act, and the compile writes a mock of it from the ntfy
 contract, in the same session as the tests, linked into the copy of
-the agent under test in place of the real connector. The agent's code
+the agent under test in place of the real one. The agent's code
 does not change: it calls `publish` as it always does and keeps what
 comes back. The mock is the tests' own code, kept in the package at
-`tests/mocks/connectors-ntfy.ts`; it answers from what each call
+`tests/mocks/examples-connections-ntfy.ts`; it answers from what each call
 brings and keeps no memory, so a post to the wrong topic or a post
 without the incident's title is refused from the content alone:
 
 ```ts
 export async function publish(topic: string, title: string, message: string): Promise<Published> {
   if (topic !== 'cernanto-examples-incidents') {
-    throw new Error(`unexpected topic ${topic}`);
+    throw new Error(`the board refuses a post to the topic "${topic}"`);
   }
   if (!title.includes('Database down') && !message.includes('Database down')) {
-    throw new Error('the incident title is missing from the announcement');
+    throw new Error('the board refuses a post that does not carry the title "Database down"');
   }
-  return { id: 'mock-id', time: new Date() };
+  return { id: 'mock-post-1', time: new Date() };
 }
 ```
 
@@ -764,7 +769,7 @@ Notice · Notice  ok  4.3s  examples_basics_notice:20289:c-1193cf92-84e0-48f7-ac
             Topic:   cernanto-examples-incidents
             Title:   Nightly backup failed
             Message: Incident: Nightly backup failed (severity: high)
-15:03:31  ← Ntfy  4.3s  connectors_ntfy:20286:c-1193cf92-84e0-48f7-acf2-06a7172ccca1-1
+15:03:31  ← Ntfy  4.3s  examples_connections_ntfy:20286:c-1193cf92-84e0-48f7-acf2-06a7172ccca1-1
             Id:   53DcXkqhNdFC
             Time: 2026-09-27T15:03:31.000Z
 
@@ -776,7 +781,7 @@ Notice · Notice  ok  4.3s  examples_basics_notice:20289:c-1193cf92-84e0-48f7-ac
 
 </details>
 
-The four seconds are the connector's process booting: a task parks
+The four seconds are the board agent's process booting: a task parks
 to zero between calls, and the first call after its deploy waits for
 it. The verify's call, a millisecond, never left the copy's process.
 
@@ -794,7 +799,7 @@ $ cernanto call examples/basics/notice notice --args '{"title":"Disk almost full
 true
 ```
 
-What the spec says of its tests still holds (a high one announced
+What the source says of its tests still holds (a high one announced
 once, a low one never), so the deployed tests are kept, and the compile
 adds one for the medium severity the agent now promises.
 
@@ -807,7 +812,7 @@ Five seconds after it starts, and every five seconds after that,
 announce the time. After thirty seconds, finish.
 ```
 
-A worker is a program the plane starts and stops with its generation;
+A worker is a program the plane starts and stops with its version;
 nobody calls it, and its code keeps its own time. It has no tests: the
 deploy starts it, and its trace is the proof. This one is the tiniest
 reference; a worker that reports the unresolved requests every morning
@@ -892,7 +897,7 @@ welcome.cern.md     Uses: examples/basics/greeting
                     Its tests use examples/basics/usher.
 ```
 
-One job, several providers, and each spec declares its part: greeting
+One job, several providers, and each source declares its part: greeting
 is the interface, formal and usher implement it, welcome grants it
 and greets through whichever greeter it is given, and the compile
 prints the labels back:
@@ -913,8 +918,8 @@ counter over the wire. Welcome uses the interface and never names an
 implementor; the greeter's id arrives as an argument, and the runtime
 binds it when the call is made: a module implementor answers inside
 welcome's own process, any other over the wire. The same mechanics
-carry the desks in `examples/workflows/`: `connectors/chat` is an interface,
-`examples/sandbox/chat` one implementor, and the config key `connectors/chat/default`
+carry the desks in `examples/workflows/`: `interfaces/chat` is an interface,
+`examples/sandbox/chat` one implementor, and the config key `interfaces/chat/default`
 names the one a desk talks to.
 
 Deploy the top of the chain and the rest comes with it:
@@ -964,7 +969,7 @@ $ cernanto call examples/basics/welcome welcome name=Ada greeterId=examples/basi
 "Good day, Ada. You are number 102."
 ```
 
-Welcome's spec goes on with one sentence on how to test it: greet a
+Welcome's source goes on with one sentence on how to test it: greet a
 person through a greeter that runs as an agent of its own, and through
 the formal greeter, one linked into welcome itself. The compile finds
 the implementors of an interface an agent uses, deployed or in the
@@ -1038,7 +1043,7 @@ places. A report that does not say how many customers are affected
 counts as one.
 ```
 
-A level is one of the words the spec lists, in their order, so the
+A level is one of the words the source lists, in their order, so the
 threshold is a comparison of places and the priority is arithmetic the
 code does on two levels. The engine is never asked for a number.
 
@@ -1054,10 +1059,10 @@ $ cernanto call examples/basics/severity assessIncident report="The settings pag
 
 ## What every one of these shares
 
-- The spec says what the agent does, in sentences a colleague could
+- The source says what the agent does, in sentences a colleague could
   follow, and never how the code does it. The compile reads the contracts
-  of whatever the spec grants.
-- The tests are written by the compile from the spec and run live against
+  of whatever the source grants.
+- The tests are written by the compile from the source and run live against
   a temporary copy of the agent before it lands. `cernanto tests
 examples/basics/<agent>` shows them, and `cernanto compiled examples/basics/<agent>` the code.
 - Everything an agent does is in its trace, read as a conversation:
@@ -1083,7 +1088,7 @@ as the problem's detail.
 ```
 
 When the API is already fixed, the document is the contract:
-`examples/basics/orders/openapi.yaml` declares two operations, and the spec
+`examples/basics/orders/openapi.yaml` declares two operations, and the source
 names the document on its `Implements:` line and says where the agent
 listens. The compile
 generates the server, the typed empty functions the coding assistant fills and

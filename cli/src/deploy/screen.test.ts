@@ -187,7 +187,7 @@ test('the log: the header, one line per thing that happened as it came, then the
   assert.ok(!out.join('').includes(String.fromCharCode(27)));
 });
 
-test('an agent the compile only reads is no row of the table and no count of the verdict, done or failed', () => {
+test('an agent the compile only reads is no line of the table and no count of the verdict, done or failed', () => {
   // A compile of one agent prepares the packages of the agents beside
   // it and says so; they are read, never compiled.
   const read = (seq: number, subject: string): ProgressRecord =>
@@ -238,7 +238,7 @@ test('an agent the compile only reads is no row of the table and no count of the
 
 test('the default is quiet: what the compile read, a line of dots while it works, one verdict per agent, the verdict', () => {
   // A new author sees three things: what the compile understood of the
-  // spec, that it is working, and what it made. The steps, the coder's
+  // source, that it is working, and what it made. The steps, the coding assistant's
   // words and the tests' conversation are the log's (the default) and
   // the trace's; the dots are --quiet.
   const g = 'ops/greeter';
@@ -366,9 +366,9 @@ test('a long step in silence says it is still running every thirty seconds, with
   assert.equal(out.at(-1), '15:04:42  ops/greeter  write code   ok attempt 1\n');
 });
 
-test("the sessions' activity prints under the agent and step running now, as the coder works", () => {
-  // Every tool the coder reaches for is a log record of the harness
-  // call under this compile; the screen follows the harness
+test("the sessions' activity prints under the agent and step running now, as the coding assistant works", () => {
+  // Every tool the coding assistant reaches for is a log record of its own
+  // call under this compile; the screen follows the coding assistant's
   // stream and prints them where they belong. Another compile's session
   // on the same plane, and records other than the activity, stay out.
   const watched: { agentId: string; onRecord: (record: TraceRecord) => void }[] = [];
@@ -394,13 +394,11 @@ test("the sessions' activity prints under the agent and step running now, as the
     },
   });
   screen.start();
-  const harness = watched.find((entry) => entry.agentId === 'cernanto/harness/claude-code');
-  assert.ok(harness, 'the harness stream is followed from the start');
-  // The vendor agents' streams are followed beside the facade's: a
-  // vendor turn is its own call, admitted by the begin record
-  // that names this compile as its parent.
-  const vendor = watched.find((entry) => entry.agentId === 'cernanto/harness/claude-code');
-  assert.ok(vendor, 'the vendor stream is followed from the start');
+  // The coding assistant's stream is followed from the start: its turn
+  // is its own call, admitted by the begin record that names this
+  // compile as its parent.
+  const assistant = watched.find((entry) => entry.agentId === 'cernanto/assistant/claude-code');
+  assert.ok(assistant, 'the coding assistant stream is followed from the start');
   const g = 'ops/greeter';
   screen.record(record(100001, 0, { step: 'plan', state: 'end', detail: `1 agent: ${g}` }));
   screen.record(record(100002, 1, { step: 'agent', state: 'begin', detail: '0/1', subject: g }));
@@ -408,70 +406,70 @@ test("the sessions' activity prints under the agent and step running now, as the
     record(100003, 1, { step: 'write code', state: 'begin', detail: 'attempt 1', subject: g }),
   );
   const at = (offsetS: number): string => new Date(T0 + offsetS * 1000).toISOString();
-  harness.onRecord({
+  assistant.onRecord({
     kind: 'log',
     level: 'info',
     message: '+6.1s read src/agents/cernanto-decision.ts',
-    agentId: 'cernanto/harness/claude-code',
+    agentId: 'cernanto/assistant/claude-code',
     callId: 'inv-1~1',
     seq: 1,
     at: at(7),
   });
-  harness.onRecord({
+  assistant.onRecord({
     kind: 'log',
     level: 'info',
     message: '+27.4s wrote src/index.ts',
-    agentId: 'cernanto/harness/claude-code',
+    agentId: 'cernanto/assistant/claude-code',
     callId: 'inv-1~1',
     seq: 2,
     at: at(28),
   });
   // Another compile's session, and a debug line: not this log's.
-  harness.onRecord({
+  assistant.onRecord({
     kind: 'log',
     level: 'info',
     message: '+2.0s wrote elsewhere',
-    agentId: 'cernanto/harness/claude-code',
+    agentId: 'cernanto/assistant/claude-code',
     callId: 'inv-other~1',
     seq: 1,
     at: at(29),
   });
-  harness.onRecord({
+  assistant.onRecord({
     kind: 'log',
     level: 'debug',
     message: 'noise',
-    agentId: 'cernanto/harness/claude-code',
+    agentId: 'cernanto/assistant/claude-code',
     callId: 'inv-1~1',
     seq: 3,
     at: at(29),
   });
-  // A vendor turn of this compile (its begin names the compile call as
-  // parent) narrates; a vendor turn nobody parented here does not.
-  vendor.onRecord({
+  // A coding assistant's turn of this compile (its begin names the compile call as
+  // parent) narrates; a coding assistant's turn nobody parented here does not.
+  assistant.onRecord({
     kind: 'begin',
-    of: 'handler',
-    handler: 'openSession',
-    agentId: 'cernanto/harness/claude-code',
-    callId: 'inv-vendor-1',
+    of: 'function',
+    function: 'openSession',
+    agentId: 'cernanto/assistant/claude-code',
+    callId: 'inv-assistant-1',
     parentCallId: 'inv-1',
     seq: 0,
     at: at(29),
   });
-  vendor.onRecord({
+  assistant.onRecord({
     kind: 'log',
     level: 'info',
     message: '+1.2s read src/index.ts',
-    agentId: 'cernanto/harness/claude-code',
-    callId: 'inv-vendor-1',
+    agentId: 'cernanto/assistant/claude-code',
+    callId: 'inv-assistant-1',
     seq: 1,
     at: at(29),
   });
-  vendor.onRecord({
+  assistant.onRecord({
     kind: 'log',
     level: 'info',
     message: '+0.5s read elsewhere',
-    agentId: 'cernanto/harness/claude-code',
-    callId: 'inv-vendor-other',
+    agentId: 'cernanto/assistant/claude-code',
+    callId: 'inv-assistant-other',
     seq: 1,
     at: at(29),
   });
@@ -494,9 +492,9 @@ test("the sessions' activity prints under the agent and step running now, as the
   ]);
   screen.finish({ totalMs: 200_000 });
   assert.deepEqual(stopped, [
-    'cernanto/harness/claude-code',
-    'cernanto/harness/codex',
-    'cernanto/harness/fake',
+    'cernanto/assistant/claude-code',
+    'cernanto/assistant/codex',
+    'cernanto/assistant/fake',
   ]);
 });
 
@@ -524,28 +522,28 @@ test('a session line is labelled with the step running at its own time, not at i
     },
   });
   screen.start();
-  const harness = watched.find((entry) => entry.agentId === 'cernanto/harness/claude-code');
-  assert.ok(harness, 'the harness stream is followed from the start');
+  const assistant = watched.find((entry) => entry.agentId === 'cernanto/assistant/claude-code');
+  assert.ok(assistant, 'the coding assistant stream is followed from the start');
   const g = 'ops/greeter';
   const at = (offsetS: number): string => new Date(T0 + offsetS * 1000).toISOString();
   const line = (seq: number, offsetS: number, message: string): TraceRecord => ({
     kind: 'log',
     level: 'info',
     message,
-    agentId: 'cernanto/harness/claude-code',
+    agentId: 'cernanto/assistant/claude-code',
     callId: 'inv-1~1',
     seq,
     at: at(offsetS),
   });
   screen.record(record(100001, 0, { step: 'plan', state: 'end', detail: `1 agent: ${g}` }));
   screen.record(record(100002, 1, { step: 'agent', state: 'begin', detail: '0/1', subject: g }));
-  harness.onRecord(line(1, 3, '+2.2s session 2.1.280 model claude-sonnet-5-5 tools 28'));
+  assistant.onRecord(line(1, 3, '+2.2s session 2.1.280 model claude-sonnet-5-5 tools 28'));
   screen.record(
     record(100003, 9, { step: 'write code', state: 'begin', detail: 'attempt 1', subject: g }),
   );
-  // Stamped before the coder attempt began, delivered after it.
-  harness.onRecord(line(2, 8, '+7.8s said {"helpUrl":"https://app.hubspot.com/"}'));
-  harness.onRecord(line(3, 10, '+0.6s session 2.1.280 model claude-sonnet-5-5 tools 28'));
+  // Stamped before the coding assistant attempt began, delivered after it.
+  assistant.onRecord(line(2, 8, '+7.8s said {"helpUrl":"https://app.hubspot.com/"}'));
+  assistant.onRecord(line(3, 10, '+0.6s session 2.1.280 model claude-sonnet-5-5 tools 28'));
   assert.deepEqual(out.slice(1), [
     '15:04:12  compile      plan         1 agent: ops/greeter\n',
     '15:04:15  ops/greeter  agent        +2.2s session 2.1.280 model claude-sonnet-5-5 tools 28\n',
@@ -560,11 +558,11 @@ test('a pending ask from any agent surfaces through the poll and connects inline
   // A linked module inside the agent under test asks for an
   // authorization, and its trace record rides the module's own stream,
   // outside the ones the screen follows. The poll reads the plane's
-  // pending rows directly, so the ask surfaces wherever it was raised.
+  // pending asks directly, so the ask surfaces wherever it was raised.
   const out: string[] = [];
   const asked: string[] = [];
   let resolveConnect: () => void = () => undefined;
-  const rows: PendingAsk[] = [];
+  const pending: PendingAsk[] = [];
   const screen = new CompileScreen({
     write: (text) => out.push(text),
     compileId: 'compile-poll',
@@ -578,9 +576,9 @@ test('a pending ask from any agent surfaces through the poll and connects inline
         resolveConnect = resolve;
       });
     },
-    pendingAsks: () => Promise.resolve([...rows]),
+    pendingAsks: () => Promise.resolve([...pending]),
   });
-  rows.push({
+  pending.push({
     id: 'cr-1',
     kind: 'oauth',
     account: 'microsoft',
@@ -595,10 +593,10 @@ test('a pending ask from any agent surfaces through the poll and connects inline
     ),
     out.join(''),
   );
-  // A row fires once, and a second row for the account waits out the
-  // flow in flight (the flow answers the account's rows itself,
+  // An ask fires once, and a second ask for the account waits out the
+  // flow in flight (the flow answers the account's asks itself,
   // follow-up stages included).
-  rows.push({
+  pending.push({
     id: 'cr-2',
     kind: 'oauth',
     account: 'microsoft',
@@ -609,12 +607,12 @@ test('a pending ask from any agent surfaces through the poll and connects inline
   assert.deepEqual(asked, ['microsoft']);
   resolveConnect();
   await screen.asksSettled;
-  // The flow settled and the second row still pends: a fresh flow.
+  // The flow settled and the second ask still pends: a fresh flow.
   await screen.pollAsks();
   assert.deepEqual(asked, ['microsoft', 'microsoft']);
 });
 
-test('an ask row opened before this compile stays out of its screen', async () => {
+test("an ask's line opened before this compile stays out of its screen", async () => {
   const out: string[] = [];
   const asked: string[] = [];
   const screen = new CompileScreen({
@@ -689,9 +687,9 @@ test("another compile's tester ask stays out of this compile's screen, whatever 
 });
 test('an older ask of an agent this compile names surfaces once its test round is under way, and not before', async () => {
   // A run left at Ctrl-C keeps its ask pending, and the next compile's
-  // ask joins that row, older than the compile: the screen surfaces it
+  // ask joins that one, older than the compile: the screen surfaces it
   // from the moment the compile's own round stands on the plane. Before
-  // it, the row is the earlier run's alone: nothing of this compile
+  // it, the ask is the earlier run's alone: nothing of this compile
   // waits on it, and no copy of the agent is there to answer a provider
   // that checks the agent before it lets the person go on.
   const out: string[] = [];
@@ -724,12 +722,12 @@ test('an older ask of an agent this compile names surfaces once its test round i
   screen.record(
     record(2, 1, { step: 'agent', state: 'begin', detail: '0/1', subject: 'connectors/postgres' }),
   );
-  // The compile works on its code: the row an earlier run left waits.
+  // The compile works on its code: the ask an earlier run left waits.
   await screen.pollAsks();
   await screen.asksSettled;
   assert.deepEqual(asked, []);
   assert.equal(out.join('').includes('asked the operator'), false, out.join(''));
-  // The round's pair is deployed: the row is this compile's from here.
+  // The round's pair is deployed: the ask is this compile's from here.
   screen.record(
     record(3, 20, {
       step: 'deploy',
@@ -809,7 +807,7 @@ test('a poll of the asks that the plane answers after the compile ended surfaces
   for (const end of ['the compile ended', 'the verdict printed'] as const) {
     const out: string[] = [];
     const asked: string[] = [];
-    const rows = held<PendingAsk[]>();
+    const pending = held<PendingAsk[]>();
     const screen = new CompileScreen({
       write: (text) => out.push(text),
       compileId: 'compile-late',
@@ -820,14 +818,14 @@ test('a poll of the asks that the plane answers after the compile ended surfaces
         asked.push(account);
         return Promise.resolve();
       },
-      pendingAsks: () => rows.promise,
+      pendingAsks: () => pending.promise,
     });
     // The plane is asked, and the compile ends before it answers.
     const polling = screen.pollAsks();
     if (end === 'the compile ended') screen.endAsks();
     else screen.finish({});
     const printed = out.length;
-    rows.keep([microsoftAsk]);
+    pending.keep([microsoftAsk]);
     await polling;
     await screen.asksSettled;
     assert.deepEqual(asked, [], end);
@@ -877,13 +875,13 @@ test('watchedCompile closes the asks when the compile ends: the verdict is the l
     agents: [
       { agentId: 'ops/greeter', status: 'compiled', attempts: 1, triageCount: 0, costUsd: 0 },
     ],
-    rows: [],
+    entries: [],
   };
   const steps = shortCompile();
   const asked: string[] = [];
   const out: string[] = [];
   // The plane holds every read of the asks until the compile has ended.
-  const rows = held<PendingAsk[]>();
+  const pending = held<PendingAsk[]>();
   let polls = 0;
   let reads = 0;
   const client: CompileClient = {
@@ -925,12 +923,14 @@ test('watchedCompile closes the asks when the compile ends: the verdict is the l
     },
     pendingAsks: () => {
       polls += 1;
-      return rows.promise;
+      return pending.promise;
     },
   });
   assert.ok(polls > 0, 'the asks were polled while the compile ran');
   const printed = out.length;
-  rows.keep([{ ...microsoftAsk, agentId: 'ops/greeter', requestedAt: new Date().toISOString() }]);
+  pending.keep([
+    { ...microsoftAsk, agentId: 'ops/greeter', requestedAt: new Date().toISOString() },
+  ]);
   await new Promise((resolve) => setTimeout(resolve, 50));
   assert.deepEqual(asked, []);
   assert.equal(out.length, printed, out.slice(printed).join(''));
@@ -1052,7 +1052,7 @@ test('a compile that ends while a login holds the terminal tells the login at on
         verification,
       },
     ],
-    rows: [],
+    entries: [],
   });
   const endings: [Pick<CompileProgressResponse, 'status' | 'answer' | 'error'>, RegExp][] = [
     [
@@ -1167,7 +1167,7 @@ test('an interrupt after the compile ended says its verdict, never that the comp
                   costUsd: 0,
                 },
               ],
-              rows: [],
+              entries: [],
             },
           },
     );
@@ -1273,7 +1273,7 @@ test('watchedCompile drives the plane compile under the screen and closes with t
     agents: [
       { agentId: 'ops/greeter', status: 'compiled', attempts: 1, triageCount: 1, costUsd: 0 },
     ],
-    rows: [],
+    entries: [],
   };
   const steps = shortCompile();
   let reads = 0;
@@ -1537,7 +1537,7 @@ test("under noAsk another agent's ask, another compile's round and an old ask en
     status: 'ok',
     issues: [],
     agents: [{ agentId: g, status: 'compiled', attempts: 1, triageCount: 0, costUsd: 0 }],
-    rows: [],
+    entries: [],
   };
   const steps = shortCompile();
   let reads = 0;
@@ -1616,7 +1616,7 @@ test("an ask is a compile's when it was raised since the compile began by any ag
     roundUnderWay: false,
   };
   const compile = { ...before, roundUnderWay: true };
-  const row = (agentId: string, requestedAt?: string): PendingAsk => ({
+  const pendingAsk = (agentId: string, requestedAt?: string): PendingAsk => ({
     id: 'cr',
     kind: 'fields',
     account: `${agentId} x`,
@@ -1624,33 +1624,36 @@ test("an ask is a compile's when it was raised since the compile began by any ag
     ...(requestedAt === undefined ? {} : { requestedAt }),
   });
   // Its own agent's ask, raised since the compile began: at once.
-  assert.equal(askOfCompile(row('ops/greeter', '2026-08-20T12:05:00.000Z'), before), true);
+  assert.equal(askOfCompile(pendingAsk('ops/greeter', '2026-08-20T12:05:00.000Z'), before), true);
   // Its own agent's ask an earlier run left, whatever its age: once a
   // round of the compile is under way, and not before, when nothing of
   // the compile waits on it and no copy of the agent stands.
-  assert.equal(askOfCompile(row('ops/greeter', '2020-01-01T00:00:00.000Z'), before), false);
-  assert.equal(askOfCompile(row('ops/greeter'), before), false);
-  assert.equal(askOfCompile(row('ops/greeter', '2020-01-01T00:00:00.000Z'), compile), true);
-  assert.equal(askOfCompile(row('ops/greeter'), compile), true);
+  assert.equal(askOfCompile(pendingAsk('ops/greeter', '2020-01-01T00:00:00.000Z'), before), false);
+  assert.equal(askOfCompile(pendingAsk('ops/greeter'), before), false);
+  assert.equal(askOfCompile(pendingAsk('ops/greeter', '2020-01-01T00:00:00.000Z'), compile), true);
+  assert.equal(askOfCompile(pendingAsk('ops/greeter'), compile), true);
   // A module linked into the agent under test asks as itself, now.
-  assert.equal(askOfCompile(row('ops/client', '2026-08-20T12:05:00.000Z'), compile), true);
+  assert.equal(askOfCompile(pendingAsk('ops/client', '2026-08-20T12:05:00.000Z'), compile), true);
   // Its own round's pair.
   assert.equal(
-    askOfCompile(row('ops/greeter-under-test-compile-1-r1', '2026-08-20T12:05:00.000Z'), compile),
+    askOfCompile(
+      pendingAsk('ops/greeter-under-test-compile-1-r1', '2026-08-20T12:05:00.000Z'),
+      compile,
+    ),
     true,
   );
   // Another agent's old ask, one with no moment, and another compile's round.
-  assert.equal(askOfCompile(row('ops/client', '2026-08-20T11:00:00.000Z'), compile), false);
-  assert.equal(askOfCompile(row('ops/client'), compile), false);
+  assert.equal(askOfCompile(pendingAsk('ops/client', '2026-08-20T11:00:00.000Z'), compile), false);
+  assert.equal(askOfCompile(pendingAsk('ops/client'), compile), false);
   assert.equal(
-    askOfCompile(row('ops/mailer-tester-compile-9-r2', '2026-08-20T12:05:00.000Z'), compile),
+    askOfCompile(pendingAsk('ops/mailer-tester-compile-9-r2', '2026-08-20T12:05:00.000Z'), compile),
     false,
   );
 });
 
 test("an ask holds a compile when it is the account of an agent the compile works on, or when a call of the compile's own round waits on it", () => {
   const compile = { agents: ['ops/greeter'], compileId: 'compile-1' };
-  const row = (agentId: string, callId?: string): PendingAsk => ({
+  const pendingAsk = (agentId: string, callId?: string): PendingAsk => ({
     id: 'cr',
     kind: 'fields',
     account: `${agentId} x`,
@@ -1659,33 +1662,45 @@ test("an ask holds a compile when it is the account of an agent the compile work
     ...(callId === undefined ? {} : { callId }),
   });
   // Its own agent's account, whoever raised the ask first.
-  assert.equal(askHoldsCompile(row('ops/greeter'), compile), true);
+  assert.equal(askHoldsCompile(pendingAsk('ops/greeter'), compile), true);
   assert.equal(
-    askHoldsCompile(row('ops/greeter', 'ops_greeter_under_test_compile_7_r1:20100:c-1'), compile),
+    askHoldsCompile(
+      pendingAsk('ops/greeter', 'ops_greeter_under_test_compile_7_r1:20100:c-1'),
+      compile,
+    ),
     true,
   );
   // Another agent's account, asked for from this compile's round.
   assert.equal(
-    askHoldsCompile(row('ops/client', 'ops_greeter_under_test_compile_1_r2:20100:c-1'), compile),
+    askHoldsCompile(
+      pendingAsk('ops/client', 'ops_greeter_under_test_compile_1_r2:20100:c-1'),
+      compile,
+    ),
     true,
   );
   assert.equal(
-    askHoldsCompile(row('ops/client', 'ops_greeter_tester_compile_1_r1:20100:c-1'), compile),
+    askHoldsCompile(pendingAsk('ops/client', 'ops_greeter_tester_compile_1_r1:20100:c-1'), compile),
     true,
   );
   // Another agent's account asked for a moment ago by anyone else: a
   // compile whose id only begins the same, another compile's round, a
-  // plain call, a row that names no call.
+  // plain call, an ask that names no call.
   assert.equal(
-    askHoldsCompile(row('ops/client', 'ops_client_under_test_compile_12_r1:20100:c-1'), compile),
+    askHoldsCompile(
+      pendingAsk('ops/client', 'ops_client_under_test_compile_12_r1:20100:c-1'),
+      compile,
+    ),
     false,
   );
   assert.equal(
-    askHoldsCompile(row('ops/client', 'ops_client_under_test_compile_8_r1:20100:c-1'), compile),
+    askHoldsCompile(
+      pendingAsk('ops/client', 'ops_client_under_test_compile_8_r1:20100:c-1'),
+      compile,
+    ),
     false,
   );
-  assert.equal(askHoldsCompile(row('ops/client', 'ops_client:20100:c-1'), compile), false);
-  assert.equal(askHoldsCompile(row('ops/client'), compile), false);
+  assert.equal(askHoldsCompile(pendingAsk('ops/client', 'ops_client:20100:c-1'), compile), false);
+  assert.equal(askHoldsCompile(pendingAsk('ops/client'), compile), false);
 });
 
 test('a failure that names its own exit ends the command with it; any other ends it with 1', () => {
@@ -1885,8 +1900,8 @@ test("while the tests run, the tester's and the agent's conversations print on t
   // An older run of the tester (before this deploy): not this compile's.
   testerStream.onRecord({
     kind: 'begin',
-    of: 'handler',
-    handler: 'run',
+    of: 'function',
+    function: 'run',
     agentId: tester,
     callId: 'old-run',
     seq: 1,
@@ -1898,8 +1913,8 @@ test("while the tests run, the tester's and the agent's conversations print on t
   testerStream.onRecord(
     {
       kind: 'begin',
-      of: 'handler',
-      handler: 'run',
+      of: 'function',
+      function: 'run',
       agentId: tester,
       callId: 'run-1',
       seq: 0,
@@ -1913,7 +1928,7 @@ test("while the tests run, the tester's and the agent's conversations print on t
       kind: 'begin',
       of: 'call',
       target: g,
-      handler: 'greet',
+      function: 'greet',
       args: { name: 'Ada' },
       agentId: tester,
       callId: 'run-1',
@@ -1927,8 +1942,8 @@ test("while the tests run, the tester's and the agent's conversations print on t
   agentStream.onRecord(
     {
       kind: 'begin',
-      of: 'handler',
-      handler: 'greet',
+      of: 'function',
+      function: 'greet',
       agentId: g,
       callId: 'greet-1',
       seq: 0,
@@ -1941,8 +1956,8 @@ test("while the tests run, the tester's and the agent's conversations print on t
   );
   agentStream.onRecord({
     kind: 'begin',
-    of: 'handler',
-    handler: 'greet',
+    of: 'function',
+    function: 'greet',
     agentId: g,
     callId: 'greet-op',
     seq: 0,
@@ -1950,8 +1965,8 @@ test("while the tests run, the tester's and the agent's conversations print on t
     input: { name: 'Bob' },
   });
   agentStream.onRecord({
-    kind: 'handler',
-    handler: 'greet',
+    kind: 'function',
+    function: 'greet',
     agentId: g,
     callId: 'greet-op',
     seq: 0,
@@ -1962,8 +1977,8 @@ test("while the tests run, the tester's and the agent's conversations print on t
   });
   agentStream.onRecord(
     {
-      kind: 'handler',
-      handler: 'greet',
+      kind: 'function',
+      function: 'greet',
       agentId: g,
       callId: 'greet-1',
       seq: 0,
@@ -1980,7 +1995,7 @@ test("while the tests run, the tester's and the agent's conversations print on t
     {
       kind: 'agent-call',
       target: g,
-      handler: 'greet',
+      function: 'greet',
       args: { name: 'Ada' },
       result: { greeting: 'hi Ada' },
       agentId: tester,
@@ -2017,8 +2032,8 @@ test("while the tests run, the tester's and the agent's conversations print on t
   assert.deepEqual(stopped, [], 'the streams wait for the reply record');
   testerStream.onRecord(
     {
-      kind: 'handler',
-      handler: 'run',
+      kind: 'function',
+      function: 'run',
       agentId: tester,
       callId: 'run-1',
       seq: 0,
@@ -2140,8 +2155,8 @@ test("the agent's end right behind the verdict leaves the streams open for a run
   testerStream.onRecord(
     {
       kind: 'begin',
-      of: 'handler',
-      handler: 'run',
+      of: 'function',
+      function: 'run',
       agentId: tester,
       callId: 'run-1',
       seq: 0,
@@ -2152,8 +2167,8 @@ test("the agent's end right behind the verdict leaves the streams open for a run
   );
   testerStream.onRecord(
     {
-      kind: 'handler',
-      handler: 'run',
+      kind: 'function',
+      function: 'run',
       agentId: tester,
       callId: 'run-1',
       seq: 0,
@@ -2296,8 +2311,8 @@ test("the verify names the pair: the agent's side follows the copy under test, i
   testerStream.onRecord(
     {
       kind: 'begin',
-      of: 'handler',
-      handler: 'run',
+      of: 'function',
+      function: 'run',
       agentId: tester,
       callId: 'run-1',
       seq: 0,
@@ -2311,7 +2326,7 @@ test("the verify names the pair: the agent's side follows the copy under test, i
       kind: 'begin',
       of: 'call',
       target: copy,
-      handler: 'greet',
+      function: 'greet',
       args: { name: 'Ada' },
       agentId: tester,
       callId: 'run-1',
@@ -2324,7 +2339,7 @@ test("the verify names the pair: the agent's side follows the copy under test, i
     {
       kind: 'agent-call',
       target: copy,
-      handler: 'greet',
+      function: 'greet',
       args: { name: 'Ada' },
       result: { greeting: 'hi Ada' },
       agentId: tester,
@@ -2346,8 +2361,8 @@ test("the verify names the pair: the agent's side follows the copy under test, i
   );
   testerStream.onRecord(
     {
-      kind: 'handler',
-      handler: 'run',
+      kind: 'function',
+      function: 'run',
       agentId: tester,
       callId: 'run-1',
       seq: 0,
@@ -2364,8 +2379,8 @@ test("the verify names the pair: the agent's side follows the copy under test, i
   copyStream.onRecord(
     {
       kind: 'begin',
-      of: 'handler',
-      handler: 'greet',
+      of: 'function',
+      function: 'greet',
       agentId: copy,
       callId: 'greet-1',
       seq: 0,
@@ -2381,7 +2396,7 @@ test("the verify names the pair: the agent's side follows the copy under test, i
       kind: 'begin',
       of: 'call',
       target: 'ops/style',
-      handler: 'pick',
+      function: 'pick',
       args: { name: 'Ada' },
       agentId: copy,
       callId: 'greet-1',
@@ -2392,8 +2407,8 @@ test("the verify names the pair: the agent's side follows the copy under test, i
   );
   copyStream.onRecord(
     {
-      kind: 'handler',
-      handler: 'greet',
+      kind: 'function',
+      function: 'greet',
       agentId: copy,
       callId: 'greet-1',
       seq: 0,
@@ -2414,7 +2429,7 @@ test("the verify names the pair: the agent's side follows the copy under test, i
     {
       kind: 'agent-call',
       target: 'ops/style',
-      handler: 'pick',
+      function: 'pick',
       args: { name: 'Ada' },
       result: { style: 'plain' },
       agentId: copy,

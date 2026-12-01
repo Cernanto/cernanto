@@ -6,7 +6,7 @@ the tests you write.
 # The contract
 
 Exports are the API. Every function `src/index.ts` exports is a
-handler other agents call, and nothing else is; the agent's consumers
+function other agents call, and nothing else is; the agent's consumers
 and tests are written from the exported signatures and their docs,
 which is why they are the contract. Named async exports, never a
 default export and never a class; helpers stay unexported, and so
@@ -146,11 +146,11 @@ A dependency the specification grants is imported from `./agents/`
 and called as a function; every function a dependency exports answers
 a promise, whatever the work behind it: await it where its answer is
 read; a promise handed on as a value is a defect the types do not
-refuse. `invoke(agentId, handler, args)` from `./os.js` is the same
+refuse. `call(agentId, functionName, args)` from `./os.js` is the same
 call for a target the code learns only when it runs (an id read from
 data, a consumer a delivery names, `agentId()` when the agent must
 call itself), awaited like any call; a target known when the code is
-written is imported, never invoked by name. `invoke` with `wait:
+written is imported, never called by name. `call` with `wait:
 false` starts work that outlives the request (a compile, a long run
 someone follows rather than waits for): nobody is sent its answer, so
 such work writes its own end where its followers read it, and the
@@ -185,8 +185,8 @@ memory, heard by the code of that same agent in that same process.
 - **An agent that must wait for something in another agent** calls
   that agent's wait function and awaits it, for as long as it takes:
   a task in the middle of its flow ("send the mail, wait for the
-  reply, send the follow-up" is one linear handler with awaits, never
-  a sequence decomposed into handlers passing state between them), a
+  reply, send the follow-up" is one linear function with awaits, never
+  a sequence decomposed into functions passing state between them), a
   worker in its loop.
 - **The memory is the truth; the event only says "look".** A wait
   function reads first, waits, and reads again, so what it does before
@@ -201,6 +201,6 @@ the agent is deployed under, for whatever must recognize this agent
 never a literal, because the agent runs under another name while it
 is verified. Use `callId()` or an explicit business input for
 deduplication. Write no cancellation handling: a cancelled call ends
-with every command it started, and a handler's return ends its
-remaining child commands, so keep the handler running for as long as
+with every command it started, and a function's return ends its
+remaining child commands, so keep the function running for as long as
 its commands must.

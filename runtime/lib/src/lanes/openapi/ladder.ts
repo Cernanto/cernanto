@@ -21,15 +21,15 @@ import { enterSecured, fetchOf, recordOf } from '../record.js';
 // provider refused the stored one, and for an oauth2 flow the
 // authorization run on the plane with the tokens saved as the
 // account's state. The generated module is the grant's constants and
-// one exported function per operation; it hands the safe's functions
+// one exported function per operation; it hands the auth agent's functions
 // in and this ladder holds every rule.
 //
-// A RECORD HOLDS THE PROVIDER'S I/O ALONE, and the safe is asked
-// between records: every call of the safe is a call of the journal,
+// A RECORD HOLDS THE PROVIDER'S I/O ALONE, and the auth agent is asked
+// between records: every call of the auth agent is a call of the journal,
 // answered from its own record on a replay, so the operator is asked
 // nothing twice and the ladder walks the rungs it walked, by the
 // answers it was given. What the live world decides (the clock, a
-// fresh verifier, what this process told the safe) is decided inside a
+// fresh verifier, what this process told the auth agent) is decided inside a
 // record and recorded with it.
 
 /** One credential field the operator fills. */
@@ -39,10 +39,10 @@ export interface AskedField {
   secret?: boolean;
 }
 
-/** The safe's functions a generated module hands in: its own account,
+/** The auth agent's functions a generated module hands in: its own account,
  * keyed by the calling agent and a name. The oauth2 four are needed
  * for an oauth2 flow alone. */
-export interface OpenApiCustody {
+export interface OpenApiAuth {
   login(args: {
     name?: string;
     provider: string;
@@ -70,8 +70,8 @@ export interface OpenApiCustody {
     name: string;
     requiredScopes?: string[];
   }): Promise<{ state: unknown; stale: boolean }>;
-  /** Tells the safe the provider took the account's credential; handed
-   * in when the plane's safe offers it. */
+  /** Tells the auth agent the provider took the account's credential; handed
+   * in when the plane's auth agent offers it. */
   accepted?(args: { name: string }): Promise<{ ok: boolean }>;
 }
 
@@ -86,7 +86,7 @@ export interface OpenApiSecured {
    * own documentation url when it names one, else the provider's site. */
   helpUrl?: string;
   /** The words the account is asked with, judged at the compile from the
-   * agent's specification and the document and pinned in the package:
+   * agent's source and the document and pinned in the package:
    * the page to open, numbered steps, the scopes the agent's work
    * needs, and, when judged, the road the operator walks (`token`: a
    * credential the provider issues for direct use is pasted; `client`:
@@ -140,7 +140,7 @@ export async function callThroughOpenApi(
   return recordedOperation(binding, args, secret, options, undefined);
 }
 
-/** The accounts this process told the safe were accepted: an account is
+/** The accounts this process told the auth agent were accepted: an account is
  * told once in a process's life, by the first operation the provider
  * answered with its credential. */
 const acceptedAccounts = new AcceptedAccounts();
@@ -152,7 +152,7 @@ function waitAskedBy(failure: unknown): number | undefined {
 }
 
 /** One operation's attempts inside its one record, which also keeps
- * whether the safe is owed the word; the word is told after it. The
+ * whether the auth agent is owed the word; the word is told after it. The
  * request is made before each attempt and outside its watch: a binding
  * with no credential in hand says again as the operation, never as an
  * attempt of it. */
@@ -216,7 +216,7 @@ function carrierOf(security: NonNullable<OpenApiOperationBinding['security']>): 
  * when the provider refused the stored one. */
 async function pastedCredential(
   secured: OpenApiSecured,
-  custody: OpenApiCustody,
+  auth: OpenApiAuth,
   security: NonNullable<OpenApiOperationBinding['security']>,
   account: string | undefined,
   refused: string | undefined,
@@ -224,7 +224,7 @@ async function pastedCredential(
   const described = security.description === undefined ? '' : `\n${security.description}`;
   const judged = secured.onboarding;
   const label = judged?.credential ?? (security.scheme === 'bearer' ? 'Token' : 'API key');
-  const { fields } = await custody.login({
+  const { fields } = await auth.login({
     ...accountOf(secured, account),
     instructions:
       judged === undefined
@@ -260,17 +260,19 @@ function isSavedTokens(value: unknown): value is SavedTokens {
   );
 }
 
-/** The oauth2 functions of the safe, present for an oauth2 module. */
-function oauthCustody(custody: OpenApiCustody): Required<OpenApiCustody> {
+/** The oauth2 functions of the auth agent, present for an oauth2 module. */
+function oauthMembers(auth: OpenApiAuth): Required<OpenApiAuth> {
   if (
-    custody.pin === undefined ||
-    custody.authorize === undefined ||
-    custody.saveState === undefined ||
-    custody.state === undefined
+    auth.pin === undefined ||
+    auth.authorize === undefined ||
+    auth.saveState === undefined ||
+    auth.state === undefined
   ) {
-    throw new Error("an oauth2 module hands the safe's pin, authorize, saveState and state in");
+    throw new Error(
+      "an oauth2 module hands the auth agent's pin, authorize, saveState and state in",
+    );
   }
-  return custody as Required<OpenApiCustody>;
+  return auth as Required<OpenApiAuth>;
 }
 
 type OauthClient = { client_id: string; client_secret?: string };
@@ -285,7 +287,7 @@ type OauthClient = { client_id: string; client_secret?: string };
  * authorization. */
 async function oauthAsk(
   secured: OpenApiSecured,
-  custody: Required<OpenApiCustody>,
+  auth: Required<OpenApiAuth>,
   flow: Oauth2,
   security: NonNullable<OpenApiOperationBinding['security']>,
   account: string | undefined,
@@ -327,8 +329,8 @@ async function oauthAsk(
             { name: 'clientId', label: 'OAuth client ID (when no token)' },
             { name: 'clientSecret', label: 'OAuth client secret (when no token)', secret: true },
           ];
-  const ask = (again: string | undefined): ReturnType<OpenApiCustody['login']> =>
-    custody.login({
+  const ask = (again: string | undefined): ReturnType<OpenApiAuth['login']> =>
+    auth.login({
       ...accountOf(secured, account),
       instructions,
       fields: askedFields,
@@ -369,17 +371,17 @@ async function oauthAsk(
   };
 }
 
-/** A fresh authorization, each of the safe's calls between two records:
+/** A fresh authorization, each of the auth agent's calls between two records:
  * the state pinned; one record for the authorization url with its fresh
- * verifier; the operator's authorization in the browser, which the safe
+ * verifier; the operator's authorization in the browser, which the auth agent
  * holds until the callback lands; one record for the code exchanged,
  * which keeps the tokens with the moment they expire; the tokens saved
- * as the account's state. A replay answers every call of the safe from
+ * as the account's state. A replay answers every call of the auth agent from
  * the journal, so the operator is asked nothing again. Answers the
  * access token the exchange brought. */
 async function authorizeAgain(
   secured: OpenApiSecured,
-  custody: Required<OpenApiCustody>,
+  auth: Required<OpenApiAuth>,
   flow: Oauth2,
   account: string | undefined,
   client: OauthClient,
@@ -387,7 +389,7 @@ async function authorizeAgain(
 ): Promise<string> {
   const record = recordOf(options);
   const server = oauthServerOfFlow(flow);
-  const pinned = await custody.pin(accountOf(secured, account));
+  const pinned = await auth.pin(accountOf(secured, account));
   const name = nameOf(secured, account);
   const started = await record(`oauth start ${secured.provider}`, () =>
     oauthAuthorizationUrl(server, client, {
@@ -396,7 +398,7 @@ async function authorizeAgain(
       ...(flow.scopes.length === 0 ? {} : { scope: flow.scopes.join(' ') }),
     }),
   );
-  const answer = await custody.authorize({
+  const answer = await auth.authorize({
     ...accountOf(secured, account),
     authUrl: started.authorizationUrl,
     state: pinned.state,
@@ -420,20 +422,20 @@ async function authorizeAgain(
       return { ...tokens, expiresAt: oauthExpiresAt(tokens, obtainedAt) };
     },
   );
-  await custody.saveState({ name, state: saved, grantedScopes: flow.scopes });
+  await auth.saveState({ name, state: saved, grantedScopes: flow.scopes });
   return saved.access_token;
 }
 
 /** The bearer of an oauth2 account: a token the operator pasted, as
  * it is; else the saved tokens, refreshed when they near their expiry,
  * and a fresh authorization when there are none, they are stale for
- * the scopes, or the provider refused them. The safe is asked between
+ * the scopes, or the provider refused them. The auth agent is asked between
  * the records: what it answered stands in the journal, so a replay
  * walks the rungs the first run walked. The one choice the clock makes,
  * whether the tokens near their expiry, is made inside a record. */
 async function oauthCredential(
   secured: OpenApiSecured,
-  custody: Required<OpenApiCustody>,
+  auth: Required<OpenApiAuth>,
   flow: Oauth2,
   security: NonNullable<OpenApiOperationBinding['security']>,
   account: string | undefined,
@@ -446,12 +448,12 @@ async function oauthCredential(
   const redirectUrl =
     secured.onboarding?.road === 'token'
       ? undefined
-      : (await custody.pin(accountOf(secured, account))).redirectUrl;
-  const asked = await oauthAsk(secured, custody, flow, security, account, refused, redirectUrl);
+      : (await auth.pin(accountOf(secured, account))).redirectUrl;
+  const asked = await oauthAsk(secured, auth, flow, security, account, refused, redirectUrl);
   if ('token' in asked) return asked.token;
   const client = asked.client;
   const name = nameOf(secured, account);
-  const saved = await custody.state({ name, requiredScopes: flow.scopes });
+  const saved = await auth.state({ name, requiredScopes: flow.scopes });
   const kept = isSavedTokens(saved.state) ? saved.state : undefined;
   const road = await record(
     `oauth road ${provider}`,
@@ -469,7 +471,7 @@ async function oauthCredential(
   if (kept !== undefined && road.step === 'refresh' && typeof kept.refresh_token === 'string') {
     const refreshToken = kept.refresh_token;
     // The record holds the provider's refresh alone and keeps the fresh
-    // tokens with the moment they were obtained; the safe is told after.
+    // tokens with the moment they were obtained; the auth agent is told after.
     const refreshed = await record(`oauth refresh ${provider}`, async (signal) => {
       const obtainedAt = nowOf(options);
       const fresh = await oauthRefresh(
@@ -489,11 +491,11 @@ async function oauthCredential(
         refresh_token: refreshed.fresh.refresh_token ?? refreshToken,
         expiresAt: refreshed.expiresAt,
       };
-      await custody.saveState({ name, state: merged, grantedScopes: flow.scopes });
+      await auth.saveState({ name, state: merged, grantedScopes: flow.scopes });
       return merged.access_token;
     }
   }
-  return authorizeAgain(secured, custody, flow, account, client, options);
+  return authorizeAgain(secured, auth, flow, account, client, options);
 }
 
 /**
@@ -504,15 +506,15 @@ async function oauthCredential(
  * refused one, then the call-through again, as many times as the
  * provider refuses, since each ask needs the operator. Any other
  * failure is rethrown as it is. The first operation the provider
- * answers tells the safe the account was accepted. Every rung is
- * durable: the safe's calls are journaled wire calls, made between the
+ * answers tells the auth agent the account was accepted. Every rung is
+ * durable: the auth agent's calls are journaled wire calls, made between the
  * records, and each operation, exchange and refresh is one record. A
  * body taken under another recording shape is ended at the entry,
  * before any of them.
  */
 export async function securedOpenApiCall(
   secured: OpenApiSecured,
-  custody: OpenApiCustody,
+  auth: OpenApiAuth,
   binding: OpenApiOperationBinding,
   args: object,
   account?: string,
@@ -524,8 +526,8 @@ export async function securedOpenApiCall(
   const flow = secured.oauth2;
   const credentialOf = (refused?: string): Promise<string> =>
     flow === undefined
-      ? pastedCredential(secured, custody, security, account, refused)
-      : oauthCredential(secured, oauthCustody(custody), flow, security, account, refused, options);
+      ? pastedCredential(secured, auth, security, account, refused)
+      : oauthCredential(secured, oauthMembers(auth), flow, security, account, refused, options);
   let secret = await credentialOf();
   for (;;) {
     try {
@@ -534,7 +536,7 @@ export async function securedOpenApiCall(
         args,
         secret,
         options,
-        acceptedAccounts.of(custody, nameOf(secured, account)),
+        acceptedAccounts.of(auth, nameOf(secured, account)),
       );
     } catch (error) {
       if (!wasRefused(error, flow !== undefined)) throw error;
@@ -543,7 +545,7 @@ export async function securedOpenApiCall(
       const words = error instanceof Error ? error.message : String(error);
       // The refusal rule: asked again with the provider's words only
       // when the stored credential is still the refused one; one another
-      // call replaced meanwhile rides. Both values are the safe's
+      // call replaced meanwhile rides. Both values are the auth agent's
       // recorded answers, so a replay decides the same.
       const stored = await credentialOf();
       secret = stored === secret ? await credentialOf(words) : stored;

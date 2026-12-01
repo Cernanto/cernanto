@@ -95,7 +95,7 @@ export async function recordLane<T>(
 
 /** The ask a ladder makes at the entry of a secured operation, before
  * any command: a journaled body taken under a shape from before the
- * safe was asked between the recorded steps is ended there for good,
+ * auth agent was asked between the recorded steps is ended there for good,
  * since the order in which a secured operation is recorded is not the
  * one its log holds. */
 export function enterSecured(): void {
@@ -103,17 +103,18 @@ export function enterSecured(): void {
 }
 
 /** Whether a ladder may let go of a failure it caught from a call of
- * the safe and go on to its next operation. In a journaled body only a
+ * the auth agent and go on to its next operation. In a journaled body only a
  * failure the journal keeps as the call's completion may be let go:
  * one that ended the call for good, which the kernel records at the
- * call's place whoever gave it, the safe in its answer or the kernel
- * itself for a call that never left (the safe no longer deployed
- * while the call waited for a copy of it). A failure that repeats the
- * attempt (the callee said again, the attempt ended, the wire or the
- * store had trouble) is no answer and leaves no record: a replay would
+ * call's place whoever gave it, the auth agent in its answer or the kernel
+ * itself for a call that never left (the auth agent not deployed, or no
+ * longer deployed while the call waited for a copy of it). A failure
+ * that says again is the call's own to try again where it stands, and
+ * is not the ladder's to hear; one that reaches it all the same (the
+ * attempt ended) is no answer and leaves no record: a replay would
  * find the call unanswered with the later operations' records behind
- * it, and neither would move. So the attempt unwinds there, as at any
- * call. A live body has no journal to replay, and lets go of any. */
+ * it, and neither would move. So the attempt unwinds there. A live
+ * body has no journal to replay, and lets go of any. */
 export function mayLetGo(error: unknown): boolean {
   const execution = currentExecution();
   if (execution === undefined || !execution.backend.journaled) return true;

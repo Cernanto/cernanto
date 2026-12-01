@@ -14,7 +14,7 @@ import {
   tracesOfAgent,
   tracesValue,
 } from './traces.js';
-import type { Traces, TracesClient, TracesRow, TracesSet } from './traces.js';
+import type { Traces, TracesClient, TracesLine, TracesSet } from './traces.js';
 
 // The traces verb: what each agent's traces stand at, read off the
 // plane's listing, and the write that sets one, answered in the words
@@ -22,21 +22,21 @@ import type { Traces, TracesClient, TracesRow, TracesSet } from './traces.js';
 
 // The plane lists its agents in its own order; the verb reads them by
 // their ids, as `cernanto ls` does.
-const ROWS: TracesRow[] = [
+const LINES: TracesLine[] = [
   { agentId: 'ops/web', type: 'service', traces: 'debug' },
   { agentId: 'cernanto/documents', type: 'interface' },
   { agentId: 'cernanto/controller', type: 'task', traces: 'off' },
   { agentId: 'ops/pricing', type: 'module', traces: 'on' },
 ];
 
-/** A plane that lists the rows and remembers what was written. */
+/** A plane that lists the lines and remembers what was written. */
 function plane(answer?: Partial<TracesSet>): TracesClient & { asked: string[] } {
   const asked: string[] = [];
   return {
     asked,
     ls: (agent) => {
       asked.push(`ls ${agent ?? ''}`.trim());
-      return Promise.resolve({ agents: ROWS });
+      return Promise.resolve({ agents: LINES });
     },
     agentTraces: (agentId, value) => {
       asked.push(`set ${agentId} ${value}`);

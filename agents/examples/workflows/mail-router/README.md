@@ -12,7 +12,7 @@ Then one judgment: a refund, a return or an exchange goes to the
 refund desk, an order question to the order-status handler, a
 question the handbook answers to the helpdesk, each answered as a
 reply to the mail; anything else is posted to the triage channel for a
-person. The spec is `../mail-router.cern.md`, the worker
+person. The source is `../mail-router.cern.md`, the worker
 `desk.cern.md` beside this file.
 
 Everything below runs from the `agents/` folder against the dev
@@ -61,9 +61,9 @@ judgment at all: the rule decided.
 
 The desk reads its settings when it starts: the mailbox it follows is
 `examples/workflows/mail-router/account` (and the desk's `examples/workflows/mail-router/desk/account`) (the default account when unset) on the provider
-`connectors/email/default`; the router reads the billing address
+`interfaces/email/default`; the router reads the billing address
 `examples/workflows/mail-router/billing-address` (`billing@acmeledgers.example`), the chat
-provider `connectors/chat/default` and the triage channel
+provider `interfaces/chat/default` and the triage channel
 `examples/workflows/mail-router/triage-channel` (`#triage`). `cernanto deploy
 examples/workflows/mail-router/desk` after a change runs the desk again. The desk begins with the
 mails of the last day and then follows, so a restart reads that day
@@ -81,16 +81,16 @@ Deploy the desk again; the amend keeps the rest.
 
 ## The real forms
 
-The same spec is two people's mailroom. The company's: set
-`connectors/email/default` to `connectors/google/gmail` (or to a
-connector of your own for another mail provider),
-`connectors/chat/default` to `connectors/slack`,
-and the shop to `connectors/postgres` behind the handlers; the router
+The same source is two people's mailroom. The company's: set
+`interfaces/email/default` to `examples/connections/google/gmail` (or to a
+agent of your own for another mail provider),
+`interfaces/chat/default` to `examples/connections/slack`,
+and the shop to `examples/connections/postgres` behind the handlers; the router
 is not recompiled for the provider switch. Bound to a real mailbox the
 desk does real work: it begins with the mails of the last day and
 answers their senders, so point it first at a mailbox made for the
 trial. The homelab's: the person's
 own Gmail address, the rules the person's own (receipts to a folder,
 the school and the bank to the phone, newsletters archived), and the
-triage channel `connectors/ntfy` on their phone, keyless and already in
+triage channel `examples/connections/ntfy` on their phone, keyless and already in
 the tree.

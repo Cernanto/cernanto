@@ -9,6 +9,8 @@
 // contract on the receiving side says where to turn the text back
 // (language/shapes.ts).
 
+import { errorWords } from '../language/errors.js';
+
 /** The JSON text of a value, bytes as base64; everything else is
  * JSON.stringify's own, a value with nothing to spell answering
  * undefined as it does. The bytes are spelled before the stringify
@@ -17,7 +19,29 @@
  * process on tens of megabytes (V8's table size), so a replacer alone
  * comes too late. */
 export function encodeJson(value: unknown): string {
-  return JSON.stringify(spelled(value, new Map()), bytesAsBase64);
+  try {
+    return JSON.stringify(spelled(value, new Map()), bytesAsBase64);
+  } catch (error) {
+    // A value that cannot be spelled is a failure for good of whatever
+    // was to be written, whoever threw it (the encoder, or the value's
+    // own `toJSON`, under whatever kind) and says so itself, by its
+    // kind: its words are never read as the store's passing trouble,
+    // and nothing is tried again for it, since a second try would run
+    // again whatever made the value.
+    throw Object.assign(new TypeError(unspelled(error)), { kind: 'terminal' });
+  }
+}
+
+/** The words of what a spelling threw, read so that the reading throws
+ * nothing itself: a thrown value's own words where it has them, and
+ * the kernel's where reading them fails (its `toString` throws, its
+ * `message` does). */
+function unspelled(thrown: unknown): string {
+  try {
+    return errorWords(thrown);
+  } catch {
+    return 'the value cannot be written as JSON';
+  }
 }
 
 /** The value with every Uint8Array, at any depth, as its base64 text:

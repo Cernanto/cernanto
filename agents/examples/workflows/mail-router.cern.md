@@ -2,8 +2,8 @@
 
 Uses:
 
-- connectors/email
-- connectors/chat
+- interfaces/email
+- interfaces/chat
 - examples/workflows/refund-desk
 - examples/workflows/helpdesk
 - examples/workflows/order-status

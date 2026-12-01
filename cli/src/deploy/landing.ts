@@ -19,37 +19,37 @@ import {
   PACKAGE_EXTENSION,
   PLATFORM_NAMESPACE,
   PLATFORM_RELEASE_FILE,
-  agentIdOfSpecPath as agentIdOfSpecPathOfKit,
-  isSpecPath as isSpecPathOfKit,
-  parseSpecFileName,
+  agentIdOfSourcePath as agentIdOfSourcePathOfKit,
+  isSourcePath as isSourcePathOfKit,
+  parseSourceFileName,
   readCernPackage,
   readPlatformRelease,
-  specFileNameOf,
+  sourceFileNameOf,
   workspacePackagePath,
 } from '@cernanto/package-format';
 import type { PackageManifest, PlatformReleaseBody } from '@cernanto/package-format';
 
-import type { FleetAgentRowWire } from '../gateway/types.gen.js';
+import type { ShipEntryWire } from '../gateway/types.gen.js';
 
 import { grantedFilesMoved } from './granted-files.js';
 
 // The tree road of a deploy: the workspace is the nearest folder above
 // the command that holds a `cernanto.json` marker, else the directory
 // the command runs from, which a person's home folder, a folder that
-// holds it and the root of a file system never are; a spec file is an
-// agent wherever it sits, its id its path from the root minus the spec
+// holds it and the root of a file system never are; a source file is an
+// agent wherever it sits, its id its path from the root minus the source
 // suffix, and the compiled package lives beside it under `.cern/`. The
-// cli judges each package current for its spec or not (the spec's sha,
+// cli judges each package current for its source or not (the source's hash,
 // the granted files, the pins on the dependencies the tree holds) and
 // lands the current ones through the plane's landing, a package before
 // the packages that need it; the rest is the compiler's. The plane
-// composes every row.
+// composes every entry.
 
 /** The workspace marker: a folder holding one is a workspace, and the
- * ids are the paths from it. `{"version": 1}` marks a folder of specs;
+ * ids are the paths from it. `{"version": 1}` marks a folder of sources;
  * `"folders"` lists the folders below the root that hold the
  * workspace's agents, for a root that also holds other things (a
- * repository whose specs live under one folder). */
+ * repository whose sources live under one folder). */
 export const WORKSPACE_MARKER = 'cernanto.json';
 
 /** A marker's content, as the cli reads it. */
@@ -219,27 +219,27 @@ export function isNestedWorkspace(dir: string, agentsRoot: string): boolean {
   return dir !== agentsRoot && existsSync(join(dir, WORKSPACE_MARKER));
 }
 
-/** Whether a path names a spec file: `.cern.md`, whatever the type. */
-export function isSpecPath(path: string): boolean {
-  return isSpecPathOfKit(path);
+/** Whether a path names a source file: `.cern.md`, whatever the type. */
+export function isSourcePath(path: string): boolean {
+  return isSourcePathOfKit(path);
 }
 
-/** The agent id a spec path names, the path relative to the workspace
+/** The agent id a source path names, the path relative to the workspace
  * root with forward slashes: the path minus its suffix, and a
  * directory agent's `agent.cern.md` names its directory. Undefined
- * when the path is not a spec file, or when nothing is left. */
-export function agentIdOfSpecPath(relativePath: string): string | undefined {
-  return agentIdOfSpecPathOfKit(relativePath);
+ * when the path is not a source file, or when nothing is left. */
+export function agentIdOfSourcePath(relativePath: string): string | undefined {
+  return agentIdOfSourcePathOfKit(relativePath);
 }
 
-/** The spec file in a directory whose name carries the leaf, the
+/** The source file in a directory whose name carries the leaf, the
  * agent's own name; undefined when there is none. */
-function specFileIn(dir: string, leaf: string): string | undefined {
-  const candidate = join(dir, specFileNameOf(leaf));
+function sourceFileIn(dir: string, leaf: string): string | undefined {
+  const candidate = join(dir, sourceFileNameOf(leaf));
   return existsSync(candidate) ? candidate : undefined;
 }
 
-/** Where the specs are: the nearest folder at or above the command's
+/** Where the sources are: the nearest folder at or above the command's
  * directory that holds the workspace marker, else the directory the
  * command runs from. */
 export function agentsRootOf(cwd: string = process.cwd()): string {
@@ -253,13 +253,13 @@ export function agentsRootOf(cwd: string = process.cwd()): string {
   }
 }
 
-/** The agents a folder argument names: every spec under the folder, for
+/** The agents a folder argument names: every source under the folder, for
  * an argument ending in `/`, or naming an existing directory under the
- * root that no spec names (an agent's own folder beside its spec names
+ * root that no source names (an agent's own folder beside its source names
  * the agent). The folder is looked for from the command's directory,
  * then from the root, so `cernanto/` names the root's `cernanto/` from
  * anywhere in the workspace. Undefined for any other argument; an
- * empty list when the folder holds no spec. */
+ * empty list when the folder holds no source. */
 export function folderSelection(
   argument: string,
   cwd: string = process.cwd(),
@@ -272,48 +272,48 @@ export function folderSelection(
   if (folder === undefined) return trailing ? [] : undefined;
   const relativePath = relative(root, folder).split(sep).join('/');
   if (relativePath.startsWith('..')) return trailing ? [] : undefined;
-  if (!trailing && workspaceSpecOf(root, relativePath) !== undefined) return undefined;
+  if (!trailing && workspaceSourceOf(root, relativePath) !== undefined) return undefined;
   const prefix = relativePath === '' ? '' : `${relativePath}/`;
   return workspaceAgentIds(root).filter((id) => id.startsWith(prefix));
 }
 
 /** The targets with every folder argument replaced by the agents under
- * it; a folder that holds no spec is refused in words. */
+ * it; a folder that holds no source is refused in words. */
 export function expandFolders(targets: string[], cwd: string = process.cwd()): string[] {
   return targets.flatMap((target) => {
     const selection = folderSelection(target, cwd);
     if (selection === undefined) return [target];
     if (selection.length === 0) {
-      throw new CernantoError({ kind: 'terminal', message: `no specs under ${target}` });
+      throw new CernantoError({ kind: 'terminal', message: `no sources under ${target}` });
     }
     return selection;
   });
 }
 
-/** The workspace id a spec path names: the path minus its spec
+/** The workspace id a source path names: the path minus its source
  * suffix, a directory agent's `agent.cern.md` naming its directory
  * (the same rule the compiler's workspace loader applies). */
-function stripSpecExtension(path: string): string {
-  return agentIdOfSpecPath(path) ?? path;
+function stripSourceExtension(path: string): string {
+  return agentIdOfSourcePath(path) ?? path;
 }
 
-/** An agent argument as the id it names. The shell completes the spec
+/** An agent argument as the id it names. The shell completes the source
  * file (`domains/godaddy-check.cern.md`), and an agent's id is its
- * spec path from the workspace root minus the spec suffix, so a file
+ * source path from the workspace root minus the source suffix, so a file
  * argument names one agent: one that exists under the root resolves
  * through the filesystem (right from any cwd, and for a directory
- * agent's agent.cern.md); one that merely ends with a spec suffix
+ * agent's agent.cern.md); one that merely ends with a source suffix
  * strips it; anything else is already an id. An unresolvable
  * path keeps the author's own words for the plane's error to name. */
 export function resolveAgentSelector(argument: string, cwd: string = process.cwd()): string {
-  if (!isSpecPath(argument)) return argument;
+  if (!isSourcePath(argument)) return argument;
   const asPath = resolve(cwd, argument);
   if (existsSync(asPath)) {
     const root = agentsRootOf(cwd);
     const relativePath = relative(root, asPath).split(sep).join('/');
-    if (!relativePath.startsWith('..')) return stripSpecExtension(relativePath);
+    if (!relativePath.startsWith('..')) return stripSourceExtension(relativePath);
   }
-  return stripSpecExtension(argument);
+  return stripSourceExtension(argument);
 }
 
 /** Where the workspace root is when a package names a shorter id
@@ -324,10 +324,10 @@ export function workspaceRootHint(agentId: string, manifestName: string): string
 }
 
 /** Whether an argument is the bare file form of a deploy: an existing
- * path ending in a spec extension or in `.cern`. A word is a verb or a
+ * path ending in a source extension or in `.cern`. A word is a verb or a
  * mistake, never a file; an id carries a slash and no extension. */
 export function isBareFileTarget(argument: string, cwd: string = process.cwd()): boolean {
-  if (!isSpecPath(argument) && !argument.endsWith(PACKAGE_EXTENSION)) return false;
+  if (!isSourcePath(argument) && !argument.endsWith(PACKAGE_EXTENSION)) return false;
   return existsSync(resolve(cwd, argument));
 }
 
@@ -339,14 +339,14 @@ function sha256Hex(bytes: Buffer): string {
   return createHash('sha256').update(bytes).digest('hex');
 }
 
-/** The workspace's own packages: every `.cern/<base>.cern` whose spec
+/** The workspace's own packages: every `.cern/<base>.cern` whose source
  * `<base>.<suffix>` sits beside the `.cern/` folder, keyed by the
  * agent id the placement names (a directory agent's `agent.cern` names
- * its directory). A package in the root's `.cern/` folder with no spec
+ * its directory). A package in the root's `.cern/` folder with no source
  * beside it is a foreign one, taken from the registry or a file, keyed
  * by the name its manifest carries and landed as a third party's; the
  * root's `.cern/` is read for them whichever folders the marker lists.
- * A package with no spec beside it anywhere else, or one that does not
+ * A package with no source beside it anywhere else, or one that does not
  * read, is an orphan, named and left out of the landing. Dot folders
  * other than `.cern/` stay out of the walk, as they do for the upload. */
 export function treePackages(agentsRoot: string): {
@@ -365,17 +365,17 @@ export function treePackages(agentsRoot: string): {
     for (const file of entriesOf(agentsRoot, folder).sort((a, b) => a.name.localeCompare(b.name))) {
       if (!file.isFile() || !file.name.endsWith(PACKAGE_EXTENSION)) continue;
       const base = file.name.slice(0, -PACKAGE_EXTENSION.length);
-      const spec = specFileIn(dir, base);
-      if (spec !== undefined && !own) continue;
+      const source = sourceFileIn(dir, base);
+      if (source !== undefined && !own) continue;
       const packagePath = join(folder, file.name);
       const bytes = readOf(agentsRoot, packagePath, () => readFileSync(packagePath));
-      const foreign = spec === undefined && dir === agentsRoot;
+      const foreign = source === undefined && dir === agentsRoot;
       const id =
-        spec === undefined
+        source === undefined
           ? foreign
             ? foreignPackageName(bytes)
             : undefined
-          : agentIdOfSpecPath(posix(spec));
+          : agentIdOfSourcePath(posix(source));
       if (id === undefined) {
         orphans.push(posix(packagePath));
         continue;
@@ -423,31 +423,31 @@ function foreignPackageName(bytes: Buffer): string | undefined {
 }
 
 /** Where an agent's package lives in the tree: `.cern/<base>.cern` in
- * its spec's own directory (`.cern/agent.cern` inside a directory
- * agent); undefined when no spec of the id is under the root. */
+ * its source's own directory (`.cern/agent.cern` inside a directory
+ * agent); undefined when no source of the id is under the root. */
 export function treePackagePath(agentsRoot: string, agentId: string): string | undefined {
-  const spec = workspaceSpecOf(agentsRoot, agentId);
-  if (spec === undefined) return undefined;
-  const leaf = parseSpecFileName(basename(spec))?.leaf ?? basename(spec);
-  return join(dirname(spec), '.cern', `${leaf}${PACKAGE_EXTENSION}`);
+  const source = workspaceSourceOf(agentsRoot, agentId);
+  if (source === undefined) return undefined;
+  const leaf = parseSourceFileName(basename(source))?.leaf ?? basename(source);
+  return join(dirname(source), '.cern', `${leaf}${PACKAGE_EXTENSION}`);
 }
 
 /** Where a foreign package lands in the tree: the root's `.cern/`
  * folder, named after the agent with each slash as two dashes. An
  * agent id carries single dashes alone, so each agent has a file name
  * of its own, apart from every other agent's and from the package of a
- * spec at the root. */
+ * source at the root. */
 export function foreignPackagePath(agentsRoot: string, agentId: string): string {
   return join(agentsRoot, '.cern', `${agentId.replaceAll('/', '--')}${PACKAGE_EXTENSION}`);
 }
 
-/** Where an agent's spec lives under the root: `<id>.cern.md`;
+/** Where an agent's source lives under the root: `<id>.cern.md`;
  * undefined when the workspace holds none. */
-export function workspaceSpecOf(agentsRoot: string, agentId: string): string | undefined {
-  return specFileIn(join(agentsRoot, dirname(agentId)), basename(agentId));
+export function workspaceSourceOf(agentsRoot: string, agentId: string): string | undefined {
+  return sourceFileIn(join(agentsRoot, dirname(agentId)), basename(agentId));
 }
 
-/** Every agent id the workspace holds a spec for, sorted: what a
+/** Every agent id the workspace holds a source for, sorted: what a
  * deploy with no ids named targets. */
 export function workspaceAgentIds(agentsRoot: string): string[] {
   const ids: string[] = [];
@@ -460,7 +460,7 @@ export function workspaceAgentIds(agentsRoot: string): string[] {
         continue;
       }
       if (!entry.isFile()) continue;
-      const id = agentIdOfSpecPath(relative(agentsRoot, path).split(sep).join('/'));
+      const id = agentIdOfSourcePath(relative(agentsRoot, path).split(sep).join('/'));
       if (id !== undefined) ids.push(id);
     }
   };
@@ -470,11 +470,11 @@ export function workspaceAgentIds(agentsRoot: string): string[] {
   return ids.sort((a, b) => a.localeCompare(b));
 }
 
-/** The notice labels of a spec text: the `License:` expression and the
+/** The notice labels of a source text: the `License:` expression and the
  * `Copyright:` holders (one per label line, or the bullets under a bare
  * label), read anywhere in the file as the grammar reads them. */
-export function noticeOf(specText: string): { license?: string; copyright: string[] } {
-  const lines = specText.split('\n');
+export function noticeOf(sourceText: string): { license?: string; copyright: string[] } {
+  const lines = sourceText.split('\n');
   let license: string | undefined;
   const copyright: string[] = [];
   for (const [index, line] of lines.entries()) {
@@ -501,11 +501,11 @@ export function noticeOf(specText: string): { license?: string; copyright: strin
   return { ...(license === undefined ? {} : { license }), copyright };
 }
 
-/** Whether a package's manifest carries the notice its spec states:
- * the license expression and the copyright holders, when the spec
+/** Whether a package's manifest carries the notice its source states:
+ * the license expression and the copyright holders, when the source
  * states them. */
-function noticeCurrent(specText: string, manifest: PackageManifest): boolean {
-  const notice = noticeOf(specText);
+function noticeCurrent(sourceText: string, manifest: PackageManifest): boolean {
+  const notice = noticeOf(sourceText);
   if (notice.license !== undefined && manifest.license !== notice.license) return false;
   if (notice.copyright.length > 0) {
     const held = manifest.copyright ?? [];
@@ -515,7 +515,7 @@ function noticeCurrent(specText: string, manifest: PackageManifest): boolean {
   return true;
 }
 
-/** What the tree says about an agent's package: current for its spec,
+/** What the tree says about an agent's package: current for its source,
  * or the reason it is not. */
 export type PackageCurrency =
   | {
@@ -529,16 +529,16 @@ export type PackageCurrency =
   | { current: false; reason: string };
 
 /**
- * Whether the tree's package of an agent is current: the spec's sha256
- * is the manifest's, the package carries the files the spec grants as
+ * Whether the tree's package of an agent is current: the source's sha256
+ * is the manifest's, the package carries the files the source grants as
  * the tree holds them (the files its code is granted, the document it
  * implements and the files its tests are granted: none moved, none
  * left, none added), and every dependency and implemented interface
  * with a package in the tree is at the contract this package was compiled
  * against. Anything else names the reason the compiler is the road; a
- * wording change of the spec is one (the compiler judges whether the
- * words changed the code). A foreign package has no spec and is
- * current when it reads and names its agent; `asItIs` holds the spec
+ * wording change of the source is one (the compiler judges whether the
+ * words changed the code). A foreign package has no source and is
+ * current when it reads and names its agent; `asItIs` holds the source
  * and the granted files out of the judgement (the pins are still held
  * to the tree).
  */
@@ -574,23 +574,23 @@ export function packageCurrency(
   if (entry.foreign === true) {
     return { current: true, path: entry.path, digest: entry.digest, manifest, foreign: true };
   }
-  const spec = workspaceSpecOf(agentsRoot, agentId);
-  if (spec === undefined) return { current: false, reason: 'no spec in the tree' };
-  const specBytes = readFileSync(spec);
-  const specText = specBytes.toString('utf8');
-  // The package was compiled from the page as it is: the page's sha is
-  // the manifest's specSha, or the page moved.
-  if (options.asItIs !== true && sha256Hex(specBytes) !== manifest.specSha) {
-    return { current: false, reason: 'its spec moved since the package was compiled' };
+  const source = workspaceSourceOf(agentsRoot, agentId);
+  if (source === undefined) return { current: false, reason: 'no source in the tree' };
+  const sourceBytes = readFileSync(source);
+  const sourceText = sourceBytes.toString('utf8');
+  // The package was compiled from the source as it is: the source's hash
+  // is the manifest's sourceHash, or the source moved.
+  if (options.asItIs !== true && sha256Hex(sourceBytes) !== manifest.sourceHash) {
+    return { current: false, reason: 'its source moved since the package was compiled' };
   }
-  // The manifest mirrors the spec's notice labels (the registry refuses
+  // The manifest mirrors the source's notice labels (the registry refuses
   // a package without a license): a label the manifest does not carry
   // yet is a package to write again under the same text.
-  if (options.asItIs !== true && !noticeCurrent(specText, manifest)) {
+  if (options.asItIs !== true && !noticeCurrent(sourceText, manifest)) {
     return { current: false, reason: 'its notice labels moved since the package was compiled' };
   }
   if (options.asItIs !== true) {
-    const moved = grantedFilesMoved(agentsRoot, spec, specText, manifest);
+    const moved = grantedFilesMoved(agentsRoot, source, sourceText, manifest);
     if (moved !== undefined) return { current: false, reason: moved };
   }
   const pinned: { id: string; hash: string }[] = [];
@@ -598,9 +598,9 @@ export function packageCurrency(
     if (use.contractHash !== undefined) pinned.push({ id, hash: use.contractHash });
   }
   for (const claim of manifest.implements ?? []) {
-    const sha: unknown = (claim as { contractSha?: unknown }).contractSha;
-    if (typeof sha === 'string' && !claim.id.startsWith('openapi:')) {
-      pinned.push({ id: claim.id, hash: sha });
+    const hash: unknown = (claim as { contractHash?: unknown }).contractHash;
+    if (typeof hash === 'string' && !claim.id.startsWith('openapi:')) {
+      pinned.push({ id: claim.id, hash });
     }
   }
   // Every pin on a dependency the tree holds a package for is judged,
@@ -622,7 +622,7 @@ export function packageCurrency(
     // A pin the dependency's current contract lists as compatible is
     // current, as the plane's own rule reads it (the converge's
     // ContractsCompatible): a compatible change of a dependency, an
-    // added optional input, leaves its dependents as they are.
+    // added optional input, leaves its consumers as they are.
     if (contractHash !== pin.hash && !compatibleWith.includes(pin.hash)) {
       return {
         current: false,
@@ -640,8 +640,8 @@ export interface LandingPlane {
   packageExists(digest: string): Promise<boolean>;
   /** Puts a package's bytes on the plane under its digest. */
   packagePut(digest: string, bytes: Buffer): Promise<void>;
-  /** Lands packages into the fleet: the plane reads their manifests,
-   * resolves one closure, admits it and ships the rows in one ship.
+  /** Lands packages onto the plane: the plane reads their manifests,
+   * resolves one closure, admits it and ships the entries in one ship.
    * A target is the digest of a package the plane holds, or a registry
    * reference the plane resolves through the index; `targets` lands
    * several as one landing, `target` one. `installed` marks a third
@@ -652,8 +652,8 @@ export interface LandingPlane {
     noDeps?: boolean;
     installed?: boolean;
   }): Promise<LandingAnswer>;
-  /** The fleet's rows, with their verified stamps. */
-  rows?(): Promise<FleetAgentRowWire[]>;
+  /** The plane's entries, with their verified stamps. */
+  entries?(): Promise<ShipEntryWire[]>;
 }
 
 /** Whether an id names a package of the platform: one of the namespace
@@ -665,23 +665,23 @@ export function isPlatformAgent(agentId: string): boolean {
 /**
  * The third parties' packages the plane pulled from the registry for
  * these agents, kept in the workspace as one deployed from a file is:
- * for each agent's row, each use whose row carries the package mark,
- * has no spec in this workspace, and whose copy the tree lacks or
+ * for each agent's entry, each use whose entry carries the package mark,
+ * has no source in this workspace, and whose copy the tree lacks or
  * holds under another digest, is read off the plane by its digest and
  * written to the root's `.cern/` folder, its own uses walked the same
  * way, so the tree stays whole and a clone lands the same bytes.
  * Answers the ids kept, in the order written; a plane that cannot
- * answer rows or packages keeps nothing.
+ * answer entries or packages keeps nothing.
  */
 export async function keepPulledPackages(
-  client: { rows?(): Promise<FleetAgentRowWire[]>; packageGet?(digest: string): Promise<Buffer> },
+  client: { entries?(): Promise<ShipEntryWire[]>; packageGet?(digest: string): Promise<Buffer> },
   agentsRoot: string,
   agentIds: string[],
   onLine?: (line: string) => void,
 ): Promise<string[]> {
-  if (client.rows === undefined || client.packageGet === undefined) return [];
-  const rows = await client.rows().catch((): FleetAgentRowWire[] => []);
-  const byId = new Map(rows.map((row) => [row.agentId, row]));
+  if (client.entries === undefined || client.packageGet === undefined) return [];
+  const entries = await client.entries().catch((): ShipEntryWire[] => []);
+  const byId = new Map(entries.map((entry) => [entry.agentId, entry]));
   const tree = treePackages(agentsRoot).packages;
   const kept: string[] = [];
   const queue = [...agentIds];
@@ -689,23 +689,23 @@ export async function keepPulledPackages(
   for (let id = queue.shift(); id !== undefined; id = queue.shift()) {
     if (seen.has(id)) continue;
     seen.add(id);
-    const row = byId.get(id);
-    if (row === undefined) continue;
-    for (const use of row.uses) {
+    const entry = byId.get(id);
+    if (entry === undefined) continue;
+    for (const use of entry.uses) {
       const dependency = byId.get(use);
       if (dependency?.package === undefined) continue;
       // The platform's packages are the release's own: every plane
       // holds them by the release it runs, so a workspace keeps none.
       if (isPlatformAgent(use)) continue;
-      if (workspaceSpecOf(agentsRoot, use) !== undefined) continue;
+      if (workspaceSourceOf(agentsRoot, use) !== undefined) continue;
       queue.push(use);
-      if (tree[use]?.digest === dependency.artifact) continue;
-      const bytes = await client.packageGet(dependency.artifact).catch(() => undefined);
+      if (tree[use]?.digest === dependency.digest) continue;
+      const bytes = await client.packageGet(dependency.digest).catch(() => undefined);
       if (bytes === undefined) continue;
       const landing = foreignPackagePath(agentsRoot, use);
       mkdirSync(dirname(landing), { recursive: true });
       writeFileSync(landing, bytes);
-      tree[use] = { path: landing, digest: dependency.artifact, foreign: true };
+      tree[use] = { path: landing, digest: dependency.digest, foreign: true };
       kept.push(use);
       const shown = relative(agentsRoot, landing).split(sep).join('/');
       onLine?.(
@@ -735,15 +735,15 @@ export interface LandPackagesOptions {
   agentsRoot?: string;
   /** A line per package landed, resolved or handed to the compile. */
   onLine?: (line: string) => void;
-  /** The packages as they are: a spec or a granted file that moved
+  /** The packages as they are: a source or a granted file that moved
    * since its package was compiled does not hold the package back (the
    * tree's packages land together; the deploy that recompiles one is the
    * author's next step), while the pins are still held to the tree. */
   asTheyAre?: boolean;
-  /** The deploy verifies: a landed target whose row carries no
+  /** The deploy verifies: a landed target whose entry carries no
    * verified stamp goes on to the compile, where the plane re-gates the
    * held package with no session, runs its tests live and stamps the
-   * row. A package shipped with --no-verify is verified this way by
+   * entry. A package shipped with --no-verify is verified this way by
    * the next deploy that names it. */
   verify?: boolean;
   /** Land what was given even when a dependency cannot be resolved
@@ -763,7 +763,7 @@ export interface Landing {
  * The tree road: every target whose package is current, with its
  * current workspace dependencies, lands as it is, a package before the
  * packages that need it, through the plane's landing (the plane reads
- * the manifest, composes the row, admits it and ships it). A target
+ * the manifest, composes the entry, admits it and ships it). A target
  * that is not current, or whose landing the plane refuses, is handed
  * to the compile with the reason. A foreign package lands as a third
  * party's.
@@ -799,14 +799,15 @@ async function landWhenReachable(
 
 /** Whether a refusal is one the bytes cure: the plane holds a package's
  * record and not its bytes, or the bytes left between the existence
- * read and the landing (a retired generation's digest, removed the
+ * read and the landing (a retired version's digest, removed the
  * moment nothing named it), said by the landing itself or by the
- * admission's catalog read of one of the digests landed. */
+ * admission's read of the packages the plane holds, for one of the
+ * digests landed. */
 function curedByTheBytes(words: string, digests: readonly string[]): boolean {
   if (words.includes('upload its complete .cern package') || words.includes('upload it first'))
     return true;
   return digests.some((digest) =>
-    words.includes(`artifact ${digest.slice(0, 19)} is not in the package catalog`),
+    words.includes(`package ${digest.slice(0, 19)} is not among the packages the plane holds`),
   );
 }
 
@@ -848,12 +849,12 @@ export async function landPackages(
     }
     return state;
   };
-  // A workspace dependency: one with a spec and a package in the tree
-  // (a platform agent a customer's workspace grants has no spec there,
+  // A workspace dependency: one with a source and a package in the tree
+  // (a platform agent a customer's workspace grants has no source there,
   // and the platform's own workspace holds them all).
   const workspaceUses = (manifest: PackageManifest): string[] =>
     Object.keys(manifest.uses).filter(
-      (id) => tree.packages[id] !== undefined && workspaceSpecOf(agentsRoot, id) !== undefined,
+      (id) => tree.packages[id] !== undefined && workspaceSourceOf(agentsRoot, id) !== undefined,
     );
   const usesOfPackage = (path: string | undefined): string[] => {
     const record = recordOfPackage(path);
@@ -869,9 +870,9 @@ export async function landPackages(
   // Every stale package in an agent's closure is the compile's own
   // target, the agent itself included when it is stale: the compiler
   // compiles what is given and reads the rest from the tree, so a stale
-  // dependency handed in under its dependent's name would be read as it
+  // dependency handed in under its consumer's name would be read as it
   // is and never compiled. A recompiled dependency whose contract moves takes
-  // its deployed dependents with it through the compiler's cascade; one
+  // its deployed consumers with it through the compiler's cascade; one
   // whose contract holds leaves them as they are.
   const stale = (agentId: string, trail: Set<string>): { agentId: string; reason: string }[] => {
     if (trail.has(agentId)) return [];
@@ -887,15 +888,15 @@ export async function landPackages(
   // The workspace's implementors of an interface: the packages whose
   // record claims it. A current one lands right after the interface
   // and before anything that uses it, so a carrier is always planned
-  // with the implementor its generation composes (the plane passes
-  // after every landing, and a generation born without its implementor
+  // with the implementor its version composes (the plane passes
+  // after every landing, and a version born without its implementor
   // rolls the moment the implementor lands); a stale one goes to the
   // compile, so a consumer's live tests find every implementor of the
   // workspace deployed.
   const implementorsOf = (interfaceId: string): string[] =>
     Object.keys(tree.packages)
       .filter((id) => {
-        if (id === interfaceId || workspaceSpecOf(agentsRoot, id) === undefined) return false;
+        if (id === interfaceId || workspaceSourceOf(agentsRoot, id) === undefined) return false;
         const state = judge(id);
         const claims = state.current
           ? (state.manifest.implements ?? [])
@@ -1008,9 +1009,9 @@ export async function landPackages(
     return closure;
   };
   // What a carrier composes: the modules it links and the modules
-  // those link, the way its generation is materialized (a module of a
+  // those link, the way its version is materialized (a module of a
   // module is placed beside it); a package that is not a module ends
-  // the walk. The count is what a generation's materialize costs.
+  // the walk. The count is what a version's materialize costs.
   const composedOf = (carrier: string): number => {
     const modules = new Set<string>();
     const queue = [carrier];
@@ -1055,13 +1056,13 @@ export async function landPackages(
       !state.current ||
       state.foreign === true ||
       !targets.includes(agentId) ||
-      client.rows === undefined
+      client.entries === undefined
     )
       return;
-    const fleet = await client.rows().catch((): FleetAgentRowWire[] => []);
-    const row = fleet.find((one) => one.agentId === agentId);
-    const proven = row?.type === 'worker' || row?.type === 'interface';
-    if (row !== undefined && row.verified === undefined && !proven)
+    const entries = await client.entries().catch((): ShipEntryWire[] => []);
+    const entry = entries.find((one) => one.agentId === agentId);
+    const proven = entry?.type === 'worker' || entry?.type === 'interface';
+    if (entry !== undefined && entry.verified === undefined && !proven)
       handToCompile(agentId, 'deployed, not verified');
   };
   // The one landing: every
@@ -1144,7 +1145,7 @@ export async function landPackages(
   const landOne = async (agentId: string): Promise<void> => {
     const state = judge(agentId);
     if (!state.current) return;
-    // A dependency the plane refused takes its dependents with it: the
+    // A dependency the plane refused takes its consumers with it: the
     // compiler answers for the closure.
     const broken = workspaceUses(state.manifest).find((id) => failed.has(id));
     if (broken !== undefined) {
@@ -1362,7 +1363,7 @@ function dependenciesFirst(packages: PlatformFolder['packages']): PlatformFolder
 }
 
 /**
- * Lands a platform folder into the fleet from its record: exactly the
+ * Lands a platform folder onto the plane from its record: exactly the
  * record's packages, each put on the plane under its digest unless the
  * plane holds it, then all of them as ONE landing marked `installed`,
  * so the plane admits and ships them together, rolls each carrier once

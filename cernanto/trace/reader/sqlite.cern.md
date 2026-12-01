@@ -10,11 +10,12 @@ processes write, one file per agent's life, with Node's own
 
 ## The files
 
-The files are in the folder `traces` under the plane's folder: the
-block's word `machine.plane` in this copy's working folder's
-`materialized.json`, read with the file system's own read once and
-kept for the life of the process, else its `machine.root`; a mark
-naming neither refuses the call with exactly `the block's mark names
+The files are in the folder `traces` under the plane's folder:
+`machine.plane` in the mark, the file `materialized.json` that
+`cernanto-agent` wrote into this copy's working folder, read with the
+file system's own read once and kept for the life of the process, else
+its `machine.root`; a mark
+naming neither refuses the call with exactly `cernanto-agent's mark names
 no root`. A life's file is `<service>.<life>.sqlite`, the service
 spelled with every character outside `A-Za-z0-9_-` written as `%` and
 the two lowercase hex digits of each of its UTF-8 bytes. A life whose

@@ -5,7 +5,7 @@ Type: worker
 Uses:
 
 - examples/workflows/helpdesk
-- connectors/chat
+- interfaces/chat
 - cernanto/config
 
 Follow the support channel, `#support` unless the configuration names

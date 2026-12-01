@@ -7,7 +7,7 @@ An agent is one Markdown file. The compiler drives the coding assistant you alre
 ## What you need
 
 - Node.js 26 or later, on macOS, Linux or Windows. Linux also needs `bubblewrap` and `socat`.
-- To compile an agent of your own, and for any step where an agent asks a model: Claude Code or Codex, installed on this machine and signed in with your own Claude or ChatGPT subscription (the tool uses that sign-in itself, under its vendor's terms, and Cernanto never reads it), or an API key you set instead: `cernanto config cernanto/harness/claude-code api-key=<key>`, then `mode=api-key` under the same agent, then `cernanto config cernanto/harness default=cernanto/harness/claude-code`. The precompiled examples land with Node.js alone and run up to their first judgment.
+- To compile an agent of your own, and for any step where an agent asks a model: Claude Code or Codex, installed on this machine and signed in with your own Claude or ChatGPT subscription (the tool uses that sign-in itself, under its provider's terms, and Cernanto never reads it), or an API key you set instead: `cernanto config cernanto/assistant/claude-code api-key=<key>`, then `mode=api-key` under the same agent, then `cernanto config cernanto/assistant default=cernanto/assistant/claude-code`. The precompiled examples land with Node.js alone and run up to their first judgment.
 
 ## Install
 
@@ -92,7 +92,7 @@ Given a message and a number of minutes, wait that long, then answer
 the message.
 ```
 
-From `acme`, `cernanto ops/reminder.cern.md` compiles it, writes and runs its tests, ships it and prints the line that calls it, in a few minutes. `cernanto dev` finds the coding assistant's login on its own; `cernanto dev --coder claude` or `cernanto dev --coder codex` chooses when both are signed in.
+From `acme`, `cernanto ops/reminder.cern.md` compiles it, writes and runs its tests, ships it and prints the line that calls it, in a few minutes. `cernanto dev` finds the coding assistant's login on its own; `cernanto dev --assistant claude` or `cernanto dev --assistant codex` chooses when both are signed in.
 
 Your coding assistant writes agents well once it has the language's skill: in your workspace, `cernanto skill` installs it where Claude Code, Codex and any assistant that reads Agent Skills find it.
 
@@ -113,7 +113,7 @@ The first `cernanto dev` installs the local runtime, [`@cernanto/runtime`](https
 - [The repository](https://github.com/cernanto/cernanto): what Cernanto is, the walkthrough, the guarantees and the limits.
 - [Writing agents](https://github.com/cernanto/cernanto/blob/main/docs/WRITING-AGENTS.md): the author's guide, the whole language in one document.
 - [The web UI](https://github.com/cernanto/cernanto/blob/main/docs/UI.md): the plane's own screen, tab by tab beside the command that does the same.
-- [The examples](https://github.com/cernanto/cernanto/blob/main/agents/README.md): the basics tour, the desks and the connectors.
+- [The examples](https://github.com/cernanto/cernanto/blob/main/agents/README.md): the basics tour, the desks and the examples on real services.
 - [Running a plane on servers](https://github.com/cernanto/cernanto/blob/main/docs/RUNNING-A-PLANE.md): the operator's guide.
 - [Discussions](https://github.com/cernanto/cernanto/discussions): the fastest way to reach the people making Cernanto.
 

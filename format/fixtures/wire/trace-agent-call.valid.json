@@ -5,7 +5,7 @@
   "seq": 3,
   "at": "2026-01-01T00:00:00Z",
   "target": "notifications/telegram-send",
-  "handler": "send",
+  "function": "send",
   "args": { "chatId": "risk-team", "text": "hello" },
   "error": "the fake exploded",
   "stack": "Error: the fake exploded\n    at send",

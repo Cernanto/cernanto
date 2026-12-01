@@ -5,12 +5,12 @@ import { test } from 'node:test';
 
 import { Command } from 'commander';
 
-import { emptyHostWords, emptyVersionWords, registerCluster } from './cluster.js';
+import { emptyHostWords, emptyReleaseWords, registerCluster } from './cluster.js';
 
-// The cluster group's words: upgrade with one version, the release the
+// The `cluster` group's words: upgrade with one release, the one the
 // hosts upgrade to; drain with one host, told to let its copies go.
 
-test('cluster is a group of two verbs, upgrade with a version and drain with a host', () => {
+test('cluster is a group of two verbs, upgrade with a release and drain with a host', () => {
   const program = new Command('cernanto');
   registerCluster(program);
   const group = program.commands.find((command) => command.name() === 'cluster');
@@ -24,7 +24,7 @@ test('cluster is a group of two verbs, upgrade with a version and drain with a h
   assert.ok(upgrade !== undefined);
   assert.deepEqual(
     upgrade.registeredArguments.map((arg) => [arg.name(), arg.required]),
-    [['version', true]],
+    [['release', true]],
   );
   assert.equal(upgrade.description(), 'name the release the hosts upgrade to, one host at a time');
   assert.deepEqual(upgrade.options, []);
@@ -44,9 +44,9 @@ test('cluster is a group of two verbs, upgrade with a version and drain with a h
 });
 
 // The verbs refuse an empty argument in words, before any request.
-test('an empty version or host is refused in words before any request', () => {
-  assert.equal(emptyVersionWords(' '), 'a version is needed: cernanto cluster upgrade <version>');
-  assert.equal(emptyVersionWords('0.3.0'), undefined);
+test('an empty release or host is refused in words before any request', () => {
+  assert.equal(emptyReleaseWords(' '), 'a release is needed: cernanto cluster upgrade <release>');
+  assert.equal(emptyReleaseWords('0.3.0'), undefined);
   assert.equal(emptyHostWords(''), 'a host is needed: cernanto cluster drain <host>');
   assert.equal(emptyHostWords('core-a'), undefined);
 });

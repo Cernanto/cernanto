@@ -4,7 +4,7 @@
 // The words the plane says to a copy, taken at its call server: `stop`
 // (the copy finishes the calls it holds and exits), `park` (it exits
 // with its journal kept, started again when a call comes) and
-// `draining` (a newer generation serves: no new call lands, the calls
+// `draining` (a newer version serves: no new call lands, the calls
 // held finish, then the exit). Each is a drain of the process with its
 // own words for why. Nothing here watches the plane: a word reaches
 // the copy as a post from the host job, and the copy reads its record
@@ -37,7 +37,7 @@ export interface Watched {
 
 /** One reading of the record and the words on it. A record the plane
  * removed is a fence for a placed copy: its place on the plane is gone
- * (its generation retired, its count lowered), and a copy that served
+ * (its version retired, its count lowered), and a copy that served
  * on would take calls it cannot finish. */
 export async function readWords(watched: Watched): Promise<Reading> {
   const { holder } = watched;
@@ -100,12 +100,12 @@ export function installWords(options: {
  * process drains on it. Answers whether the process takes words (one
  * the plane does not run takes none). */
 export function takeWord(word: Word, why: string): boolean {
-  const handler = onWord;
-  if (handler === undefined) return false;
+  const listener = onWord;
+  if (listener === undefined) return false;
   if (said.has(word)) return true;
   said.add(word);
   kernelSay(`${word}: ${why}\n`);
-  handler(word, why);
+  listener(word, why);
   return true;
 }
 

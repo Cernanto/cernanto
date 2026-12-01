@@ -5,7 +5,7 @@ Type: interface
 The basic component of the plane's AI: one prompt in and one answer
 out, from a language model. A consumer binds it with no name and the implementor
 the plane binds serves, `cernanto/llm-prompt/default`,
-`cernanto/llm-prompt/harness` on a fresh plane; a consumer that names
+`cernanto/llm-prompt/assistant` on a fresh plane; a consumer that names
 an implementor pins it.
 
 `oneShot` evaluates one prompt and answers the reply with its

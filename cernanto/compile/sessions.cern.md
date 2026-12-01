@@ -3,32 +3,32 @@
 Type: module
 
 Uses:
-- cernanto/harness
+- cernanto/assistant
 - cernanto/compile/contract
 - cernanto/compile/npm
 - npm:execa
 - npm:fs-extra
 - file:sessions/doctrine/
 
-Run the compiler's conversations with the coding vendor. Load the
+Run the compiler's conversations with the coding assistant. Load the
 doctrine (the charters, the shapes, the language, the prompts and the
 fix turns, one versioned folder that ships with this module), compose
 the code session's and the test session's first prompts from the
 doctrine's paragraphs and the compile's data, open and resume compile
-sessions on the plane's coding vendor through the harness interface, keep
-each session's transcript, and word the fix turns and a turn's spend.
+sessions on the plane's coding assistant through the coding assistants' interface, keep
+each session's transcript, and word the fix turns and a turn's usage.
 Answer one turn or one prompt at a time; the compiler runs the loops.
 Every path and every clock is handed in; the doctrine is the granted
 folder.
 
 ## The doctrine
 
-The doctrine folder holds twelve files: `session-coder.md` and
+The doctrine folder holds twelve files: `session-code.md` and
 `session-tester.md` (the two session charters), `language.md` (the
 platform language both sessions receive), `shape-service.md`,
 `shape-task.md`, `shape-job.md`, `shape-worker.md`, `shape-module.md`,
 `shape-interface.md` (one agent shape each), and three files of named
-sections, `prompt-coder.md`, `prompt-tester.md` and `prompt-fix.md`.
+sections, `prompt-code.md`, `prompt-tester.md` and `prompt-fix.md`.
 Every file is read as utf8 and TRIMMED. `doctrineRoot` answers the
 module's own doctrine folder (the granted folder's path, the folder
 that holds `language.md`). `loadDoctrine` takes a folder, the module's
@@ -39,15 +39,15 @@ own when none is given, and answers the assembled doctrine:
    the twelve files in file-name order, each as its name, a newline,
    its trimmed text and a newline; no file of the folder states a
    version, and two folders with the same texts have the same version.
-2. The code session text of a type is `session-coder.md` with its ONE
+2. The code session text of a type is `session-code.md` with its ONE
    occurrence of the slot `<!-- agent-shape -->` replaced by the
    type's `shape-<type>.md`, then `\n\n`, then `language.md`; a charter
-   without the slot fails with `session-coder.md is missing the
+   without the slot fails with `session-code.md is missing the
    <!-- agent-shape --> slot`. `codeSessions` holds the six texts by
    type (`service`, `task`, `job`, `worker`, `module`, `interface`).
 3. `testSession` is `session-tester.md`, `\n\n`, `language.md`.
-4. `prompts.coder`, `prompts.tester` and `prompts.fix` are the
-   SECTIONS of `prompt-coder.md`, `prompt-tester.md` and
+4. `prompts.code`, `prompts.tester` and `prompts.fix` are the
+   SECTIONS of `prompt-code.md`, `prompt-tester.md` and
    `prompt-fix.md`, each checked for its slots (below): a missing
    section fails with `<file> is missing the prompt section "<name>"`.
 
@@ -62,7 +62,7 @@ spaces, then the markdown escapes read back (a backslash before any of
 paragraphs joined by `\n\n`.
 
 THE SLOTS each prompt file must carry, in this order:
-- `prompt-coder.md`: `interface-opening`, `agent-opening`,
+- `prompt-code.md`: `interface-opening`, `agent-opening`,
   `specification`, `implements-one`, `implements-many`,
   `implements-document`,
   `dependency-contracts`, `dependency-contract`, `granted-interfaces`,
@@ -98,14 +98,14 @@ with `the prompt section "<name>" has no slot "<value name>"`.
 
 ## The code session's first prompt
 
-`codeSessionPrompt` composes sections from the doctrine's coder
+`codeSessionPrompt` composes sections from the doctrine's code
 prompts (`say(<name>, <values>)` below fills them) and joins the
 sections by `\n\n`, in this order:
 
 1. For an interface `say('interface-opening', {agentId})`, else when
    an `amend` is given `say('amend-opening', {agentId, type,
    previousDir})`, else `say('agent-opening', {agentId, type})`; then
-   `say('specification')`; then the spec's prose.
+   `say('specification')`; then the source's prose.
 2. When the agent implements interfaces (the contracts given by id, in
    the order given): `say('implements-one')` for exactly one, else
    `say('implements-many')`; then per interface `<id>:` newline and
@@ -136,7 +136,7 @@ sections by `\n\n`, in this order:
    {modules: ...the same})` followed, for each module with an `auth`,
    by a space and `say('openapi-auth', {module, auth})`, all as one
    section.
-7. The npm packages the spec grants (`npm:` grants, in order), when
+7. The npm packages the source grants (`npm:` grants, in order), when
    any: the entry declaration of each (the npm module's, per package
    under the workspace; a package without one is skipped);
    `say('npm', {packages})` when no entry was found, else
@@ -175,8 +175,8 @@ sections by `\n\n`, in this order:
 11. THE AMEND SECTIONS, when an `amend` is given (`{previousDir,
     files, summary, diff, entries, plan?, gateFailures?, seed,
     failure?}`: the previous compile's folder under the session root,
-    the seeded coder files by name, the change record's summary line,
-    the specification's unified diff (empty when the prose did not
+    the seeded coding assistant's files by name, the change record's summary line,
+    the source's unified diff (empty when the prose did not
     move), the record's other entries rendered as lines by the
     caller, the plan when a reading was made, the failed gates' words
     when the machine-checked seed failed, whether the seed passed its
@@ -203,7 +203,7 @@ ASSET GRANTS DESCRIBED (`describeAssetGrants`), one entry per grant
 joined by `; `: a file grant with a first file reads `<assets dir>/<the
 file's path> (<the file described by the contract module>; granted as
 file:<grant>) as \`<name>\``; a folder grant reads `<assets dir>/<the
-artifact path>/ (<n> file<s unless one>, <the total size in human
+grant's asset path>/ (<n> file<s unless one>, <the total size in human
 words>; granted as file:<grant>) as \`<name>\`, a map keyed by each
 file's path inside the folder`; a file grant with no files reads the
 folder form too.
@@ -228,7 +228,7 @@ the same form for each id given (repeats dropped):
    newline, and the current section's text, with `say('no-section-
    now')` standing in the same way (the `now` label always appears);
    when it names a change (`change: {summary, diff, plan?}`, the
-   specification's), two sections: `say('changed-specification')`,
+   source's), two sections: `say('changed-specification')`,
    then the diff fenced as ` ```diff ... ``` ` (the words `(the
    specification's prose did not move)` when it is empty) followed by
    a blank line, the summary line, a blank line, and the plan as its
@@ -245,7 +245,7 @@ the same form for each id given (repeats dropped):
    file name>})`; then the exports index line IMMEDIATELY followed by
    the contract fenced (as in the code prompt's step 3: the index line
    ends with its own newline, nothing between it and the fence).
-5. Six sections: `say('specification')`; the spec's prose; then
+5. Six sections: `say('specification')`; the source's prose; then
    `say('tests')` and the Tests section's prose when the section has
    prose, and `say('derived-tests')` alone when it has none (no
    section, or labels alone);
@@ -272,11 +272,11 @@ the same form for each id given (repeats dropped):
    ", ">})`.
 6. When typeless packages are given and not empty:
    `say('npm-typeless-one'|'npm-typeless-many', {packages})`.
-7. When assets are given and not empty: the coder prompts' `assets`
+7. When assets are given and not empty: the code prompts' `assets`
    section filled with `reader: 'the tests'`.
 8. THE CLOSING, always the last section: `say('closing', {agentId})`
    from the tester prompts, so the task stands at the end of the
-   prompt, after the specification and every contract it rides with.
+   prompt, after the source and every contract it rides with.
 
 ## The fix words
 
@@ -289,18 +289,18 @@ per-gate texts followed by `fill(fix, 'code-gates')`, all joined by
 
 ## The sessions
 
-A compile session runs on the plane's coding vendor through the
-harness interface, cernanto/harness, bound by name to the vendor's
-agent id the compile resolved (`vendorAgentId` of the harness name the
-compile hands in), which opens and resumes a vendor session; the
-vendors keep their own custody, so the session carries no credential. The road (`dataDir`,
+A compile session runs on the plane's coding assistant through the
+coding assistants' interface, cernanto/assistant, bound by name to the coding assistant's
+agent id the compile resolved (`assistantAgentId` of the coding assistant's name the
+compile hands in), which opens and resumes a session of the coding assistant; the
+coding assistants keep their own logins, so the session carries no credential. The road (`dataDir`,
 `turnTimeoutMs`) names where the transcripts persist and how long one
 turn may take (sixty minutes when the road names nothing).
 
-`openSession` asks the bound vendor to open a session with the
+`openSession` asks the bound coding assistant to open a session with the
 workspace path, the initial prompt, the doctrine text, the
 turn timeout, the model and effort when given, and `readOnly`, `web`
-and `maxToolCalls` when given (a judge's session: the vendor writes
+and `maxToolCalls` when given (a judge's session: the coding assistant writes
 nothing, consults the web only when asked, and caps the turn's tool
 calls; all three handed through as they are); then it REMEMBERS, by
 the answered session id, the workspace path, the doctrine text, the
@@ -311,7 +311,7 @@ appends two transcript turns, `input` with the initial prompt and
 
 `resumeSession` looks the session id up among the sessions this
 process opened: an unknown one fails with `no plane compile session
-"<id>" is open in this run`; then it asks the bound vendor to resume the
+"<id>" is open in this run`; then it asks the bound coding assistant to resume the
 session with the session id, the workspace path remembered, the input, the doctrine remembered (when any), the turn
 timeout, the model and effort remembered, and the judge options
 remembered (a resume of a judge's session stays read-only and capped);
@@ -319,21 +319,21 @@ it remembers the answered session id the same way (the workspace, the
 doctrine, the model and effort, the judge options), appends the
 transcript turns `input` and `output`, and answers the turn.
 
-THE TURN answered: the harness's `sessionId` and `status`, `output`
-(the turn's final text, the empty string when the harness gave none: a
-judge reads a verdict off it), `costUsd` when the harness gave one,
-`inputTokens` and `outputTokens` from the harness's usage, and
-`harness`, the coder record: `name` = `cernanto/harness/` followed by
-the harness (`vendorAgentId`), `cli` = the version of the vendor tool
-that served the turn when the harness reports it, `model` = the model
-the harness reports when it does, `effort` = the effort asked when
+THE TURN answered: the coding assistant's `sessionId` and `status`, `output`
+(the turn's final text, the empty string when the coding assistant gave none: a
+judge reads a verdict off it), `costUsd` when the coding assistant gave one,
+`inputTokens` and `outputTokens` from the coding assistant's usage, and
+`assistant`, the coding assistant's record: `name` = `cernanto/assistant/` followed by
+the coding assistant's name (`assistantAgentId`), `cli` = the version of the coding assistant
+that served the turn when the coding assistant reports it, `model` = the model
+the coding assistant reports when it does, `effort` = the effort asked when
 the session opened.
 
 THE REGISTRY, under the road's `dataDir`: `sessions.json` holds
-`{ "version": 1, "sessions": [ { sessionId, workspacePath, harness }
-... ] }` (JSON, two-space indented); the row's `harness` is the vendor's
+`{ "version": 1, "sessions": [ { sessionId, workspacePath, assistant }
+... ] }` (JSON, two-space indented); the entry's `assistant` is the coding assistant's
 own name exactly as the call named it (`claude-code`, `codex` or
-`fake`), never the vendor agent's id; a record replaces any row of the
+`fake`), never the coding assistant's agent id; a record replaces any entry of the
 same session id and appends the new one at the end, then writes the
 whole file through `sessions.json.tmp` renamed over it, both with
 mode `0o600`, the folder made when missing; a file that cannot be
@@ -347,7 +347,7 @@ transcript drops lines that do not parse (a torn tail).
 
 ## The words
 
-- `spendOf(turn)`: `inputTokens`, `outputTokens`, `costUsd`, each only
+- `usageOf(turn)`: `inputTokens`, `outputTokens`, `costUsd`, each only
   when the turn has it, in that order.
 - `firstLine(text)`: the first line that is not blank, trimmed; empty
   when none.
@@ -356,13 +356,13 @@ transcript drops lines that do not parse (a torn tail).
   `<count> tokens`.
 - `formatDuration(ms)`: the seconds rounded: under 60 `<s>s`, else
   `<m>m<ss>s` (the seconds padded to two).
-- `vendorAgentId(harness)`: `cernanto/harness/<harness>`.
+- `assistantAgentId`: `cernanto/assistant/<assistant>`.
 
 ## Tests
 
 The tests write no files: they hand the module paths and read what it
-answers. A session test opens on the rehearsal vendor,
-`cernanto/harness/fake`, bound by that name, whose script the plane
+answers. A session test opens on the rehearsal coding assistant,
+`cernanto/assistant/fake`, bound by that name, whose script the plane
 does not carry, so every turn echoes its input: the
 road's `dataDir` is a fresh path under `/tmp` (the tests read no
 environment and no machine facts), which the module creates; the

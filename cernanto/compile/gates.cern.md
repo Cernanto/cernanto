@@ -10,12 +10,12 @@ Uses:
 - file:gates/assets/
 
 Certify a workspace's final state for the compiler: emit the entry,
-type-check it with its contract emitted, scan the sources, verify the
+type-check it with its contract emitted, scan the code, verify the
 declared kind, and hold the emitted contract to the interfaces the
 agent implements, to the names that left its surface, to the mocks a
 tester lists and to the contract the compile must keep. The results
 feed the verdict, the report and the provenance. Every document this
-module takes rides in as the path of a file (the spec, the implemented
+module takes rides in as the path of a file (the source, the implemented
 interfaces' contracts, the contract to keep); it reads them itself,
 and a file it cannot read is a terminal failure of the operation, an
 error thrown with `<field>: there is no readable file at <path>`. The words of
@@ -31,7 +31,7 @@ when it ran inside the battery, how long it took in milliseconds.
 
 ## The battery
 
-The battery (`runCodeGates`) reads no spec: the granted packages (the
+The battery (`runCodeGates`) reads no source: the granted packages (the
 scan's import allowlist, by package name) and whether files are
 granted are handed in as data, and so is the agent's type. The entry
 emission takes the same data.
@@ -39,7 +39,7 @@ emission takes the same data.
 Step 1, THE ORDER. For an interface: the shape gate, then the
 type-check. For every other type: the entry emission (a failure ends
 the run), then the type-check, then the determinism scan, which runs whatever the
-type-check found (it reads the sources, so a session hears every
+type-check found (it reads the code, so a session hears every
 refusal at once: a type error and a forbidden import in the same
 report), then, only when the type-check passed,
 the kind verification; a worker's one program is the plane's entry;
@@ -74,8 +74,8 @@ exits 0. The rest of the battery runs in this process.
 
 ## The entry emission
 
-The coder writes plain exported functions; the module wires the
-definition in an emitted entry the coder never sees
+The coding assistant writes plain exported functions; the module wires the
+definition in an emitted entry the coding assistant never sees
 (`runEntryEmission`).
 
 Step 1, THE INDEX MODULE: `src/index.ts` when it exists, else
@@ -83,13 +83,13 @@ Step 1, THE INDEX MODULE: `src/index.ts` when it exists, else
 fails: `src/index.ts is missing: it is the agent's public surface,
 and the compile wires the definition from its exported functions`.
 
-Step 2, THE HANDLERS: every exported function declaration of the
+Step 2, THE FUNCTIONS: every exported function declaration of the
 index that returns a promise (`async`, or annotated `Promise<...>`,
 an ambient `declare function` included) and every exported `const`
 whose initializer is an async or promise-annotated function
 expression or arrow, or whose declared type is a function type
 returning a promise, in declaration order, each name once. A
-synchronous export is a helper. `handlersFromSource` answers them for
+synchronous export is a helper. `functionsFromCode` answers them for
 an index file's path, nothing when the file does not exist.
 
 Step 3, THE COUNT RULES:
@@ -100,16 +100,16 @@ Step 3, THE COUNT RULES:
   program: src/index.ts exports exactly one function, and it exports
   <n> (<the names, comma-separated>); keep the program and unexport
   the rest`;
-- any other type with no handler fails: `src/index.ts exports no
-  functions: every exported function is a handler of this agent, so
-  export one per handler the specification names`;
+- any other type with no function fails: `src/index.ts exports no
+  functions: every exported function is a function of this agent, so
+  export one per function the specification names`;
 - a service exporting `run` fails: `a service may not export a
-  handler named \`run\`: the platform runs the agent as a program
+  function named \`run\`: the platform runs the agent as a program
   under that name; pick another name` (a tester is a task, and its
-  `run` is its own wire handler);
+  `run` is its own wire function);
 - an exported function declared with several signatures, one that
   returns a promise and one that does not, fails: `<name> is declared
-  both ways, with a promise and with a plain answer: a handler
+  both ways, with a promise and with a plain answer: a function of the agent
   answers a promise and a helper a plain value, so make it two
   functions` (the signatures are its overload declarations, the one
   that carries the body left out).
@@ -122,23 +122,23 @@ Step 4, THE EMITTED ENTRY, written to `.cern/src/main.ts`, exactly:
   agent's definition. Do not edit.`, then `import type { Definition }
   from '@cernanto/runtime-lib';`, `import { <program> } from
   './index.js';`, a blank line, `export const agent: Definition = {
-  kind: 'worker', handlers: { run: <program> } };`, a final newline;
+  kind: 'worker', functions: { run: <program> } };`, a final newline;
 - any other type: the same header, the Definition type import, then
-  `import { <the handlers, comma-separated> } from './index.js';` (or
+  `import { <the functions, comma-separated> } from './index.js';` (or
   `import './index.js';` with none), a blank line, `export const
-  agent: Definition = { kind: '<the type>', handlers: { <the handlers,
+  agent: Definition = { kind: '<the type>', functions: { <the functions,
   comma-separated> } };` (the kind `service`, `task`, `job` or
-  `module`), a final newline; the definition carries its handlers and
+  `module`), a final newline; the definition carries its functions and
   nothing else (an agent's retention, recording and effect limits are
   the runtime's rules by kind).
 
-The passed gate's output is `wired <the handlers, comma-separated>`
+The passed gate's output is `wired <the functions, comma-separated>`
 (a worker: `wired <program> (the program)`).
 
 ## The interface shape
 
 An interface compiles to a contract and nothing else
-(`runInterfaceShape`). The gate reads the handlers of the index module
+(`runInterfaceShape`). The gate reads the functions of the index module
 as above; none fails: `src/index.ts must declare the functions of this
 interface (\`export declare function send(to: string, subject: string,
 body: string): Promise<void>;\`, one per function), and nothing else`.
@@ -157,29 +157,29 @@ aliases and type-only imports/exports belong here (a function body or
 a value makes it a module, and helpers belong to implementors)`.
 Problems join by newline as the output. Passing removes
 `.cern/src/main.ts` (an interface has no entry to type-check) and
-answers `declared <the handlers, comma-separated>`.
+answers `declared <the functions, comma-separated>`.
 
 ## The compile view and the type-check
 
-The merged compile view (`prepareBuildView`) is `.cern/compile/src`:
-emptied, then the coder's `src` copied whole except the declaration
-twins (a `.d.ts` whose executing source exists at the same relative
+The merged compile view (`prepareCompileView`) is `.cern/compile/src`:
+emptied, then the coding assistant's `src` copied whole except the declaration
+twins (a `.d.ts` whose executing code exists at the same relative
 path under `.cern/src`), then `.cern/src` copied over it; the
 workspace's `tsconfig.json` copied to `.cern/compile/tsconfig.json`
 with `outDir` `../../dist`, `declarationDir` `../../types` and
 `include` `["src", "../platform.d.ts"]` (`["src"]` when
 `.cern/platform.d.ts` is absent); the workspace's `dist` and `types`
-removed. The coder's imports of granted packages stay exactly as
+removed. The coding assistant's imports of granted packages stay exactly as
 written. The view's configuration path, relative to the workspace, is
 `.cern/compile/tsconfig.json`.
 
 The type-check gate (`runTsc`), named `tsc`, prepares the compile view
-from the sources as they are NOW (a view left by an earlier attempt
+from the code as it is NOW (a view left by an earlier attempt
 is replaced), runs the task gate over it first (a refusal is the
 type-check's failure with the task gate's words), then the child of
 the battery's step 2. Every occurrence of `.cern/compile/src/` in the
 output reads `src/`, and `.cern/compile/` disappears, so a diagnostic
-names the coder's file.
+names the coding assistant's file.
 
 ## The determinism scan
 
@@ -190,7 +190,7 @@ findings are prefixed `<path relative to the workspace>: ` on the
 message; the output is one line per finding, `<code> line <n>:
 <message>`; the findings ride the gate as its `issues`, ALWAYS
 present, an empty list when there are none; and the gate passes with
-none. The purity scan answers the same shape. `scanSource` scans one
+none. The purity scan answers the same shape. `scanCode` scans one
 file for a caller composing its own battery.
 
 Scanning one file (a granted-package list, whether files are
@@ -207,7 +207,7 @@ the module the lane generated for it, `./openapi/<name>.js` or
   every name imported by name from a
   generated module (a relative specifier ending in `agents/<x>.js`,
   `mcp/<x>.js`, `openapi/<x>.js` or `os.js`), except the os module's
-  identity functions (`agentId`, `caller`, `callId`, `substrateUrl`:
+  identity functions (`agentId`, `caller`, `callId`, `storeUrl`:
   synchronous observations) and except a re-exported synchronous
   helper; the
   names from generated modules are the module locals;
@@ -224,14 +224,14 @@ the module the lane generated for it, `./openapi/<name>.js` or
   exported declaration's name), slot `name` the declaration's name and
   slot `imported` the identifier, once per exported declaration; a
   contract stands alone, so the shape is declared again in this
-  agent's own sources under a name of its own, and an unexported
+  agent's own code under a name of its own, and an unexported
   helper function may name the import freely;
 - imports and re-exports, every `import`, `export ... from` and
   static `import(...)`: a relative specifier passes; for a task, a
   job or a module, `node:child_process`, `node:fs` and
   `node:fs/promises` pass at once (the asynchronous child commands
   and the local filesystem are theirs; a service's and a worker's
-  source may use the granted-file read subset alone); for a job,
+  code may use the granted-file read subset alone); for a job,
   `node:os` passes at once as well (the facts of the machine it runs
   on are a job's to read); `node:crypto`
   (always), `node:sqlite` (always) and `node:fs`/`node:fs/promises`
@@ -274,11 +274,11 @@ the module the lane generated for it, `./openapi/<name>.js` or
   the namespace is bound to); anything else is `CE200` (slots
   `specifier` and `specifier2` = the package name);
 - CE216: a dynamic import with a computed specifier;
-- CE242: a call of a module local (a name imported from a generated dependency module, or a member reached through one) at the top level of a file, outside every function body, arrow function, method and class body: a call outside every handler has no journal and no identity to carry (a module's would run as its consumer); slot `name` (the local's name as written); the finding at the call's line;
+- CE242: a call of a module local (a name imported from a generated dependency module, or a member reached through one) at the top level of a file, outside every function body, arrow function, method and class body: a call outside every function has no journal and no identity to carry (a module's would run as its consumer); slot `name` (the local's name as written); the finding at the call's line;
 - CE214: any `require(...)` call;
 - CE232: `debuglog('<section>')` with a section other than `agent`,
   slot `section`;
-- CE215: any property access on `process`, but, in a job's source,
+- CE215: any property access on `process`, but, in a job's code,
   `process.pid` and `process.kill` (a job asks after the processes it
   runs and ends them through Node's own call, on every system alike);
 - CE236, when the lane hosts are given: every string literal and
@@ -298,7 +298,7 @@ the module the lane generated for it, `./openapi/<name>.js` or
   empty file;
 - THE ORDER of a file's findings is the order the scan meets them:
   the import, call and `process` findings as one walk of the syntax
-  tree visits them (source order), then, for the agent's own module,
+  tree visits them (the file's own order), then, for the agent's own module,
   CE233 per exported function in declaration order, then CE234 last.
 
 The synchronous names the generated modules re-export are read off
@@ -317,10 +317,10 @@ memory for the life of its process, by the language. For a task, over
 the compile view (`.cern/compile/src`; absent, the gate passes): a
 program of every `.ts` under it (the granted typescript, `strict`,
 NodeNext, ES2023, `exactOptionalPropertyTypes`,
-`noUncheckedIndexedAccess`, `skipLibCheck`, no emit); the coder's
-files are those with no executing source at the same relative path
+`noUncheckedIndexedAccess`, `skipLibCheck`, no emit); the coding assistant's
+files are those with no executing code at the same relative path
 under `.cern/src` and not `.d.ts` or `.test.ts` (none, the gate
-passes). Every module-scope variable declaration of a coder file is
+passes). Every module-scope variable declaration of a coding assistant's file is
 classified by its type:
 
 - plain data (a primitive, null, undefined, a union or intersection
@@ -330,14 +330,14 @@ classified by its type:
   MEMORY, except a `const` of a primitive type (a constant) and a
   `const` the program only ever READS as a lookup table; `any`,
   `unknown` and a type parameter are process-local and pass; a class
-  instance declared by the coder's own files (`class Store { ... }`)
+  instance declared by the coding assistant's own files (`class Store { ... }`)
   is refused with the words `task.class` (slot `name`); any other
   live type is process-local when `const`, refused as memory
   otherwise;
 - memory is refused with the words `task.constant` for a `const` and
   `task.memory` otherwise (slot `name`), one line per variable, the
   lines joined by newline as the output;
-- a lookup table: every reference (in every coder file, through an
+- a lookup table: every reference (in every coding assistant's file, through an
   import alias too; the names inside import and export clauses are
   not references) is a pure read: the root of a property or element
   access chain (parentheses and type assertions looked through) that
@@ -379,7 +379,7 @@ the verdict is the LAST marked line of the standard output
 `the compiled code does not export "agent" with a definition`;
 otherwise the gate passes when the kind equals the expected type,
 with the output `kind <kind>`, and on a mismatch fails with `the
-spec says <expected type> but the compiled code defines <kind>`.
+source says <expected type> but the compiled code defines <kind>`.
 
 ## The coverage, the surface, the mocks and the anchor
 
@@ -442,11 +442,11 @@ layout are yours): fix the VALUES your code assigns, never the
 declarations above. The contract to keep, verbatim:`, a newline, and
 the contract module's anchor rendering of the kept contract.
 
-## The functions the coder named
+## The functions the coding assistant named
 
 The compile's size rule asks the gates module how many functions a
-coder named across the sources it is handed. `namedFunctions` takes
-the sources, a list of `{path, text}`, and answers one number: the
+coding assistant named across the code files it is handed. `namedFunctions` takes
+the files, a list of `{path, text}`, and answers one number: the
 function declarations, the methods of classes and of object literals,
 and the variables and properties whose value is a function or an
 arrow function (looked through parentheses, `as` and `satisfies`), at
@@ -458,19 +458,19 @@ everything in a declaration twin (`.d.ts`).
 
 Uses: npm:fs-extra
 
-A source that calls a generated dependency's function at its top level
+A code file that calls a generated dependency's function at its top level
 (`const first = await getMany(['a']);` under the imports) is CE242
 naming the local, and the same call inside an exported function passes.
-THE FUNCTIONS THE CODER NAMED: a source with a function declaration, a
+THE FUNCTIONS THE CODING ASSISTANT NAMED: a code file with a function declaration, a
 class with one method, a `const` holding an arrow function and a call
 that passes an unnamed arrow counts three.
-A JOB'S OWN OF NODE: in a job's source `process.pid`, a call of
+A JOB'S OWN OF NODE: in a job's code `process.pid`, a call of
 `process.kill` and an import of `node:os` pass, and `process.env` is
-CE215 there as everywhere; the same three in a task's source are CE215
+CE215 there as everywhere; the same three in a task's code are CE215
 twice and CE201 naming `node:os`.
 
 Every gate works on a workspace the test writes in a temporary folder
-with the granted file package: `src/index.ts` and the other sources,
+with the granted file package: `src/index.ts` and the other code files,
 `.cern/src` for the emitted overlay when a test needs one,
 `tsconfig.json` (the compiler's workspace configuration:
 `{"compilerOptions": {"strict": true, "module": "nodenext",
@@ -496,7 +496,7 @@ finding, by the scan's own rule. A compiled module that never finishes
 loading spins synchronously at module scope (`for (;;) {}`): a
 pending promise at the top level drains the loop and node exits by
 itself, which is the could-not-be-loaded outcome, not the timeout.
-A workspace whose source fails the type-check and imports a forbidden
+A workspace whose code fails the type-check and imports a forbidden
 module reports both gates in one battery, the type-check's failure
 and the scan's refusal, and runs no kind verification.
 An index whose exported interface names a type imported from

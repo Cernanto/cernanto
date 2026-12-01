@@ -1,12 +1,12 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
 
-// The glue a running agent imports beside the code the coder wrote: the
+// The glue a running agent imports beside the code the coding assistant wrote: the
 // entry that wires the definition, the os module, the stubs of its
 // dependencies, the binds of its interfaces, the assets module, the
-// tester's entry and the mock stubs a shadow carries. Every file is
+// tester's entry and the mock stubs a test form carries. Every file is
 // JavaScript over names read from the packages, calling into
-// runtime-lib; the compiler documents the same surface for the coder
+// runtime-lib; the compiler documents the same surface for the coding assistant
 // through its `.d.ts` twins, and the two agree name for name.
 
 import { AGENT_ID_PATTERN } from './manifest.js';
@@ -62,14 +62,14 @@ export function refuseStubCollisions(agentIds: readonly string[]): void {
 
 /** Refuses a composition that holds two modules whose packages are one
  * folder, before either is placed.
- * @param agentIds - The ids of the modules one generation composes.
+ * @param agentIds - The ids of the modules one version composes.
  * @example refuseComposedCollisions(Object.keys(composition));
  */
 export function refuseComposedCollisions(agentIds: readonly string[]): void {
   const shared = sharedName(agentIds);
   if (shared === undefined) return;
   throw new Error(
-    `${shared[0]} and ${shared[1]} both read as the package ${composedPackageNameOf(shared[0])}: one generation cannot compose both`,
+    `${shared[0]} and ${shared[1]} both read as the package ${composedPackageNameOf(shared[0])}: one version cannot compose both`,
   );
 }
 
@@ -149,7 +149,7 @@ const NAME = /^[\p{ID_Start}_$][\p{ID_Continue}$\u200c\u200d]*$/u;
  * @param name - The name a package, a contract or a document gave.
  * @param what - What the name is, for the refusal's words.
  * @returns The name.
- * @example assertName(handler, 'a handler of ops/greeter');
+ * @example assertName(name, 'a function of ops/greeter');
  */
 export function assertName(name: string, what: string): string {
   if (!NAME.test(name)) {
@@ -165,7 +165,7 @@ export function assertName(name: string, what: string): string {
  * @param taken - The names the module exports and the names its
  *   functions take as parameters.
  * @returns The local for a wanted name.
- * @example const local = localsOf(handlers); const call = local('wireCall');
+ * @example const local = localsOf(functions); const call = local('wireCall');
  */
 export function localsOf(taken: Iterable<string>): (wanted: string) => string {
   const used = new Set<string>([...RESERVED, ...taken]);
@@ -262,7 +262,7 @@ function parametersOf(entry: Pick<DeclaredFunction, 'parameters' | 'rest'>): {
   };
 }
 
-/** The arguments a handler is called with from the record that rode:
+/** The arguments a function is called with from the record that rode:
  * each declared name read off it, a rest parameter's list spread.
  * @param record - The local that holds the record.
  * @param keys - The declared parameter names, in the contract's order.
@@ -281,7 +281,7 @@ export function pickedFrom(record: string, keys: readonly string[], rest: boolea
 }
 
 /** The entry's spread: a record keyed by the declared names, or a list
- * in their order, becomes the handler's arguments, each revived by its
+ * in their order, becomes the function's arguments, each revived by its
  * own shape when it has one (a parameter with none is left as it came,
  * its place in the shapes `null` in the generated JSON), the rest
  * parameter's items by the items' shape on both roads. */
@@ -339,26 +339,26 @@ export function answersCalls(type: AgentType): boolean {
   return type === 'task' || type === 'service' || type === 'job';
 }
 
-/** The entry `dist/main.js`: the exported handlers wired into the
+/** The entry `dist/main.js`: the exported functions wired into the
  * definition of the agent's type, the linked functions of the modules
  * it links beside them for an agent that answers calls; a worker's one
  * program. */
 export function entryModule(
   type: AgentType,
-  handlers: readonly string[],
+  functionNames: readonly string[],
   secrets: readonly string[] = [],
   shapes: Readonly<Record<string, WireShapes>> = {},
   declared: WireParameters = {},
 ): string {
   if (type === 'interface') throw new Error('an interface has no entry: nothing serves it');
-  // The entry exports `agent` alone: a handler of that name, or of a
+  // The entry exports `agent` alone: a function of that name, or of a
   // name the entry imports for itself, is imported under a local.
   const local = localsOf(['agent']);
   if (type === 'worker') {
-    const program = handlers[0];
-    if (program === undefined || handlers.length !== 1) {
+    const program = functionNames[0];
+    if (program === undefined || functionNames.length !== 1) {
       throw new Error(
-        `a worker is one program: expected one exported function, got ${String(handlers.length)}`,
+        `a worker is one program: expected one exported function, got ${String(functionNames.length)}`,
       );
     }
     const run = local(assertName(program, "the worker's program"));
@@ -366,63 +366,67 @@ export function entryModule(
       HEADER,
       `import { ${imported(program, run)} } from './index.js';`,
       '',
-      `export const agent = { kind: 'worker', handlers: { run: ${run} } };`,
+      `export const agent = { kind: 'worker', functions: { run: ${run} } };`,
       '',
     ].join('\n');
   }
-  const served = unique(handlers).map((handler) => assertName(handler, 'a handler'));
+  const served = unique(functionNames).map((functionName) =>
+    assertName(functionName, 'a function'),
+  );
   // The linked functions are answered beside the agent's own: each is
   // named `<module id>.<function>`, which no exported name is, so the
   // two never meet.
   const linkedFunctions = answersCalls(type) ? local('linkedFunctions') : undefined;
-  // A handler whose arguments or answer are secrets serves unrecorded
+  // A function whose arguments or answer are secrets serves unrecorded
   // (the contract's mark, honored on the served side too).
-  const marked = served.filter((handler) => secrets.includes(handler));
-  // A handler whose argument carries dates or bytes (the contract's
+  const marked = served.filter((functionName) => secrets.includes(functionName));
+  // A function whose argument carries dates or bytes (the contract's
   // shape) is handed the call's json revived.
-  const wired = served.filter((handler) => shapes[handler]?.argument !== undefined);
-  const secretHandler = marked.length === 0 ? undefined : local('secretHandler');
-  const wiredHandler = wired.length === 0 ? undefined : local('wiredHandler');
-  // A handler whose arguments ride as one array (several parameters, or
+  const wired = served.filter((functionName) => shapes[functionName]?.argument !== undefined);
+  const secretFunction = marked.length === 0 ? undefined : local('secretFunction');
+  const wiredFunction = wired.length === 0 ? undefined : local('wiredFunction');
+  // A function whose arguments ride as one array (several parameters, or
   // a rest parameter) is handed the wire's one value and spreads it
-  // back into its declared parameters; the runtime hands every handler
+  // back into its declared parameters; the runtime hands every function
   // one value.
-  const arrayed = served.filter((handler) => ridesAsArray(declared[handler]));
+  const arrayed = served.filter((functionName) => ridesAsArray(declared[functionName]));
   const spread = arrayed.length === 0 ? undefined : local('spread');
   // A parameter of several that carries dates or bytes is revived by its
   // own shape before the spread.
-  const shaped = arrayed.filter((handler) => shapes[handler]?.parameters !== undefined);
+  const shaped = arrayed.filter((functionName) => shapes[functionName]?.parameters !== undefined);
   const reviveLocal = shaped.length === 0 ? undefined : local('reviveWire');
-  const locals = new Map(served.map((handler) => [handler, local(handler)]));
+  const locals = new Map(served.map((functionName) => [functionName, local(functionName)]));
   const entries = served
-    .map((handler) => {
-      const own = locals.get(handler) ?? handler;
-      const argument = shapes[handler]?.argument;
-      const spreading = spread !== undefined && arrayed.includes(handler);
-      const known = declared[handler];
+    .map((functionName) => {
+      const own = locals.get(functionName) ?? functionName;
+      const argument = shapes[functionName]?.argument;
+      const spreading = spread !== undefined && arrayed.includes(functionName);
+      const known = declared[functionName];
       const form = known === undefined ? undefined : parametersOf(known);
-      const parameterShapes = shapes[handler]?.parameters;
+      const parameterShapes = shapes[functionName]?.parameters;
       const base =
         spreading && form !== undefined
           ? `${spread}(${own}, ${JSON.stringify(form.keys)}, ${String(form.rest)}, ${parameterShapes === undefined || reviveLocal === undefined ? 'undefined, undefined' : `${JSON.stringify(parameterShapes)}, ${reviveLocal}`})`
           : own;
       const revived =
-        argument === undefined || wiredHandler === undefined || spreading
+        argument === undefined || wiredFunction === undefined || spreading
           ? base
-          : `${wiredHandler}(${own}, ${JSON.stringify(argument)})`;
+          : `${wiredFunction}(${own}, ${JSON.stringify(argument)})`;
       const value =
-        marked.includes(handler) && secretHandler !== undefined
-          ? `${secretHandler}(${revived})`
+        marked.includes(functionName) && secretFunction !== undefined
+          ? `${secretFunction}(${revived})`
           : revived;
-      return value === handler ? handler : `${handler}: ${value}`;
+      return value === functionName ? functionName : `${functionName}: ${value}`;
     })
     .join(', ');
   const runtime = [
-    ...(secretHandler === undefined ? [] : [imported('secretHandler', secretHandler)]),
-    ...(wiredHandler === undefined ? [] : [imported('wiredHandler', wiredHandler)]),
+    ...(secretFunction === undefined ? [] : [imported('secretFunction', secretFunction)]),
+    ...(wiredFunction === undefined ? [] : [imported('wiredFunction', wiredFunction)]),
     ...(reviveLocal === undefined ? [] : [imported('reviveWire', reviveLocal)]),
   ];
-  const own = served.map((handler) => imported(handler, locals.get(handler) ?? handler));
+  const own = served.map((functionName) =>
+    imported(functionName, locals.get(functionName) ?? functionName),
+  );
   const answered = [
     ...(linkedFunctions === undefined ? [] : [`...${linkedFunctions}`]),
     ...(entries === '' ? [] : [entries]),
@@ -440,7 +444,7 @@ export function entryModule(
         ]),
     '',
     ...(spread === undefined ? [] : [SPREAD_LINE(spread), '']),
-    `export const agent = { kind: '${type}', handlers: { ${answered} } };`,
+    `export const agent = { kind: '${type}', functions: { ${answered} } };`,
     '',
   ].join('\n');
 }
@@ -452,7 +456,7 @@ export function standaloneEntryModule(): string {
     HEADER,
     `import { linkedFunctions } from './${LINKED_FUNCTIONS_FILE}';`,
     '',
-    "export const agent = { kind: 'service', handlers: { ...linkedFunctions } };",
+    "export const agent = { kind: 'service', functions: { ...linkedFunctions } };",
     '',
   ].join('\n');
 }
@@ -465,7 +469,7 @@ export function standaloneEntryModule(): string {
 export interface LinkedSurface {
   agentId: string;
   digest: string;
-  handlers: readonly string[];
+  functions: readonly string[];
   surface: DeclaredSurface;
 }
 
@@ -555,7 +559,7 @@ export function linkedFunctionName(agentId: string, name: string, digest: string
  * (materialize-package.ts, finishComposition).
  * @param modules - The modules whose functions the agent answers.
  * @returns The module's source.
- * @example linkedFunctionsModule([{ agentId: 'billing/price-book', digest, handlers: ['quote'], surface }]);
+ * @example linkedFunctionsModule([{ agentId: 'billing/price-book', digest, functions: ['quote'], surface }]);
  */
 export function linkedFunctionsModule(modules: readonly LinkedSurface[]): string {
   const rows: string[] = [];
@@ -565,15 +569,15 @@ export function linkedFunctionsModule(modules: readonly LinkedSurface[]): string
   let wraps = false;
   let secrets = false;
   const sorted = [...modules].sort((a, b) => a.agentId.localeCompare(b.agentId));
-  for (const { agentId, digest, handlers, surface } of sorted) {
+  for (const { agentId, digest, functions: functionNames, surface } of sorted) {
     const id = JSON.stringify(agentIdOf(agentId));
-    const listed = unique(handlers);
+    const listed = unique(functionNames);
     if (listed.length === 0) continue;
     holders.push(
       `  ${id}: () => import(${JSON.stringify(`./${linkedHolderFile(agentId).slice('agents/'.length)}`)}),`,
     );
-    for (const handler of listed) {
-      const name = assertName(handler, `a function of ${agentId}`);
+    for (const functionName of listed) {
+      const name = assertName(functionName, `a function of ${agentId}`);
       const key = JSON.stringify(linkedFunctionName(agentId, name, digest));
       const own = `own(${id}, ${JSON.stringify(name)})`;
       const entry = surface.functions.find((declared) => declared.name === name);
@@ -597,7 +601,7 @@ export function linkedFunctionsModule(modules: readonly LinkedSurface[]): string
       if (entry?.secret === true) {
         secrets = true;
         rows.push(
-          `  ${key}: secretHandler(serve(${id}, ${JSON.stringify(name)}, ${run}, { secret: true })),`,
+          `  ${key}: secretFunction(serve(${id}, ${JSON.stringify(name)}, ${run}, { secret: true })),`,
         );
       } else {
         rows.push(`  ${key}: serve(${id}, ${JSON.stringify(name)}, ${run}),`);
@@ -607,7 +611,7 @@ export function linkedFunctionsModule(modules: readonly LinkedSurface[]): string
   const serves = rows.length > 0;
   // What serves a call comes from where the agent's own entry takes it,
   // and what links a module from where a module's stub does.
-  const served = [...(revives ? ['reviveWire'] : []), ...(secrets ? ['secretHandler'] : [])];
+  const served = [...(revives ? ['reviveWire'] : []), ...(secrets ? ['secretFunction'] : [])];
   return [
     '// Generated by the platform: the functions of the modules linked into this agent,',
     "// each answered under the name <module id>.<function>@<the mark of the module's package>. Do not edit.",
@@ -650,18 +654,18 @@ export function osModule(type: AgentType): string | undefined {
   // its host and has none.
   const hasIdentity = hasCaller || type === 'worker';
   const names = [
+    'call as callImpl',
     'callId as callIdImpl',
     'cancel as cancelImpl',
-    'invoke as invokeImpl',
-    'substrateUrl as substrateUrlImpl',
+    'storeUrl as storeUrlImpl',
     'usage as usageImpl',
     ...(hasCaller ? ['caller as callerImpl'] : []),
     ...(hasIdentity
-      ? ['agentId as agentIdImpl', 'artifact as artifactImpl', 'composition as compositionImpl']
+      ? ['agentId as agentIdImpl', 'composition as compositionImpl', 'digest as digestImpl']
       : []),
   ];
-  // The same surface the declaration twin the coder sees offers:
-  // callId, caller for the agents with an identity, cancel, invoke for
+  // The same surface the declaration twin the coding assistant sees offers:
+  // callId, caller for the agents with an identity, cancel, call for
   // a target the code learns only when it runs (the same durable call a
   // granted dependency's stub makes, waited for or not), and usage, the
   // cost of a model request the code made, for every type.
@@ -673,26 +677,26 @@ export function osModule(type: AgentType): string | undefined {
     ...(hasIdentity
       ? [
           'export function agentId() { return agentIdImpl(); }',
-          'export function artifact() { return artifactImpl(); }',
+          'export function digest() { return digestImpl(); }',
           'export function composition() { return compositionImpl(); }',
         ]
       : []),
     'export function callId() { return callIdImpl(); }',
-    'export function substrateUrl() { return substrateUrlImpl(); }',
+    'export function storeUrl() { return storeUrlImpl(); }',
     'export const cancel = cancelImpl;',
-    'export const invoke = invokeImpl;',
+    'export const call = callImpl;',
     'export function usage(report) { return usageImpl(report); }',
     '',
   ].join('\n');
 }
 
-/** Whether a declared handler's arguments ride as one array: several
+/** Whether a declared function's arguments ride as one array: several
  * parameters, or a rest parameter. */
 function ridesAsArray(known: Pick<DeclaredFunction, 'parameters' | 'rest'> | undefined): boolean {
   return known !== undefined && (known.parameters.length > 1 || known.rest === true);
 }
 
-/** What a stub declares for a handler and what it sends: the declared
+/** What a stub declares for a function and what it sends: the declared
  * parameters when the contract is known (one rides as itself, several
  * or a rest parameter as one array), else one argument as it is. */
 function wireFormOf(known: Pick<DeclaredFunction, 'parameters' | 'rest'> | undefined): {
@@ -706,26 +710,26 @@ function wireFormOf(known: Pick<DeclaredFunction, 'parameters' | 'rest'> | undef
     : { declared: parameters.declared, sent: parameters.one };
 }
 
-/** The stub of a task, service or job dependency: every handler rides
+/** The stub of a task, service or job dependency: every function rides
  * the wire as a durable request, its arguments as the contract
  * declares them when the contract is known. */
 export function wireStubModule(
   agentId: string,
-  handlers: readonly string[],
+  functionNames: readonly string[],
   secrets: readonly string[] = [],
   shapes: Readonly<Record<string, WireShapes>> = {},
   declared: WireParameters = {},
 ): string {
-  const exported = unique(handlers).map((handler) =>
-    assertName(handler, `a handler of ${agentId}`),
+  const exported = unique(functionNames).map((functionName) =>
+    assertName(functionName, `a function of ${agentId}`),
   );
-  const revives = exported.some((handler) => shapes[handler]?.result !== undefined);
-  // The handlers' own parameter names are taken: what the stub imports
+  const revives = exported.some((functionName) => shapes[functionName]?.result !== undefined);
+  // The functions' own parameter names are taken: what the stub imports
   // for itself goes under other names.
   const local = localsOf([
     ...exported,
     'args',
-    ...exported.flatMap((handler) => declared[handler]?.parameters ?? []),
+    ...exported.flatMap((functionName) => declared[functionName]?.parameters ?? []),
   ]);
   const wireCall = local('wireCall');
   const reviveWire = revives ? local('reviveWire') : 'reviveWire';
@@ -739,14 +743,14 @@ export function wireStubModule(
       : `import { call as ${wireCall}, stub as ${wireStub} } from '@cernanto/runtime-lib/calls';`,
     '',
   ];
-  for (const handler of exported) {
+  for (const functionName of exported) {
     // A call whose arguments or answer are secrets records neither and
-    // asks the callee to do the same (the contract's mark).
-    const options = secrets.includes(handler) ? ', { secret: true }' : '';
-    const form = wireFormOf(declared[handler]);
+    // asks the called agent to do the same (the contract's mark).
+    const options = secrets.includes(functionName) ? ', { secret: true }' : '';
+    const form = wireFormOf(declared[functionName]);
     lines.push(
-      ...exportedFunction(handler, local, form.declared, [
-        `  return ${revived(`await ${wireCall}(${wireStub}(${JSON.stringify(agentId)}, ${JSON.stringify(handler)}${options}), ${form.sent})`, shapes[handler]?.result, reviveWire)};`,
+      ...exportedFunction(functionName, local, form.declared, [
+        `  return ${revived(`await ${wireCall}(${wireStub}(${JSON.stringify(agentId)}, ${JSON.stringify(functionName)}${options}), ${form.sent})`, shapes[functionName]?.result, reviveWire)};`,
       ]),
       '',
     );
@@ -779,30 +783,30 @@ function revived(
   return `${reviveWire}(await ${expression.replace(/^await /, '')}, ${JSON.stringify(shape)})`;
 }
 
-/** The stub of a linked module: each handler runs in process, traced
+/** The stub of a linked module: each function runs in process, traced
  * as the module's own call; helpers and constants pass straight
  * through from the composed package. */
 export function linkedStubModule(agentId: string, surface: DeclaredSurface): string {
   refuseMixed(agentId, surface);
   const alias = composedPackageNameOf(agentId);
-  const handlers = surface.functions.filter((entry) => entry.async);
+  const asyncFunctions = surface.functions.filter((entry) => entry.async);
   const helpers = surface.functions.filter((entry) => !entry.async).map((entry) => entry.name);
   const passed = [...helpers, ...surface.constants];
-  for (const name of [...handlers.map((entry) => entry.name), ...passed]) {
+  for (const name of [...asyncFunctions.map((entry) => entry.name), ...passed]) {
     assertName(name, `an export of ${agentId}`);
   }
-  const revives = handlers.some((entry) => entry.shapes?.result !== undefined);
+  const revives = asyncFunctions.some((entry) => entry.shapes?.result !== undefined);
   // The module's own exports and its functions' parameters are taken:
   // what the stub imports for itself goes under other names.
   const local = localsOf([
-    ...handlers.map((entry) => entry.name),
+    ...asyncFunctions.map((entry) => entry.name),
     ...passed,
-    ...handlers.flatMap((entry) => entry.parameters),
+    ...asyncFunctions.flatMap((entry) => entry.parameters),
     'input',
   ]);
   const linkedCall = local('linkedCall');
   const reviveWire = revives ? local('reviveWire') : 'reviveWire';
-  const impls = new Map(handlers.map((entry) => [entry.name, local(`${entry.name}Impl`)]));
+  const impls = new Map(asyncFunctions.map((entry) => [entry.name, local(`${entry.name}Impl`)]));
   const lines = [
     `// Generated by the platform from the ${agentId} contract. Do not edit.`,
     `// ${agentId} is a module: its code links in-process and runs as this`,
@@ -811,15 +815,15 @@ export function linkedStubModule(agentId: string, surface: DeclaredSurface): str
       ? `import { ${imported('linkedCall', linkedCall)}, ${imported('reviveWire', reviveWire)} } from '@cernanto/runtime-lib/calls';`
       : `import { ${imported('linkedCall', linkedCall)} } from '@cernanto/runtime-lib/calls';`,
   ];
-  if (handlers.length > 0) {
+  if (asyncFunctions.length > 0) {
     lines.push(
-      `import { ${handlers.map((entry) => `${entry.name} as ${impls.get(entry.name) ?? ''}`).join(', ')} } from ${JSON.stringify(alias)};`,
+      `import { ${asyncFunctions.map((entry) => `${entry.name} as ${impls.get(entry.name) ?? ''}`).join(', ')} } from ${JSON.stringify(alias)};`,
     );
   }
   lines.push('');
-  for (const entry of handlers) {
-    const handler = entry.name;
-    const impl = impls.get(handler) ?? '';
+  for (const entry of asyncFunctions) {
+    const functionName = entry.name;
+    const impl = impls.get(functionName) ?? '';
     const parameters = parametersOf(entry);
     const options = entry.secret ? ', { secret: true }' : '';
     // One plain parameter rides the traced call as itself. Several, or
@@ -827,10 +831,10 @@ export function linkedStubModule(agentId: string, surface: DeclaredSurface): str
     // back into the module's declared parameters.
     const call =
       parameters.one === undefined
-        ? `${linkedCall}(${JSON.stringify(agentId)}, ${JSON.stringify(handler)}, ${parameters.sent}, (input) => ${impl}(${pickedFrom('input', parameters.keys, parameters.rest)})${options})`
-        : `${linkedCall}(${JSON.stringify(agentId)}, ${JSON.stringify(handler)}, ${parameters.one}, ${impl}${options})`;
+        ? `${linkedCall}(${JSON.stringify(agentId)}, ${JSON.stringify(functionName)}, ${parameters.sent}, (input) => ${impl}(${pickedFrom('input', parameters.keys, parameters.rest)})${options})`
+        : `${linkedCall}(${JSON.stringify(agentId)}, ${JSON.stringify(functionName)}, ${parameters.one}, ${impl}${options})`;
     lines.push(
-      ...exportedFunction(handler, local, parameters.declared, [
+      ...exportedFunction(functionName, local, parameters.declared, [
         `  return ${revived(call, entry.shapes?.result, reviveWire)};`,
       ]),
       '',
@@ -844,7 +848,7 @@ export function linkedStubModule(agentId: string, surface: DeclaredSurface): str
 
 /** The bind module of an interface a consumer grants: the accessor
  * binds one implementor by its agent id, in process when a module
- * implementor is composed here (the generation's table names it),
+ * implementor is composed here (the version's table names it),
  * over the wire otherwise. */
 export function bindModule(
   interfaceId: string,
@@ -953,7 +957,7 @@ export function bindModule(
       // the wire's implementor would refuse in.
       `    const ${stamp} = (${conformance}[${agent}] ?? []).find((entry) => entry.id === ${binding}.interface);`,
       `    if (${stamp} === undefined) throw new Error(\`agent "\${${agent}}" does not implement \${${binding}.interface}: a binding through \${${binding}.interface} reaches its implementors alone\`);`,
-      `    if (${binding}.sha !== '' && ${stamp}.contractSha !== ${binding}.sha) throw new Error(\`agent "\${${agent}}" implements \${${binding}.interface} at its contract \${${stamp}.contractSha.slice(0, 12)}, not at \${${binding}.sha.slice(0, 12)}, the one its caller binds: a deploy recompiles the agent behind\`);`,
+      `    if (${binding}.sha !== '' && ${stamp}.contractHash !== ${binding}.sha) throw new Error(\`agent "\${${agent}}" implements \${${binding}.interface} at its contract \${${stamp}.contractHash.slice(0, 12)}, not at \${${binding}.sha.slice(0, 12)}, the one its caller binds: a deploy recompiles the agent behind\`);`,
       `    const ${namespace} = await ${load}();`,
       '    return {',
       inProcess,
@@ -1195,7 +1199,7 @@ export function staticMockBind(
 }
 
 /** The package name a module's bytes are placed under inside a
- * carrier's node_modules: the artifact package name of its id, the
+ * carrier's node_modules: the agent's package name by its id, the
  * name the compiler links a module's siblings under as well. */
 export function composedPackageNameOf(agentId: string): string {
   return `cernanto-agent-${stubFileName(agentId)}`;
@@ -1204,10 +1208,10 @@ export function composedPackageNameOf(agentId: string): string {
 /** A composed module's conformance stamps: each interface it
  * implements with the contract hash its compile stamped. */
 export type ConformanceStamps = Readonly<
-  Record<string, readonly { id: string; contractSha: string }[]>
+  Record<string, readonly { id: string; contractHash: string }[]>
 >;
 
-/** The table of the modules composed into a generation: each id with
+/** The table of the modules composed into a version: each id with
  * a lazy import of its package, and beside it what each implements
  * with the contract hash its compile stamped, so a bind answers in
  * process only for an implementor of its interface. Written empty when
@@ -1223,7 +1227,7 @@ export function linkedTableModule(ids: readonly string[], stamps: ConformanceSta
   );
   refuseComposedCollisions(ids);
   return [
-    '// Generated by the platform: the modules composed into this generation. Do not edit.',
+    '// Generated by the platform: the modules composed into this version. Do not edit.',
     'export const linked = {',
     ...rows,
     '};',

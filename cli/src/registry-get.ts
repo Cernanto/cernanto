@@ -10,7 +10,7 @@ import {
   CernantoError,
   parsePackageRef,
   readCernPackage,
-  specFileNameOf,
+  sourceFileNameOf,
   workspacePackagePath,
 } from '@cernanto/package-format';
 import type { CernPackage } from '@cernanto/package-format';
@@ -21,7 +21,7 @@ import {
   agentsRootOf,
   assertWorkspace,
   foreignPackagePath,
-  workspaceSpecOf,
+  workspaceSourceOf,
 } from './deploy/landing.js';
 import { fail } from './output.js';
 import { fetchPackage, resolveInIndex } from './registry.js';
@@ -29,11 +29,11 @@ import type { RegistryClient, ResolvedPackage } from './registry.js';
 
 // `cernanto registry get <name | folder/>[@version]`: a package of the
 // registry, or every package under a folder of it, brought into this
-// workspace AS SOURCE. For each package the page lies at the path its
+// workspace AS SOURCE. For each package the source lies at the path its
 // id names, the package beside it in its own place, and the files the
-// page grants where its grant lines name them, so the agent is the
+// source grants where its grant lines name them, so the agent is the
 // reader's own from then on: a deploy lands it with nothing to compile,
-// and an edit of its page is an amend. Nothing is deployed and no plane
+// and an edit of its source is an amend. Nothing is deployed and no plane
 // is asked. A get is all or nothing and over nothing: every package is
 // fetched and every path it would write is held before the first file
 // is written.
@@ -128,7 +128,7 @@ async function taken(
   }
   const folder = wanted.folder ?? '';
   const names = (await registry.summary()).packages
-    .map((row) => row.name)
+    .map((entry) => entry.name)
     .filter((name) => name.startsWith(`${folder}/`))
     .sort();
   if (names.length === 0) refuse(`the registry has no package under ${folder}/`);
@@ -187,10 +187,10 @@ export async function registryGet(
   const files: LaidFile[] = [];
   for (const { bytes, pkg } of packages) {
     const agentId = pkg.manifest.name;
-    const held = workspaceSpecOf(agentsRoot, agentId);
+    const held = workspaceSourceOf(agentsRoot, agentId);
     if (held !== undefined) {
       problems.push(
-        `${agentId} already exists here as your local agent (its spec is ${shown(held)})`,
+        `${agentId} already exists here as your local agent (its source is ${shown(held)})`,
       );
       continue;
     }
@@ -201,8 +201,8 @@ export async function registryGet(
       );
       continue;
     }
-    // The page and the files it grants, then the package beside the page.
-    const source = sourceFilesOf(agentsRoot, specFileNameOf(agentId), pkg);
+    // The source and the files it grants, then the package beside the source.
+    const source = sourceFilesOf(agentsRoot, sourceFileNameOf(agentId), pkg);
     if ('problem' in source) {
       problems.push(`${agentId}: ${source.problem}`);
       continue;
@@ -223,7 +223,7 @@ export async function registryGet(
   for (const { picked, pkg } of packages) {
     const agentId = pkg.manifest.name;
     ids.push(agentId);
-    write(`${agentId} ${picked.version}  ${specFileNameOf(agentId)}\n`);
+    write(`${agentId} ${picked.version}  ${sourceFileNameOf(agentId)}\n`);
     if (picked.deprecated !== undefined) {
       write(`warning: ${agentId} is deprecated: ${picked.deprecated}\n`);
     }
@@ -251,7 +251,7 @@ export function registerRegistryGet(registry: Command, open: () => Promise<Regis
       'a registry package by name or name@version, or every package under a folder: examples/, examples/@0.4.0',
     )
     .description(
-      'bring a registry package, or a folder of them, into this workspace as source: the page, the package, the granted files',
+      'bring a registry package, or a folder of them, into this workspace as source: the source file, the package, the granted files',
     )
     .action(async (argument: string) => {
       try {

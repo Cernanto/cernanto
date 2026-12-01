@@ -12,8 +12,8 @@ import type { CompileClient } from './upload.js';
 
 // The plane as the deploy tests see it: a compile submits, its narration
 // is read off the document the fixture scripts (the steps so far, then
-// done on a schedule), the harness streams deliver what the fixture
-// scripts, the store keeps what was put, and a landing answers the row
+// done on a schedule), the coding assistants' streams deliver what the fixture
+// scripts, the store keeps what was put, and a landing answers the entry
 // of the uploaded package by its manifest.
 
 export function responseOf(overrides?: Partial<PlaneCompileResponse>): PlaneCompileResponse {
@@ -24,11 +24,11 @@ export function responseOf(overrides?: Partial<PlaneCompileResponse>): PlaneComp
     agents: [
       { agentId: 'ops/greeter', status: 'compiled', attempts: 1, triageCount: 0, costUsd: 0.5 },
     ],
-    rows: [
+    entries: [
       {
         agentId: 'ops/greeter',
-        artifact: 'sha256:abc',
-        handlers: ['greet'],
+        digest: 'sha256:abc',
+        functions: ['greet'],
         uses: [],
       },
     ],
@@ -75,7 +75,7 @@ export function fakeCompileClient(script: {
   callId: string;
   /** The narration the document holds: every read answers all of it. */
   steps?: CompileStepRecord[];
-  /** The harness streams' records, for the screen's activity lines. */
+  /** The coding assistants' streams' records, for the screen's activity lines. */
   stream?: TraceRecord[];
   /** The read on which the compile reads as ended. */
   doneAfter: number;
@@ -154,7 +154,7 @@ export function fakeCompileClient(script: {
     packageGet: (digest: string) => {
       const bytes = client.store.get(digest);
       return bytes === undefined
-        ? Promise.reject(new Error(`no artifact ${digest}`))
+        ? Promise.reject(new Error(`no package ${digest}`))
         : Promise.resolve(bytes);
     },
     landings: [] as { body: { target?: string; targets?: string[]; installed?: boolean } }[],

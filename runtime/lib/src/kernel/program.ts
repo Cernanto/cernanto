@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
 
-// The program of one service generation: its one log, its queue of
+// The program of one service version: its one log, its queue of
 // requests, and the loop that takes them and serves them side by side,
 // each in a lane of the log named by its request. A request a post
 // hands over is this version's once the program takes it, and its take
@@ -19,11 +19,11 @@ import { holdDrain, holdInFlight, isDraining } from './admission.js';
 import { CernantoError, failureForRecord, markSecretFailure } from '../language/errors.js';
 import { ofOtherShape, runUnrecorded, traceCounter } from './execution.js';
 import { processFacts } from './facts.js';
-import { openHandlerRecords, runUnderExecution } from './handler-run.js';
-import { isSecretHandler } from '../language/core.js';
+import { openFunctionRecords, runUnderExecution } from './function-run.js';
+import { isSecretFunction } from '../language/core.js';
 import { callHandle, repeatsAttempt } from './connection.js';
 import { CallLifetime, retireProcess, sleepMs, untilAborted } from './lifetime.js';
-import { PROGRAM_HANDLER } from '../language/program.js';
+import { PROGRAM_FUNCTION } from '../language/program.js';
 import { durableBackend } from './durable-backend.js';
 import { ROOT_LANE, newerHolderOwns } from './journal.js';
 import type { CommandJournal, Journal } from './journal.js';
@@ -33,7 +33,7 @@ import {
   callIdOfRequest,
   destinationOfLog,
   logNameOf,
-  lostImageWords,
+  lostSnapshotWords,
   replacedOutcome,
   replacedWords,
   saysReplaced,
@@ -55,15 +55,22 @@ import type { CallMessage } from './call-server.js';
 import { requestIdFor } from './log.js';
 import type { RequestSent } from './log.js';
 import { ownEntryKey } from './copy-entry.js';
-import { recordedImage } from './image.js';
+import { recordedSnapshot } from './snapshot.js';
 import { sleepMs as pauseMs } from './lifetime.js';
 import { callerAgentOf, parentCallOf } from './envelope.js';
 import type { CallEnvelope } from './envelope.js';
 import { ackFrom, ackOf, answerInPlace, refusalOf, shapeOfTake, takeOrForward } from './serve.js';
-import { failureRecord, processLeaves, backoffMs, ServedUnit, callParentField } from './units.js';
+import {
+  failureRecord,
+  processLeaves,
+  backoffMs,
+  ServedUnit,
+  callParentField,
+  writableOutcome,
+} from './units.js';
 import type { PostedCall } from './units.js';
 import type { CallContext } from './execution.js';
-import type { HandlerFn } from '../language/handler-types.js';
+import type { AgentFunction } from '../language/function-types.js';
 import { kernelSay } from '../traces/observe.js';
 
 /** How many calls a service serves side by side at most: a large
@@ -109,7 +116,7 @@ interface Serving {
 
 export class ProgramUnit {
   readonly unit: ServedUnit;
-  readonly handlers: Record<string, HandlerFn>;
+  readonly functions: Record<string, AgentFunction>;
   journal: Journal | undefined;
   /** The requests the program has not taken yet. */
   private readonly queue: Queued[] = [];
@@ -134,9 +141,9 @@ export class ProgramUnit {
   private answering = 0;
   private readonly roomWaiters: (() => void)[] = [];
 
-  constructor(unit: ServedUnit, handlers: Record<string, HandlerFn>) {
+  constructor(unit: ServedUnit, functions: Record<string, AgentFunction>) {
     this.unit = unit;
-    this.handlers = handlers;
+    this.functions = functions;
   }
 
   /** Ends a call this program holds, asked from outside by the call's
@@ -152,7 +159,7 @@ export class ProgramUnit {
     for (const [request, serving] of [...this.inHand]) {
       if (callIdOfRequest(request) !== callId || !serving.running()) continue;
       this.unit.cancelled.add(request);
-      serving.end(cancelledError(request, this.unit.service, serving.ack.handler));
+      serving.end(cancelledError(request, this.unit.service, serving.ack.function));
       reached = true;
     }
     return reached;
@@ -241,13 +248,13 @@ export class ProgramUnit {
       posted.giveBack(500);
       return;
     }
-    // New work alone is held to the contract this generation serves: a
-    // request a log knows is answered from it whatever the handler is
+    // New work alone is held to the contract this version serves: a
+    // request a log knows is answered from it whatever the function is
     // here now.
     const words =
-      envelope.handler === PROGRAM_HANDLER
-        ? `agent "${this.unit.agentId}" has no handler "${envelope.handler}"`
-        : refusalOf(this.unit.agentId, this.handlers, envelope);
+      envelope.function === PROGRAM_FUNCTION
+        ? `agent "${this.unit.agentId}" has no function "${envelope.function}"`
+        : refusalOf(this.unit.agentId, this.functions, envelope);
     if (words !== undefined) {
       posted.refuse({ kind: 'contract-violation', message: words });
       return;
@@ -319,8 +326,15 @@ export class ProgramUnit {
         return 'answered';
       case 'taken': {
         const outcome: Outcome = { error: replacedOutcome(this.unit.service, known.ack.request) };
-        await answerInPlace(this.unit, dead, known.ack, outcome);
-        posted.confirm({ outcome });
+        // The post is told what the log holds once the write is over,
+        // and nothing before it: a caller told that the version is
+        // replaced asks anew under another request, so the word stands
+        // in the log first. Where it could not be written (the copy the
+        // log is of took it back), the post is given back, and the
+        // request is answered by whoever holds the log.
+        const written = await answerInPlace(this.unit, dead, known.ack, outcome);
+        if (written === undefined) posted.giveBack(1000);
+        else posted.confirm({ outcome: written });
         return 'answered';
       }
       case 'pointer':
@@ -446,7 +460,7 @@ export class ProgramUnit {
     });
   }
 
-  /** Runs the program for the generation's life: replaying the takes
+  /** Runs the program for the version's life: replaying the takes
    * its log holds, then serving the live ones. The loop holds the
    * drain: a draining process finishes the calls in flight before the
    * process exits. */
@@ -461,22 +475,22 @@ export class ProgramUnit {
       this.journal = journal;
       journal.onAnsweredInHistory = (entry) => this.answeredInHistory(entry);
       journal.onOpenCommandPastAnswer = (entry) => this.openCommandPastAnswer(entry);
-      // A log whose newest mark names an image the record no longer
+      // A log whose newest mark names a snapshot the record no longer
       // names (the record made anew after the copy was gone) is
       // continued by nothing below the mark: the program begins anew
       // over what stands past it, and says so, since the memory that
-      // was in the image is gone.
+      // was in the snapshot is gone.
       const done = journal.entries.find((entry) => entry.type === 'checkpoint done');
       if (
         done?.type === 'checkpoint done' &&
-        done.data.image !== undefined &&
+        done.data.snapshot !== undefined &&
         journal.state.mark !== undefined &&
-        (await recordedImage().catch(() => undefined)) === undefined
+        (await recordedSnapshot().catch(() => undefined)) === undefined
       ) {
         kernelSay(
-          `program ${this.unit.service}: the log is continued by the image ${done.data.image} and the record names no image, so the program begins anew over the records past the mark\n`,
+          `program ${this.unit.service}: the log is continued by the snapshot ${done.data.snapshot} and the record names no snapshot, so the program begins anew over the records past the mark\n`,
         );
-        // The memory that was in the image is gone: every request the
+        // The memory that was in the snapshot is gone: every request the
         // log holds taken and not answered ran over it, and is answered
         // in words; the records past the mark are kept and replayed by
         // nothing, the program's memory starting empty.
@@ -488,14 +502,14 @@ export class ProgramUnit {
             outcome: {
               error: {
                 kind: 'terminal',
-                message: lostImageWords(this.unit.service, ack.handler, ack.request),
+                message: lostSnapshotWords(this.unit.service, ack.function, ack.request),
               },
             },
             ...(ack.replyTo === undefined ? {} : { replyTo: ack.replyTo }),
             at: Date.now(),
           };
           kernelSay(
-            `${this.unit.service}/${ack.handler} ${callIdOfRequest(ack.request)}: ${lostImageWords(this.unit.service, ack.handler, ack.request)}\n`,
+            `${this.unit.service}/${ack.function} ${callIdOfRequest(ack.request)}: ${lostSnapshotWords(this.unit.service, ack.function, ack.request)}\n`,
           );
           await journal.answer(response);
           stateOver(this.unit, journal.log, ack, response.outcome);
@@ -536,7 +550,7 @@ export class ProgramUnit {
     const outcome = entry.data.outcome;
     if (!('error' in outcome)) return false;
     if (outcome.error.cancelled === true) {
-      serving.end(cancelledError(request, this.unit.service, serving.ack.handler));
+      serving.end(cancelledError(request, this.unit.service, serving.ack.function));
       return true;
     }
     // The drain's ending is known by the record's own mark.
@@ -565,7 +579,7 @@ export class ProgramUnit {
     serving.end(
       new CernantoError({
         kind: 'terminal',
-        message: `the call ${callIdOfRequest(entry.data.request)} of ${this.unit.service}/${serving.ack.handler} ended in the life that answered it: the record is its answer`,
+        message: `the call ${callIdOfRequest(entry.data.request)} of ${this.unit.service}/${serving.ack.function} ended in the life that answered it: the record is its answer`,
       }),
     );
     return true;
@@ -635,8 +649,16 @@ export class ProgramUnit {
       } catch (error) {
         await owner.close().catch(() => undefined);
         if (processLeaves()) return;
+        // A replay that diverged cannot rebuild the program's memory in
+        // this heap, and a process that stayed up after it would serve
+        // nothing while it reads as alive. The process retires, and
+        // whoever runs it starts it again, its replay from the top in a
+        // fresh heap.
         if (scope.diverged !== undefined) {
-          kernelSay(`program ${this.unit.service} stopped: ${scope.diverged.message}\n`);
+          kernelSay(
+            `program ${this.unit.service} stopped: ${scope.diverged.message}; the process retires, and its replay starts afresh\n`,
+          );
+          retireProcess(`the program of ${this.unit.service} stopped: ${scope.diverged.message}`);
           return;
         }
         const fenced = error instanceof CernantoError && error.details?.['fenced'] === true;
@@ -644,10 +666,10 @@ export class ProgramUnit {
         // A log that holds a body of another recording shape cannot
         // rebuild the program's memory under this runtime, at this start
         // or at the next: the process retires in the body's words, and
-        // the agent's next generation starts on a log of its own.
+        // the agent's next version starts on a log of its own.
         if (ofOtherShape(error)) {
           kernelSay(
-            `program ${this.unit.service} cannot replay its log: ${failureForRecord(error).error}; the process retires, and the agent comes back with its next generation, on a log of its own\n`,
+            `program ${this.unit.service} cannot replay its log: ${failureForRecord(error).error}; the process retires, and the agent comes back with its next version, on a log of its own\n`,
           );
           retireProcess(
             `the program of ${this.unit.service} cannot replay its log: ${failureForRecord(error).error}`,
@@ -754,7 +776,7 @@ export class ProgramUnit {
         // ends on its own signal, and the catch reads the mark.
         this.replaced.add(request);
         kernelSay(
-          `${this.unit.service}/${entry.ack.handler} ${callIdOfRequest(request)}: ended at the drain as replaced; the caller asks the newer version\n`,
+          `${this.unit.service}/${entry.ack.function} ${callIdOfRequest(request)}: ended at the drain as replaced; the caller asks the newer version\n`,
         );
         entry.end(
           new CernantoError({
@@ -789,7 +811,7 @@ export class ProgramUnit {
         parent: 'handed',
         ordinal: 0,
         to,
-        handler: ack.handler,
+        function: ack.function,
         args,
         ...(ack.caller === undefined ? {} : { caller: ack.caller }),
         at: Date.now(),
@@ -800,9 +822,11 @@ export class ProgramUnit {
         if (endOfPost(posted, sent, false) !== undefined) return;
         await pauseMs(Math.min(pauseAfter(posted), 2000));
       }
+      // Given up in words: the call leaves with this copy.
+      throw new Error('no copy took it in sixty asks, and it leaves with this copy');
     } catch (error) {
       kernelSay(
-        `${this.unit.service}/${ack.handler} ${callId}: the call nobody waits for could not be handed on: ${failureForRecord(error).error}\n`,
+        `${this.unit.service}/${ack.function} ${callId}: the call nobody waits for could not be handed on: ${failureForRecord(error).error}\n`,
       );
     }
   }
@@ -849,14 +873,14 @@ export class ProgramUnit {
     const lane = scope.lane(request);
     const journal = this.journal;
     if (journal === undefined) return;
-    const fn = this.handlers[ack.handler];
-    const secret = isSecretHandler(fn);
+    const fn = this.functions[ack.function];
+    const secret = isSecretFunction(fn);
     let outcome: Outcome | undefined;
     if (fn === undefined) {
       outcome = {
         error: {
           kind: 'contract-violation',
-          message: `agent "${this.unit.agentId}" has no handler "${ack.handler}"`,
+          message: `agent "${this.unit.agentId}" has no function "${ack.function}"`,
         },
       };
     }
@@ -880,13 +904,13 @@ export class ProgramUnit {
       };
       this.inHand.set(request, serving);
       try {
-        // A secret handler's run (the contract's mark) is dark: the
+        // A secret function's run (the contract's mark) is dark: the
         // calls it makes inside carry its secrets, so they leave no
         // record either.
-        const body = !isSecretHandler(fn)
-          ? this.runTask(lane, fn as HandlerFn, ack, args, lifetime, replayedTake, run)
+        const body = !isSecretFunction(fn)
+          ? this.runTask(lane, fn as AgentFunction, ack, args, lifetime, replayedTake, run)
           : runUnrecorded(() =>
-              this.runTask(lane, fn as HandlerFn, ack, args, lifetime, replayedTake, run),
+              this.runTask(lane, fn as AgentFunction, ack, args, lifetime, replayedTake, run),
             );
         const output = await body.finally(() => {
           running = false;
@@ -907,7 +931,7 @@ export class ProgramUnit {
           outcome = recorded;
         } else if (this.unit.cancelled.has(request)) {
           this.unit.cancelled.delete(request);
-          outcome = { error: cancelledOutcome(request, this.unit.service, ack.handler) };
+          outcome = { error: cancelledOutcome(request, this.unit.service, ack.function) };
         } else if (this.replaced.has(request)) {
           // The drain ended the call: answered so, and the caller asks
           // the newer version.
@@ -924,7 +948,7 @@ export class ProgramUnit {
           // request, and the caller keeps waiting on its reply.
           const wait = backoffMs(attempt);
           kernelSay(
-            `${this.unit.service}/${ack.handler} ${callIdOfRequest(request)} attempt ${String(attempt)} failed: ${failureForRecord(error).error}; asking again in ${String(wait)}ms\n`,
+            `${this.unit.service}/${ack.function} ${callIdOfRequest(request)} attempt ${String(attempt)} failed: ${failureForRecord(error).error}; asking again in ${String(wait)}ms\n`,
           );
           this.out(request, serving);
           await sleepMs(wait, signal).catch(() => undefined);
@@ -943,7 +967,12 @@ export class ProgramUnit {
     const recording = holdInFlight();
     this.answering += 1;
     try {
-      await this.recordAnswer(scope, lane, ack, outcome);
+      await this.recordAnswer(
+        scope,
+        lane,
+        ack,
+        writableOutcome(outcome, `${this.unit.service}/${ack.function}`),
+      );
     } finally {
       this.answering -= 1;
       recording();
@@ -997,18 +1026,14 @@ export class ProgramUnit {
    * the program's log in the call's lane. */
   private async runTask(
     journal: CommandJournal,
-    fn: HandlerFn,
+    fn: AgentFunction,
     ack: RequestAck,
     args: unknown,
     owner: CallLifetime,
     replayedTake: boolean,
     run: { storyId: string; runOf: () => string },
   ): Promise<unknown> {
-    const callId = callHandle(
-      this.unit.service,
-      callIdOfRequest(ack.request),
-      this.unit.generation,
-    );
+    const callId = callHandle(this.unit.service, callIdOfRequest(ack.request), this.unit.version);
     const callerAgentId = callerAgentOf(ack);
     const callerCallId = parentCallOf(ack);
     const parentStoryId = ack.caller?.story;
@@ -1027,16 +1052,23 @@ export class ProgramUnit {
       ...(ack.caller?.charge === undefined ? {} : { charge: ack.caller.charge }),
       shape: shapeOfTake(ack),
     };
-    const backend = durableBackend({ journal, context, signal: owner.signal });
-    // A secret handler's run (the contract's mark) writes no record of
+    const backend = durableBackend({
+      journal,
+      context,
+      signal: owner.signal,
+      end: (error) => {
+        owner.abandon(error instanceof Error ? error : new Error(String(error)));
+      },
+    });
+    // A secret function's run (the contract's mark) writes no record of
     // its own: the traces carry neither its input nor its output.
-    const secret = isSecretHandler(fn);
+    const secret = isSecretFunction(fn);
     const trace = traceCounter();
-    const records = openHandlerRecords(
+    const records = openFunctionRecords(
       {
         agentId: this.unit.agentId,
         callId,
-        handler: ack.handler,
+        function: ack.function,
         input: args,
         credentials: ack.credentials,
         parentCallId: callerCallId,
@@ -1080,18 +1112,18 @@ function aborted(signal: AbortSignal): boolean {
 }
 
 /** The error a cancelled call ends with. */
-function cancelledError(request: string, service: string, handler: string): CernantoError {
+function cancelledError(request: string, service: string, functionName: string): CernantoError {
   return new CernantoError({
     kind: 'terminal',
-    message: `the call ${callIdOfRequest(request)} of ${service}/${handler} was cancelled`,
+    message: `the call ${callIdOfRequest(request)} of ${service}/${functionName} was cancelled`,
   });
 }
 
 /** The cancelled outcome as the record carries it. */
-function cancelledOutcome(request: string, service: string, handler: string): RecordedError {
+function cancelledOutcome(request: string, service: string, functionName: string): RecordedError {
   return {
     kind: 'terminal',
-    message: `the call ${callIdOfRequest(request)} of ${service}/${handler} was cancelled`,
+    message: `the call ${callIdOfRequest(request)} of ${service}/${functionName} was cancelled`,
     cancelled: true,
   };
 }

@@ -4,12 +4,12 @@ specification.
 Rules for the check:
 
 - Every function described in the specification must have a matching
-  handler signature in the contract.
-- The contract must not introduce extra handlers that are not mentioned in
+  function signature in the contract.
+- The contract must not introduce extra functions that are not mentioned in
   the specification.
-- For each matching handler: parameters must match in type and purpose
+- For each matching function: parameters must match in type and purpose
   (names can differ), and the return value must match. `Promise<T>` and
-  `T` are different types: an asynchronous function is a handler and a
+  `T` are different types: an asynchronous function is one other agents call and a
   synchronous one a helper, and a caller awaits the one and not the
   other, so a change between them is a mismatch. Extra or
   missing parameters or return fields are a mismatch.
@@ -17,7 +17,7 @@ Rules for the check:
   signature are ignored. Focus on the public contract: what inputs are
   accepted, what outputs are returned, and what the documentation
   promises.
-- The contract's documentation is part of it: a consumer's coder reads a
+- The contract's documentation is part of it: a consumer's coding assistant reads a
   function's description, the meaning of its parameters and its stated
   refusals as the promise. A function whose documented behaviour the
   specification now contradicts, or a documented promise the

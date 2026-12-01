@@ -5,7 +5,7 @@
 // written at materialize from the documents the package carries
 // (`openapi/`, `mcp/`): one function per operation or tool over
 // runtime-lib's lane wires, the call-through and the auth ladders
-// beside them. The types the coder saw are the compiler's twins and are
+// beside them. The types the coding assistant saw are the compiler's twins and are
 // erased here; the names are the document's own by one naming rule, so
 // the twins and this glue agree without the type engine. An mcp grant
 // names a remote server by its url or a local one by its command; a
@@ -50,8 +50,12 @@ export function mcpModuleName(url: string): string {
   return cleanLabel(host, 'server');
 }
 
-/** The module name an openapi grant derives from its url and document. */
-export function openApiModuleName(specUrl: string, document: unknown): string {
+/** The module name an openapi grant derives from its url and document:
+ * by the first server of the document's own list, else by the
+ * document's url. A package's code imports the module by this name, so
+ * the name rests on what named it when the package was compiled, and a
+ * server a path names moves no module's name. */
+export function openApiModuleName(documentUrl: string, document: unknown): string {
   let hostname: string | undefined;
   if (isRecord(document)) {
     const first = listOf(document['servers'])[0];
@@ -59,7 +63,7 @@ export function openApiModuleName(specUrl: string, document: unknown): string {
       hostname = URL.parse(first['url'])?.hostname;
     }
   }
-  hostname ??= URL.parse(specUrl)?.hostname;
+  hostname ??= URL.parse(documentUrl)?.hostname;
   if (hostname === undefined) return 'api';
   const host = hostname.startsWith('api.')
     ? hostname.slice(4)
@@ -172,6 +176,30 @@ function walkOperations(document: Json, paths: Json): WalkedOperation[] {
     }
   }
   return walked;
+}
+
+/** The one server a document's operations are called at: the first of
+ * its own list, and, for a document that names none of its own, the
+ * first server its paths name, the first operation's in walk order that
+ * names one, its own list before its path item's. One document is one
+ * server and one account, so no operation carries the account's
+ * credential to another host. */
+function documentServerOf(document: Json): Json | undefined {
+  // A list names a server by its first entry, when that entry carries a
+  // url; one that carries none names nothing, and the next list is read.
+  const named = (servers: unknown): Json | undefined => {
+    const first = listOf(servers)[0];
+    return isRecord(first) && typeof first['url'] === 'string' ? first : undefined;
+  };
+  const own = named(document['servers']);
+  if (own !== undefined) return own;
+  const paths = document['paths'];
+  if (!isRecord(paths)) return undefined;
+  for (const walked of walkOperations(document, paths)) {
+    const first = named(walked.operation['servers']) ?? named(walked.pathItem['servers']);
+    if (first !== undefined) return first;
+  }
+  return undefined;
 }
 
 interface BindingParameter {
@@ -303,8 +331,11 @@ function wireSecurity(security: Security): Record<string, unknown> {
   };
 }
 
-function baseUrlOf(specUrl: string, document: Json): string {
-  const first = listOf(document['servers'])[0];
+/** The url a document's operations are called under: its one server,
+ * the variables at their defaults, resolved against the document's
+ * url; the document's own origin when it names no server anywhere. */
+function baseUrlOf(documentUrl: string, document: Json): string {
+  const first = documentServerOf(document);
   if (isRecord(first) && typeof first['url'] === 'string') {
     const variables = isRecord(first['variables']) ? first['variables'] : undefined;
     const filled = first['url'].replace(/\{([^}]+)\}/g, (whole: string, variable: string) => {
@@ -312,10 +343,10 @@ function baseUrlOf(specUrl: string, document: Json): string {
       const fallback = isRecord(declared) ? declared['default'] : undefined;
       return typeof fallback === 'string' ? fallback : whole;
     });
-    const resolved = URL.parse(filled, specUrl);
+    const resolved = URL.parse(filled, documentUrl);
     if (resolved !== null) return resolved.href.replace(/\/$/, '');
   }
-  return originOf(specUrl) ?? '';
+  return originOf(documentUrl) ?? '';
 }
 
 export interface OpenApiLane {
@@ -336,7 +367,7 @@ export interface McpLane {
   /** The schema hash of the listing the package carries, which a local
    * server's own listing is held to at its start; a remote server's
    * lane carries none. */
-  schemaHash?: string | undefined;
+  listingHash?: string | undefined;
 }
 
 /** Whether an mcp grant names a local server: anything that is not a
@@ -459,7 +490,7 @@ export function lanesOf(pkg: ReadPackage): { openapi: OpenApiLane[]; mcp: McpLan
       module,
       server,
       tools: named,
-      schemaHash: mcpSchemaHashOf(
+      listingHash: mcpSchemaHashOf(
         tools.map((tool) => keptMcpToolOf(tool, `the listing ${entry.file}`)),
       ),
     });
@@ -501,27 +532,27 @@ export function openApiFunctionNames(document: Json): string[] {
   });
 }
 
-/** The safe as a lane module reaches it. */
-export interface LaneSafe {
-  /** The file of the custody agent's stub under `agents/`, named for
+/** The auth agent as a lane module reaches it. */
+export interface LaneAuth {
+  /** The file of the auth agent's stub under `agents/`, named for
    * the agent the deployer's seam names. */
   stub: string;
-  /** What the safe's contract declares, each function's parameter
+  /** What the auth agent's contract declares, each function's parameter
    * names in order: the stub beside the module is written from the
    * same list. Absent where the contract is not known, and the stub
    * then takes the record as it is. */
   declared?: WireParameters | undefined;
-  /** Whether the safe the plane serves takes the word that an account
+  /** Whether the auth agent the plane serves takes the word that an account
    * was accepted, which the module then hands in with the rest. */
   accepts?: boolean | undefined;
 }
 
 /** The openapi module of one grant: the grant's constants and one
  * function per operation over the runtime's call-through, secured
- * operations through the runtime's secret ladder with the safe's
+ * operations through the runtime's secret ladder with the auth agent's
  * functions handed in by name and shaped by the runtime into the
- * custody the ladder takes. */
-export function openApiModuleSource(lane: OpenApiLane, safe: LaneSafe): string {
+ * members the ladder takes. */
+export function openApiModuleSource(lane: OpenApiLane, authAgent: LaneAuth): string {
   const { document, url, module, onboarding } = lane;
   const paths = document['paths'];
   if (!isRecord(paths)) throw new Error(`the openapi document at ${url} declares no paths`);
@@ -549,8 +580,8 @@ export function openApiModuleSource(lane: OpenApiLane, safe: LaneSafe): string {
   const scopes = [...new Set(operations.flatMap((entry) => entry.security?.scopes ?? []))].sort(
     (a, b) => a.localeCompare(b),
   );
-  const custodyNames = [
-    ...(safe.accepts === true ? ['accepted'] : []),
+  const authNames = [
+    ...(authAgent.accepts === true ? ['accepted'] : []),
     ...(oauth2 === undefined ? ['login'] : ['authorize', 'login', 'pin', 'saveState', 'state']),
   ];
   // The operations' names are the document's: what the module imports
@@ -559,18 +590,18 @@ export function openApiModuleSource(lane: OpenApiLane, safe: LaneSafe): string {
   const callThrough = local('callThroughOpenApi');
   const securedCall = local('securedOpenApiCall');
   const secured = local('SECURED');
-  const custody = local('CUSTODY');
+  const auth = local('AUTH');
   const lines = [`// Generated by the platform from ${url}. Do not edit.`];
   if (moduleSecurity === undefined) {
     lines.push(
       `import { ${imported('callThroughOpenApi', callThrough)}, ${imported('securedOpenApiCall', securedCall)} } from '@cernanto/runtime-lib/openapi';`,
     );
   } else {
-    const custodyOf = local('openApiCustodyOf');
-    const members = custodyNames.map((name) => ({ name, own: local(name) }));
+    const authOf = local('openApiAuthAgentOf');
+    const members = authNames.map((name) => ({ name, own: local(name) }));
     lines.push(
-      `import { ${imported('callThroughOpenApi', callThrough)}, ${imported('openApiCustodyOf', custodyOf)}, ${imported('securedOpenApiCall', securedCall)} } from '@cernanto/runtime-lib/openapi';`,
-      `import { ${members.map((entry) => imported(entry.name, entry.own)).join(', ')} } from '../agents/${safe.stub}.js';`,
+      `import { ${imported('callThroughOpenApi', callThrough)}, ${imported('openApiAuthAgentOf', authOf)}, ${imported('securedOpenApiCall', securedCall)} } from '@cernanto/runtime-lib/openapi';`,
+      `import { ${members.map((entry) => imported(entry.name, entry.own)).join(', ')} } from '../agents/${authAgent.stub}.js';`,
       '',
       `const ${secured} = ${JSON.stringify({
         module,
@@ -578,7 +609,7 @@ export function openApiModuleSource(lane: OpenApiLane, safe: LaneSafe): string {
         ...(onboarding === undefined ? {} : { onboarding }),
         ...(oauth2 === undefined ? {} : { oauth2: { ...oauth2, scopes } }),
       })};`,
-      `const ${custody} = ${custodyOf}({ ${members.map((entry) => safeMember(entry.name, entry.own, safe.declared)).join(', ')} });`,
+      `const ${auth} = ${authOf}({ ${members.map((entry) => authMember(entry.name, entry.own, authAgent.declared)).join(', ')} });`,
     );
   }
   lines.push('');
@@ -589,7 +620,7 @@ export function openApiModuleSource(lane: OpenApiLane, safe: LaneSafe): string {
       ...(entry.security === undefined
         ? exportedFunction(fn, local, 'args', [`  return await ${callThrough}(${literal}, args);`])
         : exportedFunction(fn, local, 'args, account', [
-            `  return await ${securedCall}(${secured}, ${custody}, ${literal}, args, account);`,
+            `  return await ${securedCall}(${secured}, ${auth}, ${literal}, args, account);`,
           ])),
       '',
     );
@@ -603,15 +634,15 @@ function member(name: string, local: string): string {
   return name === local ? name : `${name}: ${local}`;
 }
 
-/** One member of the safe by name, which the runtime's shaping calls
+/** One member of the auth agent by name, which the runtime's shaping calls
  * with one record keyed by the contract's parameter names: the function
- * of the custody agent's stub, handed each of its parameters the
+ * of the auth agent's stub, handed each of its parameters the
  * record's field of its name, in the order the contract declares them.
  * So the one call by position is written from the list the stub beside
  * it is written from. A function of one parameter, and one whose
  * contract is not known, is handed what it is given as it is, as its
  * stub sends it. */
-function safeMember(name: string, local: string, declared: WireParameters | undefined): string {
+function authMember(name: string, local: string, declared: WireParameters | undefined): string {
   const known = declared?.[name];
   const rest = known?.rest === true;
   if (known === undefined || (known.parameters.length <= 1 && !rest)) return member(name, local);
@@ -644,11 +675,11 @@ function mcpToolsOf(lane: McpLane): { name: string; fn: string }[] {
 }
 
 /** The mcp module of one grant: the grant's constants and a function
- * per tool over the runtime's ladder; a remote server's has the safe's
- * functions handed in by name through the custody agent's stub and
- * shaped by the runtime into the custody the ladder takes, a local
+ * per tool over the runtime's ladder; a remote server's has the auth agent's
+ * functions handed in by name through the auth agent's stub and
+ * shaped by the runtime into the members the ladder takes, a local
  * server's needs none. */
-export function mcpModuleSource(lane: McpLane, safe: LaneSafe): string {
+export function mcpModuleSource(lane: McpLane, authAgent: LaneAuth): string {
   if (isLocalMcpServer(lane.server)) return localMcpModuleSource(lane);
   const parsed = URL.parse(lane.server);
   const tools = mcpToolsOf(lane);
@@ -656,9 +687,9 @@ export function mcpModuleSource(lane: McpLane, safe: LaneSafe): string {
   // holds for itself goes under names none of them takes.
   const local = localsOf([...tools.map((tool) => tool.fn), 'args', 'account']);
   const callThrough = local('mcpCallThrough');
-  const custodyOf = local('mcpCustodyOf');
+  const authOf = local('mcpAuthAgentOf');
   const members = [
-    ...(safe.accepts === true ? ['accepted'] : []),
+    ...(authAgent.accepts === true ? ['accepted'] : []),
     'authorize',
     'login',
     'pin',
@@ -666,20 +697,20 @@ export function mcpModuleSource(lane: McpLane, safe: LaneSafe): string {
     'store',
   ].map((name) => ({ name, own: local(name) }));
   const laneConstant = local('LANE');
-  const custody = local('CUSTODY');
+  const auth = local('AUTH');
   const lines = [
     `// Generated by the platform from ${lane.server}. Do not edit.`,
-    `import { ${imported('mcpCallThrough', callThrough)}, ${imported('mcpCustodyOf', custodyOf)} } from '@cernanto/runtime-lib/mcp';`,
-    `import { ${members.map((entry) => imported(entry.name, entry.own)).join(', ')} } from '../agents/${safe.stub}.js';`,
+    `import { ${imported('mcpCallThrough', callThrough)}, ${imported('mcpAuthAgentOf', authOf)} } from '@cernanto/runtime-lib/mcp';`,
+    `import { ${members.map((entry) => imported(entry.name, entry.own)).join(', ')} } from '../agents/${authAgent.stub}.js';`,
     '',
     `const ${laneConstant} = ${JSON.stringify({ server: lane.server, module: lane.module, host: parsed?.host ?? '' })};`,
-    `const ${custody} = ${custodyOf}({ ${members.map((entry) => safeMember(entry.name, entry.own, safe.declared)).join(', ')} });`,
+    `const ${auth} = ${authOf}({ ${members.map((entry) => authMember(entry.name, entry.own, authAgent.declared)).join(', ')} });`,
     '',
   ];
   for (const tool of tools) {
     lines.push(
       ...exportedFunction(tool.fn, local, 'args, account', [
-        `  return await ${callThrough}(${laneConstant}, ${custody}, ${JSON.stringify(tool.name)}, args, account);`,
+        `  return await ${callThrough}(${laneConstant}, ${auth}, ${JSON.stringify(tool.name)}, args, account);`,
       ]),
       '',
     );
@@ -704,7 +735,7 @@ function localMcpModuleSource(lane: McpLane): string {
     `const ${laneConstant} = ${JSON.stringify({
       command: lane.server,
       module: lane.module,
-      ...(lane.schemaHash === undefined ? {} : { schemaHash: lane.schemaHash }),
+      ...(lane.listingHash === undefined ? {} : { listingHash: lane.listingHash }),
     })};`,
     '',
   ];
@@ -768,29 +799,142 @@ export function openApiServerLanesOf(pkg: ReadPackage): OpenApiServerLane[] {
   return lanes;
 }
 
+/** The words no function of the language is declared under, as the
+ * compiler's lanes module lists them. */
+const RESERVED_WORDS = new Set([
+  'arguments',
+  'await',
+  'break',
+  'case',
+  'catch',
+  'class',
+  'const',
+  'continue',
+  'debugger',
+  'default',
+  'delete',
+  'do',
+  'else',
+  'enum',
+  'eval',
+  'export',
+  'extends',
+  'false',
+  'finally',
+  'for',
+  'function',
+  'if',
+  'implements',
+  'import',
+  'in',
+  'instanceof',
+  'interface',
+  'let',
+  'new',
+  'null',
+  'package',
+  'private',
+  'protected',
+  'public',
+  'return',
+  'static',
+  'super',
+  'switch',
+  'this',
+  'throw',
+  'true',
+  'try',
+  'typeof',
+  'var',
+  'void',
+  'while',
+  'with',
+  'yield',
+]);
+
+/** The function an agent exports for an operation it implements: the
+ * operation's identifier, which is not always its operationId as the
+ * document writes it (`get-order`, `get_order` and `GetOrder` are all
+ * `getOrder`), with `op` before it, its first letter upper-cased, where
+ * the identifier is a word no function is declared under (`delete` is
+ * `opDelete`). */
+export function servedFunctionName(operationId: string, method: string, path: string): string {
+  const identifier = operationIdentifier(operationId, method, path);
+  return RESERVED_WORDS.has(identifier) ? `op${upperFirst(identifier)}` : identifier;
+}
+
+/** Each operation an implemented document serves, by its id as the
+ * document writes it, with the function the agent exports for it, in
+ * document order. An operation with no id is none: a served operation
+ * is addressed by its id. */
+export function servedFunctions(document: Json): [operationId: string, name: string][] {
+  const paths = document['paths'];
+  if (!isRecord(paths)) return [];
+  return walkOperations(document, paths).flatMap((entry) => {
+    const operationId = entry.operation['operationId'];
+    return typeof operationId === 'string'
+      ? [
+          [operationId, servedFunctionName(operationId, entry.method, entry.path)] as [
+            string,
+            string,
+          ],
+        ]
+      : [];
+  });
+}
+
 /** The server module of an implemented document: the document itself
  * and `createHandler`, which binds the server lane to the agent's own
  * operations (imported from the agent's module beside it) and to a
  * call of the agent's own function for an operation that answers a
  * value, so a served request is a call like any other, its credentials
- * named for the call's records to leave out. */
+ * named for the call's records to leave out. The lane names an
+ * operation by its id and the agent exports a function, whose name the
+ * id is not always: the module holds the one name of each, and hands
+ * the lane the agent's functions by their operations' ids. An agent
+ * that exports a function under the id as the document writes it is
+ * served by that one, whatever name the id folds to: a package keeps
+ * the functions it was compiled with. */
 export function openApiServerModuleSource(lane: OpenApiServerLane): string {
   const literal = JSON.stringify(lane.document);
   return [
     `// Generated by the platform from ${lane.target}. Do not edit.`,
-    "import { createOpenApiHandler, invokeOperation } from '@cernanto/runtime-lib/openapi-server';",
+    "import { createOpenApiHandler, callOperation } from '@cernanto/runtime-lib/openapi-server';",
     "import { agentId } from '../os.js';",
     '',
     `export const document = ${literal};`,
     '',
     "const own = '../index.js';",
+    `const functions = new Map(${JSON.stringify(servedFunctions(lane.document))});`,
+    '',
+    'const served = async () => {',
+    '  const exported = await import(own);',
+    '  return new Map(',
+    '    [...functions].map(([operationId, name]) => [',
+    '      operationId,',
+    "      typeof exported[operationId] === 'function' ? operationId : name,",
+    '    ]),',
+    '  );',
+    '};',
     '',
     'export function createHandler(options) {',
     '  return createOpenApiHandler({',
     '    document,',
-    '    operations: () => import(own),',
+    '    operations: async () => {',
+    '      const exported = await import(own);',
+    '      return Object.fromEntries(',
+    '        [...(await served())].map(([operationId, name]) => [operationId, exported[name]]),',
+    '      );',
+    '    },',
     '    call: async (operationId, args, credentials) =>',
-    '      (await invokeOperation(agentId(), operationId, args, credentials ?? [])).result,',
+    '      (',
+    '        await callOperation(',
+    '          agentId(),',
+    '          (await served()).get(operationId) ?? operationId,',
+    '          args,',
+    '          credentials ?? [],',
+    '        )',
+    '      ).result,',
     '    ...(options !== undefined && options.admit !== undefined ? { admit: options.admit } : {}),',
     '    ...(options !== undefined && options.bodyCap !== undefined ? { bodyCap: options.bodyCap } : {}),',
     '  });',
