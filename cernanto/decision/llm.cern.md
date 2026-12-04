@@ -66,7 +66,9 @@ number or a Date as its text, an object as its readable lines
 indented under the number; each item is one block beginning `N. `,
 and `<the items>` is the blocks joined by newlines. An item that
 holds an attachment is refused in words before any turn, naming the
-item's number: an item is judged by its text.
+item's number: an item is judged by its text. An empty list of items
+runs no turn: a rank answers the empty list, and a filter the empty
+list too, or inconclusive when its minimum is above zero.
 
 THE FIRST TURN reasons in prose, a free-text turn. Its prompt is
 `stage-one/<function>.md` with `<facts>` replaced by `facts.md`,

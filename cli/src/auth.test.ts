@@ -108,6 +108,7 @@ const plane_ = createServer((request, response) => {
         state.asks.push({
           id: 'ask-2',
           kind: 'oauth',
+          namespace: 'default',
           agent: ask.agent,
           name: ask.name,
           provider: ask.provider,
@@ -152,6 +153,7 @@ function fieldsAsk(agent: string, name: string, provider: string, id = 'ask-1'):
   return {
     id,
     kind: 'fields',
+    namespace: 'default',
     agent,
     name,
     provider,

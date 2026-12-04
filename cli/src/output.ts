@@ -63,11 +63,16 @@ export function fail(error: unknown): never {
 
 /** The plane's refusal of an id nothing is deployed as, in the words a
  * person reads; any other failure as it is. */
-export function asNotDeployed(error: unknown, agentId: string): unknown {
+export function asNotDeployed(
+  error: unknown,
+  agentId: string,
+  /** The command that lists what runs, as its caller prints it. */
+  listing = 'cernanto ls',
+): unknown {
   if (!isCernantoError(error) || !error.message.includes(`no agent "${agentId}"`)) return error;
   return new CernantoError({
     kind: 'terminal',
-    message: `nothing is deployed as "${agentId}" (list what runs with: cernanto ls)`,
+    message: `nothing is deployed as "${agentId}" (list what runs with: ${listing})`,
   });
 }
 
@@ -75,14 +80,22 @@ export function asNotDeployed(error: unknown, agentId: string): unknown {
  * names the listing, and a function the agent does not have names the
  * card that lists its functions. Any other refusal keeps the plane's
  * own words. */
-export function asRefusedCall(error: unknown, agentId: string, fn: string): unknown {
-  const words = asNotDeployed(error, agentId);
+export function asRefusedCall(
+  error: unknown,
+  agentId: string,
+  fn: string,
+  /** The command that lists the agent's functions, as its caller prints it. */
+  listed = `cernanto contract ${agentId}`,
+  /** The command that lists what runs, as its caller prints it. */
+  listing = 'cernanto ls',
+): unknown {
+  const words = asNotDeployed(error, agentId, listing);
   if (words !== error || !isCernantoError(error)) return words;
   const missing = `agent "${agentId}" has no function "${fn}"`;
   if (!error.message.startsWith(missing)) return error;
   return new CernantoError({
     kind: 'terminal',
-    message: `${missing} (list its functions with: cernanto contract ${agentId})`,
+    message: `${missing} (list its functions with: ${listed})`,
   });
 }
 

@@ -8,7 +8,14 @@ export { DEFAULT_SEAM, LEASE_MS, processFacts, setProcessFacts } from './kernel/
 export { leftOutOn, planeFit, storeKindOfPlace } from './kernel/fit.js';
 // The seam, what the runtime knows of the platform: what the process
 // package takes of it.
-export { AGENTS_RECORD, HOST_AGENT, HOST_PORT, SEAM } from './kernel/seam.js';
+export {
+  AGENTS_RECORD,
+  DEFAULT_NAMESPACE,
+  HOST_AGENT,
+  HOST_PORT,
+  PLATFORM_NAMESPACE,
+  SEAM,
+} from './kernel/seam.js';
 export type { AgentsRecord, AgentEntry, ReadsOf, SeamFunction, SendsOf } from './kernel/seam.js';
 export {
   copiesOnHost,
@@ -50,4 +57,12 @@ export type { Logs, Records, Store } from './kernel/store.js';
 export { openFilesStore } from './kernel/store/files/index.js';
 export { copyKey } from './kernel/store.js';
 export { logNameOf } from './kernel/log.js';
-export { serviceNameOf } from './language/naming.js';
+export {
+  agentOfWholeId,
+  boundedName,
+  isWholeId,
+  idInAFileName,
+  nameInAFile,
+  serviceNameOf,
+  wholeIdOf,
+} from './language/naming.js';

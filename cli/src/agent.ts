@@ -3,6 +3,7 @@
 import type { Command } from 'commander';
 
 import { resolveAgentSelector } from './deploy/landing.js';
+import { namespaceHeader, pasted } from './namespace.js';
 import { fail } from './output.js';
 import { ServerClient } from './server-client.js';
 
@@ -11,8 +12,8 @@ import { ServerClient } from './server-client.js';
 export function oneAgentWords(given: string[]): string {
   const [first, second] = given;
   return first === 'agent' && second !== undefined
-    ? `delete takes the agent's id alone: cernanto delete ${second}`
-    : `delete takes one agent id, and ${String(given.length)} words were given: cernanto delete <agent-id>`;
+    ? `delete takes the agent's id alone: ${pasted('delete', second, second)}`
+    : `delete takes one agent id, and ${String(given.length)} words were given: ${pasted('delete', '<agent-id>')}`;
 }
 
 // What the operator does to an agent: `delete` removes it from the plane,
@@ -32,6 +33,7 @@ export function registerAgent(program: Command): void {
         if (given.length > 1) throw new Error(oneAgentWords(given));
         agentId = resolveAgentSelector(agentId);
         const outcome = await new ServerClient().agentDelete(agentId, options.force === true);
+        process.stdout.write(namespaceHeader());
         process.stdout.write(`removed ${outcome.removed}\n`);
         if (outcome.consumers.length > 0) {
           process.stdout.write(

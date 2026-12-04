@@ -26,7 +26,7 @@ import { debuglog } from 'node:util';
 import { sleepMs, untilAborted } from './lifetime.js';
 import { CernantoError, markRoadAnswer, retriesAttempt } from '../language/errors.js';
 import { CONTROL_WAIT_MS, formTarget, processFacts } from './facts.js';
-import { serviceNameOf } from '../language/naming.js';
+import { agentOfWholeId, serviceNameOf } from '../language/naming.js';
 import { ownInbox, stableInbox, planeStore, storeClosed } from './connection.js';
 import { wallElapsedMs } from './clock.js';
 import { callServerAddress, ensureCallServer, holdCallServer } from './call-server.js';
@@ -839,13 +839,15 @@ export async function chooseDestination(
       (needed === undefined || wallElapsedMs() - needed >= NEED_RENEW_MS)
     ) {
       needed = wallElapsedMs();
-      await tellController(SEAM.controller.need, agentId).catch((error: unknown) => {
-        debug(
-          '%s: the controller could not be told of the need: %s',
-          agentId,
-          error instanceof Error ? error.message : String(error),
-        );
-      });
+      await tellController(SEAM.controller.need, agentOfWholeId(agentId)).catch(
+        (error: unknown) => {
+          debug(
+            '%s: the controller could not be told of the need: %s',
+            agentId,
+            error instanceof Error ? error.message : String(error),
+          );
+        },
+      );
     }
     await sleepMs(Math.min(100 * 2 ** Math.min(round - 1, 5), ASK_PAUSE_MAX_MS), options.signal);
     if (wallElapsedMs() - looked >= LANE_SEEN_MS) {
@@ -1139,9 +1141,10 @@ export async function postRequest(
         // The copy stands and is not serving this moment (parked,
         // paused, starting): the controller is told, and the resend
         // finds it serving.
-        await tellController(SEAM.controller.need, agentIdOfRecord(record, sent.to.service)).catch(
-          () => undefined,
-        );
+        await tellController(
+          SEAM.controller.need,
+          agentOfWholeId(agentIdOfRecord(record, sent.to.service)),
+        ).catch(() => undefined);
         return { acked: false, live: false, retryInMs: 1000 };
       }
     } else gone = true;
@@ -1805,7 +1808,7 @@ async function needOnFailedPost(agentId: string): Promise<void> {
   const told = needsToldAt.get(agentId);
   if (told !== undefined && now - told < NEED_RENEW_MS) return;
   needsToldAt.set(agentId, now);
-  await tellController(SEAM.controller.need, agentId).catch(() => undefined);
+  await tellController(SEAM.controller.need, agentOfWholeId(agentId)).catch(() => undefined);
 }
 
 /** A wire reply as the caller's error or value. */

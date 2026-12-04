@@ -26,6 +26,7 @@ import {
 import { fail } from './output.js';
 import { fetchPackage, resolveInIndex } from './registry.js';
 import type { RegistryClient, ResolvedPackage } from './registry.js';
+import { pasted } from './namespace.js';
 
 // `cernanto registry get <name | folder/>[@version]`: a package of the
 // registry, or every package under a folder of it, brought into this
@@ -197,7 +198,7 @@ export async function registryGet(
     const kept = foreignPackagePath(agentsRoot, agentId);
     if (existsSync(kept)) {
       problems.push(
-        `${agentId} is kept here as an installed package, at ${shown(kept)}; remove that file, and the agent from the plane with cernanto delete ${agentId}, to take it as source`,
+        `${agentId} is kept here as an installed package, at ${shown(kept)}; remove that file, and the agent from the plane with ${pasted('delete', agentId, agentId)}, to take it as source`,
       );
       continue;
     }
@@ -238,7 +239,7 @@ export async function registryGet(
   write(
     `${String(ids.length)} agent${one ? '' : 's'} taken as source: ${one ? 'it is' : 'they are'} yours in this workspace now, and a later version of the registry no longer lands over ${one ? 'it' : 'them'}\n`,
   );
-  write(`deploy ${one ? 'it' : 'them'} with: cernanto deploy ${again}\n`);
+  write(`deploy ${one ? 'it' : 'them'} with: ${pasted('deploy', again)}\n`);
   return ids;
 }
 

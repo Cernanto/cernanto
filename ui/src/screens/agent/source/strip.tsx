@@ -7,6 +7,7 @@ import { Button } from '../../../components/ui.js';
 import { ViewSwitch } from '../../../components/view-switch.js';
 import { idParts } from '../../../model/agent.js';
 import type { FileView } from '../../../model/view.js';
+import { cliCommand } from '../../../state/namespace.js';
 import { copyText, saveFile } from '../../../state/save.js';
 import { CopyButton } from '../trace/body.js';
 
@@ -29,7 +30,7 @@ export function InstalledWords({
 
 /** The cli's line that deploys an agent from a workspace, to copy. */
 export function DeployLine({ agentId }: { agentId: string }): ReactNode {
-  const line = `cernanto deploy ${agentId}`;
+  const line = cliCommand('deploy', agentId, agentId);
   return (
     <Button
       look="quiet"

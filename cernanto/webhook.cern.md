@@ -15,21 +15,55 @@ functions, `sourceUrl`, `waitForEvent` and `ackEvent`.
 
 ## Whose deliveries
 
+AN AGENT IS TWO VALUES, its namespace and its id as that namespace
+writes it. A platform agent's namespace is `cernanto` and its id begins
+`cernanto/`; whoever names an agent by an id that begins `cernanto/`
+names that platform agent, whatever namespace stands beside the id. A
+namespace left out is `default`. A NAMESPACE IS A NAME OF ONE SEGMENT: lowercase letters
+and digits with single hyphens inside, 63 characters at most
+(`^(?=.{1,63}$)[a-z0-9]+(?:-[a-z0-9]+)*$`). A function handed a
+`namespace` that is not such a name, the empty text and a text with a
+slash among them, refuses it before it reads or makes anything from it,
+with exactly `"<namespace>" is no namespace's name: lowercase letters
+and digits, with single hyphens inside, 63 characters at most`: a name
+of several segments would name another namespace's agent.
+AN AGENT'S WHOLE ID is the one text
+the plane keeps it under: its id when the id begins `cernanto/`, and
+`<its namespace>/<its id>` otherwise. THE NAMESPACE `cernanto` HOLDS THE PLATFORM'S AGENTS ALONE: an id
+handed with it that does not begin `cernanto/` is refused before
+anything is read or made from it, exactly `the namespace cernanto
+holds the platform's agents alone: "<the id>" is none of them`,
+since its whole id would be a platform agent's.
+
 An agent that grants this one receives deliveries under its own id:
-its url is this agent's answer for that id, and what providers post
+its url is this agent's answer for that agent, and what providers post
 there is handed to that agent. `sourceUrl` and `waitForEvent` take
-the agent in `agent`, or take none and mean the caller, the calling
-agent's id as the os module names it; a call that names no agent
+the agent in `agent` and its `namespace`, or take none and mean the
+caller, the calling agent as the os module's `caller` names it, by its
+`namespace` and its `agentId`; a call that names no agent
 while the wire names no caller (a call from the gateway) is refused
 in words. `waitForEvent` serves its caller alone: a wait naming
 another agent than its caller is refused in words, so no agent can
 take another's deliveries. `sourceUrl` answers for any agent named.
+AN AGENT OF A NAMESPACE NAMES NO AGENT: a caller of any namespace but
+`cernanto` is served as itself, and an `agent` it hands to
+`sourceUrl` or to `waitForEvent` is refused whatever text it holds, its
+own id among it, with exactly `leave agent out: an agent is answered
+for itself and names no agent`. An agent named by the operator or by a
+caller of the namespace `cernanto` is named by its two values, `agent`
+and `namespace`, each function's last parameter.
 
 ## The public url
 
 `sourceUrl` answers the url providers post to for the agent: `<relay
-base>/c/<channel>/<segment>`, the segment being the agent's id with
-every slash turned into a dash, the channel being the plane's relay
+base>/c/<channel>/<segment>`. THE SEGMENT is the agent's whole id
+with every slash written as two dashes (the agent `desk/router` of the
+namespace `staging` is `staging--desk--router`) while that spelling is
+64 characters or fewer, the most the relay takes; a longer spelling is
+its first 29 characters, three dashes and the first 32 hex digits of
+the sha256 of the whole id, 64 characters in all. No id holds a dash
+beside a slash, so no whole spelling holds three dashes in a row, and
+two long ids differ in what follows them. The channel being the plane's relay
 channel as cernanto/auth answers it, the relay base being the relay
 url with a `ws:` scheme read as `http:` and any other as `https:`, a
 trailing `/connect` and any trailing slash stripped. A failed ask of
@@ -44,9 +78,10 @@ relay url.
 
 ## The hand-over
 
-An agent's token is its id with every character outside letters and
-digits replaced by an underscore; a source segment of the wire (an id
-with its slashes as dashes) spells the same token by the same rule.
+A delivery is for the agent whose segment it names. The waits and the
+queue below are kept by segment, each wait under the segment of its
+agent made by the rule above, and nothing reads an id back out of a
+segment.
 
 A delivery is handed to the waits open for its agent in this process
 the moment it arrives: every wait open for the agent at that moment
@@ -59,7 +94,7 @@ one wait alone takes a queued delivery, so an agent's deliveries are
 handed out in the order they arrived and a wait stands open only while
 the agent's queue is empty. At the end of its thirty seconds a queued
 delivery is dropped, a console line naming its delivery id and its
-agent: its provider has by then heard the relay's refusal. The queues
+segment: its provider has by then heard the relay's refusal. The queues
 together hold at most 64 MiB, a delivery counted as the bytes of its
 frame as it arrived; a delivery that would pass that bound takes the
 place of the oldest queued delivery of all, dropped with its console
@@ -199,6 +234,18 @@ of a delivery left unacknowledged, which comes at the end of the
 relay's hold of thirty seconds, a delivery posted a moment before its
 wait opens, a reply acknowledged three seconds after the take, two
 waits open at once, and the refusal of a wait naming another agent.
+THE TESTER STANDS IN `cernanto`, as this agent does, so an
+`agent` it hands is taken with its `namespace`, and the refusal of an
+`agent` handed by an agent of another namespace cannot be shown from
+it: no test expects the words `leave agent out`. What the tests prove
+of an `agent` handed in is what a caller of `cernanto` meets: the url
+of a made-up agent handed with a made-up namespace, whose last segment
+is the namespace, two dashes, and the id with each slash written as two
+dashes, and the url of the same agent handed with no namespace, whose
+segment begins `default--`; the url of an agent whose whole id, so
+spelled, passes 64 characters, which is 64 characters long and ends
+with three dashes and 32 hex digits; and, for a wait naming another agent, the
+refusal that a caller takes its own deliveries alone.
 
 ## License
 

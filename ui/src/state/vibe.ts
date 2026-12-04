@@ -1,19 +1,21 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
+import { DEFAULT_NAMESPACE } from '@cernanto/package-format/browser';
 import { useQuery } from '@tanstack/react-query';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { useCallback, useSyncExternalStore } from 'react';
 
 import { plane, unwrap, wordsOf } from '../api/plane.js';
 import { readCall } from '../api/queries.js';
-import { followCall, sendCall } from '../api/streams.js';
+import { followCall, sendAsk } from '../api/streams.js';
 import * as gateway from '../gateway/sdk.gen.js';
-import type { TraceRecord } from '../gateway/types.gen.js';
+import type { AssistantAskBody, TraceRecord } from '../gateway/types.gen.js';
 import { BESIDE, columnShown, SIDE_PANEL_FROM } from '../model/layout.js';
 import type { ColumnShown } from '../model/layout.js';
-import { PANE_BESIDE_FROM, VIBE_AGENT } from '../model/vibe.js';
+import { PANE_BESIDE_FROM, TURN_FUNCTION, VIBE_AGENT } from '../model/vibe.js';
 import type { About, Offered, OfferedCommand, RowChoice } from '../model/vibe.js';
 import { useMedia } from './media.js';
+import { ACTS_IN } from './namespace.js';
 import { getPref, setPref, usePref } from './prefs.js';
 
 // The coding assistant's pane as this browser holds it: the
@@ -185,8 +187,12 @@ export function sendTurn(
   about: About | undefined,
   files: HandedFile[],
   choice: RowChoice,
-  utc: boolean,
 ): void {
+  // A TURN IS OF ONE NAMESPACE: the coding assistant works in that
+  // namespace's own folder and its commands act there. A page that
+  // stands in none sends no turn, so none ever goes to `default`
+  // because its page named no namespace.
+  if (ACTS_IN === undefined) return;
   const turn: VibeTurn = {
     id: freshId(),
     at: new Date().toISOString(),
@@ -208,17 +214,22 @@ export function sendTurn(
     ...(choice.effort === undefined ? {} : { effort: choice.effort }),
     ...(choice.mode === undefined ? {} : { mode: choice.mode }),
   };
-  const args = {
+  // The turn is of the namespace the page stands in: the coding
+  // assistant works in that namespace's own folder, and its commands
+  // act there. A page in `default` says none, as it always did.
+  const screen: About & { namespace?: string } = {
+    ...(ACTS_IN === DEFAULT_NAMESPACE ? {} : { namespace: ACTS_IN }),
+    ...(about ?? {}),
+  };
+  const body: AssistantAskBody = {
     message,
     conversation: conversation.id,
     turn: turn.id,
-    ...(about === undefined ? {} : { about }),
+    ...(Object.keys(screen).length === 0 ? {} : { about: screen }),
     ...(files.length === 0 ? {} : { files }),
     ...(Object.keys(settings).length === 0 ? {} : { settings }),
   };
-  void sendCall(VIBE_AGENT, 'ask', args, {
-    debug: false,
-    utc,
+  void sendAsk(body, {
     signal: controller.signal,
     onAccepted: (callId) => {
       patch(turn.id, (one) => ({ ...one, callId, state: 'working' }), true);
@@ -242,20 +253,14 @@ export function sendTurn(
           ...(withCall ? { callId: outcome.callId as string } : {}),
         };
         if (outcome.state === 'completed') {
-          const result = (outcome.result ?? {}) as {
-            text?: unknown;
-            status?: unknown;
-            mode?: unknown;
-            began?: unknown;
-          };
-          const text = typeof result.text === 'string' ? result.text : '';
-          const failed = result.status === 'failed';
+          const answer = outcome.result;
+          const failed = answer.status === 'failed';
           return {
             ...base,
             state: failed ? 'failed' : 'done',
-            ...(failed ? { error: text } : { text }),
-            ...(typeof result.mode === 'string' && result.mode !== '' ? { mode: result.mode } : {}),
-            ...(result.began === true ? { began: true } : {}),
+            ...(failed ? { error: answer.text } : { text: answer.text }),
+            ...(answer.mode === '' ? {} : { mode: answer.mode }),
+            ...(answer.began ? { began: true } : {}),
           };
         }
         if (wasStopped) return { ...base, state: 'stopped' };
@@ -346,7 +351,7 @@ function tellOne(said: Told, record: TraceRecord): void {
   if (told(record)) said.lines.push(...record.message.split('\n'));
   else if (
     record.kind === 'function' &&
-    record.function === 'ask' &&
+    record.function === TURN_FUNCTION &&
     record.agentId === VIBE_AGENT
   ) {
     said.over = true;
@@ -431,20 +436,9 @@ export interface VibeOffers {
 
 const NO_OFFERS: VibeOffers = { commands: [], offered: { models: [], efforts: [] } };
 
-async function callVibe(fn: string): Promise<unknown> {
-  return unwrap(
-    await gateway.callAgent({
-      client: plane,
-      path: { agentId: VIBE_AGENT, function: fn },
-      body: {},
-    }),
-    "the coding assistant's list",
-  ).result;
-}
-
 /** What the coding assistant offers, asked when the pane is open: the
- * two lists are asked side by side, and a list that cannot be had is an
- * empty one. */
+ * two lists are asked side by side, each of its own operation, and a
+ * list that cannot be had is an empty one. */
 export function useVibeOffers(
   enabled: boolean,
   assistant: string | undefined,
@@ -455,17 +449,16 @@ export function useVibeOffers(
     staleTime: 300_000,
     queryFn: async (): Promise<VibeOffers> => {
       const [commands, offered] = await Promise.all([
-        callVibe('commands').catch(() => []),
-        callVibe('models').catch(() => NO_OFFERS.offered),
+        gateway
+          .assistantCommands({ client: plane })
+          .then((result) => unwrap(result, "the coding assistant's commands").commands)
+          .catch((): OfferedCommand[] => NO_OFFERS.commands),
+        gateway
+          .assistantModels({ client: plane })
+          .then((result): Offered => unwrap(result, "the coding assistant's models"))
+          .catch((): Offered => NO_OFFERS.offered),
       ]);
-      const listed = (offered ?? {}) as Partial<Offered>;
-      return {
-        commands: Array.isArray(commands) ? (commands as OfferedCommand[]) : [],
-        offered: {
-          models: Array.isArray(listed.models) ? listed.models : [],
-          efforts: Array.isArray(listed.efforts) ? listed.efforts : [],
-        },
-      };
+      return { commands, offered };
     },
   });
 }

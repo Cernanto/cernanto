@@ -79,6 +79,23 @@ test("a refusal keeps the plane's own kind, so a caller that retries reads the p
   assert.equal(refusalOf(404, {}).message, 'the plane answered 404 for /v1/packages/land');
 });
 
+test("a front's answer in the plane's place is no refusal of the plane's: a 5xx that carries no word of the plane's is the plane being away", () => {
+  // A proxy's timeout: the plane may have carried the request out, so
+  // whoever asked must not read it as the plane having said no.
+  for (const status of [502, 503, 504]) {
+    const away = refusalOf(status, {});
+    assert.equal(away.kind, 'target-unavailable', String(status));
+    assert.equal(away.message, `the plane answered ${String(status)} for /v1/packages/land`);
+    // A body that is not the plane's envelope, a proxy's page parsed as an object among them.
+    assert.equal(refusalOf(status, { message: 'Gateway Timeout' }).kind, 'target-unavailable');
+  }
+  // The plane's own word stands under any status, a refusal for good among them.
+  assert.equal(
+    refusalOf(500, { error: { kind: 'terminal', message: 'the record is not JSON' } }).kind,
+    'terminal',
+  );
+});
+
 /** A loopback port nothing listens on: taken from the kernel and given
  * back, so a connection to it is refused at once. */
 async function closedPort(): Promise<number> {

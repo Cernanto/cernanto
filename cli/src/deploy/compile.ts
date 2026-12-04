@@ -14,6 +14,7 @@ import { cardText } from '../card-view.js';
 import type { CommandShell } from '../card-view.js';
 import { ensureAssistant } from '../dev.js';
 import { currentPlane } from '../gateway-client.js';
+import { namespaceHeader } from '../namespace.js';
 import { commandShell, fail, outputOf } from '../output.js';
 import { ServerClient } from '../server-client.js';
 import { formatReport, writtenLines } from './afterword.js';
@@ -62,6 +63,10 @@ export async function compileAction(targets: string[], options: CompileFlags): P
   };
   const agentsRoot = agentsRootOf();
   assertWorkspace(agentsRoot);
+  // A compile reads one namespace's agents and writes none: it says
+  // which, where that is not the one a person who never named a
+  // namespace works in.
+  write(namespaceHeader());
   let agentIds = expandFolders(targets).map((target) => resolveAgentSelector(target));
   if (agentIds.length === 0) {
     agentIds = workspaceAgentIds(agentsRoot);
@@ -123,7 +128,7 @@ export async function compileAction(targets: string[], options: CompileFlags): P
   }
   await ensureAssistant(currentPlane());
   const written: { agentId: string; path: string; digest: string }[] = [];
-  const watched = await watchedCompile(new ServerClient(), toCompile, {
+  const watched = await watchedCompile(ServerClient.ofDeploy(), toCompile, {
     verify: false,
     deploy: false,
     // Under `--no-ask` an account a compile asks for ends it at once.

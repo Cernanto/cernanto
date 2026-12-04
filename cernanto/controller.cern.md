@@ -3,7 +3,8 @@
 Uses: cernanto/controller/reconcile, cernanto/controller/install, cernanto/controller/status, cernanto/controller/streams, cernanto/controller/execution
 
 The plane's controller. Ship entries into the agents record, land packages, start
-and remove agents, set what their traces stand at, answer the
+and remove agents, set what their traces stand at, list, make and
+remove the plane's namespaces, answer the
 operator's views, and run the pass that
 makes the running plane match the agents record. The granted modules do
 the work: every function this agent exports forwards its input,
@@ -16,8 +17,26 @@ the views to the status module.
 
 `convergeOnce {}` runs one pass. `ship`, `land`, `agentStart`,
 `agentStartAlone`, `agentTraces`, `agentDelete`, `upgrade` and `drainHost` are the install
-module's writes. `agents`, `history` and `ls` are the status module's views (the status module's description of one agent is read
-through `agents`). `describe {}` is this agent's own and answers
+module's writes, and `namespaces`, `namespaceCreate` and
+`namespaceDelete` its three functions of the plane's namespaces, which
+change nothing that runs and so ask no pass. `agents`, `history`, `ls` and `hosts` are the status module's views (the status module's description of one agent is read
+through `agents`). An entry `agents` answers is the record's own, with
+the `life` the agent stands under. A VIEW AND AN OPERATOR'S WRITE TAKE
+AN AGENT BY ITS TWO VALUES, its id as its namespace writes it and its
+namespace: `agents`, `history`
+and `ls` take an optional `agent`, `namespace` and `allNamespaces`,
+and `agentStart`, `agentStartAlone`, `agentTraces` and `agentDelete` an
+optional `namespace` after what they took before, each handed to its
+module as it came, absent when absent, where the module reads it as
+`default`. An entry, a version, a line of
+`ls` and a history entry each carry their agent's
+`namespace`, as the status module answers it, and so do the answers
+of `agentStart`, `agentStartAlone`, `agentTraces` and `agentDelete` and
+each row of `land`'s `landed` and `resolved`, as the install module
+answers them, and a line of `ls`
+carries beside it the `ports` of its copies, whole numbers in ascending
+order, and, on an interface's line alone, its `implementors`, each
+`{namespace, agentId}`. `describe {}` is this agent's own and answers
 `{protocol: 0, role: 'plane-operator'}`. `need`, `copyReady` and
 `copyExited` are the plane's words, below.
 
@@ -43,7 +62,12 @@ happened while no controller ran; when `need`, `copyReady` or
 `copyExited` asks one; and when the alarm rings.
 
 THE WORDS OF THE PLANE, each answered `{asked: true}` at once, the
-pass its own after the call. `need {agentId}` is a caller's word that
+pass its own after the call. They are the runtime's and the host job's
+own, said of a copy's record, and they name an agent by its two
+values, as every function here does: its `agentId` as its `namespace`
+writes it, and that `namespace` (`default` when absent), of which this
+agent makes the agent's whole id before anything reads it; no person
+and no agent's code says them. `need {agentId, namespace?}` is a caller's word that
 its call for the agent found every copy busy or away; the runtime
 says it, and says it again every minute while it still asks. The word
 is noted through the streams module, where the pass reads it as the
@@ -51,9 +75,9 @@ agent's demand and starts or raises the agent; before that pass, the
 execution module is asked to look at the agent's copies, once per
 agent named since the last pass, so a copy away on a host whose host
 job no longer takes a call is found and moved by the pass. `copyReady
-{agentId, port, copy, host}` is a copy's own word, said by its runtime
+{agentId, port, copy, host, namespace?}` is a copy's own word, said by its runtime
 once its record says it serves: the pass activates its version.
-`copyExited {agentId, port, copy, host, why?}` is a copy's word at its
+`copyExited {agentId, port, copy, host, why?, namespace?}` is a copy's word at its
 clean end, its runtime's, and a host job's for a copy it found gone: the
 pass reads what the copy's record and its host's heartbeat say now
 and places, retires or starts again. A word naming no agent answers
@@ -123,8 +147,11 @@ platform's packages reach a server's plane by this landing.
 Every function fronts the live plane the tests run on, so the tests
 exercise what mutates nothing: `describe`, the admission refusals,
 the operator's views, each read called as it is and its answer's shape
-asserted against what this plane holds, and `need {}`, which names no
-agent and answers `{asked: false}`. The writes are probed through
+asserted against what this plane holds (asked with no namespace, every
+entry, version, line and history entry carries the `namespace`
+`default`; asked with the namespace `cernanto`, every one carries
+`cernanto`), and `need {}`, which names no agent and answers `{asked:
+false}`. The writes are probed through
 their refusals alone; `convergeOnce`, a `ship` that would be admitted
 and every admitted write are proven by the plane's own tier.
 

@@ -12,6 +12,7 @@ import type { CardInput, CommandShell } from './card-view.js';
 import type { AuthListResult, ShipEntryWire } from './gateway/types.gen.js';
 import { composedIntoOf, isTesterAgent } from './listing.js';
 import { commandShell } from './output.js';
+import { pasted } from './namespace.js';
 
 // The card's facts, gathered once for every road that prints a card:
 // the deploy's ending, `contract <agent-id>`, `contract <file>.cern`
@@ -92,7 +93,7 @@ function accountLines(listing: AuthListResult | undefined): string[] {
   return [
     ...listing.asks.map(
       (ask) =>
-        `${ask.name} (${ask.provider}) waiting for ${ask.kind === 'fields' ? 'credentials' : ask.kind === 'oauth' ? 'authorization' : 'a pairing'}: cernanto auth login ${ask.agent} ${ask.name}`,
+        `${ask.name} (${ask.provider}) waiting for ${ask.kind === 'fields' ? 'credentials' : ask.kind === 'oauth' ? 'authorization' : 'a pairing'}: ${pasted('auth login', `${ask.agent} ${ask.name}`, ask.agent)}`,
     ),
     ...listing.accounts.map(
       (account) =>

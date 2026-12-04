@@ -343,7 +343,11 @@ copy: a number whose slot record stands on a live host is removed
 from `handOnOwed` against the order's revision with no ask, the copy
 being back in its own slot, where it holds its calls itself. For every
 other number, while another copy of the version is ready, ask the
-agent, by its id, the runtime's function `#handOn` with
+agent, BY ITS TWO VALUES, the language's call
+naming an agent by its id as its namespace writes it and, among the
+call's options, its `namespace` (for a whole id that begins
+`cernanto/`, the id itself and `cernanto`; for any other, the whole id
+without its first segment and the slash after it, and that segment), the runtime's function `#handOn` with
 `{version: the order's port in decimal, owner: 'copy-<the
 number>'}`, forty seconds at most, so a live copy of the version
 takes over the calls the dead copy held; note `calls-handed-on` (`<n>

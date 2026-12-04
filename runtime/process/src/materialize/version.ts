@@ -26,7 +26,7 @@ import type { AgentsRecord, AgentEntry, SeamFunction } from '@cernanto/runtime-l
 
 import type { DerivedFacts, VersionFacts } from '../version.js';
 import { readPackage } from './manifest.js';
-import { refuseComposedCollisions } from './glue.js';
+import { idsOfPackage, namespaceOfWholeId } from './ids.js';
 import {
   composedModuleDir,
   deployedFacts,
@@ -138,6 +138,10 @@ export async function materializeVersion(
   // packages: the release package's blob digest as the digest, the
   // release's module closure as the composition.
   const agentId = facts.agentId;
+  // The copy is launched under its whole id, which names its namespace:
+  // every package laid out for it is read there, a platform agent's
+  // aside, and everything the launch and the records name is whole.
+  const namespace = namespaceOfWholeId(agentId);
   const bootsFromRelease = facts.digest === undefined;
   let digest: string;
   let composition: Record<string, string>;
@@ -317,6 +321,7 @@ export async function materializeVersion(
       releaseDir,
       closures,
       composed,
+      namespace,
       dependency: dependencyFacts,
       seam,
       log: say,
@@ -330,9 +335,6 @@ export async function materializeVersion(
   };
 
   try {
-    // Each module is placed in a folder named from its id: two that read
-    // as one folder are refused before anything is written.
-    refuseComposedCollisions(Object.keys(composition));
     mkdirSync(workDir, { recursive: true });
     const ownBytes = await bytesOf(digest);
     const ownPackage = readPackage(ownBytes);
@@ -355,6 +357,7 @@ export async function materializeVersion(
         closures,
         form: 'standalone',
         target: facts.target,
+        namespace,
         dependency: dependencyFacts,
         seam,
         log: say,
@@ -369,6 +372,7 @@ export async function materializeVersion(
         closures,
         form: 'tester',
         testOf: facts.testOf,
+        namespace,
         dependency: dependencyFacts,
         seam,
         log: say,
@@ -384,8 +388,11 @@ export async function materializeVersion(
     } else {
       ownDir = await materializeInto(digest, agentDir);
     }
+    // The mocks the tests list are ids the package wrote, and the
+    // composition's keys are whole: held against each other whole.
+    const ownIds = idsOfPackage(ownPackage.manifest.name, namespace);
     const mockedIds = new Set(
-      testForm ? (ownPackage.manifest.tests?.mocks ?? []).map((mock) => mock.id) : [],
+      testForm ? (ownPackage.manifest.tests?.mocks ?? []).map((mock) => ownIds.whole(mock.id)) : [],
     );
     // The modules are placed side by side, as many at a time as the
     // machine has processors (each placement is an npm install of the
@@ -424,6 +431,7 @@ export async function materializeVersion(
       await applyTestForm({
         pkg: ownPackage,
         dirs: { [agentId]: ownDir, ...moduleDirs },
+        namespace,
         dependency: dependencyFacts,
         log: say,
       });

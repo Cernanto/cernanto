@@ -137,8 +137,14 @@ a package is packed, a compile compiles.
   under `exactOptionalPropertyTypes` the library's optional property
   is `T | undefined` and does not fit `prop?: T`.
 - Narrow a union on its discriminant (`kind`, or `'field' in value`)
-  before reading a variant's field. An indexed element and a `.find()`
-  result are possibly `undefined`: check before use.
+  before reading a variant's field. `'field' in value` types the field
+  only where every other variant leaves it out by declaration
+  (`field?: never`): over a variant that simply does not declare it,
+  the checker reads `value.field` as `unknown` after the check, and a
+  use that needs its type is refused. Then tell the variants apart by
+  a member every variant declares, or hold the variant in a variable
+  of its own type before reading from it. An indexed element and a
+  `.find()` result are possibly `undefined`: check before use.
 - In a zod object schema a key is optional only when its schema ends
   in `.optional()`: under zod 4, `z.unknown()` and `z.any()` do not
   make a key optional, so an interface's `body?: unknown` is `body:

@@ -60,6 +60,7 @@ function askOf(id: string): AgentAsk {
   return {
     id,
     kind: 'fields',
+    namespace: 'default',
     agent: 'ops/mail',
     name: 'inbox',
     provider: 'imap',

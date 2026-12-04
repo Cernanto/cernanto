@@ -5,8 +5,10 @@ import {
   Check,
   ChevronDown,
   LayoutGrid,
+  Minus,
   Moon,
   PanelRight,
+  Plus,
   RefreshCw,
   Search,
   Settings as SettingsIcon,
@@ -18,8 +20,23 @@ import { Popover, Tooltip } from 'radix-ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { MouseEvent, ReactNode } from 'react';
 
+import {
+  DEFAULT_NAMESPACE,
+  NAMESPACE_FORM,
+  NAMESPACE_PATTERN,
+  PLATFORM_NAMESPACE,
+} from '@cernanto/package-format/browser';
+
 import { PLANE_ADDRESS, PLANE_ORIGIN, PlaneError, unansweredWords, wordsOf } from '../api/plane.js';
-import { useAskAgain, useAuth, useLs, usePlaneReach } from '../api/queries.js';
+import {
+  makeNamespace,
+  removeNamespace,
+  useAskAgain,
+  useAuth,
+  useLs,
+  useNamespaces,
+  usePlaneReach,
+} from '../api/queries.js';
 import { Mark } from '../components/mark.js';
 import { PlaneKinds, PlaneNameField, WhatAKindDecides } from '../components/plane.js';
 import { VibeMark } from '../components/vibe-mark.js';
@@ -27,6 +44,7 @@ import {
   Button,
   Count,
   cx,
+  Field,
   IconButton,
   Menu,
   MenuItem,
@@ -37,10 +55,18 @@ import {
   Tip,
 } from '../components/ui.js';
 import { isPlatform } from '../model/agent.js';
+import {
+  chooserNamespaces,
+  deletableNamespace,
+  deleteQuestion,
+  noNamespaceOf,
+} from '../model/namespaces.js';
+import type { NoNamespace } from '../model/namespaces.js';
 import { ownMachine, planeLabel } from '../model/plane.js';
 import { usePlaneAgents } from '../model/plane-agents.js';
 import { readTurn, turnNeedsReader } from '../model/vibe.js';
 import { VibePane } from '../screens/vibe/pane.js';
+import { ACTS_IN, ALL_NAMESPACES, goToNamespace, HERE, NAMESPACE } from '../state/namespace.js';
 import { usePlane } from '../state/plane.js';
 import { useClock, usePref } from '../state/prefs.js';
 import { useLook } from '../state/theme.js';
@@ -164,6 +190,266 @@ function WhereTheReaderIs(): ReactNode {
       <Popover.Portal>
         <Popover.Content align="start" sideOffset={8} className="sheet z-[60]">
           <ThisPlane asking={asking} onDone={close} />
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
+  );
+}
+
+/** One line of the chooser: a namespace, with the count of its agents,
+ * the one the page stands in checked. */
+function NamespaceLine({
+  name,
+  count,
+  here,
+  onChoose,
+}: {
+  name: string;
+  count?: number | undefined;
+  here: boolean;
+  onChoose: () => void;
+}): ReactNode {
+  return (
+    <button
+      type="button"
+      onClick={onChoose}
+      aria-current={here ? 'true' : undefined}
+      className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] text-ink hover:bg-hover"
+    >
+      <span className="flex w-4 shrink-0 justify-center">{here && <Check size={14} />}</span>
+      <span className="min-w-0 flex-1 truncate">{name}</span>
+      {count !== undefined && <span className="text-xs text-ink-muted">{count}</span>}
+    </button>
+  );
+}
+
+/** From how many namespaces of the reader's own the chooser's list has
+ * a filter at its head. */
+const MANY_NAMESPACES = 9;
+
+/** The one namespace this page stands in, as the bar says it: none on
+ * the page of every namespace and where the address names none. */
+const STANDS_IN: string | undefined =
+  ALL_NAMESPACES || HERE.refused !== undefined ? undefined : NAMESPACE;
+
+/**
+ * The namespace the page stands in, always in sight beside the plane,
+ * with the way to another: the reader's namespaces, the platform's own,
+ * and every namespace at once; and, at the foot, the delete of the one
+ * the page stands in, when a person made it, and the making of a new
+ * one. Choosing one opens the page there, so the whole screen is of the
+ * namespace the bar names.
+ */
+function NamespaceChooser(): ReactNode {
+  const namespaces = useNamespaces();
+  const [open, setOpen] = useState(false);
+  const [filter, setFilter] = useState('');
+  const [naming, setNaming] = useState(false);
+  const [typed, setTyped] = useState('');
+  const [making, setMaking] = useState(false);
+  const [refused, setRefused] = useState('');
+  const [asking, setAsking] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const [step, setStep] = useState('');
+  const deletable = deletableNamespace(namespaces.data ?? [], STANDS_IN);
+  const { own, platform } = useMemo(
+    () => chooserNamespaces(namespaces.data ?? []),
+    [namespaces.data],
+  );
+  const shown = filter.trim() === '' ? own : own.filter((one) => one.name.includes(filter.trim()));
+  const name = typed.trim();
+  const make = (): void => {
+    if (name === '' || making) return;
+    if (!NAMESPACE_PATTERN.test(name)) {
+      setRefused(`${NAMESPACE_FORM.charAt(0).toUpperCase()}${NAMESPACE_FORM.slice(1)}.`);
+      return;
+    }
+    setMaking(true);
+    setRefused('');
+    makeNamespace(name).then(
+      () => {
+        goToNamespace(name);
+      },
+      (error: unknown) => {
+        setMaking(false);
+        setRefused(wordsOf(error));
+      },
+    );
+  };
+  // A delete asks once, on its own line: the namespace goes with its
+  // agents, their settings and their logins.
+  const remove = (): void => {
+    if (deletable === undefined || removing) return;
+    setRemoving(true);
+    setRefused('');
+    removeNamespace(deletable.name, (line) => {
+      setStep(line.replace(/\n$/, ''));
+    }).then(
+      () => {
+        // The page of a namespace that is gone opens in the one every plane has.
+        goToNamespace(DEFAULT_NAMESPACE, '#/agents');
+      },
+      (error: unknown) => {
+        setRemoving(false);
+        setStep('');
+        setRefused(wordsOf(error));
+      },
+    );
+  };
+  return (
+    <Popover.Root
+      open={open}
+      onOpenChange={(next) => {
+        // A delete under way keeps the chooser open until it ends.
+        if (!next && removing) return;
+        setOpen(next);
+        if (next) return;
+        // Left, the chooser forgets what was typed into it.
+        setFilter('');
+        setNaming(false);
+        setTyped('');
+        setRefused('');
+        setAsking(false);
+      }}
+    >
+      <Popover.Trigger asChild>
+        <button
+          type="button"
+          className="flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-left hover:bg-hover data-[state=open]:bg-hover"
+          aria-label={
+            STANDS_IN !== undefined
+              ? `The namespace ${STANDS_IN}. Choose another`
+              : ALL_NAMESPACES && HERE.refused === undefined
+                ? 'Every namespace of this plane. Choose a namespace'
+                : 'No namespace. Choose one'
+          }
+        >
+          <span className="max-w-[150px] truncate text-[13px] text-ink">
+            {STANDS_IN ??
+              (ALL_NAMESPACES && HERE.refused === undefined ? 'All namespaces' : 'No namespace')}
+          </span>
+          <ChevronDown size={13} className="shrink-0 text-ink-muted" />
+        </button>
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content align="start" sideOffset={8} className="sheet z-[60]">
+          <div className="flex w-[260px] max-w-[calc(100vw-24px)] flex-col p-1">
+            {own.length >= MANY_NAMESPACES && (
+              <div className="px-1 pt-1 pb-1.5">
+                <Field
+                  value={filter}
+                  placeholder="Filter"
+                  aria-label="Filter the namespaces"
+                  spellCheck={false}
+                  onChange={(event) => {
+                    setFilter(event.target.value);
+                  }}
+                />
+              </div>
+            )}
+            <div className="max-h-[50vh] overflow-y-auto">
+              {shown.map((one) => (
+                <NamespaceLine
+                  key={one.name}
+                  name={one.name}
+                  count={one.agents}
+                  here={one.name === STANDS_IN}
+                  onChoose={() => {
+                    goToNamespace(one.name);
+                  }}
+                />
+              ))}
+            </div>
+            <div className="my-1 h-px bg-line" />
+            <NamespaceLine
+              name={PLATFORM_NAMESPACE}
+              count={platform?.agents}
+              here={STANDS_IN === PLATFORM_NAMESPACE}
+              onChoose={() => {
+                goToNamespace(PLATFORM_NAMESPACE);
+              }}
+            />
+            <NamespaceLine
+              name="All namespaces"
+              here={ALL_NAMESPACES && HERE.refused === undefined}
+              onChoose={() => {
+                goToNamespace({ all: true });
+              }}
+            />
+            <div className="my-1 h-px bg-line" />
+            {deletable !== undefined &&
+              (asking ? (
+                <div className="flex min-h-8 w-full items-center gap-2 py-1 pr-1 pl-2 text-[13px] text-ink">
+                  <span className="min-w-0 flex-1 leading-snug">
+                    {removing && step !== '' ? step : deleteQuestion(deletable)}
+                  </span>
+                  <Button small look="danger" disabled={removing} onClick={remove}>
+                    Delete
+                  </Button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAsking(true);
+                    setNaming(false);
+                    setRefused('');
+                  }}
+                  className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] text-ink hover:bg-hover"
+                >
+                  <span className="flex w-4 shrink-0 justify-center">
+                    <Minus size={14} />
+                  </span>
+                  <span className="min-w-0 flex-1 truncate">Delete {deletable.name}</span>
+                </button>
+              ))}
+            {naming ? (
+              <form
+                className="flex items-center gap-1.5 px-1 pb-1"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  make();
+                }}
+              >
+                <Field
+                  autoFocus
+                  value={typed}
+                  aria-label="The new namespace's name"
+                  maxLength={63}
+                  spellCheck={false}
+                  autoCapitalize="off"
+                  autoCorrect="off"
+                  className="mono"
+                  onChange={(event) => {
+                    setTyped(event.target.value);
+                    setRefused('');
+                  }}
+                />
+                <Button type="submit" look="main" disabled={name === '' || making}>
+                  Make
+                </Button>
+              </form>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setNaming(true);
+                  setAsking(false);
+                }}
+                className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] text-ink hover:bg-hover"
+              >
+                <span className="flex w-4 shrink-0 justify-center">
+                  <Plus size={14} />
+                </span>
+                New namespace
+              </button>
+            )}
+            {refused !== '' && (
+              <p className="px-2 pb-1.5 text-xs leading-snug text-bad" role="alert">
+                {refused}
+              </p>
+            )}
+          </div>
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>
@@ -429,7 +715,7 @@ function VibeButton(): ReactNode {
 }
 
 /** The bar across the top. */
-function TopBar(): ReactNode {
+function TopBar({ pane }: { pane: boolean }): ReactNode {
   const [plane] = usePlane();
   const [clock] = useClock();
   const [searching, setSearching] = useState(false);
@@ -451,13 +737,16 @@ function TopBar(): ReactNode {
             {...(agentOpen ? STAY : {})}
           >
             <Mark />
-            <span className="hidden text-[15px] font-semibold tracking-tight text-ink lg:inline">
+            {/* The plane and the namespace say where the reader is, and take the
+                room first: the word beside the mark stands where a window has it. */}
+            <span className="hidden text-[15px] font-semibold tracking-tight text-ink min-[1440px]:inline">
               Cernanto
             </span>
           </Link>
         </Tip>
         <span className="mx-1 hidden h-5 w-px bg-line-strong sm:block" />
         <WhereTheReaderIs />
+        <NamespaceChooser />
       </div>
       <SearchField open={searching} onOpenChange={setSearching} />
       <div className="flex min-w-0 flex-1 items-center justify-end gap-1">
@@ -474,7 +763,8 @@ function TopBar(): ReactNode {
         {/* The buttons of the right column, side by side and alike; then
             what is the reader's own, at the bar's end. */}
         {agentShown && <InfoButton />}
-        <VibeButton />
+        {/* A page with no pane to open has no button for one. */}
+        {pane && <VibeButton />}
         <span className="mx-1 h-5 w-px shrink-0 bg-line-strong" aria-hidden="true" />
         {clock === 'utc' && <Tag title="Every time on the screen is in UTC">UTC</Tag>}
         <Freshness />
@@ -597,13 +887,58 @@ function Refused(): ReactNode {
   );
 }
 
+/**
+ * What stands in the screen's place where the page stands in no
+ * namespace: its address names one wrongly, or names one the plane does
+ * not have. Nothing of a namespace is shown or sent from here, `default`
+ * least of all; the chooser in the bar leads on, and makes a namespace.
+ */
+function NoNamespaceHere({ none }: { none: NoNamespace }): ReactNode {
+  return (
+    <div className="flex flex-1 items-center justify-center overflow-y-auto p-6">
+      <div className="max-w-[540px] text-[13px] text-ink-secondary">
+        <h1 className="text-lg font-semibold text-ink">
+          {none.why === 'form' ? (
+            <>
+              <span className="mono">{none.said}</span> is no namespace's name
+            </>
+          ) : (
+            <>
+              This plane has no namespace <span className="mono">{none.said}</span>
+            </>
+          )}
+        </h1>
+        <p className="mt-3">
+          {none.why === 'form'
+            ? `This page's address names a namespace by a text that is none: a namespace's name is ${NAMESPACE_FORM}.`
+            : `This page's address names the namespace ${none.said}, and the plane at ${PLANE_ADDRESS} lists none of that name: it was mistyped, or removed since the address was kept.`}
+        </p>
+        <p className="mt-2">
+          Nothing of a namespace is shown or sent from this page. Choose a namespace in the bar, or
+          make one there.
+        </p>
+      </div>
+    </div>
+  );
+}
+
 /** The window: the bar across the top, the rail, the screen, and at
  * its right the coding assistant's pane while the reader has it open. */
 export function Shell(): ReactNode {
   const ls = useLs();
   const refused =
     ls.data === undefined && ls.error instanceof PlaneError && ls.error.status === 401;
+  const namespaces = useNamespaces();
+  const none = noNamespaceOf(
+    HERE,
+    namespaces.data?.map((one) => one.name),
+  );
   const [vibe] = useVibeOpen();
+  // The coding assistant works in one namespace's own folder, and keeps
+  // a conversation for each: a page that stands in none (the page of
+  // every namespace, a page whose address names no namespace the plane
+  // has) has no pane to open, and neither has a page the plane refused.
+  const pane = ACTS_IN !== undefined && !refused && none === undefined;
   // Each opening of the pane puts the cursor in its box.
   const openings = useVibeOpenings();
   // One key opens the pane from anywhere, with the cursor in its box.
@@ -621,11 +956,19 @@ export function Shell(): ReactNode {
   return (
     <Tooltip.Provider delayDuration={350} skipDelayDuration={200}>
       <div className="flex h-full flex-col">
-        <TopBar />
+        <TopBar pane={pane} />
         <div className="relative flex min-h-0 flex-1">
           <Rail />
-          <main className="flex min-w-0 flex-1">{refused ? <Refused /> : <Outlet />}</main>
-          {vibe && !refused && <VibePane focus={openings} />}
+          <main className="flex min-w-0 flex-1">
+            {refused ? (
+              <Refused />
+            ) : none !== undefined ? (
+              <NoNamespaceHere none={none} />
+            ) : (
+              <Outlet />
+            )}
+          </main>
+          {vibe && pane && <VibePane focus={openings} />}
         </div>
       </div>
     </Tooltip.Provider>

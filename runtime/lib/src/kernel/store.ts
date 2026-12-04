@@ -261,8 +261,10 @@ export interface Traces {
 
 /** The whole store a process speaks, opened once per process. */
 export interface Store {
-  /** The logs of one life. */
-  logsOf(life: string): Logs;
+  /** The logs of one life, which is one agent's: the asker says whose,
+   * by the agent's name in the store, and the store reads that name
+   * out of no log's name. */
+  logsOf(service: string, life: string): Logs;
   records: Records;
   traces: Traces;
   /** Makes what a life keeps before its name's record names it: on a
@@ -338,10 +340,18 @@ export function copyKey(version: number, copy: number): string {
 /** The records of every copy on the plane. */
 export const COPIES_PREFIX = 'copies/';
 
+/** THE RECORDS THE KERNEL ITSELF WRITES ON A PLANE, each family by its
+ * prefix: the directory of the agents, their lives and the copies'
+ * slots. The first write a plane ever takes is one of these (a host's
+ * start names its life and places its copy before anything serves), so
+ * a store that holds none of them holds no plane. Whoever adds a family
+ * the kernel writes names it here. */
+export const KERNEL_RECORD_PREFIXES: readonly string[] = ['agents/', 'lives/', COPIES_PREFIX];
+
 /** The shape of what the plane keeps: the records' keys, the logs'
  * names and what each log holds, the traces' tables and the lives they
  * are kept under. A plane written by another shape is not read: it is
  * reset. Kept under `PLANE_FORMAT_KEY`, written at a plane's first
  * boot. */
-export const PLANE_FORMAT = 5;
+export const PLANE_FORMAT = 6;
 export const PLANE_FORMAT_KEY = 'plane/format';

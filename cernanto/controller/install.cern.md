@@ -10,16 +10,137 @@ holds, or one the registry serves, and lands it together with the
 packages it needs. `agentStart` runs an agent's program again,
 `agentStartAlone` starts a module by itself, `agentTraces` sets what
 an agent's traces stand at,
-`agentDelete` removes an agent, `upgrade` and `drainHost` carry
+`agentDelete` removes an agent, `namespaces` lists the plane's
+namespaces, `namespaceCreate` makes one and `namespaceDelete` removes an
+empty one, `upgrade` and `drainHost` carry
 the plane's own words to its machines. Refuse what does not fit, in plain
 words. Note every write on the plane's timeline, through the state
 module.
 
+## The namespaces
+
+A NAMESPACE is a name agents stand under: one segment of an id,
+lowercase letters and digits with single hyphens inside
+(`^[a-z0-9]+(?:-[a-z0-9]+)*$`), 63 characters at most: a folder and a
+file are named after it. THE PLANE'S NAMESPACES are `default` and
+`cernanto`, which stand on every plane by rule and in no record, and
+the names the agents record lists under `namespaces`, the ones a person
+made. Every entry of the agents record carries its agent's WHOLE ID, which
+names its namespace: an id that begins `cernanto/` is a platform
+agent's, whole as it is, and its namespace is `cernanto`; any other
+whole id is `<namespace>/<the id the agent's package carries>`, and its
+namespace is its first segment. MADE WHOLE in a namespace, an id that
+begins `cernanto/` stays as it is and any other id becomes `<the
+namespace>/<the id>`. THE NAMESPACE `cernanto` HOLDS THE PLATFORM'S AGENTS ALONE: an id
+handed with it that does not begin `cernanto/` is refused before
+anything is read or made from it, exactly `the namespace cernanto
+holds the platform's agents alone: "<the id>" is none of them`,
+since its whole id would be a platform agent's. AN AGENT IS TWO VALUES, its namespace and its id
+as that namespace writes it, and every function here that takes an
+agent takes the two: `ship` and `land` below, which are handed ids as
+packages carry them, and an operator's write. An id is made whole
+once, where it comes in, and a whole id is this module's own, for the
+agents record: no function here takes one or answers one.
+
+AN OPERATOR'S WRITE SPEAKS AS ITS ASKER WRITES. `agentStart`,
+`agentStartAlone`, `agentTraces` and `agentDelete` take the agent's
+`agentId` and an optional `namespace`, `default` when it is absent. A
+namespace that is not of a namespace's shape, the empty text and a text
+with a slash among them, is refused first, in the words `ship` refuses
+one in; one that is not one of THE PLANE'S NAMESPACES is refused
+before anything is read or written: `no namespace "<namespace>" on
+this plane: cernanto namespace create <namespace>`. The `agentId` is an
+id as the namespace writes it, made whole in
+it before anything is read, and every agent's id the answer carries is
+WRITTEN FOR THE NAMESPACE OF THE AGENT THE WRITE NAMED, which the
+answer names as its `namespace`: the namespace of its whole id, so
+`cernanto` for an agent whose id begins `cernanto/` whatever namespace
+the write was asked in, and that namespace for any other. A whole id
+that begins `<that namespace>/` loses that beginning, unless the
+namespace is `cernanto`, and any other whole id stays as it is. Those
+ids are the `agentId` of `agentStart` and of `agentStartAlone`; the
+`agentId` of `agentTraces`
+and each `agentId` of its `starts`; the `removed` and each of the
+`consumers` of `agentDelete`. THE NAMESPACE IS READ AT THE TWO ENDS OF
+A WRITE AND NOWHERE INSIDE IT: the id is made whole first, the write
+is done on whole ids, and its finished
+answer is written for the namespace last, as it leaves. The sentences
+name an agent as below, whoever asked.
+
+HOW THESE WORDS NAME AN AGENT, in every sentence this module answers
+or notes. A SENTENCE names an agent by its whole id, written without
+the leading `default/` when its namespace is `default`
+(`default/desk/router` reads `desk/router`), so a plane whose agents
+all stand in `default` reads as its people write. A COMMAND names an
+agent by THE COMMAND'S WORDS: `-n <namespace> <the whole id without its
+first segment and the slash after it>` (`-n staging desk/router`), and
+the id alone, with no `-n`, when the namespace is `default`
+(`desk/router`) or the id begins `cernanto/` (`cernanto/llm`). Wherever
+a command below names an agent, as `<agentId>` or `<the standalone
+id>`, it carries the command's words in that place: `cernanto delete
+-n staging desk/router`.
+
+`namespaces {}` answers `{namespaces}`: `default` first, then the
+listed names sorted, then `cernanto`, each `{name, agents, fixed?}`,
+`agents` the count of the record's entries whose namespace it is and
+`fixed: true` on `default` and `cernanto`, the two that are never
+removed. An agents record never written answers those two, each with no
+agent.
+
+`namespaceCreate {name}` adds the name to the record's `namespaces`
+list in one mutation of the agents record and answers `{name, created:
+true}`; it writes the list and nothing else. Refuse a name that is not
+of the shape above: `"<name>" is no namespace's name: lowercase letters
+and digits, with single hyphens inside, 63 characters at most`. Inside
+each attempt, on the
+agents record that attempt read, refuse a name that is one of THE PLANE'S
+NAMESPACES there: `the namespace "<name>" is on this plane already`.
+Note `namespace-created` (`the namespace "<name>" made`).
+
+`namespaceDelete {name}` takes the name off the record's `namespaces`
+list in one mutation of the agents record and answers `{name, removed:
+true}`. A NAMESPACE IS REMOVED ONLY WHEN NOTHING STANDS UNDER IT, and
+its removal removes the name and nothing else: no agent, no setting
+and no login. Refuse `default` and `cernanto`: `the namespace "<name>"
+stands on every plane and is never removed`. Inside each attempt, on
+the agents record that attempt read, refuse the first of these that holds: a
+name the list does not hold: `no namespace "<name>" on this plane`;
+entries whose namespace it is: `the namespace "<name>" holds <count>
+agent(s): <their whole ids without the namespace and its slash, sorted,
+joined ", ">; delete them first`; versions of the record whose agent's
+namespace it is, or lives on the record's `ending` list whose agent's
+namespace it is: `the namespace "<name>" is still letting go of <count>
+agent(s): <their whole ids without the namespace and its slash, each
+once, sorted, joined ", ">; ask again in a moment`. Note
+`namespace-removed` (`the namespace "<name>" removed`).
+
 ## Ship
 
-`ship {protocol, op, agents}` answers `{protocol: 0, digests, agents}`: `digests` every agent
-id on the merged record mapped to its package's digest, `agents` the record's
-entry count. Mutate the agents record (the state module's record `agents`):
+`ship {protocol, op, agents, namespace?}` answers `{protocol: 0, digests, agents}`: `digests` every agent of
+the ship's namespace on the merged record, under its id as that namespace writes it, mapped to its package's digest, `agents` the record's
+entry count. THE SHIP'S NAMESPACE is `namespace`, `default` when absent.
+THE SHIPPED ENTRIES CARRY THE IDS THEIR PACKAGES CARRY, and the ship makes
+every one of them whole in its namespace before anything else reads
+them: each entry's `agentId`, each id of its `uses`, each key of its
+`usesContracts`, each `id` of its `implements` that does not begin
+`openapi:`, its `testOf` and its `target`. Everything below, the
+admission among it, reads the entries so made. Refuse, before anything
+is read or written: a namespace that is not of a namespace's shape:
+`"<namespace>" is no namespace's name: lowercase letters and digits,
+with single hyphens inside, 63 characters at most`; an entry whose id
+does not begin
+`cernanto/` shipped into the namespace `cernanto`: `"<the entry's id as
+shipped>" is not the platform's: the namespace cernanto holds the
+agents under cernanto/ alone`; and an entry whose id begins `cernanto/`
+with an id that does not begin `cernanto/` among those the ship makes
+whole: a `uses` id, a key of its `usesContracts`, an `implements` id
+that does not begin `openapi:`, its `testOf` or its `target`: `"<agentId>" is the platform's and
+names "<that id>", which is not: an agent under cernanto/ uses and
+implements the platform's alone`. Inside each attempt of the mutation,
+on the agents record that attempt read, refuse a namespace that is not one of
+THE PLANE'S NAMESPACES there, before anything else of that attempt:
+`no namespace "<namespace>" on this plane: cernanto namespace create
+<namespace>`. Mutate the agents record (the state module's record `agents`):
 inside each attempt, on the text that attempt read, ask the packages agent
 (cernanto/packages) which of the entries' digests and tester digests
 it holds (the
@@ -92,11 +213,24 @@ count>`.
 
 ## Land
 
-`land {protocol, target?, targets?, noDeps?, installed?}` answers
+`land {protocol, target?, targets?, noDeps?, installed?, namespace?}` answers
 `{landed, resolved, warnings}`, the lists in landing order: `landed` the
-given packages as `{agentId, version, digest}`, `resolved` the packages
-the registry supplied, each with `neededBy`, and `warnings` the lines
-below. THE TARGETS are `targets`, a list of one or more, else the one
+given packages as `{namespace, agentId, version, digest}`, `resolved`
+the packages the registry supplied, each with `neededBy`, and
+`warnings` the lines below. EACH ROW NAMES ITS AGENT BY TWO FIELDS, its
+`namespace`, the one its package landed in, and its `agentId`, and its
+`neededBy` is written for that namespace too, as an operator's write
+writes the ids it answers. THE LANDING'S NAMESPACE is `namespace`, `default` when absent: every
+package of the landing lands in it, the ones the registry supplies
+among them, and a platform agent's package, one named under
+`cernanto/`, lands in `cernanto` whatever namespace is named. A
+package's manifest carries the ids its package carries, and so do
+`landed` and `resolved`: each `agentId` and `neededBy` is the
+manifest's `name`. Refuse the landing's namespace before any package
+is read or resolved, in the two refusals' words `ship` gives one: a
+namespace that is no namespace's name, and, by the agents record read
+once at the landing's start, a namespace that is not one of THE PLANE'S
+NAMESPACES. THE TARGETS are `targets`, a list of one or more, else the one
 `target`; refuse a call that names neither or both: `land names its
 targets as one target or a list of targets`. Several targets land as one
 landing: one closure over all of them, one admission, one ship. Refuse a
@@ -140,7 +274,10 @@ manifest entry's text.
 
 THE CLOSURE. A package's needs are every key of its `uses` with that
 entry's `contractHash`, and every `implements` stamp carrying a
-`contractHash` whose id does not start with `openapi:`. Starting from the
+`contractHash` whose id does not start with `openapi:`. A need is
+DEPLOYED when the agents record holds an entry under the need's id made whole in
+the landing's namespace: an agent of the same namespace, or the
+platform's. Starting from the
 given packages, resolve every need that is neither in the closure, nor
 deployed, nor tried before, through THE INDEX: `GET
 <base>/index/v1/<id>.json`, the base `registry-index` read through the
@@ -169,8 +306,10 @@ has no fitting version`; with `noDeps` add the warning `<id> is needed
 and not deployed; install it too` for each.
 
 THE ADMISSION. The admission module decides over the closure against
-the deployed entries, in its words. A package whose deployed entry has the
-same id and the same standing (both a third party's, the entry carrying
+the deployed entries, in its words, and is handed the closure with every
+id made whole in the landing's namespace, each package's own and each
+need's, since the deployed entries carry whole ids. A package whose deployed entry has the
+same whole id and the same standing (both a third party's, the entry carrying
 the package mark, or both the author's own, the entry carrying none) is
 the same agent landing again: when the running entry's `digest` is
 this package's digest, or the package it names carries this package's
@@ -198,7 +337,8 @@ is a third party's, `digest` the package's own digest in the packages agent's ke
 `compiled` `{assistant: {name, cli?, model?, effort?},
 cernanto?, doctrine? (the manifest's `doctrine`, else its
 `doctrineVersion`), amendedFrom?, amendDepth?}`, when any is recorded.
-Then one `ship` of every entry.
+Then one `ship` of every entry, in the landing's namespace: the entries
+carry the ids their manifests carry, and the ship makes them whole.
 
 ## The release's landing
 
@@ -262,9 +402,9 @@ when the word is left for that controller).
 
 ## The operator's writes
 
-`agentStart {agentId}` sets the entry's `run` to one more than it was
+`agentStart {agentId, namespace?}` sets the entry's `run` to one more than it was
 (absent reading as zero), in one mutation of the agents record, and answers
-`{agentId, run}`. Refuse an agent with no entry: `no agent "<agentId>"
+`{namespace, agentId, run}`. Refuse an agent with no entry: `no agent "<agentId>"
 on the plane`; the entry of `cernanto/host`, the host job, whose
 version stands for the life of the plane whatever its entry says, so
 that a start of it would start nothing: `"<agentId>" is the host job;
@@ -287,9 +427,10 @@ compiled; deploy it again, compiled against the module as it is
 deployed now (cernanto deploy <agentId>)`. Note `agent-started`
 (`run <run> of "<agentId>" asked`).
 
-A MODULE IS STARTED BY ITSELF by `agentStartAlone {agentId}`, which
-answers `{agentId, started}`: the id of the module's standalone agent,
-and whether this ask put it on the plane. THE STANDALONE AGENT of a
+A MODULE IS STARTED BY ITSELF by `agentStartAlone {agentId,
+namespace?}`, which
+answers `{namespace, agentId, started}`: the module's standalone agent
+by its two values, and whether this ask put it on the plane. THE STANDALONE AGENT of a
 module is one
 entry beside the module's own, a service that links the module and has
 no function of its own: `{agentId: <the module's id>-standalone,
@@ -313,7 +454,8 @@ shipping its standalone entry by `ship`'s own mutation, so its
 admission, its life, the
 pinned compositions and its note are the ship's: inside each attempt,
 on the agents record that attempt read, the entry is composed from the module's
-entry as it stands there. A MODULE THAT IS STARTED IS ANSWERED AS IT
+entry as it stands there, its ids whole as that entry's are, and is
+merged as it is, made whole no second time. A MODULE THAT IS STARTED IS ANSWERED AS IT
 STANDS: where, in that attempt, its standalone entry stands on the agents record
 the attempt read, nothing is written and the answer is `{agentId: <the
 standalone id>, started: false}`, so two asks made at the same moment
@@ -329,9 +471,9 @@ by itself is ended by the delete of its standalone agent, which ends
 that agent's life: a start after it is another agent under the same
 name, so no call made after it is taken by a copy of the run before.
 
-`agentTraces {agentId, traces}` sets what an agent's traces stand at,
+`agentTraces {agentId, traces, namespace?}` sets what an agent's traces stand at,
 `on`, `debug` or `off`, in one mutation of the agents record, and answers
-`{agentId, traces, changed, starts}`. WHAT AN ENTRY STANDS AT is the
+`{namespace, agentId, traces, changed, starts}`. WHAT AN ENTRY STANDS AT is the
 rollout module's answer for the entry and the release's agents, asked
 of the execution module once, before the mutation.
 Refuse, the first of these that holds: an agent with no entry: `no agent
@@ -374,9 +516,18 @@ deployed now, then set its traces`. Note
 `agent-traces` (`the traces of "<agentId>" set to <traces>`) when
 something changed.
 
-`agentDelete {agentId, force?}` removes an agent's entry, and with a
+`agentDelete {agentId, force?, life?, namespace?}` removes an agent's entry, and with a
 module's entry its standalone entry. Refuse an agent
-with no entry: `no agent "<agentId>"`. The consumers are the entries that
+with no entry: `no agent "<agentId>"`. A DELETE THAT NAMES A LIFE
+REMOVES THE AGENT IT WAS PREPARED FOR AND NO OTHER: an id is used again
+and a life never, so an asker that listed the agent a while ago hands
+the `life` its entry carried then, and inside each attempt of the
+mutation, on the agents record that attempt read, an entry that stands under
+another life (or under none) is left as it is and the delete refused,
+nothing written: `"<agentId>" was deployed again since it was listed;
+nothing was removed`. The life held is the named agent's own: a
+module's standalone entry goes with its module whatever life it stands
+under. A delete that names no life goes by the id alone. The consumers are the entries that
 stay whose `uses` name an entry the delete removes, the agent's own or,
 for a module, its standalone entry; when there
 are any and `force` is not set, answer
@@ -385,8 +536,9 @@ entry in one mutation, and with a module's entry its standalone entry, add
 `{agentId, life}` to the record's `ending` list for each removed entry
 that carries a life, for the reconcile to remove its traces and
 its journal, mark the record deleting
-when no entry remains, and answer `{removed, remaining, consumers}`: the
-agent id, the entries remaining and the consumers. Note `agent-deleted`
+when no entry remains, and answer `{namespace, removed, remaining,
+consumers}`: the agent's namespace and id, the entries remaining and
+the consumers. Note `agent-deleted`
 (`"<agentId>" removed from the plane`).
 
 `upgrade {release}` and `drainHost {host}` are the plane's own
@@ -401,12 +553,31 @@ answered.
 Every write here reaches the live plane the tests run on, so the tests
 exercise what mutates nothing, the refusals:
 a `ship` refused before anything is written (a wrong protocol, a wrong
-op, a spelling that collides with a deployed agent's, a package the
+op, a namespace that is no namespace's name, a namespace the plane does
+not have, an entry that is not the platform's shipped into `cernanto`,
+a package the
 plane does not hold); a `land` refused before anything is read or
 written (a wrong protocol, a target that is neither a digest nor a
-reference); a well-shaped digest the packages agent holds no package under; a
+reference, a namespace the plane does not have); `namespaces`, which
+lists `default` first and `cernanto` last, both `fixed`, the count of
+`cernanto` above zero; a `namespaceCreate` of a name that is no
+namespace's name and of `default`, each refused in its words; a
+`namespaceDelete` of `default`, of `cernanto` and of a name the plane
+does not have, each refused in its words; a `namespaceCreate` of a name
+of 64 letters, refused as no namespace's name; a well-shaped digest the packages agent holds no package under; a
 reference whose id the index has no document for; a start, a start by
-itself and a delete of an agent with no entry; a start of a task the
+itself and a delete of an agent with no entry; a start, a traces write
+and a delete of an id no agent carries, each asked with the
+`namespace` `cernanto`, refused naming the agent `cernanto/<that id>`,
+asked with the `namespace` `default`, refused naming the id alone,
+and asked with a namespace the plane does not have, a name of the
+right form made for the test, refused in the words that name it and
+the command that makes it;
+a start of `cernanto/controller` asked with the `namespace` `default`,
+refused in the words it is refused in with none and with `cernanto`, a
+platform agent's id naming it from every namespace; a start by itself
+of an id no agent carries asked with a namespace the plane does not
+have, refused in the words that name it; a start of a task the
 plane runs (`cernanto/controller`), of a module of the plane
 (`cernanto/controller/state`) and of the host job (`cernanto/host`),
 each in its own words; a start by

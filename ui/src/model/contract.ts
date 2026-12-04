@@ -339,10 +339,22 @@ function shellWord(text: string): string {
  * plane's, and the reader writes the one they mean. A module's call
  * names the agent it ran inside, under `--in`: without it the line
  * would run the function in another place, the module started by
- * itself.
+ * itself. A call made in a namespace other than `default` names it
+ * after the verb, so the line acts where the call was made; a platform
+ * agent's id is the platform's from every namespace and names none.
  */
-export function cliLine(agentId: string, fn: string, args: unknown, inside?: string): string {
-  const head = `cernanto --context <the-plane-you-mean> call ${shellWord(agentId)} ${shellWord(fn)}`;
+export function cliLine(
+  agentId: string,
+  fn: string,
+  args: unknown,
+  inside?: string,
+  namespace?: string,
+): string {
+  const named =
+    namespace === undefined || namespace === 'default' || agentId.startsWith('cernanto/')
+      ? ''
+      : ` -n ${shellWord(namespace)}`;
+  const head = `cernanto --context <the-plane-you-mean> call${named} ${shellWord(agentId)} ${shellWord(fn)}`;
   const placed = inside === undefined ? head : `${head} --in ${shellWord(inside)}`;
   if (args === undefined) return placed;
   return `${placed} --args ${shellWord(JSON.stringify(args))}`;

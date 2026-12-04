@@ -23,25 +23,25 @@ export function openDynamoStore(options: DynamoStoreOptions): Store {
   const records = new DynamoRecords(table);
   const traces = new DynamoTraces(table);
   const logs = new Map<string, DynamoLogs>();
-  const logsOf = (life: string): DynamoLogs => {
+  const logsOf = (service: string, life: string): DynamoLogs => {
     let held = logs.get(life);
     if (held === undefined) {
-      held = new DynamoLogs(table, life);
+      held = new DynamoLogs(table, service, life);
       logs.set(life, held);
     }
     return held;
   };
   return {
-    logsOf: (life): Logs => logsOf(life),
+    logsOf: (service, life): Logs => logsOf(service, life),
     records,
     traces,
     // The record is the gate on the servers: a life keeps nothing before
     // it is named.
     beginLife: () => Promise.resolve(),
-    removeLife: async (_service, life) => {
+    removeLife: async (service, life) => {
       // The journal's logs first, each head before its rows, then the
       // traces once their wait has passed.
-      if (!(await logsOf(life).removeAll(REMOVAL_BUDGET_MS))) return false;
+      if (!(await logsOf(service, life).removeAll(REMOVAL_BUDGET_MS))) return false;
       return traces.remove(life);
     },
     close: () => {

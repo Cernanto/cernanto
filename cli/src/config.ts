@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { Command } from 'commander';
 
+import { everyNamespace, namespaceHeader } from './namespace.js';
 import { fail } from './output.js';
 import { ServerClient } from './server-client.js';
 
@@ -30,7 +31,7 @@ import { ServerClient } from './server-client.js';
 export interface ConfigClient {
   configGet(key: string): Promise<{ value?: unknown }>;
   configSet(key: string, value: unknown): Promise<{ present: boolean }>;
-  configList(place?: string): Promise<{ configuration?: unknown }>;
+  configList(place?: string, of?: { all?: boolean }): Promise<{ configuration?: unknown }>;
 }
 
 /** The verb's form, as a refusal shows it. */
@@ -118,15 +119,20 @@ export async function configSet(
 export async function configuration(
   client: ConfigClient,
   place?: string,
+  of: { all?: boolean } = {},
 ): Promise<Record<string, unknown>> {
-  const answer = await client.configList(place);
+  const answer = await client.configList(place, of);
   const mapping = answer.configuration;
   if (typeof mapping !== 'object' || mapping === null || Array.isArray(mapping)) return {};
   return mapping as Record<string, unknown>;
 }
 
-export async function configList(client: ConfigClient, place?: string): Promise<string> {
-  const mapping = await configuration(client, place);
+export async function configList(
+  client: ConfigClient,
+  place?: string,
+  of: { all?: boolean } = {},
+): Promise<string> {
+  const mapping = await configuration(client, place, of);
   if (Object.keys(mapping).length === 0) {
     return place === undefined
       ? 'the configuration is empty\n'
@@ -135,13 +141,20 @@ export async function configList(client: ConfigClient, place?: string): Promise<
   return `${JSON.stringify(mapping, null, 2)}\n`;
 }
 
-/** The verb whole: what the words ask for, asked of the plane. */
-export async function config(client: ConfigClient, words: readonly string[]): Promise<string> {
+/** The verb whole: what the words ask for, asked of the plane. Under
+ * every namespace at once the whole configuration is a mapping from
+ * each namespace to its own. A write says its namespace first, where
+ * the run says one. */
+export async function config(
+  client: ConfigClient,
+  words: readonly string[],
+  of: { all?: boolean; header?: string } = {},
+): Promise<string> {
   const asked = readConfigWords(words);
-  if (asked.ask === 'all') return configList(client);
+  if (asked.ask === 'all') return configList(client, undefined, of);
   if (asked.ask === 'place') return configList(client, asked.place);
   if (asked.ask === 'read') return configGet(client, asked.key);
-  return configSet(client, asked.key, asked.value);
+  return `${of.header ?? ''}${await configSet(client, asked.key, asked.value)}`;
 }
 
 export function registerConfig(program: Command): void {
@@ -158,7 +171,12 @@ export function registerConfig(program: Command): void {
     )
     .action(async (_agent: unknown, _setting: unknown, _options: unknown, command: Command) => {
       try {
-        process.stdout.write(await config(new ServerClient(), command.args));
+        process.stdout.write(
+          await config(new ServerClient(), command.args, {
+            all: everyNamespace(),
+            header: namespaceHeader(),
+          }),
+        );
       } catch (error) {
         fail(error);
       }

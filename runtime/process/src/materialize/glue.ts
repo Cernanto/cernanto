@@ -9,6 +9,14 @@
 // runtime-lib; the compiler documents the same surface for the coding assistant
 // through its `.d.ts` twins, and the two agree name for name.
 
+import {
+  agentOfWholeId,
+  boundedName,
+  DEFAULT_NAMESPACE,
+  PLATFORM_NAMESPACE,
+  wholeIdOf,
+} from '@cernanto/runtime-lib/serve';
+
 import { AGENT_ID_PATTERN } from './manifest.js';
 import type { AgentType } from './manifest.js';
 import type {
@@ -32,9 +40,9 @@ export function stubFileName(agentId: string): string {
   return agentIdOf(agentId).replaceAll('/', '-');
 }
 
-/** Two ids among these that read as one name. An id's `/` is a `-` in
- * the file of its stub and in the folder of its composed module, so
- * `a-b/c` and `a/b-c` are both `a-b-c`, and what is written for one
+/** Two ids among these that read as one stub. An id's `/` is a `-` in
+ * the file of its stub, the name a package's own code imports it by,
+ * so `a-b/c` and `a/b-c` are both `a-b-c`, and what is written for one
  * would be written over the other's. */
 function sharedName(agentIds: readonly string[]): [string, string] | undefined {
   const byName = new Map<string, string>();
@@ -60,17 +68,23 @@ export function refuseStubCollisions(agentIds: readonly string[]): void {
   );
 }
 
-/** Refuses a composition that holds two modules whose packages are one
- * folder, before either is placed.
- * @param agentIds - The ids of the modules one version composes.
- * @example refuseComposedCollisions(Object.keys(composition));
+/**
+ * A composed module's name inside its carrier: what its folder and its
+ * holder's file are named by. THE NAME TELLS EVERY ID FROM EVERY OTHER.
+ * A version composes modules by their whole ids, a namespace's own and
+ * the platform's side by side, and a namespace's name may hold a `-`:
+ * were a `/` written as a `-` here, as in a stub's file, the module
+ * `grammar` of a namespace `cernanto-compile` and the platform's
+ * `cernanto/compile/grammar` would be one folder. So each `/` is a `.`,
+ * a sign no id holds, and the name is bounded as every name made from
+ * an id is, under the mark `_`, which no id holds either.
+ * @param agentId - The module's id, as the version composes it.
+ * @returns The name.
+ * @example composedNameOf('billing/price-book'); // 'billing.price-book'
  */
-export function refuseComposedCollisions(agentIds: readonly string[]): void {
-  const shared = sharedName(agentIds);
-  if (shared === undefined) return;
-  throw new Error(
-    `${shared[0]} and ${shared[1]} both read as the package ${composedPackageNameOf(shared[0])}: one version cannot compose both`,
-  );
+function composedNameOf(agentId: string): string {
+  const id = agentIdOf(agentId);
+  return boundedName(id.replaceAll('/', '.'), id, '_');
 }
 
 function upperFirst(word: string): string {
@@ -487,13 +501,14 @@ export function linkedPackageMark(digest: string): string {
 
 /** The file an agent holds one linked module under, in the stubs'
  * folder beside the linked functions: `dist/agents/_held-<the module's
- * stub name>.js`, a name no stub has.
+ * composed name>.js`, a name no stub has, and one no other module's
+ * holder has.
  * @param agentId - The module's id.
  * @returns The file's path under `dist`.
- * @example linkedHolderFile('billing/price-book'); // 'agents/_held-billing-price-book.js'
+ * @example linkedHolderFile('billing/price-book'); // 'agents/_held-billing.price-book.js'
  */
 export function linkedHolderFile(agentId: string): string {
-  return `agents/_held-${stubFileName(agentIdOf(agentId))}.js`;
+  return `agents/_held-${composedNameOf(agentId)}.js`;
 }
 
 /** The holder of one linked module: the module's whole surface under
@@ -527,8 +542,12 @@ export function linkedHolderModule(agentId: string): string {
  * that package and by no other: a copy that still links the package
  * before has no function of that name and refuses the call, where it
  * would otherwise run the function it has with arguments shaped for
- * another.
- * @param agentId - The module's id.
+ * another. THE NAME IS A WORD OF THE WIRE, said by whoever calls the
+ * module inside the agent, and an agent is two values there: it
+ * carries the module's id as the agent's own namespace writes it, a
+ * platform module's as it is, and never the whole id the store keeps
+ * the module under.
+ * @param agentId - The module's id, as the namespace of the agent that links it writes it.
  * @param name - The function's exported name.
  * @param digest - The digest of the package the agent links the module from.
  * @returns The name the function is answered under.
@@ -556,10 +575,14 @@ export function linkedFunctionName(agentId: string, name: string, digest: string
  * it is. Each module is loaded at its first call from outside, through
  * its holder (linkedHolderModule). Written empty when a package is
  * materialized and whole once its modules are placed
- * (materialize-package.ts, finishComposition).
- * @param modules - The modules whose functions the agent answers.
+ * (materialize-package.ts, finishComposition). A module is handed by
+ * its whole id, as the composition names it: the call inside is
+ * recorded under it, and the name a function is answered under carries
+ * the id as the module's namespace writes it, which is the agent's own
+ * namespace or the platform's.
+ * @param modules - The modules whose functions the agent answers, each by its whole id.
  * @returns The module's source.
- * @example linkedFunctionsModule([{ agentId: 'billing/price-book', digest, functions: ['quote'], surface }]);
+ * @example linkedFunctionsModule([{ agentId: 'default/billing/price-book', digest, functions: ['quote'], surface }]);
  */
 export function linkedFunctionsModule(modules: readonly LinkedSurface[]): string {
   const rows: string[] = [];
@@ -578,7 +601,7 @@ export function linkedFunctionsModule(modules: readonly LinkedSurface[]): string
     );
     for (const functionName of listed) {
       const name = assertName(functionName, `a function of ${agentId}`);
-      const key = JSON.stringify(linkedFunctionName(agentId, name, digest));
+      const key = JSON.stringify(linkedFunctionName(agentOfWholeId(agentId).agentId, name, digest));
       const own = `own(${id}, ${JSON.stringify(name)})`;
       const entry = surface.functions.find((declared) => declared.name === name);
       let run = own;
@@ -643,11 +666,43 @@ export function linkedFunctionsModule(modules: readonly LinkedSurface[]): string
   ].join('\n');
 }
 
+/** The line of a generated module that makes an id its code wrote
+ * whole, with the runtime's one function for it: a platform agent's id
+ * as it is, and any other in the namespace the package is laid out in.
+ * What is no text is handed on as it is, for the runtime to refuse in
+ * its own words.
+ * @param name - The name the generated function goes under.
+ * @param namespace - The namespace the package's ids are read in.
+ * @param maker - The name the module imports the runtime's function under.
+ * @returns The line.
+ * @example reachedLine('reached', 'staging', 'wholeIdOf');
+ */
+export function reachedLine(name: string, namespace: string, maker: string): string {
+  return `const ${name} = (id) => (typeof id === 'string' ? ${maker}(${JSON.stringify(namespace)}, id) : id);`;
+}
+
 /** The os module `dist/os.js`: the platform vocabulary that cannot be
  * plain Node, composed by type. A service, a task and a job know their
  * caller; a worker and a module have no identity of their own. An
- * interface gets none. */
-export function osModule(type: AgentType): string | undefined {
+ * interface gets none. AN AGENT IS TWO VALUES TO ITS CODE: for a
+ * package laid out in a namespace, the platform's own among them,
+ * `call` takes an agent's id as a namespace writes it and makes the
+ * whole id, and what the module answers of an agent (the caller, with
+ * its namespace beside its id; the agent's own id; the keys of its
+ * composition) is written as its namespace writes it, so a call of the
+ * caller comes back to the caller, and an id compared with one the
+ * source wrote holds in every namespace. THERE IS NO LAYOUT WITH NO
+ * NAMESPACE: a caller that names none lays the package out in the
+ * namespace of whoever names none.
+ * @param type - The agent's type.
+ * @param namespace - The namespace the package is laid out in.
+ * @returns The module's source, none for an interface.
+ * @example osModule('task', 'staging');
+ */
+export function osModule(
+  type: AgentType,
+  namespace: string = DEFAULT_NAMESPACE,
+): string | undefined {
   if (type === 'interface') return undefined;
   const hasCaller = type === 'service' || type === 'task' || type === 'job';
   // An executable agent has a name of its own; a module runs inside
@@ -669,22 +724,67 @@ export function osModule(type: AgentType): string | undefined {
   // a target the code learns only when it runs (the same durable call a
   // granted dependency's stub makes, waited for or not), and usage, the
   // cost of a model request the code made, for every type.
+  // EVERY PACKAGE OF A PLANE GETS THE SAME MODULE, BY ITS NAMESPACE. An
+  // agent is two values, its namespace and its id as that namespace
+  // writes it, and the whole id the store keeps it under is made and
+  // read by the runtime's two functions alone. What differs between
+  // the platform's namespace and any other is what a call may reach:
+  // an agent of the platform's serves every namespace and says which
+  // one its call goes into, the default one when it names none; an
+  // agent of any other calls its own namespace and the platform's, and
+  // a call of it that names another is refused.
+  const everyNamespace = namespace === PLATFORM_NAMESPACE;
+  const reach = everyNamespace
+    ? [
+        `const reachOf = (namespace) => (namespace === undefined ? ${JSON.stringify(DEFAULT_NAMESPACE)} : namespace);`,
+      ]
+    : [
+        'const reachOf = (namespace) => {',
+        `  if (namespace !== undefined && namespace !== OWN) throw new Error(\`an agent of the namespace "\${OWN}" calls its own namespace and ${PLATFORM_NAMESPACE}: this call names the namespace "\${String(namespace)}"\`);`,
+        '  return OWN;',
+        '};',
+      ];
   return [
     "// Generated by the platform; this agent's durable powers. Do not edit.",
+    `// The agent stands in the namespace ${namespace}. An agent is two values, its namespace and`,
+    '// its id as that namespace writes it; the plane keeps it under one text, its whole id.',
     `import { ${names.join(', ')} } from '@cernanto/runtime-lib';`,
+    "import { agentOfWholeId as namedImpl, wholeIdOf as wholeImpl } from '@cernanto/runtime-lib/calls';",
     '',
-    ...(hasCaller ? ['export const caller = callerImpl;'] : []),
+    `const OWN = ${JSON.stringify(namespace)};`,
+    "const named = (id) => (typeof id === 'string' ? namedImpl(id) : { agentId: id });",
+    "const whole = (namespace, id) => (typeof id === 'string' ? wholeImpl(namespace, id) : id);",
+    ...reach,
+    '',
+    ...(hasCaller
+      ? [
+          'export function caller() {',
+          '  const who = callerImpl();',
+          '  return {',
+          '    ...who,',
+          '    ...(who.agentId === undefined ? {} : named(who.agentId)),',
+          '    ...(who.target === undefined ? {} : { target: named(who.target).agentId }),',
+          '  };',
+          '}',
+        ]
+      : []),
     ...(hasIdentity
       ? [
-          'export function agentId() { return agentIdImpl(); }',
+          'export function agentId() { return named(agentIdImpl()).agentId; }',
           'export function digest() { return digestImpl(); }',
-          'export function composition() { return compositionImpl(); }',
+          'export function composition() {',
+          '  return Object.fromEntries(Object.entries(compositionImpl()).map(([id, held]) => [named(id).agentId, held]));',
+          '}',
         ]
       : []),
     'export function callId() { return callIdImpl(); }',
     'export function storeUrl() { return storeUrlImpl(); }',
     'export const cancel = cancelImpl;',
-    'export const call = callImpl;',
+    'export function call(agentId, functionName, args, options) {',
+    '  if (options === undefined) return callImpl(whole(reachOf(undefined), agentId), functionName, args);',
+    '  const { namespace, ...rest } = options;',
+    '  return callImpl(whole(reachOf(namespace), agentId), functionName, args, rest);',
+    '}',
     'export function usage(report) { return usageImpl(report); }',
     '',
   ].join('\n');
@@ -846,10 +946,29 @@ export function linkedStubModule(agentId: string, surface: DeclaredSurface): str
   return lines.join('\n');
 }
 
+/** How a bind stands on the plane, for a package laid out in a
+ * namespace: the interface's whole id, which the runtime is handed
+ * where the id the code wrote names the file and the accessor, and the
+ * namespace an implementor's id the code hands the accessor is read
+ * in. */
+export interface BindOnPlane {
+  /** The interface's whole id; the id made whole in the namespace when
+   * absent. */
+  whole?: string | undefined;
+  /** The namespace the package's ids are read in; the namespace of
+   * whoever names none when absent. */
+  namespace?: string | undefined;
+}
+
 /** The bind module of an interface a consumer grants: the accessor
  * binds one implementor by its agent id, in process when a module
  * implementor is composed here (the version's table names it),
- * over the wire otherwise. */
+ * over the wire otherwise. The accessor is named from the id the
+ * consumer's source wrote; the runtime is handed the interface's whole
+ * id, and an implementor's id the code hands the accessor, or its
+ * fallback, is made whole in the package's namespace first, so the
+ * code binds an implementor of its own namespace or the platform's
+ * and no other. */
 export function bindModule(
   interfaceId: string,
   sha: string,
@@ -857,7 +976,10 @@ export function bindModule(
   secrets: readonly string[] = [],
   shapes: Readonly<Record<string, WireShapes>> = {},
   declared: WireParameters = {},
+  plane: BindOnPlane = {},
 ): string {
+  const stands = plane.namespace ?? DEFAULT_NAMESPACE;
+  const wholeId = plane.whole ?? wholeIdOf(stands, interfaceId);
   const accessor = assertName(accessorName(interfaceId), `the accessor of ${interfaceId}`);
   const members = unique(methods).map((name) => assertName(name, `a method of ${interfaceId}`));
   const revives = members.some((name) => shapes[name]?.result !== undefined);
@@ -889,6 +1011,11 @@ export function bindModule(
   const binding = local('binding');
   const conformance = local('conformance');
   const stamp = local('stamp');
+  // An id the code hands in is the code's own: made whole in the
+  // package's namespace before the runtime is handed it.
+  const reached = local('reached');
+  const wholeIdOfName = local('wholeIdOf');
+  const whole = (name: string): string => `${reached}(${name})`;
   // A method whose arguments or answer are secrets records neither, on
   // either road (the contract's mark).
   // A method's arguments ride as the interface declares them: one as
@@ -931,16 +1058,18 @@ export function bindModule(
     imported('linkedFunction', linkedFunction),
     ...(revives ? [imported('reviveWire', reviveWire)] : []),
     `stub as ${wireStub}`,
+    imported('wholeIdOf', wholeIdOfName),
   ];
   return [
     `// Generated by the platform from the ${interfaceId} interface. Do not edit.`,
     `// ${interfaceId} is an interface: a shared contract many agents implement.`,
     `// ${accessor}(agentId?, fallback?) binds the implementor named, else the one`,
-    `// the plane binds as the interface's default, ${interfaceId}/default, else the fallback given.`,
+    `// the plane binds as the interface's default, ${wholeId}/default, else the fallback given.`,
     `import { ${runtime.join(', ')} } from '@cernanto/runtime-lib/calls';`,
     `import { ${imported('linked', linked)}, ${imported('conformance', conformance)} } from '../linked.js';`,
     '',
-    `const ${binding} = ${JSON.stringify({ interface: interfaceId, sha })};`,
+    `const ${binding} = ${JSON.stringify({ interface: wholeId, sha })};`,
+    reachedLine(reached, stands, wholeIdOfName),
     '',
     ...exportedFunction(accessor, local, `${given}, ${fallback}`, [
       // The id the caller gave; else the plane's binding for the
@@ -949,7 +1078,7 @@ export function bindModule(
       // this process, by the table of what each composed module
       // implements: where the plane itself decides the interface, what
       // is installed is what is used.
-      `  const ${agent} = ${given} ?? (await ${boundImplementor}(${JSON.stringify(interfaceId)}, ${fallback}, Object.keys(${conformance}).filter((id) => (${conformance}[id] ?? []).some((entry) => entry.id === ${binding}.interface))));`,
+      `  const ${agent} = ${whole(given)} ?? (await ${boundImplementor}(${JSON.stringify(wholeId)}, ${whole(fallback)}, Object.keys(${conformance}).filter((id) => (${conformance}[id] ?? []).some((entry) => entry.id === ${binding}.interface))));`,
       `  const ${load} = ${linked}[${agent}];`,
       `  if (${load} !== undefined) {`,
       // A composed module answers in process only when it implements
@@ -963,7 +1092,7 @@ export function bindModule(
       inProcess,
       '    };',
       '  }',
-      `  await ${boundInterface}({ interface: ${JSON.stringify(interfaceId)}, sha: ${JSON.stringify(sha)}, agent: ${agent} });`,
+      `  await ${boundInterface}({ interface: ${JSON.stringify(wholeId)}, sha: ${JSON.stringify(sha)}, agent: ${agent} });`,
       '  return {',
       wired,
       '  };',
@@ -1143,7 +1272,9 @@ export function staticMockStub(
 }
 
 /** The bind of a mocked interface in a test form: every implementor
- * answers with the mock the tests wrote. */
+ * answers with the mock the tests wrote. The accessor is named from the
+ * id the source wrote, and a call is recorded under whole ids, as a
+ * bind's is. */
 export function staticMockBind(
   interfaceId: string,
   methods: readonly string[],
@@ -1151,7 +1282,10 @@ export function staticMockBind(
   secrets: readonly string[] = [],
   shapes: Readonly<Record<string, WireShapes>> = {},
   declared: WireParameters = {},
+  plane: BindOnPlane = {},
 ): string {
+  const stands = plane.namespace ?? DEFAULT_NAMESPACE;
+  const wholeId = plane.whole ?? wholeIdOf(stands, interfaceId);
   const accessor = assertName(accessorName(interfaceId), `the accessor of ${interfaceId}`);
   const names = unique(methods).map((name) => assertName(name, `a method of ${interfaceId}`));
   const revives = names.some((name) => shapes[name]?.result !== undefined);
@@ -1164,6 +1298,9 @@ export function staticMockBind(
   const linkedCall = local('linkedCall');
   const reviveWire = revives ? local('reviveWire') : 'reviveWire';
   const mock = local('mock');
+  const reached = local('reached');
+  const wholeIdOfName = local('wholeIdOf');
+  const whole = (name: string): string => `${reached}(${name})`;
   // A method takes the arguments the interface declares, as the bind
   // does: one as itself, several as the record keyed by their names,
   // spread back into the mock's function, so the tests exercise the
@@ -1184,14 +1321,15 @@ export function staticMockBind(
   return [
     `// Generated by the platform: the mock the tests wrote stands in for ${interfaceId} here. Do not edit.`,
     revives
-      ? `import { ${imported('linkedCall', linkedCall)}, ${imported('reviveWire', reviveWire)} } from '@cernanto/runtime-lib/calls';`
-      : `import { ${imported('linkedCall', linkedCall)} } from '@cernanto/runtime-lib/calls';`,
+      ? `import { ${imported('linkedCall', linkedCall)}, ${imported('reviveWire', reviveWire)}, ${imported('wholeIdOf', wholeIdOfName)} } from '@cernanto/runtime-lib/calls';`
+      : `import { ${imported('linkedCall', linkedCall)}, ${imported('wholeIdOf', wholeIdOfName)} } from '@cernanto/runtime-lib/calls';`,
     `import * as ${mock} from ${JSON.stringify(`../mocks/${mockFile}.js`)};`,
+    reachedLine(reached, stands, wholeIdOfName),
     '',
     // A call without an id runs the mock as well, recorded under the id
     // given, else the fallback, else the interface's own id.
     ...exportedFunction(accessor, local, `${given}, ${fallback}`, [
-      `  const ${agent} = ${given} ?? ${fallback} ?? ${JSON.stringify(interfaceId)};`,
+      `  const ${agent} = ${whole(given)} ?? ${whole(fallback)} ?? ${JSON.stringify(wholeId)};`,
       `  return { ${members} };`,
     ]),
     '',
@@ -1199,10 +1337,11 @@ export function staticMockBind(
 }
 
 /** The package name a module's bytes are placed under inside a
- * carrier's node_modules: the agent's package name by its id, the
- * name the compiler links a module's siblings under as well. */
+ * carrier's node_modules, and the name the carrier's own glue imports
+ * it by: `cernanto-agent-` and the module's composed name, one name an
+ * id and one id a name. */
 export function composedPackageNameOf(agentId: string): string {
-  return `cernanto-agent-${stubFileName(agentId)}`;
+  return `cernanto-agent-${composedNameOf(agentId)}`;
 }
 
 /** A composed module's conformance stamps: each interface it
@@ -1225,7 +1364,6 @@ export function linkedTableModule(ids: readonly string[], stamps: ConformanceSta
   const conformance = sorted.map(
     (id) => `  ${JSON.stringify(id)}: ${JSON.stringify(stamps[id] ?? [])},`,
   );
-  refuseComposedCollisions(ids);
   return [
     '// Generated by the platform: the modules composed into this version. Do not edit.',
     'export const linked = {',

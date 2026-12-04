@@ -63,6 +63,14 @@ export function destinationOfLog(log: string): Destination | undefined {
   return { service, version, copy };
 }
 
+/** The agent a log is of, by its name: whatever stands before the
+ * version and the copy. */
+export function serviceOfLog(log: string): string {
+  const named = destinationOfLog(log);
+  if (named === undefined) throw new Error(`the log ${log} names no agent`);
+  return named.service;
+}
+
 /** The logs of one version's copies, by prefix. */
 export function versionLogsPrefix(service: string, version: string): string {
   return `${service}/${version}/`;

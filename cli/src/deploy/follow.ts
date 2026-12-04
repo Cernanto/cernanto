@@ -4,6 +4,7 @@ import type { TraceRecord } from '../gateway/types.gen.js';
 import { callOfRequest, recordKeyOf, recordsAsTheyHappened } from '../server-client.js';
 import type { ServerClient } from '../server-client.js';
 import { elapsed } from '../output.js';
+import { pasted } from '../namespace.js';
 
 // The live follow of a worker's run under `deploy --follow`: opened
 // before the ship so the run's first record is on the wire before the
@@ -272,7 +273,7 @@ export function followWorkerRun(
           if (rootCallId !== undefined || finished) return;
           closeDots();
           say(
-            `no run of ${agentId} began within ${elapsed(patience)}; the deploy stands: cernanto trace ${agentId} -f\n`,
+            `no run of ${agentId} began within ${elapsed(patience)}; the deploy stands: ${pasted('trace', `${agentId} -f`, agentId)}\n`,
           );
           finish({ agentId, outcome: 'unseen' });
         }, patience);

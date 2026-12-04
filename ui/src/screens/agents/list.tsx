@@ -1,5 +1,10 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
+import {
+  agentOfWholeId,
+  DEFAULT_NAMESPACE,
+  PLATFORM_NAMESPACE,
+} from '@cernanto/package-format/browser';
 import { getRouteApi, Link, useNavigate } from '@tanstack/react-router';
 import {
   Check,
@@ -45,6 +50,7 @@ import { stepAt, stepLines, useCompiles } from '../../state/compiles.js';
 import type { CompileRun } from '../../state/compiles.js';
 import { useDrafts } from '../../state/drafts.js';
 import type { Draft } from '../../state/drafts.js';
+import { ALL_NAMESPACES, holderWords } from '../../state/namespace.js';
 import { useClock, useFavorites, usePref } from '../../state/prefs.js';
 import { useListBeside } from '../../state/vibe.js';
 import { AddMenu } from './add.js';
@@ -182,6 +188,9 @@ function Entry({
   const waiting = agent.asks.length;
   const bold = waiting > 0 || agent.ls.status === 'Failed';
   const described = agent.entry?.description;
+  // Under a namespace's heading, on the page of every namespace, an
+  // agent reads by its id there, and is drawn as on its own page.
+  const shown = ALL_NAMESPACES ? agentOfWholeId(agent.id).agentId : agent.id;
   return (
     <div
       className={cx(
@@ -199,7 +208,7 @@ function Entry({
         className="flex h-full min-w-0 flex-1 items-center gap-3 pr-3 pl-4 focus-visible:outline-offset-[-2px]"
       >
         <Avatar
-          agentId={agent.id}
+          agentId={shown}
           dot={dotOf(agent.ls)}
           status={agent.ls.status}
           ground={chosen ? 'var(--ui-chosen)' : 'var(--surface)'}
@@ -212,12 +221,12 @@ function Entry({
                   'min-w-0 flex-1 truncate text-ink',
                   bold ? 'font-bold' : 'font-medium',
                 )}
-                title={agent.id}
+                title={shown}
               >
-                <Marked text={idParts(agent.id).name} mark={mark} />
+                <Marked text={idParts(shown).name} mark={mark} />
               </span>
             ) : (
-              <AgentName agentId={agent.id} bold={bold} className="flex-1 text-left" />
+              <AgentName agentId={shown} bold={bold} className="flex-1 text-left" />
             )}
             {agent.lastCallAt !== undefined && (
               <Moment
@@ -242,11 +251,13 @@ function Entry({
           </span>
         </span>
       </Link>
+      {/* A favorite is one namespace's: the page of every namespace keeps none. */}
       <Tip label={favorite ? 'Remove from Favorites' : 'Add to Favorites'}>
         <button
           type="button"
           aria-label={favorite ? 'Remove from Favorites' : 'Add to Favorites'}
           aria-pressed={favorite}
+          hidden={ALL_NAMESPACES}
           onClick={onFavorite}
           className={cx(
             'absolute top-1.5 right-1.5 hidden size-6 items-center justify-center rounded-md bg-inherit text-ink-muted group-hover:flex hover:text-ink focus-visible:flex',
@@ -370,20 +381,47 @@ function partsByActivity(planeAgents: PlaneAgents, favorites: string[]): Part[] 
       hint: 'By the last call, the newest first',
       agents: earlier,
     },
+    // The two agents of a compile's test run are of the namespace being
+    // compiled, and stand in its list while the compile runs, folded.
     {
-      key: 'platform',
-      title: 'Platform',
-      hint: "The platform's own agents",
-      agents: planeAgents.agents.filter((agent) => agent.platform || agent.pair).sort(byId),
+      key: 'pairs',
+      title: 'Test runs',
+      hint: 'The two agents a compile proves an agent with, while it runs',
+      agents: planeAgents.agents.filter((agent) => agent.pair && !agent.platform).sort(byId),
       foldedAtFirst: true,
     },
   ];
+}
+
+/** The parts of the list on the page that shows every namespace at
+ * once: one part a namespace, folded, each agent under its own. */
+function partsByNamespace(planeAgents: PlaneAgents): Part[] {
+  const namespaces = new Map<string, PlaneAgent[]>();
+  for (const agent of planeAgents.agents) {
+    const namespace = agentOfWholeId(agent.id).namespace;
+    const held = namespaces.get(namespace) ?? [];
+    held.push(agent);
+    namespaces.set(namespace, held);
+  }
+  const last = (namespace: string): number => (namespace === PLATFORM_NAMESPACE ? 1 : 0);
+  const first = (namespace: string): number => (namespace === DEFAULT_NAMESPACE ? 0 : 1);
+  return [...namespaces.entries()]
+    .sort(([a], [b]) => last(a) - last(b) || first(a) - first(b) || a.localeCompare(b))
+    .map(([namespace, agents]) => ({
+      key: `namespace:${namespace}`,
+      title: namespace,
+      hint: `The agents of the namespace ${namespace}`,
+      agents: agents.sort((a, b) => a.id.localeCompare(b.id)),
+      foldedAtFirst: true,
+    }));
 }
 
 /** The parts of the list as the workspace's tree: a heading a folder. */
 function partsByFolder(planeAgents: PlaneAgents): Part[] {
   const folders = new Map<string, PlaneAgent[]>();
   for (const agent of planeAgents.agents) {
+    // The platform's agents are listed on the platform's own page.
+    if (agent.platform) continue;
     const folder = idParts(agent.id).folder.replace(/\/$/, '') || '(no folder)';
     const held = folders.get(folder) ?? [];
     held.push(agent);
@@ -453,11 +491,15 @@ export function AgentList({
   const compiles = useCompiles();
   // The list is three things laid over each other by id: what the plane
   // says, the compiles this browser started, and this browser's drafts.
+  // A draft is of the namespace its page stands in, so the page of
+  // every namespace lists none.
   const unborn = useMemo(
     () =>
-      Object.values(drafts)
-        .filter((draft) => !planeAgents.byId.has(draft.id))
-        .sort((a, b) => a.id.localeCompare(b.id)),
+      ALL_NAMESPACES
+        ? []
+        : Object.values(drafts)
+            .filter((draft) => !planeAgents.byId.has(draft.id))
+            .sort((a, b) => a.id.localeCompare(b.id)),
     [drafts, planeAgents.byId],
   );
   const own = useMemo(
@@ -496,7 +538,11 @@ export function AgentList({
     unborn.length === 0 &&
     !narrowed;
   const parts = (
-    order === 'folder' ? partsByFolder(planeAgents) : partsByActivity(planeAgents, favorites)
+    ALL_NAMESPACES
+      ? partsByNamespace(planeAgents)
+      : order === 'folder'
+        ? partsByFolder(planeAgents)
+        : partsByActivity(planeAgents, favorites)
   )
     .map((part) => ({ ...part, agents: part.agents.filter(keep) }))
     .filter((part) => part.agents.length > 0);
@@ -504,6 +550,11 @@ export function AgentList({
   const heldOrder = useHeldOrder(flat, held);
   const place = new Map(heldOrder.map((id, index) => [id, index]));
   const remaining = new Set(flat).size;
+  // Of the agents this list holds: the page's own. The platform's, which
+  // a page of a namespace reads beside them, stand on the platform's page.
+  const listed = ALL_NAMESPACES
+    ? planeAgents.agents.length
+    : planeAgents.agents.filter((agent) => !agent.platform).length;
 
   const folded = (part: Part): boolean =>
     narrowed ? false : (folds[part.key] ?? part.foldedAtFirst === true);
@@ -514,34 +565,37 @@ export function AgentList({
         <h1 className="min-w-0 flex-1 truncate text-[17px] font-bold tracking-tight text-ink">
           Agents
         </h1>
-        <Menu
-          align="start"
-          trigger={
-            <IconButton label="Options">
-              <Ellipsis size={16} />
-            </IconButton>
-          }
-        >
-          <MenuLabel>Order</MenuLabel>
-          <MenuItem
-            icon={order === 'activity' ? <Check size={14} /> : undefined}
-            hint="What is going on"
-            onSelect={() => {
-              setOrder('activity');
-            }}
+        {/* The page of every namespace has one order, a part a namespace. */}
+        {!ALL_NAMESPACES && (
+          <Menu
+            align="start"
+            trigger={
+              <IconButton label="Options">
+                <Ellipsis size={16} />
+              </IconButton>
+            }
           >
-            By activity
-          </MenuItem>
-          <MenuItem
-            icon={order === 'folder' ? <Check size={14} /> : undefined}
-            hint="Where an agent lives"
-            onSelect={() => {
-              setOrder('folder');
-            }}
-          >
-            By folder
-          </MenuItem>
-        </Menu>
+            <MenuLabel>Order</MenuLabel>
+            <MenuItem
+              icon={order === 'activity' ? <Check size={14} /> : undefined}
+              hint="What is going on"
+              onSelect={() => {
+                setOrder('activity');
+              }}
+            >
+              By activity
+            </MenuItem>
+            <MenuItem
+              icon={order === 'folder' ? <Check size={14} /> : undefined}
+              hint="Where an agent lives"
+              onSelect={() => {
+                setOrder('folder');
+              }}
+            >
+              By folder
+            </MenuItem>
+          </Menu>
+        )}
         <IconButton
           label="Filter by id"
           active={searching}
@@ -553,7 +607,8 @@ export function AgentList({
         >
           <Search size={16} />
         </IconButton>
-        <AddMenu planeAgents={planeAgents} />
+        {/* A new agent is of one namespace: it is made on that namespace's page. */}
+        {!ALL_NAMESPACES && <AddMenu planeAgents={planeAgents} />}
       </div>
 
       {searching && (
@@ -579,7 +634,7 @@ export function AgentList({
             }}
           />
           <span className="figures absolute top-1.5 right-11 text-xs text-ink-muted">
-            {remaining} of {planeAgents.agents.length}
+            {remaining} of {listed}
           </span>
           <button
             type="button"
@@ -638,7 +693,7 @@ export function AgentList({
       >
         {planeAgents.loading && <Quiet>Asking the plane…</Quiet>}
         {!planeAgents.loading && parts.length === 0 && shownUnborn.length === 0 && (
-          <Quiet>{narrowed ? 'No agent matches.' : 'This plane holds no agent yet.'}</Quiet>
+          <Quiet>{narrowed ? 'No agent matches.' : `${holderWords()} holds no agent yet.`}</Quiet>
         )}
         {/* On a narrow window the list is the whole screen, so a newcomer's first steps stand
             in it; on a wide one they stand beside it, where an agent would. */}

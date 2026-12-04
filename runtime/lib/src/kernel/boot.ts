@@ -25,7 +25,7 @@ import {
 import { CernantoError, failureForRecord } from '../language/errors.js';
 import { setTraceSink } from '../traces/trace.js';
 import { getCallContext, outsideExecution } from './execution.js';
-import { serviceNameOf } from '../language/naming.js';
+import { agentOfWholeId, idInAFileName } from '../language/naming.js';
 import { isLinkedStory } from '../traces/story.js';
 import {
   closeStore,
@@ -45,7 +45,7 @@ import type { TraceSink } from '../traces/trace.js';
 import { HAND_ON_FUNCTION, PROGRAM_FUNCTION } from '../language/program.js';
 import { callIdOfKey } from './durable-backend.js';
 import { HOST_AGENT, SEAM } from './seam.js';
-import type { CopyNamed } from './seam.js';
+import type { CopyNamed, CopyWord } from './seam.js';
 import {
   onWord,
   openDesk,
@@ -89,7 +89,7 @@ import { installSnapshotBound, refuseStartOverSnapshot } from './snapshot.js';
 import { announceListeners, installListenerObserver, learnPortSharing } from './listeners.js';
 import { fence, installWords, readWordsAtBoot } from './fence.js';
 import { Journal, newerHolderOwns, onUnsureWrite } from './journal.js';
-import { callIdOfRequest } from './log.js';
+import { callIdOfRequest, serviceOfLog } from './log.js';
 import { callEnvelopeOf } from './envelope.js';
 import { agentKey } from './store.js';
 import type { Store } from './store.js';
@@ -170,7 +170,8 @@ async function resumeJournals(
     if (attemptChanged) {
       const facts = processFacts();
       const attempt = facts.attempt ?? processIdentity();
-      const launch = facts.launch ?? (await handles.logsOf(own.life).issue(own.log));
+      const launch =
+        facts.launch ?? (await handles.logsOf(serviceOfLog(own.log), own.life).issue(own.log));
       try {
         await askingAgain(`the ownership of ${own.log}`, () => own.reown(handles, attempt, launch));
       } catch (error) {
@@ -273,7 +274,7 @@ export async function serveAgent(definition: Definition, options: ServeOptions):
     setTraceSink({
       record(record) {
         appendFileSync(
-          join(traceDir, `${serviceNameOf(record.agentId)}.jsonl`),
+          join(traceDir, `${idInAFileName(record.agentId)}.jsonl`),
           `${JSON.stringify(record)}\n`,
           { mode: 0o600 },
         );
@@ -506,11 +507,14 @@ export async function serveAgent(definition: Definition, options: ServeOptions):
       return undefined;
     return { agentId, port: now.versionPort, copy: now.copy, host };
   };
+  /** This copy as the controller is told of it: its agent by its two
+   * values, read off the whole id. */
+  const wordOf = (named: CopyNamed): CopyWord => ({ ...named, ...agentOfWholeId(named.agentId) });
   closers.push(() => forgetEntry());
   closers.push(async () => {
     const named = copyNamed();
     if (ownEntryKey() === undefined || named === undefined) return;
-    await tellController(SEAM.controller.copyExited, { ...named, why: leaving }).catch(
+    await tellController(SEAM.controller.copyExited, { ...wordOf(named), why: leaving }).catch(
       () => undefined,
     );
   });
@@ -618,7 +622,7 @@ export async function serveAgent(definition: Definition, options: ServeOptions):
   await entrySaid();
   const ready = copyNamed();
   if (ownEntryKey() !== undefined && ready !== undefined) {
-    void tellController(SEAM.controller.copyReady, ready).catch(() => undefined);
+    void tellController(SEAM.controller.copyReady, wordOf(ready)).catch(() => undefined);
     if (agentId !== HOST_AGENT)
       void tellHostJob(ready.host, SEAM.host.start, { port: ready.port, copy: ready.copy }).catch(
         () => undefined,

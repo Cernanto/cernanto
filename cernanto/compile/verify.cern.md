@@ -12,6 +12,31 @@ it, run the deployed tester under the patience clock, and phrase what
 every one of these answers. Every reach is a call of a granted agent's
 function.
 
+## The namespace
+
+A compile is for one NAMESPACE of the plane, and its ids are the
+workspace's: an agent's id as its source and its package carry it. AN
+AGENT IS TWO VALUES, its namespace and its id as that namespace writes
+it, and that id is the workspace's own. A platform agent's namespace is
+`cernanto` and its id begins `cernanto/`; whoever names an agent by an
+id that begins `cernanto/` names that platform agent, whatever
+namespace stands beside the id. EVERY FUNCTION HERE THAT REACHES THE
+PLANE TAKES THE COMPILE'S NAMESPACE as its last parameter, `namespace`,
+`default` when absent, AND HANDS IT ON: every function of the
+controller and of cernanto/auth it calls that takes a namespace is
+handed it beside the id, and the language's call of a tester names it
+among the call's options. So the ids it is handed, the ids it hands on
+and the ids it is answered are all the workspace's, and nothing here
+turns one text of an agent into another.
+
+THE COMPILE'S PLANE is what a compile sees of the agents view: the
+namespace's own agents and the platform's. It is the view asked with
+the compile's namespace and the view asked with `cernanto`, their
+entries and their versions together, the second left out when the
+compile's namespace is `cernanto` itself. What stands in another
+namespace is no part of it, so two compiles of one workspace in two
+namespaces each read their own plane.
+
 ## The plane's reads
 
 THE AGENTS VIEW is what the controller answers for the plane: its entries
@@ -19,11 +44,20 @@ exactly as shipped (each with the plane's own `running` beside), its
 versions (each with its agent id, its number `version`, the digest of
 the package it runs, its status and, when it carries one, its
 composition) and its conditions (each with its type, its status, and a
-reason and a message when the view names them). A call that fails, or
+reason and a message when the view names them). A call that fails
+for a while (a failure of the kind `retryable` or `target-unavailable`,
+told by its kind alone and never by its words), or
 an answer that is not the view's shape, reads as no view at all (the
-plane blinks during rolls; the caller asks again).
+plane blinks during rolls; the caller asks again). THE PLANE'S REFUSAL
+IN WORDS IS THE FAILURE ITSELF: a failure of the view of any other
+kind, whatever its words say (the controller's refusal of a namespace
+the plane does not have among them, whatever that namespace is named),
+is thrown as it is by every function here that reads the view,
+so a compile for such a namespace ends at its first read of the plane,
+in the controller's words, with nothing compiled.
 
-- `planeState`: nothing (null) when there is no view; else `newest`:
+- `planeState`: nothing (null) when there is no view; else, over THE
+  COMPILE'S PLANE, `newest`:
   for each agent, its version of the highest `version` with that
   version's `status` and its `digest`; `digests`: each entry's
   `digest` by agent id, over the entries that carry one;
@@ -32,6 +66,7 @@ plane blinks during rolls; the caller asks again).
   each as `{type, status, reason, message}` with an empty text where
   the view names no reason or no message, or an empty list.
 - `deployedEntries`: an empty list when there is no view; else each entry
+  of THE COMPILE'S PLANE
   as `agentId`, `digest` (an empty text when the entry carries none),
   `testerDigest` when present, `uses` (the entry's strings; an empty
   list when absent), and `type`, `contract`, `sourceHash`,
@@ -43,10 +78,10 @@ plane blinks during rolls; the caller asks again).
   string) when the entry carries one: an installed agent's entry names the package
   it came from.
 - `runningContract`: the contract the agent given runs with, read off
-  the agents view: nothing (null) when the view has no entry for the
+  the agents view asked for the agent with the compile's namespace: nothing (null) when the view has no entry for the
   agent or its entry carries no `contract` text, and nothing too when
   the controller refuses the read with exactly `no agent "<agentId>"`
-  (the agent id spelled as asked); else `contract` and the entry's
+  (the id, spelled as asked); else `contract` and the entry's
   `sourceHash` when present. A view of another shape fails with `the
   controller answered an unexpected agents view: <the answer as JSON,
   its first 300 characters>`, and any other failure is the failure
@@ -54,22 +89,23 @@ plane blinks during rolls; the caller asks again).
   was never deployed.
 - `pendingAskAccounts`: the asks the agents given are parked on, read
   through cernanto/auth's listing of an agent's accounts, once per
-  agent id given (the compile reads the asks of the agents it
+  agent id given, with the compile's namespace (the compile reads the asks of the agents it
   verifies); the answer is the accounts of the pending asks requested
   at or after the moment given (plain string comparison of the iso
-  texts), each as its words (the account's agent, a space, and its
+  texts), each as its words (the account's agent as the listing answers
+  it, a space, and its
   name: what the cli takes after `auth login`), without repeats,
   sorted; a listing that fails adds nothing.
 
 ## The ship
 
 `shipEntries` ships the entries through the controller with protocol 0, the
-op `agents.ship` and the entries verbatim; the controller's refusal is the
+op `agents.ship`, the entries verbatim and the compile's namespace; the controller's refusal is the
 failure itself, in its words.
 
 `awaitActive` takes `agents` and `seconds`, `agents` each `{id,
 digest}` (the digest the agent's entry shipped), and waits for the
-shipped agents to serve: the agents view read every two seconds until,
+shipped agents to serve: THE COMPILE'S PLANE read every two seconds until,
 for each agent, the newest version's `digest` is that digest and
 its status is `active`, at most the seconds given. A version of the
 package shipped is the one the ship caused; the newest version before the
@@ -124,7 +160,7 @@ message.
 ## The tester run
 
 `awaitPair` takes `testerId`, `testOf` and `seconds` and waits for a
-round's pair to serve: the agents view read every two seconds until the
+round's pair to serve: THE COMPILE'S PLANE read every two seconds until the
 tester's newest version is active and, unless the test form is a
 module (a module's form composes into its tester and has no version
 of its own), the form's newest version is active, at most the
@@ -140,9 +176,12 @@ names itself in the version's own words).
 `{agentId, before}`) for the words of a pair that never came up, and
 optionally its budgets and words together (`runMs`, `askMs`,
 `runWords`, `askWords`; `the run took too long` and `the operator took
-too long` when absent): it calls the tester's `run` with the
+too long` when absent): it calls the tester's `run`, by the tester's
+id and the compile's namespace, with the
 language's own function for calling an agent named at run time (the
-os module's `call`, the arguments `{}`) the moment it is asked,
+os module's `call`, the arguments `{}`, the namespace among its
+options, and the function's own answer the `result` of what comes
+back) the moment it is asked,
 whether or not the tester serves yet (a call waits for its service and
 is taken the moment the service serves), races that one call against
 the patience clock (its budgets and words the ones given, the asks
@@ -185,7 +224,10 @@ A SETTING THE TESTS LACK is waited for as an account is. A result with
 failures names in `waitingFor`, after the accounts, every setting a
 failure says is not set: a failure whose message carries
 cernanto/config's refusal of a tester's read, `the setting "<name>" is
-not set at <place>`, adds the words `<place> <name>=<value>`, the last
+not set at <place>; set it: cernanto config <words>`, adds those
+`<words>`, what follows `cernanto config ` to the message's end, with a
+leading `-n <a namespace> ` left out when they begin so: `<the place
+as the workspace writes it> <name>=<value>`, the last
 word spelled so (what the cli takes after `config`), once per setting,
 in the order of the failures.
 
@@ -193,12 +235,16 @@ in the order of the failures.
 line starting with `- `, split at the first `: ` into the name and
 the message (a line without one is a name with an empty message).
 `verificationWords`, given the verification and optionally the
-entries waited for: `verified live` for `live`; `compiled, waiting
+entries waited for and the compile's namespace: `verified live` for `live`; `compiled, waiting
 for you: ` followed, per entry and joined by `, `, by `cernanto config
 <the entry>` for a setting's words (the ones that end in `=<value>`)
 and by `cernanto auth login <the account's words>` for an account,
 for `waiting`; `compiled, tests not run` for `none`; `compiled`
-otherwise.
+otherwise. A COMMAND SAYS ITS NAMESPACE: when the namespace given is
+neither absent nor `default`, each of the two commands carries `-n
+<the namespace>` right after `config` or `login` (`cernanto auth login
+-n staging acme/mail billing`), unless the entry begins `cernanto/`, a
+platform agent's, which is written with none.
 
 ## The pair's removal
 
@@ -210,7 +256,7 @@ returns at once; on either
 timeout the clock ends the wait with its words, and the pair's removal
 that follows ends whatever the run was still doing. `removePair`
 removes a round's two agents from the plane through the controller's
-agent removal, without force: the tester first, then the test form; a
+agent removal, by their ids and the compile's namespace, without force: the tester first, then the test form; a
 refusal or a failure is the failure itself, in the controller's words,
 and a removal the controller held back (it answers the agents that use
 the agent in place of a removal) fails with `agent "<id>" was not
@@ -226,17 +272,30 @@ accounts the test opens). The tester's call is the language's own: in the test's
 world, which has no plane, a call to an id nothing serves is refused
 in words, and runTester lets that refusal through with its
 classification (the test asserts the rejection and its words). The patience
-clock's budgets and cuts are exercised by the plane's own compiles;
+clock's budgets and cuts, and the reach into the plane in a namespace
+(the compile's plane, the ship, the pair's wait and its removal), are
+exercised by the plane's own compiles;
 here the tests prove the words: `testerResultOf` strict over shapes,
 `testerWords`, `testerFailures`, `verificationWords` (an account and
 a setting's words waited for together read `compiled, waiting for
 you: cernanto auth login acme/mail billing, cernanto config
-acme/mail/tests folder=<value>`),
+acme/mail/tests folder=<value>`, and for the namespace `staging`
+`compiled, waiting for you: cernanto auth login -n staging acme/mail
+billing, cernanto config -n staging acme/mail/tests folder=<value>`),
 and `pendingAskAccounts` over the faked auth (a
 pending request of another agent is not counted, and the read
 filtered by `agents` leaves it out), and a tester whose call settles
 while the faked auth holds the account lookup returns its result at
-once.
+once. ONE READ IS MADE OF THE LIVE PLANE, and it writes nothing:
+`deployedEntries` asked for the namespace `cernanto` answers the
+platform's own agents, every id it answers begins `cernanto/`, and
+this module's own, `cernanto/compile/verify`, is among them; asked for
+`default`, it answers the platform's agents beside that namespace's
+own, and no id it answers begins `default/`; and asked for a namespace
+the plane does not have, a name of the tests' own making, it fails for
+good in the plane's own words, `no namespace "<the name>" on this
+plane: cernanto namespace create <the name>`, a name that holds the
+word `unavailable` (`unavailable-<the tests' own mark>`) among them.
 
 ## License
 

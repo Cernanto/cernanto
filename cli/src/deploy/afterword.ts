@@ -6,6 +6,7 @@ import { cardText } from '../card-view.js';
 import type { PlaneCompileResponse, ShipEntryWire } from '../gateway/types.gen.js';
 import { carriersByComposition } from '../listing.js';
 import { commandShell, shownPath } from '../output.js';
+import { pasted } from '../namespace.js';
 
 // What comes after the compile or the landing: the failures in full, the
 // ship of the entries, the wait for the plane to serve them, and what to
@@ -83,7 +84,7 @@ export function writtenLines(
  * follows it live, `trace <agent>` reads its latest run, `stop` and
  * `start` are the operator's hands on it. */
 export function workerNextStep(agent: { agentId: string }): string {
-  return `follow ${agent.agentId} live: cernanto trace ${agent.agentId} -f`;
+  return `follow ${agent.agentId} live: ${pasted('trace', `${agent.agentId} -f`, agent.agentId)}`;
 }
 
 /** The plane surface shipping needs; the gateway client satisfies it,
@@ -216,7 +217,7 @@ export async function afterShip(
   // its patience ran out first, say so and where to look.
   if (response.shipped !== undefined && !response.shipped.converged) {
     for (const note of response.shipped.notes) write(`${note}\n`);
-    write('warning: the plane has not converged yet; watch it with: cernanto ls\n');
+    write(`warning: the plane has not converged yet; watch it with: ${pasted('ls')}\n`);
   }
   const deployedEntries: ShipEntryWire[] = await plane.entries().catch((): ShipEntryWire[] => []);
   // The agents this deploy shipped, the landed ones first, as they
@@ -267,7 +268,7 @@ export async function afterShip(
         ? 'composed into nothing yet'
         : recomposed
           ? `${composedWord} into ${carriers.join(', ')}`
-          : `${fresh ? 'composing' : 'recomposing'} ${carriers.join(', ')}; watch it with: cernanto contract ${entry.agentId}`;
+          : `${fresh ? 'composing' : 'recomposing'} ${carriers.join(', ')}; watch it with: ${pasted('contract', entry.agentId, entry.agentId)}`;
     // The quiet form says it as top does: a module is linked into the
     // agents that use it.
     const linked =
@@ -275,7 +276,7 @@ export async function afterShip(
         ? 'linked into nothing yet'
         : recomposed
           ? `linked into ${carriers.join(', ')}`
-          : `linking into ${carriers.join(', ')}; watch it with: cernanto contract ${entry.agentId}`;
+          : `linking into ${carriers.join(', ')}; watch it with: ${pasted('contract', entry.agentId, entry.agentId)}`;
     write(
       options.quiet === true
         ? `deployed ${entry.agentId}, ${linked}\n`

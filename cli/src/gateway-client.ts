@@ -424,7 +424,7 @@ export interface GatewayResult<T> {
 }
 
 /** The error envelope, as every route answers it. */
-interface ErrorBody {
+export interface ErrorBody {
   error?: { kind?: string; message?: string };
   consumers?: string[];
 }
@@ -436,6 +436,19 @@ function kindOf(body: ErrorBody): ErrorKind {
   return typeof kind === 'string' && (ERROR_KINDS as readonly string[]).includes(kind)
     ? (kind as ErrorKind)
     : 'terminal';
+}
+
+/** The kind of an answer that is not ok. THE PLANE'S REFUSAL IS ITS OWN
+ * ENVELOPE: a failed answer of the 5xx family that carries none is no
+ * word of the plane's, since a front answered in its place (a proxy's
+ * timeout, a gateway that was away), and nothing is known of what the
+ * plane did with the request. It is classed as the plane being away,
+ * never as a refusal: whoever asked must not read it as "the plane
+ * said no", and a write it made is not known to have failed. */
+export function kindOfRefusal(body: ErrorBody, status: number | undefined): ErrorKind {
+  const saidByThePlane = typeof body.error?.kind === 'string';
+  if (!saidByThePlane && status !== undefined && status >= 500) return 'target-unavailable';
+  return kindOf(body);
 }
 
 /** The failure of an answer the plane gave and this process could not
@@ -471,7 +484,7 @@ export function unwrap<T>(result: GatewayResult<T>, path: string): T {
       ? ''
       : ` (consumers: ${body.consumers.join(', ')})`;
   throw new CernantoError({
-    kind: kindOf(body),
+    kind: kindOfRefusal(body, result.response?.status),
     message:
       (body.error?.message ?? `the plane answered ${statusOf(result)} for ${path}`) + consumers,
   });

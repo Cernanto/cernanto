@@ -137,7 +137,7 @@ source <id>` the source it was compiled from (`--to <folder>` writes
 it there with the files it names), `cernanto compiled <id>` the
 code the compile wrote and `cernanto tests <id>` its tests, `cernanto
 call <id> <function> key=value` calls it, `cernanto trace <id>` reads
-its latest call as a conversation, `cernanto ls` shows every agent on the plane.
+its latest call as a conversation, `cernanto ls` shows your agents.
 
 Edit any source and `cernanto deploy` it: the compile edits the
 code of the previous package, gates it, writes or keeps the

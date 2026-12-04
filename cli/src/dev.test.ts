@@ -399,7 +399,7 @@ test(
     writeFileSync(
       join(root, 'dev.json'),
       JSON.stringify({
-        version: 6,
+        version: 7,
         id: 'startup-test',
         release,
         ports: { gateway: 17434 },
@@ -467,7 +467,7 @@ function standInPlane(words: string | undefined, code: number, hostPid?: number)
   writeFileSync(
     join(data, 'dev.json'),
     JSON.stringify({
-      version: 6,
+      version: 7,
       id: 'plane-under-reset',
       release: root,
       ports: { gateway: 7434 },
@@ -542,7 +542,7 @@ function recordedHostPlane(
   writeFileSync(
     join(data, 'dev.json'),
     JSON.stringify({
-      version: 6,
+      version: 7,
       id: 'plane-with-a-recorded-host',
       release: root,
       ports: { gateway: 7434 },
@@ -711,7 +711,7 @@ test('a plane another version of cernanto made is said as one and pointed at the
   // The record an earlier version wrote: its own version, its own fields.
   lay(JSON.stringify({ version: 2, id: 'an-earlier-plane', store: { port: 4222 } }));
   const fact =
-    /^the local plane at .* was made by another version of cernanto \(its record is version 2; this one writes version 6\) and cannot be carried over/;
+    /^the local plane at .* was made by another version of cernanto \(its record is version 2; this one writes version 7\) and cannot be carried over/;
   const pointer = /; run cernanto dev reset to start the plane afresh$/;
   await assert.rejects(
     startNativeDev({ say: () => undefined, dataDir: data, releaseDir: root }),
@@ -739,7 +739,7 @@ test('a plane another version of cernanto made is said as one and pointed at the
   assert.equal(existsSync(data), false);
 
   // A record that does not read as one goes the same road.
-  lay('{ "version": 6, "id": ');
+  lay('{ "version": 7, "id": ');
   await assert.rejects(
     startNativeDev({ say: () => undefined, dataDir: data, releaseDir: root }),
     (error: Error) =>

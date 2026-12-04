@@ -14,6 +14,7 @@ import type { CallStreamEvent, CallSummary, LsLine, TraceRecord } from './gatewa
 import { terminalIo } from './terminal.js';
 import { offSinceWords, offWords, tracesOff } from './traces.js';
 import type { TracesClient } from './traces.js';
+import { pasted } from './namespace.js';
 
 // `cernanto trace`: one agent's conversation as a chat. A call id reads
 // that call; an agent id reads its latest call; `-f` follows the agent
@@ -260,7 +261,7 @@ async function latestCallOf(
       await deployedToFollow(client, agentId);
       throw new CernantoError({
         kind: 'terminal',
-        message: `no calls of "${agentId}" yet; a worker starts once its version serves, follow it with cernanto trace ${agentId} -f`,
+        message: `no calls of "${agentId}" yet; a worker starts once its version serves, follow it with ${pasted('trace', `${agentId} -f`, agentId)}`,
       });
     }
     const young = latest.status === 'running' && Date.now() - Date.parse(latest.at) < YOUNG_MS;
@@ -286,7 +287,7 @@ export async function deployedToFollow(
   try {
     await client.describe(agentId);
   } catch (error) {
-    const words = asNotDeployed(error, agentId);
+    const words = asNotDeployed(error, agentId, pasted('ls', '', agentId));
     if (words !== error) throw words;
   }
 }
@@ -337,7 +338,7 @@ const FINISHED_PATIENCE_MS = 30_000;
 
 /** What `-f` says of a worker whose program has already ended. */
 export function finishedWorkerWords(agentId: string): string {
-  return `\n${agentId} finished; run it again: cernanto deploy ${agentId}\n`;
+  return `\n${agentId} finished; run it again: ${pasted('deploy', agentId, agentId)}\n`;
 }
 
 export function followAgent(
@@ -451,7 +452,7 @@ export function followAgent(
             lose(
               new CernantoError({
                 kind: 'retryable',
-                message: `the stream of ${agentId} could not be reopened: ${wordsOf(error)}; follow it again with: cernanto trace ${agentId} -f`,
+                message: `the stream of ${agentId} could not be reopened: ${wordsOf(error)}; follow it again with: ${pasted('trace', `${agentId} -f`, agentId)}`,
               }),
             );
             return;
@@ -608,7 +609,7 @@ export function registerTrace(program: Command): void {
                   await answerOnScreen(currentPlane(), terminalIo(), ask);
                 } catch (error) {
                   held.push(
-                    `login failed: ${error instanceof Error ? error.message : String(error)}; run: cernanto auth login ${ask.agent} ${ask.name}\n`,
+                    `login failed: ${error instanceof Error ? error.message : String(error)}; run: ${pasted('auth login', `${ask.agent} ${ask.name}`, ask.agent)}\n`,
                   );
                 }
                 const flush = held;

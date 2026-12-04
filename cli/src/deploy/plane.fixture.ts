@@ -19,6 +19,7 @@ import type { CompileClient } from './upload.js';
 export function responseOf(overrides?: Partial<PlaneCompileResponse>): PlaneCompileResponse {
   return {
     protocol: 0,
+    namespace: 'default',
     status: 'ok',
     issues: [],
     agents: [

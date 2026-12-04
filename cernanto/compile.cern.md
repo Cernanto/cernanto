@@ -119,7 +119,8 @@ again from the beginning, and the entries, the caches and the completed
 resume seeds recover the completed work; a process that dies
 mid-compile ends the compile as the runtime answers its call, failed.
 THE REQUEST carries the workspace (`files`, `targets`, `packages`,
-`seeds`) and the switches `verify` (the live tester runs after the
+`seeds`), the `namespace` the compile is for (`default` when absent)
+and the switches `verify` (the live tester runs after the
 compile; it means something under `deploy`, since a verified package
 needs a live run and a compile alone verifies nothing), `deploy` (the
 compiled agents' entries ship inside the plane after the compile, and the answer
@@ -131,7 +132,22 @@ the consumers whose pinned contract breaks in the same run),
 `contracts` (a given previous contract per agent id, as a declaration
 file's text), `recompile`, `planOnly`, `maxLiveCycles`, `cascade`,
 `assistant` and `runtimeAssistant`. THE ANSWER is the report `{protocol: 0,
-status, issues, agents, entries}` and, under `deploy`, `shipped`.
+namespace, status, issues, agents, entries}`, its `namespace` the
+compile's, and, under `deploy`, `shipped`.
+
+THE COMPILE'S NAMESPACE. A compile is for one namespace of the plane:
+every agent it ships lands there, and what it reads of the plane is
+that namespace's agents and the platform's. EVERY ID IN A COMPILE IS
+THE WORKSPACE'S, an agent's id as its source and its package carry it:
+its targets, its plan, its reports, its entries and its notes name no
+namespace, and a package is the same bytes in every namespace. The
+namespace is handed to the membership at its making and rides in the
+request the target module is handed; and the reaches this agent makes
+itself through the verify module, the ship after the compile, the wait
+for the shipped agents, the held ship and the removal of its pair, are
+each handed it. A request whose namespace is not a namespace's name,
+one segment of an id (lowercase letters and digits, with single
+hyphens inside), does not fit its contract.
 
 1. THE ATTEMPT. The call id identifies the compile; the attempt is a
    random token this body mints at its start, its identity in the

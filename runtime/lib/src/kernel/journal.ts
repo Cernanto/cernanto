@@ -73,6 +73,7 @@ import {
   responseOwed,
   rowOf,
   saysAgain,
+  serviceOfLog,
   stateOf,
   unackedRequests,
 } from './log.js';
@@ -1624,7 +1625,7 @@ export class Journal {
     },
   ): Promise<Journal> {
     const handles = await planeStore();
-    const logs = handles.logsOf(options.life);
+    const logs = handles.logsOf(serviceOfLog(log), options.life);
     const launch = options.launch ?? (await logs.issue(log));
     let head: LogHead;
     try {
@@ -1649,7 +1650,7 @@ export class Journal {
   }
 
   private async load(handles: Store): Promise<void> {
-    const read = await handles.logsOf(this.life).read(this.log, 0);
+    const read = await handles.logsOf(serviceOfLog(this.log), this.life).read(this.log, 0);
     if (read.head !== undefined) this.head = read.head;
     this.entries.length = 0;
     for (const row of read.rows) this.entries.push(entryOf(row));
@@ -1662,7 +1663,9 @@ export class Journal {
    * reads what the first life wrote after the freeze). Answers how
    * many came in. */
   async takeInTail(handles: Store): Promise<number> {
-    const read = await handles.logsOf(this.life).read(this.log, this.last + 1);
+    const read = await handles
+      .logsOf(serviceOfLog(this.log), this.life)
+      .read(this.log, this.last + 1);
     if (read.head !== undefined) this.head = read.head;
     let taken = 0;
     for (const row of read.rows) {
@@ -1698,7 +1701,9 @@ export class Journal {
    * Refused, fenced, when the grant cannot take it. */
   async reown(handles: Store, attempt: string, launch: number): Promise<void> {
     try {
-      this.head = await handles.logsOf(this.life).own(this.log, attempt, launch);
+      this.head = await handles
+        .logsOf(serviceOfLog(this.log), this.life)
+        .own(this.log, attempt, launch);
     } catch (error) {
       if (logRefused(error, 'grant')) throw fencedByOwner(this.log, error.message);
       throw error;
@@ -1921,7 +1926,9 @@ export class Journal {
     // open state in their place.
     if (this.state.boundary?.seq !== markSeq) return;
     const handles = this.handles ?? (await planeStore());
-    await handles.logsOf(this.life).truncate(this.log, this.attempt, markSeq);
+    await handles
+      .logsOf(serviceOfLog(this.log), this.life)
+      .truncate(this.log, this.attempt, markSeq);
     this.head.floor = markSeq;
     // The rows below the mark leave the store, and the memory keeps of
     // them what a body still active needs: its ack and its records, so
@@ -2036,7 +2043,7 @@ export class Journal {
     this.writing += 1;
     try {
       const handles = this.handles ?? (await planeStore());
-      return await this.write(handles.logsOf(this.life), record);
+      return await this.write(handles.logsOf(serviceOfLog(this.log), this.life), record);
     } finally {
       this.writing -= 1;
       if (this.writing === 0) {

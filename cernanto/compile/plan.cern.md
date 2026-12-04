@@ -104,13 +104,7 @@ the slots `agentId`, `path` (the grant) and `loop` (the agent's id,
 then every id of the path from the grant to the agent's id inclusive,
 joined by ` -> `).
 
-Step 2, SERVICE NAMES: the store's name for an agent is its id
-with every character outside `A-Za-z0-9` replaced by `_`, and two ids
-may share one. Over the ids in plain sorted order, the first id with a
-name holds it; a later id with the same name is `CE161` (slots
-`agentId`, `holder`, `serviceName`) and holds nothing.
-
-Step 3, EACH AGENT, in the workspace's order:
+Step 2, EACH AGENT, in the workspace's order:
 - Each parse issue is `CE100` with the issue's own message and line.
 - An id among `installedAgents` is `CE162` (slot `agentId`).
 - THE GRANTS, when the source parsed: over the `agent` grants of the

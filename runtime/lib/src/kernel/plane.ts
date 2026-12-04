@@ -10,12 +10,19 @@
 
 import { fileURLToPath } from 'node:url';
 
-import { cloudPlaceOf, reopenedStore, planeStore, storeNamed } from './connection.js';
+import {
+  assertPlaneFormat,
+  cloudPlaceOf,
+  reopenedStore,
+  planeStore,
+  storeNamed,
+} from './connection.js';
 import { copyRecordOf, readCopyRecord, recordFieldsOf } from './copy-record.js';
 import type { CopyRead, ProcessRecord } from './copy-record.js';
 import { LEASE_MS } from './facts.js';
 import type { HolderFacts } from './facts.js';
 import { lifeOf } from './lives.js';
+import { serviceOfLog } from './log.js';
 import { COPIES_PREFIX, copyKey } from './store.js';
 import type { Records, Store } from './store.js';
 import { openDynamoStore } from './store/dynamodb/index.js';
@@ -72,6 +79,10 @@ export async function withPlane<T>(
     return ask((reading ? reopenedStore() : undefined) ?? (await planeStore()));
   const handles = openPlaceStore(place);
   try {
+    // A plane of another shape takes nothing from this release: the
+    // ask is refused before it reads a record or writes one, a life, a
+    // grant of a log or a copy's place among them.
+    await assertPlaneFormat(handles);
     return await ask(handles);
   } finally {
     await handles.close().catch(() => undefined);
@@ -162,7 +173,7 @@ async function updateRecordWith(
  * owns its log by it. The log is kept under the life the copy
  * runs under. */
 export function issueLaunch(place: string, log: string, life: string): Promise<number> {
-  return withPlane(place, (handles) => handles.logsOf(life).issue(log));
+  return withPlane(place, (handles) => handles.logsOf(serviceOfLog(log), life).issue(log));
 }
 
 /** The life an agent's name stands under, made when none stands: the

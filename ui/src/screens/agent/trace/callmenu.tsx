@@ -5,7 +5,7 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { plane, unwrap, wordsOf } from '../../../api/plane.js';
-import { readCall, readCallInput, useAgents, useAskAfterCall } from '../../../api/queries.js';
+import { readCall, readCallInput, useAskAfterCall } from '../../../api/queries.js';
 import { partyWord } from '../../../components/party.js';
 import { Button, cx, ErrorLine, Menu, MenuItem, MenuLine, Sheet } from '../../../components/ui.js';
 import { VibeMark } from '../../../components/vibe-mark.js';
@@ -16,6 +16,7 @@ import { Conversation, callMark, conversationMarkdown } from '../../../model/con
 import { insideOfLinked, ranInside, usePlaneAgents } from '../../../model/plane-agents.js';
 import { exactMoment, timeOfDay } from '../../../model/time.js';
 import { useClock } from '../../../state/prefs.js';
+import { NAMESPACE } from '../../../state/namespace.js';
 import { copyText, saveFile } from '../../../state/save.js';
 import { openVibeOn } from '../../../state/vibe.js';
 
@@ -64,14 +65,13 @@ export function CallMenu({
   // under, which is the module's function and no function of its own.
   // A call the module ran by itself names no agent, on either page.
   const planeAgents = usePlaneAgents();
-  const shipped = useAgents();
   const linked = linkedFunctionOf(call.function);
   const line =
     linked === undefined
       ? {
           agentId: call.agentId,
           function: call.function,
-          inside: ranInside(call, planeAgents, shipped.data?.versions ?? []),
+          inside: ranInside(call, planeAgents),
         }
       : {
           agentId: linked.module,
@@ -183,7 +183,9 @@ export function CallMenu({
           hint="The same call as the cli's line"
           onSelect={() => {
             act(async () => {
-              await copyText(cliLine(line.agentId, line.function, await asked(), line.inside));
+              await copyText(
+                cliLine(line.agentId, line.function, await asked(), line.inside, NAMESPACE),
+              );
             });
           }}
         >

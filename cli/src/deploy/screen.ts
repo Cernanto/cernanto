@@ -24,6 +24,7 @@ import type { CompileState, CompileViewOptions, ProgressRecord } from './compile
 import { workspaceSourceOf } from './landing.js';
 import { planeCompile } from './upload.js';
 import type { CompileClient } from './upload.js';
+import { pasted } from '../namespace.js';
 
 // What `cernanto deploy` prints while the plane compiles: the log, one
 // timestamped line per thing that happened as it happens (the steps the
@@ -357,7 +358,7 @@ export class AccountNeeded extends CernantoError {
   constructor(ask: PendingAsk, stopped: boolean) {
     super({
       kind: 'terminal',
-      message: `${ask.agentId} needs ${accountWords(ask)}, and this run asks nobody (--no-ask): log it in with cernanto auth login ${ask.account}, then run this again${stopped ? '' : '; the test run that waits for it ends by itself on the plane'}`,
+      message: `${ask.agentId} needs ${accountWords(ask)}, and this run asks nobody (--no-ask): log it in with ${pasted('auth login', ask.account, ask.account)}, then run this again${stopped ? '' : '; the test run that waits for it ends by itself on the plane'}`,
     });
     this.name = 'AccountNeeded';
     this.ask = ask;
@@ -559,7 +560,7 @@ export class CompileScreen {
           await connect(account);
         } catch (error) {
           held.push(
-            `login failed: ${error instanceof Error ? error.message : String(error)}; run: cernanto auth login ${account}`,
+            `login failed: ${error instanceof Error ? error.message : String(error)}; run: ${pasted('auth login', account, account)}`,
           );
         }
         // The verdict of an interrupted watch takes the held lines
@@ -620,7 +621,7 @@ export class CompileScreen {
           this.runConnect(ask.account);
         } else {
           this.line(
-            `${' '.repeat(prefix.length)}log it in from another terminal: cernanto auth login ${ask.account} (this run resumes by itself)`,
+            `${' '.repeat(prefix.length)}log it in from another terminal: ${pasted('auth login', ask.account, ask.account)} (this run resumes by itself)`,
           );
         }
       }

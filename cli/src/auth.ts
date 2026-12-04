@@ -11,6 +11,7 @@ import { currentPlane, gatewayClients, unwrap } from './gateway-client.js';
 import type { Plane } from './gateway-client.js';
 import * as gateway from './gateway/sdk.gen.js';
 import type { AgentAccount, AgentAsk } from './gateway/types.gen.js';
+import { everyNamespace, namespaceHeader, namespaceQuery, pasted } from './namespace.js';
 import { fail, interactive, outputOf, render } from './output.js';
 import { pipeIo, terminalIo } from './terminal.js';
 
@@ -25,27 +26,37 @@ import { pipeIo, terminalIo } from './terminal.js';
 export async function authListCommand(
   plane: Plane,
   agent?: string,
+  of: { all?: boolean } = {},
 ): Promise<{ accounts: AgentAccount[]; asks: AgentAsk[] }> {
   return unwrap(
     await gateway.authList({
       client: gatewayClients(plane).client,
-      ...(agent === undefined ? {} : { query: { agent } }),
+      query: {
+        ...(agent === undefined ? {} : { agent }),
+        ...(of.all === true ? { allNamespaces: 'true' as const } : namespaceQuery()),
+      },
     }),
     '/v1/auth/accounts',
   );
 }
 
-/** The listing's rows: the waiting asks first, then what is logged in. */
-export function authRows(listing: { accounts: AgentAccount[]; asks: AgentAsk[] }): string[][] {
+/** The listing's rows: the waiting asks first, then what is logged in;
+ * under every namespace at once, each row under its own. */
+export function authRows(
+  listing: { accounts: AgentAccount[]; asks: AgentAsk[] },
+  all = false,
+): string[][] {
   const need = (ask: AgentAsk): string =>
     ask.kind === 'fields' ? 'credentials' : ask.kind === 'oauth' ? 'authorization' : 'a pairing';
   const waiting = listing.asks.map((ask) => [
+    ...(all ? [ask.namespace] : []),
     ask.agent,
     ask.name,
     ask.provider,
     `waiting for ${need(ask)} since ${ask.requestedAt}`,
   ]);
   const loggedIn = listing.accounts.map((account) => [
+    ...(all ? [account.namespace] : []),
     account.agent,
     account.name,
     account.provider,
@@ -64,7 +75,7 @@ export async function authLogoutCommand(plane: Plane, agent: string, name: strin
     unwrap(
       await gateway.authLogout({
         client: gatewayClients(plane).client,
-        query: { agent, name },
+        query: { agent, name, ...namespaceQuery() },
       }),
       '/v1/auth/accounts',
     );
@@ -77,8 +88,8 @@ export async function authLogoutCommand(plane: Plane, agent: string, name: strin
     throw new CernantoError({
       kind: 'terminal',
       message: listing.asks.some(held)
-        ? `${nothing}: it is waiting for that login, and nothing is stored for it. Log it in with cernanto auth login ${agent} ${name}`
-        : `${nothing}; cernanto auth list ${agent} shows its accounts`,
+        ? `${nothing}: it is waiting for that login, and nothing is stored for it. Log it in with ${pasted('auth login', `${agent} ${name}`, agent)}`
+        : `${nothing}; ${pasted('auth list', agent, agent)} shows its accounts`,
     });
   }
 }
@@ -121,11 +132,15 @@ export function registerAuth(program: Command): void {
     .description('the accounts the agents hold and the asks they are waiting on, never a value')
     .action(async (agent: string | undefined, options: { output?: string; headers?: boolean }) => {
       try {
-        const listing = await authListCommand(currentPlane(), agent);
+        const all = everyNamespace();
+        const listing = await authListCommand(currentPlane(), agent, { all });
         process.stdout.write(
           render(
             listing,
-            { headers: ['AGENT', 'NAME', 'PROVIDER', 'STATE'], rows: authRows(listing) },
+            {
+              headers: [...(all ? ['NAMESPACE'] : []), 'AGENT', 'NAME', 'PROVIDER', 'STATE'],
+              rows: authRows(listing, all),
+            },
             outputOf(options),
           ),
         );
@@ -163,7 +178,10 @@ export function registerAuth(program: Command): void {
               ...(given === undefined ? {} : { given }),
             },
           );
-          if (handled > 0) process.stdout.write(`${String(handled)} logged in\n`);
+          if (handled > 0) {
+            process.stdout.write(namespaceHeader());
+            process.stdout.write(`${String(handled)} logged in\n`);
+          }
         } catch (error) {
           fail(error);
         }
@@ -177,6 +195,7 @@ export function registerAuth(program: Command): void {
     .action(async (agent: string, name: string) => {
       try {
         await authLogoutCommand(currentPlane(), agent, name);
+        process.stdout.write(namespaceHeader());
         process.stdout.write(
           `${askWords({ agent, name })} logged out on the plane (nothing is revoked at the provider)\n`,
         );

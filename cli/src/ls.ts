@@ -1,18 +1,21 @@
 // Copyright (c) 2026 Cernanto.
 // SPDX-License-Identifier: Apache-2.0
 import type { Command } from 'commander';
+import { DEFAULT_NAMESPACE, printedAgent, wholeIdOf } from '@cernanto/package-format';
 
 import { currentContextName } from './context.js';
+import { commandNamespace, everyNamespace, keptNamespace } from './namespace.js';
 import { fail, outputOf, render, timeOfDay } from './output.js';
 import type { OutputOptions } from './output.js';
 import { resolveAgentSelector } from './deploy/landing.js';
 import { ServerClient } from './server-client.js';
 
-// `cernanto ls`: every agent of the plane, testers, modules and
+// `cernanto ls`: every agent of a namespace, testers, modules and
 // interfaces included, one line each, by agent id: its status, its
 // resources, the snapshot the plane holds of it and the journal since,
 // its call totals with the calls its copies hold now, and its ai
-// usage. A focus lists one agent's functions.
+// usage. A focus lists one agent's functions. `-A` lists every
+// namespace of the plane at once, each line under its own.
 
 /** A journal's size as the operator reads it: whole bytes and
  * kibibytes, one decimal from mebibytes on until the number has two
@@ -74,8 +77,9 @@ export function costWord(usd: number): string {
 /** The plane surface ls reads; the gateway client satisfies it. */
 export interface LsPlane {
   ls: ServerClient['ls'];
-  /** The agents parked on an ask, for the status column; absent in the proofs. */
-  waitingAgents?: () => Promise<string[]>;
+  /** The agents parked on an ask, by their whole ids, for the status
+   * column; absent in the proofs. */
+  waitingAgents?: ServerClient['waitingAgents'];
 }
 
 /** Renders one workload snapshot, or the selected agent's line with its
@@ -87,13 +91,32 @@ export interface LsPlane {
 export async function getLs(
   client: LsPlane,
   options: OutputOptions,
-  focus?: { agentId?: string; context?: string },
+  focus?: {
+    agentId?: string;
+    context?: string;
+    /** The namespace the listing is of; `default` when absent. */
+    namespace?: string;
+    /** Every namespace of the plane at once. */
+    all?: boolean;
+    /** Whether the listing says its namespace above it: for a namespace
+     * other than `default`, and for `default` when the person's context
+     * keeps another. */
+    says?: boolean;
+  },
 ): Promise<string> {
-  const answer = await client.ls(focus?.agentId);
-  // The lines read by agent id, the table and the json alike; on a focus
+  const all = focus?.all === true;
+  const viewed = focus?.namespace ?? DEFAULT_NAMESPACE;
+  const answer = await client.ls(focus?.agentId, { all });
+  // The lines read by agent id, the table and the json alike, under
+  // every namespace at once by namespace first; on a focus
   // the focused line stays first. The wire carries the plane's order.
-  const byAgentId = (a: { agentId: string }, b: { agentId: string }): number =>
-    a.agentId < b.agentId ? -1 : a.agentId > b.agentId ? 1 : 0;
+  const byAgentId = (
+    a: { namespace: string; agentId: string },
+    b: { namespace: string; agentId: string },
+  ): number => {
+    if (all && a.namespace !== b.namespace) return a.namespace < b.namespace ? -1 : 1;
+    return a.agentId < b.agentId ? -1 : a.agentId > b.agentId ? 1 : 0;
+  };
   const body = {
     ...answer,
     agents:
@@ -130,12 +153,12 @@ export async function getLs(
   // the plane's listing, best effort.
   const waiting = new Set<string>(
     await Promise.resolve()
-      .then(() => client.waitingAgents?.() ?? [])
+      .then(() => client.waitingAgents?.({ all }) ?? [])
       .catch((): string[] => []),
   );
   // The statuses read in one case, lower, whatever the plane's words.
   const status = (line: (typeof body.agents)[number]): string => {
-    if (waiting.has(line.agentId)) return 'waiting for login';
+    if (waiting.has(wholeIdOf(line))) return 'waiting for login';
     if (line.type === 'module') return 'linked';
     if (line.type === 'interface') {
       const stale = /(\d+) stale/.exec(line.status);
@@ -147,6 +170,7 @@ export async function getLs(
     body.agents,
     {
       headers: [
+        ...(all ? ['NAMESPACE'] : []),
         'AGENT',
         'TYPE',
         'STATUS',
@@ -162,7 +186,11 @@ export async function getLs(
         'AI COST',
       ],
       rows: body.agents.map((line) => [
-        line.agentId,
+        // Every namespace at once: each line under its own, with its id
+        // as that namespace writes it. One namespace: an agent of
+        // another, which a focus on a platform agent may list, by its
+        // whole id.
+        ...(all ? [line.namespace, line.agentId] : [printedAgent(line, viewed)]),
         line.type,
         status(line),
         line.cpuMillicores === undefined ? '-' : `${String(Math.round(line.cpuMillicores))}m`,
@@ -182,16 +210,18 @@ export async function getLs(
     options,
   );
   if (options.noHeaders === true) return table;
-  // One line above the table: which plane, how many agents, when.
+  // One line above the table: which plane, how many agents, when, and
+  // the namespace where the listing says it.
+  const where = all ? '   every namespace' : focus?.says === true ? `   namespace ${viewed}` : '';
   const lines = [
-    `${focus?.context ?? 'default'} plane   ${String(body.agents.length)} agent${body.agents.length === 1 ? '' : 's'}   ${timeOfDay(body.sampledAt)}`,
+    `${focus?.context ?? 'default'} plane${where}   ${String(body.agents.length)} agent${body.agents.length === 1 ? '' : 's'}   ${timeOfDay(body.sampledAt)}`,
     '',
     table.trimEnd(),
   ];
   for (const notice of body.notices) lines.push(notice);
   if (focus?.agentId !== undefined) {
     const line = body.agents[0];
-    const others = body.agents.slice(1).map((one) => one.agentId);
+    const others = body.agents.slice(1).map((one) => printedAgent(one, viewed));
     if (line?.type === 'module' && others.length > 0)
       lines.push(`Runs inside: ${others.join(', ')}`);
     if (line?.type === 'interface' && others.length > 0)
@@ -245,7 +275,7 @@ export function registerLs(program: Command): void {
     .option('--no-headers', 'omit the header row')
     .option('-w, --watch', 'print again whenever it changes')
     .description(
-      'every agent on the plane: status, cpu, ram, snapshot, journal, calls, active calls, ai usage',
+      'every agent of a namespace: status, cpu, ram, snapshot, journal, calls, active calls, ai usage',
     )
     .action(
       async (
@@ -263,6 +293,11 @@ export function registerLs(program: Command): void {
               {
                 ...(what === undefined ? {} : { agentId: resolveAgentSelector(what) }),
                 context: currentContextName() ?? 'default',
+                namespace: commandNamespace(),
+                all: everyNamespace(),
+                says:
+                  commandNamespace() !== DEFAULT_NAMESPACE ||
+                  (keptNamespace() ?? DEFAULT_NAMESPACE) !== DEFAULT_NAMESPACE,
               },
             );
           if (options.watch === true) {

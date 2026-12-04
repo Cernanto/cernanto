@@ -12,6 +12,7 @@ import type { ReadPlane, ReadSeams } from './agent-package.js';
 import { cardOfPackage, cardOnPlane, workspaceRootOf } from './card.js';
 import { cardLines, cardText } from './card-view.js';
 import type { AgentEntry } from './gateway/types.gen.js';
+import { pasted } from './namespace.js';
 import { asNotDeployed, commandShell, fail, outputOf } from './output.js';
 import type { OutputOptions } from './output.js';
 import { registryLines } from './registry.js';
@@ -88,7 +89,7 @@ export async function contractOfAgent(
     agent = described.agent;
     contract = described.contract ?? agent.contract;
   } catch (error) {
-    throw asNotDeployed(error, agentId);
+    throw asNotDeployed(error, agentId, pasted('ls', '', agentId));
   }
   if (options.output === 'json') {
     const entry = { ...agent, ...(contract === undefined ? {} : { contract }) };

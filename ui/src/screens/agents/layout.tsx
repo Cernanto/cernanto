@@ -4,7 +4,9 @@ import { Outlet, useParams } from '@tanstack/react-router';
 import { useCallback, useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 
+import { ofThisPage } from '../../model/namespaces.js';
 import { usePlaneAgents } from '../../model/plane-agents.js';
+import { ALL_NAMESPACES, NAMESPACE } from '../../state/namespace.js';
 import { usePref } from '../../state/prefs.js';
 import { useListBeside } from '../../state/vibe.js';
 import { AgentList } from './list.js';
@@ -27,7 +29,11 @@ export function AgentsLayout(): ReactNode {
   const dragging = useRef(false);
 
   useEffect(() => {
-    if (chosen !== undefined) setLast(chosen);
+    // An agent of another namespace is on its way to its own page: this
+    // page's last one stays the last of its own.
+    if (chosen !== undefined && ofThisPage(chosen, { namespace: NAMESPACE, all: ALL_NAMESPACES })) {
+      setLast(chosen);
+    }
   }, [chosen, setLast]);
 
   const onMove = useCallback(

@@ -1,5 +1,7 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
+import { agentNamedIn } from '@cernanto/package-format/browser';
+
 import type { CallSummary, TraceRecord } from '../gateway/types.gen.js';
 import { spoken } from './agent.js';
 import { humanMs } from './figures.js';
@@ -103,8 +105,8 @@ function pairKey(record: TraceRecord): string {
  * the plane names its run by the function itself, and one runs at a time.
  *
  * @example
- * callMark('examples_basics_welcome:20078:c-1866e383:baa10b8454e24304'); // 'baa1'
- * callMark('examples_basics_clock:20079:k-worker=003aclock:run'); // ''
+ * callMark('examples/basics/welcome:20078:c-1866e383:baa10b8454e24304'); // 'baa1'
+ * callMark('examples/basics/clock:20079:k-worker=003aclock:run'); // ''
  */
 export function callMark(callId: string): string {
   const head = callId.split('~')[0] ?? callId;
@@ -566,11 +568,14 @@ export class Conversation {
  *
  * @param message - The request, or the reply to it.
  * @param children - The calls the plane lists under the request's own call.
+ * @param namespace - The namespace the conversation's records are
+ *   written for: that of the agent whose calls it holds.
  */
 export function childAsked(
   conversation: Pick<Conversation, 'messages'>,
   message: Message,
   children: readonly CallSummary[],
+  namespace: string,
 ): CallSummary | undefined {
   const asked =
     message.kind === 'ask'
@@ -591,10 +596,34 @@ export function childAsked(
       'function' in entry.record &&
       entry.record.function === fn,
   );
-  const listed = children.filter((child) => child.agentId === target && child.function === fn);
+  const listed = children.filter((child) => isCallOf(child, target, fn, namespace));
   const place = alike.findIndex((entry) => entry.key === asked);
   if (place < 0 || listed.length !== alike.length) return undefined;
   return listed[place];
+}
+
+/**
+ * Whether a call the plane lists is of the agent and the function a
+ * record names. A call names its agent by two values, a record by one
+ * text written for the namespace its records are written for, which
+ * names an agent of another namespace by its whole id: the record's
+ * text is read in that namespace and held to the call's two values.
+ *
+ * @param child - A call the plane lists under another.
+ * @param agentId - The agent the record names, as the record writes it.
+ * @param fn - The function the record names.
+ * @param namespace - The namespace the records are written for.
+ */
+export function isCallOf(
+  child: CallSummary,
+  agentId: string,
+  fn: string,
+  namespace: string,
+): boolean {
+  const named = agentNamedIn(namespace, agentId);
+  return (
+    child.namespace === named.namespace && child.agentId === named.agentId && child.function === fn
+  );
 }
 
 /** What a conversation's column lays out: a day's line, a call's head

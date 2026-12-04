@@ -36,7 +36,10 @@ not named here rides untouched.
 
 The agents record, the record `agents`: `{version: 1, deleting? (a boolean),
 bindings?, env?, agents: [], versions: [], ending?, removing?,
-status?}`.
+namespaces?, status?}`.
+`namespaces` is THE NAMESPACES, a list of text: the names of the
+namespaces a person made, each once. The namespaces `default` and
+`cernanto` stand on every plane by rule and are never on the list.
 `ending` is THE LIVES TO END, `[{agentId, life}]`: the lives of the
 agents deleted whose traces and journals the plane has yet to remove.
 `removing` is THE REMOVALS, `[{digest, claimed? (a boolean), at? (a

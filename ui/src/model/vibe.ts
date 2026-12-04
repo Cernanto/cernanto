@@ -11,10 +11,20 @@
 // is: the work, which folds; the acts, which never fold; and the
 // answer.
 
+import type {
+  AssistantAbout,
+  AssistantCommand,
+  AssistantModel,
+  AssistantModelsResult,
+} from '../gateway/types.gen.js';
 import { callMark } from './conversation.js';
 
 /** The agent behind the pane. */
 export const VIBE_AGENT = 'cernanto/ui/vibe';
+
+/** The function a turn is a call of, the operation `assistantAsk`'s
+ * own name: its record ends a turn read again from the plane. */
+export const TURN_FUNCTION = 'assistantAsk';
 
 /** One thing of the work: what the coding assistant read, thought or
  * noted on its way between two acts. */
@@ -750,13 +760,10 @@ export function workingFor(milliseconds: number): string {
   return `${String(Math.floor(seconds / 60))}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
-/** What the screen shows of where the reader stands, handed with a message. */
-export interface About {
-  agent?: string;
-  tab?: string;
-  call?: string;
-  selected?: string;
-}
+/** What the screen shows of where the reader stands, handed with a
+ * message: the document's `about` of a turn, whose namespace the page
+ * it stands in says. */
+export type About = Omit<AssistantAbout, 'namespace'>;
 
 /**
  * Whether a turn that ended left something for the reader: it did not
@@ -795,12 +802,8 @@ export function aboutWords(about: About | undefined): string {
   return parts.join(' · ');
 }
 
-/** A command the coding assistant offers. */
-export interface OfferedCommand {
-  name: string;
-  description: string;
-  argumentHint?: string;
-}
+/** A command the coding assistant offers, as `assistantCommands` lists it. */
+export type OfferedCommand = AssistantCommand;
 
 /** The commands the pane's menu leaves out: the two the row under the
  * box holds, each of which has one home. */
@@ -824,20 +827,11 @@ export function menuCommands(all: readonly OfferedCommand[], typed: string): Off
 }
 
 /** A model the coding assistant offers. */
-export interface OfferedModel {
-  value: string;
-  name: string;
-  description: string;
-  efforts: string[];
-  auto: boolean;
-}
+export type OfferedModel = AssistantModel;
 
-/** What the row under the box offers. */
-export interface Offered {
-  models: OfferedModel[];
-  /** The efforts a turn takes where no model is listed. */
-  efforts: string[];
-}
+/** What the row under the box offers, as `assistantModels` answers it:
+ * the models, and the efforts a turn takes where no model is listed. */
+export type Offered = AssistantModelsResult;
 
 /** What the reader chose in the row; undefined is the coding assistant's own. */
 export interface RowChoice {

@@ -71,10 +71,10 @@ export function openFilesStore(options: FilesStoreOptions): Store {
   const logs = new Map<string, SqliteLogs>();
   const records = new FileRecords(db);
   const traces = new SqliteTraces(tracesFolder);
-  const logsOf = (life: string): Logs => {
+  const logsOf = (service: string, life: string): Logs => {
     let held = logs.get(life);
     if (held === undefined) {
-      held = new SqliteLogs(journals, life);
+      held = new SqliteLogs(journals, service, life);
       logs.set(life, held);
     }
     return held;

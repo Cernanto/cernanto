@@ -11,7 +11,7 @@ Uses:
 - npm:typescript
 - npm:yaml
 - npm:fs-extra
-- npm:cross-spawn
+- npm:cross-spawn@^7.1.2
 
 Read the two outside lanes a source grants, mcp and openapi, for the
 compiler, and generate the typed modules a consumer's workspace holds
@@ -134,10 +134,12 @@ local one alike.
 The listing is tried anonymously first. A failure that is not an
 auth refusal fails the listing at once, in the classified words. On
 an auth refusal, when the caller named the agent under compile (the
-input's `account`: the agent's id, and the server url's host as the
-account's name), the agent's account for the server is read through
-the granted auth agent on the agent's behalf (its value, read by the
-agent and the name); the bearer is the `access_token` string inside
+input's `account`, the agent's id, with its `namespace`, the listing's
+last parameter, `default` when absent: the two values the auth agent
+names an agent by on every ask made on its behalf here; and the server
+url's host as the account's name), the agent's account for the server
+is read through the granted auth agent on the agent's behalf (its
+value, read by the agent, its namespace and the name); the bearer is the `access_token` string inside
 a stored json payload, else the stored value itself. With a bearer
 the listing is tried once more with `authorization: Bearer <the
 bearer>`. With nothing stored, or when the second try is refused
@@ -193,7 +195,7 @@ token in place of the dance: the provider `<host>`, the instructions
 `1. Open <host> and sign in.`, `2. Create an access token for its MCP
 server at <url>.` and `3. Paste the token below.` on three lines, the
 one field `token` labelled `Access token`, a secret, the help page
-`https://<host>`, the account `{agent, name: <host>}` carrying the
+`https://<host>`, the account `{agent, namespace, name: <host>}` carrying the
 refusal's words as `refused` when a stored bearer was refused; an empty
 answer fails terminal, `no token was given for <url>`; the token is
 stored under the kind `api-key`. Then the listing is tried with
@@ -284,8 +286,9 @@ answered <status>`, retryable for a 408, 425, 429 or a status of 500
 and above, terminal otherwise. AN AUTH REFUSAL (a 401, or a 403)
 rides the listing's ladder above, the same functions and the same
 rules with the document url in the server url's place: when the
-caller named the agent under compile (the input's `account`: the
-agent's id, and the document url's host as the account's name), the
+caller named the agent under compile (the input's `account`, the
+agent's id, with its `namespace`, the fetch's last parameter, `default`
+when absent, and the document url's host as the account's name), the
 agent's account for the host is read on its behalf and its bearer
 tried once more as `authorization: Bearer <the bearer>`; with nothing
 stored, or refused again, the operator is asked, on the agent's

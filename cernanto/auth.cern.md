@@ -1,6 +1,6 @@
 # cernanto/auth
 
-Uses: cernanto/config, cernanto/documents, cernanto/auth/waits
+Uses: cernanto/config, cernanto/documents, cernanto/auth/waits, cernanto/controller
 
 The agents' accounts. Keep the sealed values, setup fields
 and auth states those accounts hold once logged in, in the plane's
@@ -14,9 +14,34 @@ kept here too, served to the gateway.
 
 ## An agent's account
 
+AN AGENT IS TWO VALUES, its namespace and its id as that namespace
+writes it. A platform agent's namespace is `cernanto` and its id begins
+`cernanto/`; whoever names an agent by an id that begins `cernanto/`
+names that platform agent, whatever namespace stands beside the id. A
+namespace left out is `default`. A NAMESPACE IS A NAME OF ONE SEGMENT: lowercase letters
+and digits with single hyphens inside, 63 characters at most
+(`^(?=.{1,63}$)[a-z0-9]+(?:-[a-z0-9]+)*$`). A function handed a
+`namespace` that is not such a name, the empty text and a text with a
+slash among them, refuses it before it reads or makes anything from it,
+with exactly `"<namespace>" is no namespace's name: lowercase letters
+and digits, with single hyphens inside, 63 characters at most`: a name
+of several segments would name another namespace's agent.
+AN AGENT'S WHOLE ID is the one text
+the plane keeps it under, and its accounts are filed under it: its id
+when the id begins `cernanto/`, and `<its namespace>/<its id>`
+otherwise. Read back, a whole id that begins `cernanto/` is a platform
+agent's, its namespace `cernanto` and its id the whole id; any other
+whole id's first segment is its agent's namespace and the rest the
+agent's id. THE NAMESPACE `cernanto` HOLDS THE PLATFORM'S AGENTS ALONE: an id
+handed with it that does not begin `cernanto/` is refused before
+anything is read or made from it, exactly `the namespace cernanto
+holds the platform's agents alone: "<the id>" is none of them`,
+since its whole id would be a platform agent's.
+
 AN ACCOUNT belongs to the agent whose code calls this agent, read
-from the call itself (the calling agent's id; a linked module calls
-as itself and owns what it asks for),
+from the call itself (the calling agent's two values, which the os
+module's `caller` answers as `namespace` and `agentId`; a linked module
+calls as itself and owns what it asks for),
 and has a name: the name the caller gives, else the provider word it
 gives, so an agent that reaches two providers without naming its
 accounts holds two, named for the providers. A tester or a test form
@@ -28,25 +53,30 @@ what the operator reads beside the account, the host of the
 provider's url or a short word for a provider with none
 (`example.com`, `mcp.example.com`, `postgres`, `ssh`). The account's
 KEY WORD, wherever a document is named by it and whenever the waits
-are told it, is the agent's id, a `#` and the name
-(`acme/orders-db#postgres`, `acme/mail#billing`); refuse a name that
+are told it, is the agent's whole id, a `#` and the name
+(`staging/desk/orders-db#postgres`, `cernanto/webhook#relay`); refuse a
+name that
 carries a `#` in words. A call with no calling agent is refused in
 words: an account belongs to the agent whose code calls.
 
 An account is asked for, waited for, read, stored and forgotten by
 its owner alone, and two callers act on another agent's account by
-naming it as `agent`: the gateway (`cernanto/gateway`), whose calls
+naming it, as `agent` and `namespace`, its two values, in every function
+that takes an `agent`: the gateway (`cernanto/gateway`), whose calls
 answer the operator's asks, list and forget for them, and the compile
 family (a caller whose id is `cernanto/compile` or starts with
 `cernanto/compile/`), which lists an mcp server's tools before the
 agent exists and asks, waits, reads, stores, accepts and forgets on
 the agent's behalf;
 refuse any other caller naming `agent` with exactly `only the gateway
-and the compiler act on another agent's account`. Refuse an ask (a
+and the compiler act on another agent's account`. AN AGENT OF ANY
+NAMESPACE BUT `cernanto` HANDS NO `agent` AT ALL: it is served as
+itself, and an `agent` it hands is refused in those same words whatever
+text it holds, its own id among it. Refuse an ask (a
 login, a pin, an authorization or a display) whose name is already
 held by the same agent under a different provider word with exactly
 `the account "<name>" of <agent> belongs to <provider word>; name this
-one`.
+one`, `<agent>` the agent's whole id.
 
 ## How a call holds
 
@@ -81,10 +111,10 @@ operator has answered: asking hands the waits an ask with the
 wait, and then answers what the operator gave, so the asker's code
 reads as one plain call. An ask carries everything the operator needs
 to answer it, free of values: an `id` of its own, a fresh random word
-drawn for that ask, the account's `agent` (its owner) and `name`, the
-`provider` word, the
-calling agent as `agentId` and its call as `callId` (the compile
-family's, when it asks on behalf), and the refusal's words as
+drawn for that ask, the account's `agent` (its owner, by its whole id)
+and `name`, the `provider` word, the
+calling agent as `agentId`, by its whole id, and its call as `callId` (the
+compile family's, when it asks on behalf), and the refusal's words as
 `refused` when the ask repeats a refused credential. An ask is one of
 three kinds:
 
@@ -184,8 +214,11 @@ the access token a waiting read answers, an account's auth state as
 saved and as read, the verifier an authorization keeps and answers,
 and what a provider's callback hands over.
 
-The functions, each keyed by the calling agent (or the named `agent`)
-and the name:
+The functions, each keyed by the calling agent, or by the agent named
+with `agent` and `namespace`, and the name. A function that takes an
+`agent` takes its `namespace` as its last parameter, after every other,
+and `login` and `authorize`, whose optional settings travel together,
+take it among those settings:
 
 - `login` asks for the account's setup fields and holds until the
   operator answers: it takes the name (else the provider word stands
@@ -278,38 +311,75 @@ and the name:
   among the granted ones (an account that never granted anything is
   stale to a reader that requires a scope, and fresh to one that
   requires none).
-- `accounts` answers, for every agent or for the named `agent`, the
-  logged-in accounts (each one's agent, name, provider word, kind,
-  field names, when it was logged in and by whom: an account with
+- `authList` takes an optional `agent`, `namespace` and `allNamespaces`
+  and answers `{accounts, asks}`: the logged-in accounts (each one's
+  `namespace` and `agent`, its two values, its name, provider word,
+  kind, field names, when it was logged in and by whom: an account with
   setup fields alone lists with the kind `fields`, and
   an account with both a value and fields with the value's kind and
-  the later of the two logins) and the asks the waits show,
-  for every agent or for the one named, with everything each carries;
-  a calling agent that is neither the gateway
-  nor the compile family lists its own accounts alone. `answer` takes
-  a pending fields ask's id, the operator's filled fields (a secret)
-  and `by`, asks the waits what stands of that ask, stores the
+  the later of the two logins) and the asks the waits show, each with
+  everything it carries, its `namespace` beside it, and its `agent` and
+  its `agentId` as that namespace writes them. With an `agent` it
+  answers that agent's accounts and asks; with none, those of the
+  namespace alone; and with `allNamespaces` true and no `agent`, those
+  of every namespace, where `namespace` is not read. AN ACCOUNT AND AN
+  ASK ARE OF THE NAMESPACE OF THE AGENT THE ACCOUNT IS FOR, its
+  `agent`, whoever asked for it (the compiler asks on an agent's
+  behalf). An `agent` that is the empty text is no agent. A calling
+  agent that is neither the gateway nor the compile family lists its
+  own accounts alone. It is the operation of the plane's API of the
+  same name, as the two after it are.
+- `authLogin` takes a pending fields ask's `id`, the operator's filled
+  `fields` (a secret) and an optional `by` and `namespace`, asks the
+  waits what stands of that ask, stores the
   fields under the ask's account as `saveFields`
   does (the ask's provider word and scopes riding along), the account
-  marked `unaccepted` in the same write, and answers
-  the account's agent and name, refusing an authorization or a
+  marked `unaccepted` in the same write, and answers `{agent, name,
+  loggedIn: true}`, the agent as its namespace writes it, refusing an
+  authorization or a
   display ask with exactly `an authorization or a display completes
-  on the agent's side`, and an unknown or answered id in words; the
-  gateway answers any ask, an agent its own. `forget` takes an agent
-  and a name and removes the pinned authorization states of the
+  on the agent's side`, and an id whose ask was answered already in
+  words; AN ID NO ASK CARRIES IS ANSWERED NOTHING, null, with nothing
+  stored: what is not there is an answer, never a refusal, so whoever
+  asked tells it from a refusal without reading words; the
+  gateway answers any ask, an agent its own. AN ASK IS ANSWERED FROM
+  ITS OWN NAMESPACE ALONE: where the namespace the ask is of is not the
+  one `authLogin` is handed, it is refused with nothing stored and the
+  ask left pending: `the ask "<id>" is of the namespace "<the ask's>",
+  not "<the one handed in>"`.
+- `authLogout` takes `agent`, `name` and an optional `namespace` and
+  removes the pinned authorization states of the
   account and then, last, the account's record, its value, its setup
-  fields and its auth state with it, answering `{ok: true}`, an
-  unknown account being an error
-  naming it, and its pending asks left as they are; `forget` acts on
-  any account when the caller is the gateway or the compile family
-  and on the caller's own accounts otherwise.
+  fields and its auth state with it, answering `{agent, name,
+  forgotten: true}`, the agent as it was handed in; AN ACCOUNT THE
+  AGENT DOES NOT HOLD IS ANSWERED NOTHING, null, with nothing removed,
+  as `authLogin` answers an id no ask carries; the account's pending
+  asks are left as they are; it acts on
+  any account when the caller is the gateway or the compile family,
+  and on the caller's own accounts for any other caller of the
+  namespace `cernanto`; a caller of any other namespace hands no
+  `agent`, so it forgets no account by code, and the operator forgets
+  its login.
+- THE THREE VERBS ACT IN A NAMESPACE ONLY WHILE THE PLANE HAS IT.
+  `default` and `cernanto` stand on every plane; any other namespace
+  one of them is asked with is held to the plane's namespaces, read
+  afresh for the ask, before anything is read, answered or written,
+  and one the plane does not list is refused, a read as a write: `no
+  namespace "<namespace>" on this plane: cernanto namespace create
+  <namespace>`. So what was left under a name the plane removed is
+  listed, answered and forgotten by nobody under that name. EVERY
+  NAMESPACE AT ONCE NAMES NO ONE AGENT: `authList` asked with
+  `allNamespaces` true beside an `agent` that is not empty is refused:
+  `every namespace at once names no agent: ask for "<agent>" with its
+  namespace`; asked with `allNamespaces` alone it is held to no
+  namespace.
 - `accepted` takes the account's name and says the provider took what
   the operator gave: it clears the account's `unaccepted` mark by one
   write of the record, leaves an account that carries no mark as it
   is, and answers `{ok: true}`, an unknown account being an error
   naming it. `unaccepted` answers `{names}`, the names of the accounts
-  of the calling agent (or of the named `agent`) that carry the mark,
-  in the order their records list.
+  of the calling agent (or of the agent named with `agent` and
+  `namespace`) that carry the mark, in the order their records list.
 - THE RELAY TOKEN is the plane's own secret, kept apart from the
   accounts: listings leave it out, and the webhook agent alone is
   served it. `relayChannel` answers the hex sha256 of the token, the
@@ -375,7 +445,8 @@ waits for the callback of its pinned state alone, a non-empty
 `error` is the refusal to raise, and otherwise the `code` is the
 answer, with the sealed verifier the caller handed in. Redeeming a
 state (`oauthTake`) claims it exactly once and answers its account,
-the agent and the name: draw a fresh random word, then read the
+`{namespace, agent, name}`, the agent by its two values: draw a fresh
+random word, then read the
 state's record; a state unknown or pinned more than a day ago answers
 null; an unclaimed one is claimed by one write resting on the record
 as read that adds `claimed`, the word drawn, and the call whose write
@@ -409,14 +480,14 @@ left as it stands. So a cleanup never takes what was written after it
 looked: a state changed since the listing, a token minted again under
 a name whose revoked record the listing held. A removal is safe to
 make again, and nothing is decided by its answer. The one removal that
-takes whatever stands is `forget`'s of the account's own record, made
+takes whatever stands is `authLogout`'s of the account's own record, made
 again against the answered current value after a lost race, until the
 record is gone.
 
 A key is plain text: one that carries an account's key word, a state
 or a token's name is handed to the documents exactly as it reads, the
 `#` of a key word and every character of a name as they are
-(`auth/account/acme/mail#billing`), and a prefix the same way. So two
+(`auth/account/staging/desk/mail#billing`), and a prefix the same way. So two
 names are two keys, whatever characters they carry.
 
 ## This agent on the documents
@@ -428,11 +499,12 @@ names are two keys, whatever characters they carry.
   (JSON `{version: 1, iv, tag, data}`), written once with a
   create-only swap.
 - A KEY'S WORD, wherever a document is named by an account: the
-  agent's id, a `#` and the name (`acme/mail#billing`).
+  agent's whole id, a `#` and the name (`staging/desk/mail#billing`).
 - AN ACCOUNT is one record, `auth/account/<the key's word>`: JSON
   spelled exactly `{version: 1, agent, name, provider?, kind?,
   fieldNames, scopes, grantedScopes, hasRefreshToken, loggedInAt?,
-  loggedInBy?, unaccepted?, value?, fields?, state?}`. The description
+  loggedInBy?, unaccepted?, value?, fields?, state?}`, `agent` the
+  agent's whole id. The description
   is plain:
   the provider word (a record without `provider` reads as its name),
   `kind` the stored value's kind, standing when a value does, the
@@ -448,12 +520,15 @@ names are two keys, whatever characters they carry.
   they stand. Every write of an account is one compare-and-set of its
   whole record, so a part and its description move together. A read
   opens the member it answers and no other, and makes no record. The
-  accounts of every agent are the records under `auth/account/`, and
-  one agent's are those under `auth/account/<the agent's id>#`;
+  accounts of every agent are the records under `auth/account/`, one
+  namespace's those under `auth/account/<the namespace>/` (the
+  platform agents' under `auth/account/cernanto/`), and
+  one agent's those under `auth/account/<the agent's whole id>#`;
   listings read them and open no member.
 - A PINNED STATE is one record, `auth/oauth/<the state parameter>`:
   JSON spelled exactly `{version: 1, agent, name, pinnedAt, verifier?,
-  claimed?}`: the account's key, the ISO time it was pinned,
+  claimed?}`: the account's agent by its whole id and its name, the ISO
+  time it was pinned,
   `verifier` the sealed code verifier when the caller handed one, and
   `claimed` the word of the call that redeemed it. Pinning writes it
   resting on absence, and a record that stands under the state a call
@@ -486,7 +561,9 @@ its optional settings together (the state, the code verifier);
 `saveState` takes the name and the state, then optionally the granted
 scopes and the agent; `state` takes the name, then optionally the
 required scopes and the agent; `accepted` takes the account name, then
-optionally the agent.
+optionally the agent. Each of them that takes the agent takes the
+agent's `namespace` after everything else, its last parameter, which the
+lanes never send: an agent's own code asks as itself.
 
 ## Tests
 
@@ -494,23 +571,25 @@ The tests answer every ask they open from the test side, so none
 waits for an operator or stays pending. The tester calls as this
 agent itself, a tester holding its subject's accounts, so the
 accounts it asks for are this agent's own, under the tests' random
-names: a `login` parked detached is answered through `answer` with
-the id `accounts` lists, and again with `saveFields` on the same
+names: a `login` parked detached is answered through `authLogin` with
+the id `authList` lists, and again with `saveFields` on the same
 name, the parked call's answer read back from the started call; a
 `store` is read back, waited on and forgotten; two accounts whose
 names end, after the same random suffix, one in the single character
 U+1F600 and the other in the character U+1F60 followed by a zero, each
 store a value of their own and read their own back; a second `login`
 for a logged-in account and one carrying `refused` are exercised; a
-`display` ask is exercised up to the ask `accounts` lists and ended by
-a store; an `authorize` is exercised up to the ask `accounts` lists
+`display` ask is exercised up to the ask `authList` lists and ended by
+a store; an `authorize` is exercised up to the ask `authList` lists
 and completed through the callback with its pinned state, once with a
 state `pin` answered and a verifier handed in, and a second redeeming
 of a state answers no account; naming another `agent`
 from the tester is refused with the exact words; the relay channel is
 the same on a second ask, and the token itself is refused to the
 tester with the exact words. What the operator gave: an account whose
-ask `answer` answered is among `unaccepted` until `accepted` names it;
+ask `authLogin` answered is among `unaccepted` until `accepted` names it;
+an `authLogin` of an id no ask carries answers null, and so does an
+`authLogout` of a name the agent holds no account under;
 a second such account is among them until its state is saved; an
 account the tests store themselves stays out of them; and
 `accepted` of a name no account carries is refused naming it. The
@@ -519,7 +598,20 @@ random name is listed, found by `tokenCheck` with the hex sha256 of
 its value and by no other digest, refused a second mint under its
 live name, revoked twice, then listed revoked and answered revoked by
 the check; a revoke of an unknown name is refused; every token a test
-mints it revokes before it ends. The on-behalf road of the gateway
+mints it revokes before it ends. The namespace of the verbs:
+the tester's accounts are this agent's own, so `authList` asked with
+the `namespace` `cernanto` lists an account the test stored, with the
+`namespace` `cernanto` and its `agent` as it is, and asked with
+another namespace, a name of the right form made for the test, or with
+none, lists none of them; an
+`authLogin` of a pending ask of the tests' own handed such another
+namespace is refused in the exact words, the ask still listed, and
+handed `cernanto` it is answered and answers `loggedIn`; and an
+`authLogout` of an account the test stored, asked with `cernanto`,
+answers `forgotten`, the account gone from the listing; and each of
+the three asked with a namespace the plane does not have, a name of
+the right form made for the test, is refused in the exact words, as is
+`authList` asked for every namespace at once beside an `agent`. The on-behalf road of the gateway
 and the compile family is proved by their own tests. Test accounts
 carry a random suffix, so a rerun starts from nothing, and every test
 forgets the accounts it logged in before it ends.

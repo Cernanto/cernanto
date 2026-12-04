@@ -8,6 +8,7 @@ import {
   npmPackages,
   npmSearchAddress,
   OPENAPI_DIRECTORY_LIST,
+  PLATFORM_NAMESPACE,
   searchAgents,
   searchesOf,
   searchSummary,
@@ -22,6 +23,7 @@ import type { AgentEntry } from './gateway/types.gen.js';
 import { fail, outputOf, render } from './output.js';
 import type { OutputOptions } from './output.js';
 import { registryClient } from './registry.js';
+import { commandNamespace } from './namespace.js';
 
 // `cernanto search`: what a source can use, found by a text. The agents
 // the plane runs are searched first, then four public lists, in the
@@ -132,9 +134,19 @@ export function usableAgents(entries: readonly AgentEntry[]): SearchedAgent[] {
 export function listReads(): SearchReads {
   return {
     agents: async () => {
+      // What a source of this namespace can use: the namespace's own
+      // agents and the platform's, and no agent of another namespace.
       const clients = gatewayClients(currentPlane());
-      const read = await gateway.agents({ client: clients.within(PATIENCE_MS) });
-      return usableAgents(unwrap(read, '/v1/agents').agents);
+      const read = await gateway.agents({
+        client: clients.within(PATIENCE_MS),
+        query: { allNamespaces: 'true' },
+      });
+      const here = commandNamespace();
+      return usableAgents(
+        unwrap(read, '/v1/agents').agents.filter(
+          (entry) => entry.namespace === here || entry.namespace === PLATFORM_NAMESPACE,
+        ),
+      );
     },
     summary: async () => (await registryClient(false)).client.summary(),
     read: async (address) => {

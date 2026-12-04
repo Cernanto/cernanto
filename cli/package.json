@@ -46,7 +46,7 @@
   "dependencies": {
     "@cernanto/package-format": "workspace:*",
     "commander": "^14.0.0",
-    "cross-spawn": "7.0.6",
+    "cross-spawn": "7.1.2",
     "open": "11.0.4",
     "undici": "^7.30.1"
   },

@@ -91,7 +91,9 @@ error, which fail the turn terminal. A COMMAND THAT A SIGNAL ENDED
 before its sixty seconds were over was stopped with the call that
 owns the turn, whose commands the plane ends with it: such a turn
 fails retryable saying the turn was stopped with its call, as a
-turn stopped with its call does. `path` is the `PATH` value this
+turn stopped with its call does. A command still running at its
+sixty seconds is ended there, and the turn fails terminal saying the
+toolbox did not answer within sixty seconds. `path` is the `PATH` value this
 agent hands on; `programs` are the programs of the list the toolbox
 holds; and `shell` is the toolbox's own shell program, present where
 the toolbox is a root of its own and holds one, and absent where the

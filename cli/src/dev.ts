@@ -29,6 +29,7 @@ import type { Command } from 'commander';
 
 import {
   CernantoError,
+  PLATFORM_NAMESPACE,
   PLATFORM_RELEASE_FILE,
   REGISTRY_GATE_DEFAULT,
   REGISTRY_INDEX_DEFAULT,
@@ -70,6 +71,7 @@ import { ServerClient } from './server-client.js';
 import { terminalIo } from './terminal.js';
 import type { ConnectIo } from './terminal.js';
 import { uiAddress } from './ui.js';
+import { pasted } from './namespace.js';
 
 class NativeDevFault extends Error {
   readonly kind = 'native-dev-unavailable' as const;
@@ -114,7 +116,7 @@ export const ROOT_WORDS =
  * `cernanto-agent` answered when the host was started, so a pid the system
  * gave again, or one of an earlier boot, is nobody's. */
 interface DevRecord {
-  version: 6;
+  version: 7;
   id: string;
   release: string;
   /** The gateway's port. */
@@ -165,7 +167,7 @@ async function newRecord(root: string, release: string, gatewayPort: number): Pr
   if (readdirSync(root).some((name) => name !== 'logs'))
     throw new NativeDevFault('a new local plane requires an empty data directory');
   const record: DevRecord = {
-    version: 6,
+    version: 7,
     id: randomUUID(),
     release,
     ports: { gateway: gatewayPort === 0 ? await availablePort() : gatewayPort },
@@ -257,14 +259,14 @@ function savedPlane(root: string): DevRecord | undefined {
   } catch {
     saved = undefined;
   }
-  if (isRecord(saved) && saved['version'] !== 6) {
+  if (isRecord(saved) && saved['version'] !== 7) {
     const version = saved['version'];
     const theirs =
       typeof version === 'number' || typeof version === 'string'
         ? `its record is version ${String(version)}`
         : 'its record names no version';
     throw new UnreadPlaneFault(
-      `the local plane at ${root} was made by another version of cernanto (${theirs}; this one writes version 6) and cannot be carried over`,
+      `the local plane at ${root} was made by another version of cernanto (${theirs}; this one writes version 7) and cannot be carried over`,
     );
   }
   const ports = isRecord(saved) ? saved['ports'] : undefined;
@@ -284,7 +286,7 @@ function savedPlane(root: string): DevRecord | undefined {
   const host = isRecord(saved['host']) ? saved['host'] : {};
   const { started, boot } = host;
   return {
-    version: 6,
+    version: 7,
     id: saved['id'],
     release: saved['release'],
     ports: { gateway: ports['gateway'] },
@@ -710,7 +712,7 @@ async function landPlatform(
     say(
       `landing the platform release ${platform.body.version}: ${String(platform.packages.length)} packages`,
     );
-    const landing = await landPlatformFolder(new ServerClient(plane), platform);
+    const landing = await landPlatformFolder(platformClient(plane), platform);
     for (const warning of landing.warnings) say(`warning: ${warning}`);
     say(`the platform release ${platform.body.version} is landed; the plane converges it`);
     return;
@@ -720,7 +722,7 @@ async function landPlatform(
   // The tree's packages land as they are: they are consistent among
   // themselves (every pin held to the tree), whatever a source under edit
   // says.
-  const landing = await landPackages(new ServerClient(plane), targets, {
+  const landing = await landPackages(platformClient(plane), targets, {
     agentsRoot,
     asTheyAre: true,
   });
@@ -728,15 +730,22 @@ async function landPlatform(
     `the release's ${String(landing.landed.length)} packages are landed; the plane converges them`,
   );
   for (const one of landing.toCompile)
-    say(`${one.agentId}: ${one.reason}; deploy it: cernanto deploy ${one.agentId}`);
+    say(`${one.agentId}: ${one.reason}; deploy it: ${pasted('deploy', one.agentId, one.agentId)}`);
   // A source or a granted file that moved since its package was compiled is
   // named with the deploy that recompiles it.
   const tree = treePackages(agentsRoot);
   for (const agentId of targets) {
     const strict = packageCurrency(agentsRoot, agentId, tree);
     if (!strict.current && packageCurrency(agentsRoot, agentId, tree, { asItIs: true }).current)
-      say(`${agentId}: ${strict.reason}; deploy it: cernanto deploy ${agentId}`);
+      say(`${agentId}: ${strict.reason}; deploy it: ${pasted('deploy', agentId, agentId)}`);
   }
+}
+
+/** The client the dev verb reaches the platform's agents with: in the
+ * platform's own namespace, which stands on every plane, whatever
+ * namespace the person's context keeps. A fresh plane has no other. */
+function platformClient(plane: Plane): ServerClient {
+  return new ServerClient(plane, PLATFORM_NAMESPACE);
 }
 
 /**
@@ -748,7 +757,11 @@ async function landPlatform(
  * minutes naming the agents that never served.
  */
 async function awaitPlatform(plane: Plane, say: (line: string) => void): Promise<void> {
-  const client = new ServerClient(plane);
+  // The platform's agents are asked for by their namespace: a listing
+  // with none named is the namespace `default`'s, which a fresh plane
+  // holds nothing of, and a person's own agent that is still pending
+  // there says nothing of whether the platform is up.
+  const client = platformClient(plane);
   const deadline = Date.now() + 300000;
   let nextNotice = Date.now() + 15000;
   for (;;) {
@@ -771,7 +784,7 @@ async function awaitPlatform(plane: Plane, say: (line: string) => void): Promise
     if (pending.length === 0) return;
     if (Date.now() >= deadline)
       throw new NativeDevFault(
-        `the platform did not come up within five minutes; still waiting for ${pending.join(', ')}: inspect ${join(rootOf({ say }), 'logs')} and cernanto ls`,
+        `the platform did not come up within five minutes; still waiting for ${pending.join(', ')}: inspect ${join(rootOf({ say }), 'logs')} and cernanto ls -n ${PLATFORM_NAMESPACE}`,
       );
     if (Date.now() >= nextNotice) {
       say(

@@ -1,17 +1,20 @@
 // Copyright (c) 2026 Cernanto.
 // SPDX-License-Identifier: Apache-2.0
 import type { Command } from 'commander';
+import { DEFAULT_NAMESPACE, printedAgent } from '@cernanto/package-format';
 
 import { resolveAgentSelector } from './deploy/landing.js';
 import type { CallSummary, TraceRecord } from './gateway/types.gen.js';
 import { dateTime, elapsed, fail, outputOf, render, spokenFunction } from './output.js';
 import type { OutputOptions } from './output.js';
+import { commandNamespace, everyNamespace } from './namespace.js';
 import { ServerClient } from './server-client.js';
 import { offSinceWords, offWords, tracesOff } from './traces.js';
 import type { TracesClient } from './traces.js';
 
-// `cernanto calls [agent-id]`: the recent calls, newest first, the
-// plane's or one agent's, each as an author reads it: the function as
+// `cernanto calls [agent-id]`: the recent calls, newest first, a
+// namespace's or one agent's, and with `-A` the whole plane's, each as
+// an author reads it: the function as
 // the card names it, the input in one line, the answer (or the error,
 // or `running`) in one line, when, how long, and last the call's id for
 // `trace <call-id>` and `cancel <call-id>`.
@@ -87,14 +90,19 @@ export async function getCalls(
   now: () => number = Date.now,
   /** Where a line about the read goes, beside the table. */
   note: (line: string) => void = () => undefined,
+  /** The namespace the calls are listed in, and whether every
+   * namespace of the plane is listed at once. */
+  of: { namespace?: string; all?: boolean } = {},
 ): Promise<string> {
+  const all = of.all === true;
+  const viewed = of.namespace ?? DEFAULT_NAMESPACE;
   // An agent whose traces are off stores no call: a reader who asked for
   // its calls is told so, with the way to turn them on, whether the read
   // brought none or the ones stored before.
   const { ls } = client;
   const agent = filter.agent;
   const [calls, off] = await Promise.all([
-    client.calls(filter),
+    client.calls(filter, { all }),
     agent === undefined || ls === undefined
       ? Promise.resolve(false)
       : tracesOff({ ls: (one) => ls.call(client, one) }, agent),
@@ -128,6 +136,7 @@ export async function getCalls(
     told,
     {
       headers: [
+        ...(all ? ['NAMESPACE'] : []),
         'FUNCTION',
         ...(oneAgent ? [] : ['AGENT']),
         'INPUT',
@@ -138,8 +147,9 @@ export async function getCalls(
         'CALL',
       ],
       rows: calls.map((call, index) => [
+        ...(all ? [call.namespace] : []),
         spokenFunction(call.function),
-        ...(oneAgent ? [] : [call.agentId]),
+        ...(oneAgent ? [] : [all ? call.agentId : printedAgent(call, viewed)]),
         stories[index]?.input === undefined ? '-' : oneLine(stories[index].input),
         answerOf(call, stories[index] ?? { answered: false }),
         dateTime(call.at),
@@ -155,11 +165,11 @@ export async function getCalls(
 export function registerCalls(program: Command): void {
   program
     .command('calls')
-    .argument('[agent-id]', "an agent's calls; none for the plane's")
+    .argument('[agent-id]', "an agent's calls; none for the namespace's")
     .option('--limit <n>', 'how many calls to list', '20')
     .option('-o, --output <format>', 'table or json')
     .option('--no-headers', 'omit the header row')
-    .description("the recent calls, newest first: the plane's, or one agent's")
+    .description("the recent calls, newest first: a namespace's, or one agent's")
     .action(
       async (
         agentId: string | undefined,
@@ -178,6 +188,7 @@ export function registerCalls(program: Command): void {
               // Beside the table, on the other stream: a script that
               // reads the table reads the table alone.
               (line) => process.stderr.write(line),
+              { namespace: commandNamespace(), all: everyNamespace() },
             ),
           );
         } catch (error) {

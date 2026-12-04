@@ -115,7 +115,12 @@ sections by `\n\n`, in this order:
    document's module name, given with the contracts as
    `documentName`>})` stands in place of the one or many section (the
    other interfaces, when any, keep theirs), and its contract follows
-   fenced the same way.
+   fenced the same way. IN AN AMEND, A LONG DOCUMENT'S CONTRACT STAYS
+   IN THE WORKSPACE: when an `amend` is given and the document's
+   contract is longer than 32768 characters, its fence is left out and
+   a newline and `say('document-contract-in-workspace', {name})` follow
+   the section's words in its place, since the previous compile's code
+   carries every operation and the workspace holds the types.
 3. The dependency contracts whose id is NOT among the interface
    dependencies, in the order given, when any: `say('dependency-
    contracts')`, then per contract ONE section: `say('dependency-
@@ -171,7 +176,20 @@ sections by `\n\n`, in this order:
     rendering fenced; when a new contract is asked (the input's
     `newContract` true, neither a preserved nor an anchor contract
     given): `say('new-contract')`, so the ask stands before the amend
-    sections that follow.
+    sections that follow. A CONTRACT IS HANDED ONCE: when step 2
+    handed the contract of an implemented document and an `amend` is
+    given, the contract to preserve, or the anchor, is as a rule that
+    document's contract beside what the previous compile exports of
+    its own, which the workspace already carries, so its rendering is
+    not repeated in the prompt. ITS EXACT TEXT STAYS IN THE SESSION'S
+    REACH, since it may be a text the operator handed in, which no
+    other file of the workspace carries: the anchor rendering is
+    written to the file `.cern/contract-to-keep.d.ts` under the
+    workspace, its folder made when missing and a file that stands
+    there replaced, and a newline and `say('contract-above', {target:
+    <the document id's rest>, file: '.cern/contract-to-keep.d.ts'})`
+    follow the section's words in place of the fence. With several
+    implemented documents the first one's target is named.
 11. THE AMEND SECTIONS, when an `amend` is given (`{previousDir,
     files, summary, diff, entries, plan?, gateFailures?, seed,
     failure?}`: the previous compile's folder under the session root,
@@ -360,7 +378,11 @@ transcript drops lines that do not parse (a torn tail).
 
 ## Tests
 
-The tests write no files: they hand the module paths and read what it
+Uses: npm:fs-extra
+
+The tests make one folder and read one file, with fs-extra: the
+workspace folder of a code prompt and the file the module writes under
+it. Everything else they hand the module as paths and read what it
 answers. A session test opens on the rehearsal coding assistant,
 `cernanto/assistant/fake`, bound by that name, whose script the plane
 does not carry, so every turn echoes its input: the
@@ -373,7 +395,25 @@ module's words. A session ends with the call that owns it, and a
 module's tester owns no call to cancel: the plane's own tier
 proves that on a real compile. The
 doctrine tests load the module's own folder (no argument) and assert
-the assembled shape; a folder that does not exist fails.
+the assembled shape; a folder that does not exist fails. The code
+prompt is composed from an input the test makes up, over a workspace
+folder the test makes, a fresh path under `/tmp` that holds no file:
+for an agent that implements a document, with
+a contract to preserve and an amend, the document's contract stands in
+the prompt once, fenced, and the section of the contract to keep ends
+with the words that name the document and the file
+`.cern/contract-to-keep.d.ts`, carries no fence, and the file under the
+workspace then holds the contract to keep as its anchor rendering
+spells it; two such prompts made for two contracts to keep that differ
+in one exported function read the same, and each one's file holds its
+own function, so a contract handed in is in the session's reach; the same
+input with no amend carries the contract to keep fenced and writes no
+file; and an agent
+that implements no document carries it fenced with an amend too. A
+document's contract longer than 32768 characters stands fenced in a
+prompt with no amend, and in an amend's prompt its fence is gone and
+the words that say where it lies stand in its place, while a shorter
+one stays fenced in an amend's.
 
 ## License
 

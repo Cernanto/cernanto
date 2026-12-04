@@ -12,6 +12,7 @@ test('calls renders one line per call: the function as spoken, the input, the an
   const summaries = [
     {
       callId: 'inv_2',
+      namespace: 'default',
       agentId: 'payments/payment-retry',
       function: 'onPaymentFailed',
       at: '2026-08-09T12:00:02Z',
@@ -20,6 +21,7 @@ test('calls renders one line per call: the function as spoken, the input, the an
     },
     {
       callId: 'inv_1',
+      namespace: 'default',
       agentId: 'payments/payment-retry',
       function: 'onPaymentFailed',
       at: '2026-08-09T12:00:01Z',
@@ -29,6 +31,7 @@ test('calls renders one line per call: the function as spoken, the input, the an
     },
     {
       callId: 'inv_0',
+      namespace: 'default',
       agentId: 'payments/payment-retry',
       function: 'onPaymentFailed',
       at: '2026-08-09T12:00:00Z',
@@ -84,6 +87,7 @@ test('calls renders one line per call: the function as spoken, the input, the an
 test("the calls of an agent whose traces are off: a line beside the table says why none is listed, or that the ones listed were stored before; an agent that is on, and the plane's listing, get no line", async () => {
   const summary = {
     callId: 'inv_1',
+    namespace: 'default',
     agentId: 'ops/was-on',
     function: 'next',
     at: '2026-08-09T12:00:00Z',

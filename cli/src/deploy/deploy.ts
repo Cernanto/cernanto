@@ -54,6 +54,7 @@ import { watchedCompile } from './screen.js';
 import type { PendingAsk, WatchedCompileOptions } from './screen.js';
 import { handedContracts } from './upload.js';
 import type { CompileClient } from './upload.js';
+import { namespaceHeader, pasted } from '../namespace.js';
 
 // `cernanto deploy`: the whole pipeline, compile, verify, ship. A
 // target whose package in the tree is current for its source lands as
@@ -194,7 +195,7 @@ function refuseReplacing(agentsRoot: string, agentId: string): void {
   if (workspaceSourceOf(agentsRoot, agentId) === undefined) return;
   throw new CernantoError({
     kind: 'terminal',
-    message: `${agentId} already exists here as your local agent (its source is in this workspace); deploy it from the source: cernanto deploy ${agentId}`,
+    message: `${agentId} already exists here as your local agent (its source is in this workspace); deploy it from the source: ${pasted('deploy', agentId, agentId)}`,
   });
 }
 
@@ -302,6 +303,20 @@ export async function fetchIntoTree(
   return picked.name;
 }
 
+/** The plane's refusal of the namespace a command acts in, thrown as it
+ * was said. The read is the plane's listing of that namespace's agents,
+ * which the plane refuses for a namespace it does not have. A plane
+ * that could not be read just now (it is starting, a front answered in
+ * its place) refuses nothing here, and what follows meets it. */
+async function refusedNamespace(client: { entries?(): Promise<unknown> }): Promise<void> {
+  if (client.entries === undefined) return;
+  try {
+    await client.entries();
+  } catch (error) {
+    if (error instanceof CernantoError && error.kind === 'terminal') throw error;
+  }
+}
+
 /** What a deploy asks of the plane: the compile, the landing, the
  * afterword's reads and a worker's follow. The plane's client answers
  * all of it; a proof hands its own. */
@@ -312,9 +327,9 @@ export type DeployPlane = CompileClient &
     /** The plane's versions, to tell a worker whose entry the ship
      * did not roll; a plane without them reads every worker as rolled. */
     versions?(): Promise<{ agentId?: string; version: number }[]>;
-    /** The plane's settings, for the registry's hosts; a plane without
-     * the function leaves them at the public registry's. */
-    callAgent?(agentId: string, fn: string, args: unknown): Promise<unknown>;
+    /** One setting of the plane, for the registry's hosts; a plane
+     * without the function leaves them at the public registry's. */
+    configGet?(key: string): Promise<{ value?: unknown }>;
     /** Runs a worker's program again. */
     agentStart?(agentId: string): Promise<unknown>;
     /** The plane's listing, for what a followed worker's traces stand
@@ -371,7 +386,12 @@ export async function deployAction(
   assertWorkspace(agentsRoot);
   const classified = expandFolders(targets).map((target) => classifyTarget(target, agentsRoot));
   refuseCompilerFlagsOnPackages(classified, options);
-  const client: DeployPlane = seams.client ?? new ServerClient();
+  const client: DeployPlane = seams.client ?? ServerClient.ofDeploy();
+  // A deploy changes the plane, so it says the namespace it lands in
+  // first, where that is not the one a person who never named a
+  // namespace works in.
+  const header = seams.client === undefined ? namespaceHeader() : '';
+  if (header !== '') write(header);
   let agentIds: string[] = [];
   // The registry's hosts are the plane's settings, read once when a
   // target needs them.
@@ -480,7 +500,7 @@ export async function deployAction(
         write('\ndetached: the program continues on the plane\n');
         for (const open of followed) {
           write(
-            `  follow it: cernanto trace ${open.agentId} -f   stop and remove it: cernanto delete ${open.agentId}\n`,
+            `  follow it: ${pasted('trace', `${open.agentId} -f`, open.agentId)}   stop and remove it: ${pasted('delete', open.agentId, open.agentId)}\n`,
           );
         }
       }
@@ -529,6 +549,13 @@ export async function deployAction(
     // through the plane's landing; the rest is the compiler's. A dry run,
     // a recompile, a given contract and a new contract are the compiler's
     // business whole.
+    // THE NAMESPACE IS THE PLANE'S TO REFUSE, BEFORE ANYTHING LANDS OR
+    // COMPILES. The plane's agents of the command's namespace are read
+    // first: a namespace the plane does not have is refused there, in
+    // the plane's own words, and that refusal is the command's. A
+    // landing the plane refused for its namespace would otherwise be
+    // handed to the compile, which compiles and is refused at its ship.
+    await refusedNamespace(client);
     // The plane's agents before the ship tell whether a named worker rolled.
     if (workersAmong(agentsRoot, named).length > 0) {
       versionsBefore = await newestVersions(client);

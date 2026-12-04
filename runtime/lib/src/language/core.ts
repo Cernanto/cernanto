@@ -19,6 +19,7 @@ import {
   traceCounter,
 } from '../kernel/execution.js';
 import type { AgentStub, InterfaceBinding } from './function-types.js';
+import { agentOfWholeId, wholeIdOf } from './naming.js';
 import type { CallContext, TraceCounter } from '../kernel/execution.js';
 
 import { processFacts } from '../kernel/facts.js';
@@ -770,7 +771,11 @@ export async function boundImplementor(
   const key = `${interfaceId}/default`;
   // The configuration is secret: the read rides marked, as the seam's
   // entry says, so no trace carries the interface or the default it
-  // answered.
+  // answered. The interface is asked about by its two values, and the
+  // default answered is an id as the interface's namespace writes it:
+  // its own agent or a platform agent, made whole here, in that
+  // namespace.
+  const asked = agentOfWholeId(interfaceId);
   const defaultOf = SEAM.config.defaultOf;
   const answer = (await call(
     stub<SendsOf<typeof defaultOf>, ReadsOf<typeof defaultOf>>(
@@ -778,10 +783,10 @@ export async function boundImplementor(
       defaultOf.function,
       { secret: defaultOf.secret === true },
     ),
-    interfaceId,
+    { interfaceId: asked.agentId, namespace: asked.namespace },
   )) as ReadsOf<typeof defaultOf> | undefined;
   const value = answer?.value;
-  if (typeof value === 'string' && value !== '') return value;
+  if (typeof value === 'string' && value !== '') return wholeIdOf(asked.namespace, value);
   // A default that is set but is not an agent id is a fault to say, not
   // an absence to fall back from.
   if (value !== undefined && value !== null) {
