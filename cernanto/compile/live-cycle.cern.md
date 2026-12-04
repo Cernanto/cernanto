@@ -77,8 +77,28 @@ applies decides:
 type, the compile's id, the round's number (from one per target,
 handed in by the compile agent) and folder, the inputs, the package
 facts, the mocks (`mocks`: the ids the target's Tests section lists
-under `Mocks:`), and the run and ask budgets with their timeout words
+under `Mocks:`), the compile's namespace (`namespace`, `default` when
+absent), and the run and ask budgets with their timeout words
 (`runMs`, `askMs`, `runWords`, `askWords`, each when given).
+
+THE COMPILE'S NAMESPACE RIDES ON EVERY REACH INTO THE PLANE. Every
+function of the verify module this module calls that takes a namespace
+is handed the round's, or the candidate's: the plane's state, the ship,
+the wait for the pair, the tester's run and the pair's removal. The ids
+this module is handed, makes and answers are the workspace's, an
+agent's id as its package carries it. AN AGENT IS TWO VALUES, its
+namespace and that id, and whoever this module reaches is handed the
+two: THE VERIFY MODULE SPEAKS THE WORKSPACE'S
+IDS BOTH WAYS, what it is handed and what
+it answers, the plane's state among it, whose `newest`, `digests` and
+`compositions` are keyed by an agent's id as the workspace writes it.
+THE TRACE AGENT IS ASKED BY THE TWO VALUES AND ANSWERS BY THEM:
+every ask of it that names an agent, the tester or the test form,
+names that agent's id with the compile's namespace beside it, and every
+id a summary or a record it answers carries is the id as its agent's
+namespace writes it, the workspace's own for an agent of the compile's
+namespace and a platform agent's as it is, so an id of a trace is held
+against an id of the workspace as it stands.
 
 THE DEPLOY: the round's start is the ISO moment; record `round start`;
 a checkpoint; record `deploy begin`; the package of the round written
@@ -162,7 +182,8 @@ decides whether to wait or repair.
 `shipCandidate` takes the candidate: its kind (`final` for a verified
 or untested executable target, `interface` for a contract ship), the
 target's id and type, the round's folder, the inputs, the package
-facts, the mocks, the tester digest of the round that verified (absent
+facts, the mocks, the compile's namespace (`namespace`, `default` when
+absent), the tester digest of the round that verified (absent
 for a worker or a target with no live cycle) and `holdFinalShip`. A
 ship answers when the controller admitted the entry.
 
@@ -204,7 +225,8 @@ before, the note and, for a held ship, the composed entry as `heldShip`.
 ## The evidence
 
 `readEvidence` takes the tester's id, the moment the evidence counts
-from, and optionally the target's id and the tester's output: a live
+from, and optionally the target's id, the tester's output and the
+compile's namespace (`default` when absent): a live
 failure names both identities and gets the full evidence; the prepare
 phase's best-effort read of a previous unverified compile's failure
 names the tester alone and gets its root text, with no target text, no

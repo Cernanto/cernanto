@@ -3,6 +3,8 @@
 import { QueryClient, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { useCallback, useSyncExternalStore } from 'react';
+import { deleteNamespace, PLATFORM_NAMESPACE } from '@cernanto/package-format/browser';
+import type { NamespaceDeletePlane } from '@cernanto/package-format/browser';
 
 import * as gateway from '../gateway/sdk.gen.js';
 import type {
@@ -13,10 +15,22 @@ import type {
   AssistantView,
   HistoryEntry,
   LsResult,
+  NamespaceLine,
   TokenSummary,
 } from '../gateway/types.gen.js';
+import {
+  agentsBesidePlatform,
+  lsBesidePlatform,
+  readsPlatformBeside,
+  wholeAgents,
+  wholeAuth,
+  wholeCalls,
+  wholeHistory,
+  wholeLs,
+} from '../model/namespaces.js';
 import { readCallStory, tellsInput } from '../model/call-story.js';
 import type { CallStoryRead, StoryPage } from '../model/call-story.js';
+import { ALL_NAMESPACES, HERE } from '../state/namespace.js';
 import { onPlaneReach, plane, planeReach, unwrap } from './plane.js';
 import type { PlaneReach } from './plane.js';
 import type { ViewOptions } from './streams.js';
@@ -60,11 +74,28 @@ export const keys = {
   config: (place: string) => ['config', place] as const,
 };
 
-/** Every agent of the plane, as `cernanto ls` lists it. */
+/** Whether this page reads the platform's agents beside its own. */
+const BESIDE_PLATFORM = readsPlatformBeside(HERE);
+
+/** The request that names the platform's namespace for itself. */
+const OF_THE_PLATFORM = { namespace: PLATFORM_NAMESPACE };
+
+/** The agents this page lays out, as `cernanto ls` lists them: its
+ * namespace's, and on a page of a namespace the platform's beside
+ * them, asked at the same moment. */
 export function useLs(): UseQueryResult<LsResult> {
   return useQuery({
     queryKey: keys.ls,
-    queryFn: async () => unwrap(await gateway.ls({ client: plane }), 'the list of agents'),
+    queryFn: async () => {
+      const [own, platform] = await Promise.all([
+        gateway.ls({ client: plane }),
+        BESIDE_PLATFORM ? gateway.ls({ client: plane, query: OF_THE_PLATFORM }) : undefined,
+      ]);
+      const listed = wholeLs(unwrap(own, 'the list of agents'), ALL_NAMESPACES);
+      return platform === undefined
+        ? listed
+        : lsBesidePlatform(listed, unwrap(platform, "the list of the platform's agents"));
+    },
   });
 }
 
@@ -80,12 +111,40 @@ export function useLsOf(agentId: string): UseQueryResult<LsResult> {
   });
 }
 
-/** The plane's agents as shipped, its versions and its judgments. */
+/** The agents this page lays out as they were shipped, their versions
+ * and the plane's judgments: its namespace's, and on a page of a
+ * namespace the platform's beside them. */
 export function useAgents(): UseQueryResult<AgentsResult> {
   return useQuery({
     queryKey: keys.agents,
-    queryFn: async () => unwrap(await gateway.agents({ client: plane }), 'the agents'),
+    queryFn: async () => {
+      const [own, platform] = await Promise.all([
+        gateway.agents({ client: plane }),
+        BESIDE_PLATFORM ? gateway.agents({ client: plane, query: OF_THE_PLATFORM }) : undefined,
+      ]);
+      const shipped = wholeAgents(unwrap(own, 'the agents'), ALL_NAMESPACES);
+      return platform === undefined
+        ? shipped
+        : agentsBesidePlatform(shipped, unwrap(platform, "the platform's agents"));
+    },
     staleTime: 15_000,
+  });
+}
+
+/** The agents a text of the page may name, by what it reads for each:
+ * every agent of every namespace, read once for the ways a text leads
+ * by. An agent of the page's own namespace is named by its id there, a
+ * platform agent by its id, and an agent of another namespace, which a
+ * platform agent's page shows, by its whole id. */
+export function useEveryAgent(): UseQueryResult<AgentsResult> {
+  return useQuery({
+    queryKey: ['agents', 'every-namespace'] as const,
+    queryFn: async () =>
+      unwrap(
+        await gateway.agents({ client: plane, query: { allNamespaces: 'true' } }),
+        'the agents of every namespace',
+      ),
+    staleTime: 30_000,
   });
 }
 
@@ -93,7 +152,8 @@ export function useAgents(): UseQueryResult<AgentsResult> {
 export function useAuth(): UseQueryResult<AuthListResult> {
   return useQuery({
     queryKey: keys.auth,
-    queryFn: async () => unwrap(await gateway.authList({ client: plane }), 'the accounts'),
+    queryFn: async () =>
+      wholeAuth(unwrap(await gateway.authList({ client: plane }), 'the accounts'), ALL_NAMESPACES),
     staleTime: 10_000,
   });
 }
@@ -103,13 +163,16 @@ export function useHistory(agentId?: string): UseQueryResult<HistoryEntry[]> {
   return useQuery({
     queryKey: keys.history(agentId),
     queryFn: async () =>
-      unwrap(
-        await gateway.history_({
-          client: plane,
-          query: { ...(agentId === undefined ? {} : { agent: agentId }) },
-        }),
-        'the history',
-      ).entries,
+      wholeHistory(
+        unwrap(
+          await gateway.history_({
+            client: plane,
+            query: { ...(agentId === undefined ? {} : { agent: agentId }) },
+          }),
+          'the history',
+        ).entries,
+        ALL_NAMESPACES && agentId === undefined,
+      ),
     staleTime: 15_000,
   });
 }
@@ -123,13 +186,16 @@ export function useCalls(
   return useQuery({
     queryKey: keys.calls(agentId, limit),
     queryFn: async () =>
-      unwrap(
-        await gateway.calls({
-          client: plane,
-          query: { ...(agentId === undefined ? {} : { agent: agentId }), limit },
-        }),
-        'the calls',
-      ).calls,
+      wholeCalls(
+        unwrap(
+          await gateway.calls({
+            client: plane,
+            query: { ...(agentId === undefined ? {} : { agent: agentId }), limit },
+          }),
+          'the calls',
+        ).calls,
+        ALL_NAMESPACES && agentId === undefined,
+      ),
     enabled,
   });
 }
@@ -275,6 +341,73 @@ export function useTokens(enabled = true): UseQueryResult<TokenSummary[]> {
     queryFn: async () => unwrap(await gateway.tokenList({ client: plane }), 'the tokens').tokens,
     enabled,
   });
+}
+
+/** The plane's namespaces, each with the count of its agents. */
+export function useNamespaces(): UseQueryResult<NamespaceLine[]> {
+  return useQuery({
+    queryKey: ['namespaces'] as const,
+    queryFn: async () =>
+      unwrap(await gateway.namespaces({ client: plane }), 'the namespaces').namespaces,
+    staleTime: 10_000,
+  });
+}
+
+/** Makes a namespace on the plane. */
+export async function makeNamespace(name: string): Promise<void> {
+  unwrap(await gateway.namespaceCreate({ client: plane, body: { name } }), 'the new namespace');
+}
+
+/** The plane a removal of a namespace speaks to: the gateway's own
+ * operations, each asked in the namespace being removed. */
+function removalPlane(): NamespaceDeletePlane {
+  return {
+    namespaces: async () =>
+      unwrap(await gateway.namespaces({ client: plane }), 'the namespaces').namespaces,
+    namespaceDelete: async (name) =>
+      unwrap(await gateway.namespaceDelete({ client: plane, path: { name } }), 'the removal'),
+    of: (namespace) => ({
+      entries: async () =>
+        unwrap(await gateway.agents({ client: plane, query: { namespace } }), 'the agents').agents,
+      agentDelete: async (agentId, force, life) =>
+        unwrap(
+          await gateway.agentDelete({
+            client: plane,
+            path: { agentId },
+            query: {
+              namespace,
+              ...(force ? { force: 'true' as const } : {}),
+              ...(life === undefined ? {} : { life }),
+            },
+          }),
+          `the removal of ${agentId}`,
+        ),
+      configList: async () =>
+        unwrap(await gateway.configList({ client: plane, query: { namespace } }), 'the config'),
+      configSet: async (key, value) =>
+        unwrap(
+          await gateway.configSet({ client: plane, query: { namespace }, body: { key, value } }),
+          'the setting',
+        ),
+      auth: async () =>
+        unwrap(await gateway.authList({ client: plane, query: { namespace } }), 'the accounts'),
+      authLogout: async (agent, name) =>
+        unwrap(
+          await gateway.authLogout({ client: plane, query: { agent, name, namespace } }),
+          'the login',
+        ),
+    }),
+  };
+}
+
+/** Deletes a namespace with everything in it, by the steps the cli's own
+ * delete makes: each of its agents, their settings and their logins, and
+ * then its name.
+ * @param name - The namespace.
+ * @param onLine - Told each step as it is made.
+ */
+export async function removeNamespace(name: string, onLine: (line: string) => void): Promise<void> {
+  await deleteNamespace(removalPlane(), name, onLine);
 }
 
 /** One file of a package the plane holds, as text. */

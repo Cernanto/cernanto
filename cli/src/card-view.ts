@@ -15,6 +15,7 @@ import { agentKindName } from './agent-kinds.js';
 import { compiledByText } from './compiled-view.js';
 import type { CompiledBy } from './compiled-view.js';
 import { agentDisplayName, dateTime, elapsed, spokenFunction } from './output.js';
+import { pasted } from './namespace.js';
 
 // The card view: an agent's deployed contract (the certified
 // types/index.d.ts on its entry) rendered for the person who
@@ -346,17 +347,17 @@ export function cardLines(input: CardInput): string[] {
     // shell, so a contract's own text arrives as one argument.
     const shell = input.shell ?? 'posix';
     const word = /^[\w-]+$/.test(fn.name) ? fn.name : shellArgument(fn.name, shell);
-    const command = [`cernanto call ${input.agentId} ${word}`];
+    const command = [pasted('call', `${input.agentId} ${word}`, input.agentId)];
     command.push(...argumentWords(fn, parsed.declared, shell));
     lines.push(`  call it: ${command.join(' ')}`);
   }
   if (worker && parsed.functions.length > 0) {
     lines.push('');
     lines.push('  the plane starts its run when deployed; it is not called by hand');
-    lines.push(`  follow it live:      cernanto trace ${input.agentId} -f`);
-    lines.push(`  read its latest run: cernanto trace ${input.agentId}`);
-    lines.push(`  run it again:        cernanto deploy ${input.agentId}`);
-    lines.push(`  stop and remove it:  cernanto delete ${input.agentId}`);
+    lines.push(`  follow it live:      ${pasted('trace', `${input.agentId} -f`, input.agentId)}`);
+    lines.push(`  read its latest run: ${pasted('trace', input.agentId, input.agentId)}`);
+    lines.push(`  run it again:        ${pasted('deploy', input.agentId, input.agentId)}`);
+    lines.push(`  stop and remove it:  ${pasted('delete', input.agentId, input.agentId)}`);
   }
   if (parsed.functions.length === 0) {
     lines.push('');

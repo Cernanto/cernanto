@@ -4,6 +4,7 @@ import { CernantoError } from '@cernanto/package-format';
 import type { Command } from 'commander';
 
 import { resolveAgentSelector } from './deploy/landing.js';
+import { everyNamespace, namespaceHeader, pasted } from './namespace.js';
 import { fail, outputOf, render } from './output.js';
 import type { OutputOptions } from './output.js';
 import { ServerClient } from './server-client.js';
@@ -24,6 +25,8 @@ const VALUES: readonly Traces[] = ['on', 'debug', 'off'];
 
 /** One agent of the plane's listing, as this verb reads it. */
 export interface TracesLine {
+  /** The namespace the agent stands in, where the plane says it. */
+  namespace?: string | undefined;
   agentId: string;
   type: string;
   /** What the agent's traces stand at; an interface has none. */
@@ -42,7 +45,7 @@ export interface TracesSet {
 
 /** What the verb asks of the plane. */
 export interface TracesClient {
-  ls(agent?: string): Promise<{ agents: TracesLine[] }>;
+  ls(agent?: string, of?: { all?: boolean }): Promise<{ agents: TracesLine[] }>;
   agentTraces(agentId: string, traces: Traces): Promise<TracesSet>;
 }
 
@@ -69,22 +72,38 @@ export function tracesValue(word: string): Traces {
  * @returns The table, or the lines as json.
  * @example await tracesList(client, {});
  */
-export async function tracesList(client: TracesClient, options: OutputOptions): Promise<string> {
-  const { agents } = await client.ls();
-  // The lines read by agent id, as `cernanto ls` reads them: the wire
+export async function tracesList(
+  client: TracesClient,
+  options: OutputOptions,
+  of: { all?: boolean } = {},
+): Promise<string> {
+  const all = of.all === true;
+  const { agents } = await client.ls(undefined, of);
+  // The lines read by agent id, as `cernanto ls` reads them, under
+  // every namespace at once by namespace first: the wire
   // carries the plane's own order.
   const lines = agents
-    .map(({ agentId, type, traces }) => ({
+    .map(({ namespace, agentId, type, traces }) => ({
+      ...(all && namespace !== undefined ? { namespace } : {}),
       agentId,
       type,
       ...(traces === undefined ? {} : { traces }),
     }))
-    .sort((a, b) => (a.agentId < b.agentId ? -1 : a.agentId > b.agentId ? 1 : 0));
+    .sort((a, b) => {
+      const one = `${a.namespace ?? ''}\u0000${a.agentId}`;
+      const other = `${b.namespace ?? ''}\u0000${b.agentId}`;
+      return one < other ? -1 : one > other ? 1 : 0;
+    });
   return render(
     lines,
     {
-      headers: ['AGENT', 'TYPE', 'TRACES'],
-      rows: lines.map((line) => [line.agentId, line.type, line.traces ?? '-']),
+      headers: [...(all ? ['NAMESPACE'] : []), 'AGENT', 'TYPE', 'TRACES'],
+      rows: lines.map((line) => [
+        ...(all ? [line.namespace ?? ''] : []),
+        line.agentId,
+        line.type,
+        line.traces ?? '-',
+      ]),
     },
     options,
   );
@@ -171,7 +190,7 @@ export function setWords(agentId: string, set: TracesSet): string {
  * @example offWords('examples/basics/counter');
  */
 export function offWords(agentId: string): string {
-  return `the traces of ${agentId} are off, so nothing of its calls is stored; turn them on with: cernanto traces ${agentId} on`;
+  return `the traces of ${agentId} are off, so nothing of its calls is stored; turn them on with: ${pasted('traces', `${agentId} on`, agentId)}`;
 }
 
 /** What a read of an agent whose traces are off is told when it still
@@ -181,7 +200,7 @@ export function offWords(agentId: string): string {
  * @example offSinceWords('examples/basics/counter');
  */
 export function offSinceWords(agentId: string): string {
-  return `the traces of ${agentId} are off: what is shown was stored before, and nothing of its calls since is; turn them on with: cernanto traces ${agentId} on`;
+  return `the traces of ${agentId} are off: what is shown was stored before, and nothing of its calls since is; turn them on with: ${pasted('traces', `${agentId} on`, agentId)}`;
 }
 
 /** Whether an agent's traces stand at off; no when the plane does not
@@ -231,11 +250,14 @@ export async function traces(
   agent: string | undefined,
   value: string | undefined,
   options: OutputOptions,
+  of: { all?: boolean; header?: string } = {},
 ): Promise<string> {
-  if (agent === undefined) return tracesList(client, options);
+  if (agent === undefined) return tracesList(client, options, of);
   if (value === undefined) return tracesOfAgent(client, agent, options);
   const set = await client.agentTraces(agent, tracesValue(value));
-  return options.output === 'json' ? `${JSON.stringify(set, null, 2)}\n` : setWords(agent, set);
+  return options.output === 'json'
+    ? `${JSON.stringify(set, null, 2)}\n`
+    : `${of.header ?? ''}${setWords(agent, set)}`;
 }
 
 export function registerTraces(program: Command): void {
@@ -261,6 +283,7 @@ export function registerTraces(program: Command): void {
               agentId === undefined ? undefined : resolveAgentSelector(agentId),
               setting,
               outputOf(options),
+              { all: everyNamespace(), header: namespaceHeader() },
             ),
           );
         } catch (error) {

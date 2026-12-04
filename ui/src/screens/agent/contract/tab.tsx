@@ -21,6 +21,7 @@ import {
   useVersions,
   usePackage,
 } from '../../../model/package.js';
+import { cliCommand } from '../../../state/namespace.js';
 import { copyText } from '../../../state/save.js';
 import { FileBar } from '../code/file-bar.js';
 import { VersionChoice, VersionGone } from '../code/version.js';
@@ -70,7 +71,7 @@ function FunctionReading({ card, agentId }: { card: FunctionCard; agentId: strin
       : card.answers.kind === 'list' && card.answers.of.kind === 'fields'
         ? card.answers.of.fields
         : undefined;
-  const line = `cernanto call ${agentId} ${card.name}`;
+  const line = cliCommand('call', `${agentId} ${card.name}`, agentId);
   return (
     <section className="border-b py-5 last:border-b-0">
       <h3 className="text-[15px] font-semibold text-ink">
@@ -193,9 +194,9 @@ export function ContractTab({ agent }: { agent: PlaneAgent }): ReactNode {
             }}
           />
           <IconButton
-            label={`Copy the cli's line: cernanto contract ${agent.id}`}
+            label={`Copy the cli's line: ${cliCommand('contract', agent.id, agent.id)}`}
             onClick={() => {
-              void copyText(`cernanto contract ${agent.id}`);
+              void copyText(cliCommand('contract', agent.id, agent.id));
             }}
           >
             <Terminal size={15} />

@@ -22,6 +22,7 @@ test('ls shows workload resources and keeps unavailable measurements absent', as
     metrics: true,
     agents: [
       {
+        namespace: 'default',
         agentId: 'finance/quotes',
         type: 'task',
         status: 'Ready',
@@ -44,6 +45,7 @@ test('ls shows workload resources and keeps unavailable measurements absent', as
         outputTokens: 20,
       },
       {
+        namespace: 'cernanto',
         agentId: 'cernanto/compile',
         type: 'job',
         status: 'Ready',
@@ -88,6 +90,7 @@ test("an agent's status is the plane's word in lower case", async () => {
     metrics: false,
     agents: [
       {
+        namespace: 'default',
         agentId: 'ops/mailer',
         type: 'task',
         status: 'Ready',
@@ -104,6 +107,7 @@ test("an agent's status is the plane's word in lower case", async () => {
 
 test('the active calls read as the copies answered: a sum, a partial sum, or unknown', async () => {
   const line = (agentId: string, fields: Record<string, unknown>): Record<string, unknown> => ({
+    namespace: agentId.startsWith('cernanto/') ? 'cernanto' : 'default',
     agentId,
     type: 'task',
     status: 'Ready',
@@ -165,6 +169,7 @@ test('ls lists modules and interfaces beside the running agents', async () => {
     metrics: true,
     agents: [
       line({
+        namespace: 'default',
         agentId: 'finance/format',
         type: 'module',
         status: 'In 1 agent',
@@ -177,6 +182,7 @@ test('ls lists modules and interfaces beside the running agents', async () => {
         totalsSince: '2026-09-01T00:00:00Z',
       }),
       line({
+        namespace: 'default',
         agentId: 'finance/quotes',
         type: 'service',
         status: 'Ready',
@@ -191,6 +197,7 @@ test('ls lists modules and interfaces beside the running agents', async () => {
         costUsd: 0.012,
       }),
       line({
+        namespace: 'default',
         agentId: 'finance/source',
         type: 'interface',
         status: '2 implementors, 1 stale',
@@ -206,6 +213,7 @@ test('ls lists modules and interfaces beside the running agents', async () => {
         outputTokens: 400,
       }),
       line({
+        namespace: 'cernanto',
         agentId: 'cernanto/compile',
         type: 'job',
         status: 'Ready',
@@ -215,6 +223,7 @@ test('ls lists modules and interfaces beside the running agents', async () => {
         memoryMi: 128,
       }),
       line({
+        namespace: 'cernanto',
         agentId: 'cernanto/compile/plan',
         type: 'module',
         status: 'In 1 agent',
@@ -222,6 +231,7 @@ test('ls lists modules and interfaces beside the running agents', async () => {
         outgoingTotal: 12,
       }),
       line({
+        namespace: 'cernanto',
         agentId: 'cernanto/llm-prompt',
         type: 'interface',
         status: '2 implementors',
@@ -268,6 +278,7 @@ test('ls focused on a module or an interface names the agents behind it', async 
     focused([
       {
         ...base,
+        namespace: 'default',
         agentId: 'finance/format',
         type: 'module',
         status: 'In 2 agents',
@@ -275,8 +286,14 @@ test('ls focused on a module or an interface names the agents behind it', async 
         outgoingTotal: 3,
         totalsSince: '2026-09-01T00:00:00Z',
       },
-      { ...base, agentId: 'finance/quotes', type: 'service', status: 'Ready' },
-      { ...base, agentId: 'finance/report', type: 'task', status: 'Parked' },
+      {
+        ...base,
+        namespace: 'default',
+        agentId: 'finance/quotes',
+        type: 'service',
+        status: 'Ready',
+      },
+      { ...base, namespace: 'default', agentId: 'finance/report', type: 'task', status: 'Parked' },
     ]),
     {},
     { agentId: 'finance/format' },
@@ -287,13 +304,26 @@ test('ls focused on a module or an interface names the agents behind it', async 
     focused([
       {
         ...base,
+        namespace: 'default',
         agentId: 'finance/source',
         type: 'interface',
         status: '2 implementors, 1 stale',
         functions: [{ name: 'quote' }],
       },
-      { ...base, agentId: 'finance/legacy', type: 'task', status: 'Starting' },
-      { ...base, agentId: 'finance/quotes', type: 'service', status: 'Ready' },
+      {
+        ...base,
+        namespace: 'default',
+        agentId: 'finance/legacy',
+        type: 'task',
+        status: 'Starting',
+      },
+      {
+        ...base,
+        namespace: 'default',
+        agentId: 'finance/quotes',
+        type: 'service',
+        status: 'Ready',
+      },
     ]),
     {},
     { agentId: 'finance/source' },
@@ -304,11 +334,12 @@ test('ls focused on a module or an interface names the agents behind it', async 
     focused([
       {
         ...base,
+        namespace: 'cernanto',
         agentId: 'cernanto/compile/plan',
         type: 'module',
         status: 'In 1 agent',
       },
-      { ...base, agentId: 'cernanto/compile', type: 'job', status: 'Ready' },
+      { ...base, namespace: 'cernanto', agentId: 'cernanto/compile', type: 'job', status: 'Ready' },
     ]),
     {},
     { agentId: 'cernanto/compile/plan' },
@@ -325,6 +356,7 @@ test('ls focuses on an agent and keeps whole run ids for debugging', async () =>
       return Promise.resolve({
         agents: [
           {
+            namespace: 'default',
             agentId: 'finance/quotes',
             type: 'task',
             status: 'Ready',
@@ -343,7 +375,8 @@ test('ls focuses on an agent and keeps whole run ids for debugging', async () =>
     },
   });
   const text = await getLs(client, {}, { agentId: 'finance/quotes' });
-  assert.deepEqual(requested, ['finance/quotes']);
+  // The agent, and whether every namespace is asked at once.
+  assert.deepEqual(requested, ['finance/quotes', { all: false }]);
   assert.match(text, /FUNCTION\nprice/);
   assert.doesNotMatch(text, /~|caller telemetry|shared|resources are included|run-id/);
 });
@@ -401,6 +434,7 @@ test('a large total reads short in the table and whole in the json', async () =>
     metrics: false,
     agents: [
       {
+        namespace: 'default',
         agentId: 'ops/busy',
         type: 'task',
         status: 'Ready',

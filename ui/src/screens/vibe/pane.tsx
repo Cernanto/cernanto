@@ -13,7 +13,7 @@ import type { AgentTab } from '../../app/search.js';
 import { IconButton, Menu, MenuItem, Quiet } from '../../components/ui.js';
 import { VibeMark } from '../../components/vibe-mark.js';
 import * as gateway from '../../gateway/sdk.gen.js';
-import { usePlaneAgents } from '../../model/plane-agents.js';
+import { useNamedAgents, usePlaneAgents } from '../../model/plane-agents.js';
 import { VIBE_AGENT } from '../../model/vibe.js';
 import type { About } from '../../model/vibe.js';
 import { useClock, usePref } from '../../state/prefs.js';
@@ -132,7 +132,7 @@ export function VibePane({ focus }: { focus: number }): ReactNode {
   const about = off === shownKey ? undefined : shown;
   const [turnedOn, setTurnedOn] = useState(false);
 
-  const agents = useMemo(() => new Set(planeAgents.byId.keys()), [planeAgents.byId]);
+  const agents = useNamedAgents(planeAgents);
 
   // An agent of the release stores nothing while nobody set its traces,
   // and a conversation is read from what is stored: the pane sets them
@@ -299,9 +299,8 @@ export function VibePane({ focus }: { focus: number }): ReactNode {
         onSend={(message, files, sent) => {
           atFoot.current = true;
           // A request about nothing on the screen carries no word of it.
-          const named =
-            about !== undefined && Object.values(about).some((value) => value !== undefined);
-          sendTurn(message, named ? about : undefined, files, sent, utc);
+          const named = about !== undefined && Object.keys(about).length > 0;
+          sendTurn(message, named ? about : undefined, files, sent);
           unpinVibe();
         }}
       />

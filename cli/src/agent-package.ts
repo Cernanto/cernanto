@@ -17,6 +17,7 @@ import type { CernPackage, PackageIndex } from '@cernanto/package-format';
 import type { CardPlane } from './card.js';
 import { agentsRootOf, resolveAgentSelector, treePackages } from './deploy/landing.js';
 import type { AgentEntry } from './gateway/types.gen.js';
+import { pasted } from './namespace.js';
 import { asNotDeployed } from './output.js';
 import type { OutputOptions } from './output.js';
 import { RegistryClient, fetchPackage, registryEndpoints, resolveInIndex } from './registry.js';
@@ -162,7 +163,7 @@ async function planePackage(client: ReadPlane, agentId: string): Promise<CernPac
   try {
     agent = (await client.describe(agentId)).agent;
   } catch (error) {
-    throw asNotDeployed(error, agentId);
+    throw asNotDeployed(error, agentId, pasted('ls', '', agentId));
   }
   return deployedPackage(client, agent, agentId);
 }

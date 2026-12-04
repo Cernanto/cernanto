@@ -8,6 +8,8 @@
 // derives the package and the composition and `cernanto-agent` serves under
 // them.
 
+import { isWholeId } from '@cernanto/runtime-lib/serve';
+
 /** A version's facts as the controller orders them. */
 export interface VersionFacts {
   agentId: string;
@@ -103,6 +105,11 @@ export function parseVersionFacts(value: unknown): VersionFacts {
   } = value;
   if (typeof agentId !== 'string' || agentId === '')
     throw new Error('the version facts name no agent');
+  // A launch names its agent, its test form's pair and a standalone
+  // agent's module by their whole ids: an id alone names no namespace,
+  // and none is read out of it.
+  if (!isWholeId(agentId))
+    throw new Error(`the version facts name "${agentId}", which is no agent's whole id`);
   if (!positive(port)) throw new Error('the version facts carry no port');
   if (!positive(version)) throw new Error('the version facts carry no version');
   if (digest !== undefined && (typeof digest !== 'string' || !DIGEST.test(digest)))
@@ -126,11 +133,11 @@ export function parseVersionFacts(value: unknown): VersionFacts {
     throw new Error('the version facts carry an invalid run');
   if (form !== undefined && !FORMS.includes(form as NonNullable<VersionFacts['form']>))
     throw new Error('the version facts carry an unknown form');
-  if (testOf !== undefined && (typeof testOf !== 'string' || testOf === ''))
+  if (testOf !== undefined && (typeof testOf !== 'string' || !isWholeId(testOf)))
     throw new Error('the version facts carry an invalid testOf');
   if (testOf !== undefined && form === undefined)
     throw new Error('the version facts name a testOf without a form');
-  if (target !== undefined && (typeof target !== 'string' || target === ''))
+  if (target !== undefined && (typeof target !== 'string' || !isWholeId(target)))
     throw new Error('the version facts carry an invalid target');
   if (target !== undefined && form === undefined)
     throw new Error('the version facts name a target without a form');
@@ -156,6 +163,20 @@ export function parseVersionFacts(value: unknown): VersionFacts {
       Object.values(moduleTraces).some((one) => one !== 'on' && one !== 'off'))
   )
     throw new Error("the version facts carry a module's traces that are neither on nor off");
+  // So is every module and agent the launch names beside: a module of
+  // its composition, an agent of its lives, a module of its traces.
+  for (const [part, named] of [
+    ['composition', composition],
+    ['lives', lives],
+    ['moduleTraces', moduleTraces],
+  ] as const) {
+    for (const key of Object.keys(named ?? {})) {
+      if (!isWholeId(key))
+        throw new Error(
+          `the version facts name "${key}" in their ${part}, which is no agent's whole id`,
+        );
+    }
+  }
   return {
     agentId,
     port,

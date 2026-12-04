@@ -2,10 +2,12 @@
 // SPDX-License-Identifier: BUSL-1.1
 import type { WaitingFile } from '../model/files.js';
 import { dropBytes, sweepBytes } from './files.js';
+import { keptIn } from './namespace.js';
 import {
   getPref,
   getPrefs,
   prefKept,
+  prefsOfEveryNamespace,
   prefStored,
   setPref,
   usePrefKept,
@@ -118,9 +120,11 @@ const CLAIM_HELD_MS = 2000;
 /** The ids this window holds the lock of. */
 const claims = new Set<string>();
 
-/** The lock of an id's key, among the browser's own. */
+/** The lock of an id's key, among the browser's own: the key as the
+ * page's namespace keeps it, so two namespaces' agents of one id each
+ * have a lock. */
 function lockOf(agentId: string): string {
-  return `cernanto.${FAMILY}${agentId}`;
+  return `cernanto.${keptIn(`${FAMILY}${agentId}`)}`;
 }
 
 /**
@@ -352,11 +356,14 @@ export function carryOver(): void {
 
 if (typeof window !== 'undefined') {
   carryOver();
-  // The files no draft names any more are let go of.
+  // The files no draft names any more are let go of. The files are kept
+  // once for the browser and the drafts by namespace, so the drafts of
+  // every namespace are read: a page of one namespace never lets go of
+  // another's files.
   void sweepBytes(
     new Set(
-      Object.values(currentDrafts()).flatMap((draft) =>
-        (draft.files ?? []).map((file) => file.key),
+      [...Object.values(currentDrafts()), ...prefsOfEveryNamespace<Partial<Draft>>(FAMILY)].flatMap(
+        (draft) => (draft.files ?? []).map((file) => file.key),
       ),
     ),
   );

@@ -191,8 +191,10 @@ git (`*.cern binary` in `.gitattributes`).
   moved to another folder is another agent: it compiles anew under its
   new id, its package left behind, and `cernanto delete` retires the
   old one.
-- **Promotion is a deploy of the same commit onto another plane:** the
-  bytes the first plane verified land as they are, in dependency order.
+- **Promotion is a deploy of the same commit onto another plane,** or
+  into another [namespace](#namespaces-several-copies-on-one-plane) of
+  the same one: the bytes the first verified land as they are, in
+  dependency order.
 - **Agents that are not yours land the same way:** a package from the
   registry, or a package file, is kept in your workspace root's
   `.cern/` folder and committed like your own, and so is every package
@@ -213,6 +215,19 @@ git (`*.cern binary` in `.gitattributes`).
   folder with every file it names, each at its place, for a review, a
   copy to keep, or a start of your own. An agent written in the
   plane's [web UI](UI.md) is taken to a folder the same way.
+
+## Namespaces: several copies on one plane
+
+A plane holds its agents in namespaces, so the same workspace stands
+on one plane as staging and as production, or once for each engineer
+or team, under the same ids. No source says a namespace: a source
+names the agents it uses by their ids, and an id reaches an agent of
+the same namespace or one of the agents under `cernanto/`, which every
+namespace shares. Every command acts in the namespace `default` unless
+`-n <namespace>`, after its verb, names another, so you need none of
+it to begin. [Run staging beside production with
+namespaces](NAMESPACES.md) has the commands, what each namespace keeps
+and its limits.
 
 ## How the agent lives
 

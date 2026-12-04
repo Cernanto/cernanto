@@ -3,6 +3,7 @@
 import { CernantoError } from '@cernanto/package-format';
 
 import { accepted, gatewayClients, unwrap } from './gateway-client.js';
+import { namespaceQuery, pasted } from './namespace.js';
 import type { Plane } from './gateway-client.js';
 import * as gateway from './gateway/sdk.gen.js';
 import type { AgentAsk } from './gateway/types.gen.js';
@@ -35,7 +36,7 @@ export async function pendingAsks(plane: Plane, agent?: string): Promise<AgentAs
   return unwrap(
     await gateway.authList({
       client: gatewayClients(plane).client,
-      ...(agent === undefined ? {} : { query: { agent } }),
+      query: { ...(agent === undefined ? {} : { agent }), ...namespaceQuery() },
     }),
     '/v1/auth/accounts',
   ).asks;
@@ -43,9 +44,11 @@ export async function pendingAsks(plane: Plane, agent?: string): Promise<AgentAs
 
 /** Whether an ask left the pending list: answered, or gone. */
 export async function askIsDone(plane: Plane, ask: AgentAsk): Promise<boolean> {
+  // An ask is of the namespace of the agent its account is for: it is
+  // looked for there, and answered from there.
   const result = await gateway.authList({
     client: gatewayClients(plane).client,
-    query: { agent: ask.agent },
+    query: { agent: ask.agent, ...namespaceQuery(ask.namespace) },
   });
   if (!accepted(result) || result.data === undefined) return false;
   return !result.data.asks.some((candidate) => candidate.id === ask.id);
@@ -63,6 +66,7 @@ export async function answerAsk(
       client: gatewayClients(plane).client,
       path: { id: ask.id },
       body: { fields },
+      query: namespaceQuery(ask.namespace),
     }),
     `/v1/auth/asks/${ask.id}`,
   );
@@ -252,7 +256,7 @@ export async function loginCommand(
       if (io.pick === undefined) {
         throw new CernantoError({
           kind: 'terminal',
-          message: `name one: cernanto auth login ${askWords(waiting[0] as AgentAsk)}`,
+          message: `name one: ${pasted('auth login', askWords(waiting[0] as AgentAsk), waiting[0]?.agent)}`,
         });
       }
       const index = await io.pick('which one', waiting.length);

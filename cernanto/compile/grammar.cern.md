@@ -313,9 +313,8 @@ one reader reads it in the source alone.
 
 ## The naming rules
 
-- `serviceNameOf`: the store's name for an agent, every character
-  that is not a letter or a digit replaced by `_` (`cernanto/gateway`
-  serves as `cernanto_gateway`).
+- `serviceNameOf`: the store's name for an agent, its id as it is
+  (`cernanto/gateway` serves as `cernanto/gateway`).
 - `packageDirOf`: an id with every `/` made `-`
   (`cernanto/controller/status` is `cernanto-controller-status`).
 - `agentIdOfPackage`: a leading `@cernanto/` is dropped and every `-`

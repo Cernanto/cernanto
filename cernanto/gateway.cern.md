@@ -2,7 +2,7 @@
 
 Implements: openapi:./gateway/openapi.yaml
 
-Uses: cernanto/trace/view, cernanto/controller, cernanto/compile, cernanto/auth, cernanto/trace, cernanto/config, cernanto/packages, cernanto/documents, cernanto/ui, npm:fs-extra, npm:@prometheus-io/client
+Uses: cernanto/trace/view, cernanto/controller, cernanto/compile, cernanto/auth, cernanto/trace, cernanto/config, cernanto/packages, cernanto/documents, cernanto/ui, cernanto/ui/vibe, npm:fs-extra, npm:@prometheus-io/client
 
 The plane's public API: outside callers speak the document's
 operations here, and the document says what each takes, answers and
@@ -18,8 +18,10 @@ ask again while the configuration or the port is not yet there. A
 request runs as long as its call does and a stream for hours, with
 no timeout of the listener's own; a body is read whole up to 256 MiB.
 Tokens, logins and settings are read from their owning agents at each
-request. The `metrics` counters are the process's own and reset with
-it.
+request. The `metrics` counter counts each request once it is
+answered, under its method and the status it was answered with, the
+pair the document's lines carry; it is the process's own and resets
+with it.
 
 ## Who may knock
 
@@ -46,14 +48,34 @@ from any other address is.
 
 ## The roads
 
-An operation whose name a used agent's function carries is that call,
-answered as the called agent answers. An agent the API does not use at
+An operation whose name a used agent's function carries is that call:
+every parameter the function declares is handed what the request
+carries under that parameter's name, a parameter the request leaves
+out taking the document's default when it has one and staying absent
+otherwise, and the operation answers what the
+called agent answers: its answer as it is; the document's 404 for the
+operation, in words that name what was asked for, where the called
+agent answers nothing (null) and the document gives the operation a
+404; and its failure in the
+document's status for the failure's kind and in the failure's own
+words. A function whose contract says it answers nothing for what is
+not there has no failure that is a 404: every failure of it takes the
+status of its kind, whatever its words. Nothing else of the request or
+of the answer is made here.
+
+An agent the API does not use at
 compile time (an operator's call) is called by its id and waited for
 as long as the call runs. `compile` and `deploy` start the compiler's
 compile, `deploy` the one that ships, under the body's compile id as
-the idempotency key, and answer once the plane has stored the call. A
-call of the configuration agent's `setAt`, and a `configSet`, that
-answered is followed by one controller pass, asked by an awaited
+the idempotency key, and answer once the plane has stored the call.
+The compile's request is the body with every query parameter of the
+operation set on it under the parameter's own name, the document's
+default where the request names none, over whatever the body carries
+under that name, so what the query says, or its default, is what the
+compile is asked. A
+`configSet` that answered, the operation's or an operator's call of the
+configuration agent's function of that name, is followed by one
+controller pass, asked by an awaited
 call that does not wait for the answer (`wait: false`): the request
 answers once the pass is on its way, and the pass outlives it.
 
@@ -93,7 +115,23 @@ answers once the pass is on its way, and the pass outlives it.
   `target` is the module, from the moment it is on the plane, whatever
   versions it has yet: it is one of the composing agents, and a
   call made before its copy serves waits for it, as a call of any
-  agent being deployed does. THE MODULE'S GATE refuses in the document's words,
+  agent being deployed does. A MODULE AND THE AGENTS IT RUNS INSIDE
+  ARE EACH READ WHERE THE PLANE LISTS THEM: the module's entry and its
+  standalone agent from the listing that holds the module (a module
+  whose id begins `cernanto/` is the platform's, listed among the
+  platform's own agents, which every request may call), and the agents
+  it runs inside (the one `in` names and those a refusal names) from
+  the platform's listing and the one the request reads together, so a
+  module of the platform is called inside a platform agent that links
+  it and inside an agent of the request's own that links it. THE GATE
+  SPEAKS AS THE REQUEST: a command its words print is made as the
+  document says for the request, whichever listing held the id it
+  names, so a request that reads `staging` and calls a platform module
+  inside an agent linking an earlier one is told `cernanto deploy -n
+  staging <in>`. THE MODULE'S GATE refuses in the document's words,
+  each sentence whole to its last word (the one for an `in` held to
+  another package of the module ends `again to call it there (cernanto
+  deploy <in>)`, three words more than the one for an implementor),
   the first of these that holds: a function the module's entry does not
   list, as any agent's (the 404, with the module's id); with `in`, an
   agent that is not among
@@ -124,12 +162,15 @@ answers once the pass is on its way, and the pass outlives it.
   answer of `callAgent` and in the `accepted` event of `callAgentStream`,
   absent from every other answer. A COPY THAT HAS NOT THE FUNCTION: when the call of a module's
   function, made with `in` or without, fails with the kind
-  `contract-violation` and exactly the words `agent "<the agent
-  called>" has no function "<the name called>"`, the copy that took it
+  `contract-violation` and words of exactly the form `agent "<an id>"
+  has no function "<the name called>"`, the name being the one this
+  request called and the id whatever text the copy names its own agent
+  by, the copy that took it
   refused it at its dispatch and nothing of it ran. Every other
-  failure is the function's own, whatever its kind and whatever agent
-  its words name (a function that ran and called a function another
-  agent has not fails in words of the same form), and is answered as
+  failure is the function's own, whatever its kind and whatever its
+  words (a function that ran and called a function another
+  agent has not fails in words of the same form, under that other
+  function's name), and is answered as
   it is. After such a refusal read the plane's agents again and pass the gate
   again, since the module may have been deployed again meanwhile and
   the name is made from its entry as it stands; where the gate then
@@ -262,18 +303,18 @@ answers once the pass is on its way, and the pass outlives it.
   Bedrock: Bedrock is Claude Code's alone; choose plan or api-key`;
   every other set writes, one after another and each awaited, the coding assistant's
   own setting `cernanto/assistant/<assistant>/mode`
-  through the operator's road of config (`setAt`), and the default of
+  through the operator's road of config (`configSet`), and the default of
   the interface `cernanto/assistant`, `cernanto/assistant/default`, to
   `cernanto/assistant/<assistant>` last, so
   a set that fails before the default leaves the previous coding assistant bound
   and a reader never sees a coding assistant bound without its mode; a view reads the default and that coding assistant's mode on the same road
-(`getAt`), the coding assistant being the default's last segment, the mode `plan` when the coding assistant has none set
+(`configGet`), the coding assistant being the default's last segment, the mode `plan` when the coding assistant has none set
   (the coding assistants' own default), answering no coding assistant when no default
   stands.
-- `configGet`, `configSet` and `configList` are the operator's config verbs, as the operator: `configGet` one call of the config agent's `getAt`, `configSet` one of its `setAt`, and `configList` one of its `listAt` with the query's `place` when the request names one (the whole map of the plane without one);
-  the three operations are secrets' (the document says so), as the config agent's asks are, so no record of this agent keeps
-  a path, a value or the listing. `configSet` answers whether a value now
-  stands at the path.
+- `configGet`, `configSet` and `configList` are asked as the operator.
+  The three operations are secrets' (the document says so), as the
+  configuration's asks are, so no record of this agent keeps a key, a
+  value or the listing.
 - `oauthCallback` redeems the query's `state` through auth for the
   account that pinned it and announces the callback with the code and
   the provider's error, its description when it gives one.
@@ -341,7 +382,9 @@ is. (1) Read, and tell what is new, until a read brings nothing new.
 knows the call's answer, `callAgentStream`'s, only once that answer
 came), go to (5): a copy keeps the word that a story is over for a
 while and not for good. Otherwise open the stream of the
-copy its summary names and hold what it sends, ask the trace agent
+copy that runs the request, for `callAgentStream` the copy `call` names
+at the call's acceptance, opened at once, and for any other follow the
+copy its summary names, and hold what it sends, ask the trace agent
 once more from the cursor, order the two together with the view module
 and tell each whose key was not told, so a request that ran again is
 told every end in the order of its runs and every other record as its
@@ -350,7 +393,7 @@ was not told, until the copy's line that says the request is over (its
 `over` line; for a linked call, the `over` line of the request it ran
 inside or its own `ended` line), or until the copy lets the stream go. (3) When more than 4 MiB of records are held
 untold, let the stream go and go back to (1). (4) When no copy answers,
-or the copy its summary names is not reached, the request is over if
+or that copy is not reached, the request is over if
 the trace agent says it is over (for a follow that knows the call's
 answer, `callAgentStream`'s, only once that answer came), and otherwise
 go back to (1) after a pause that doubles from a quarter second to
@@ -423,8 +466,8 @@ further down the plane are in no count.
 
 The copies are the plane's records under `copies/`, listed once
 through cernanto/documents (the binding A COPY'S STREAM reads one
-by). A record's key is `copies/<port>/<n>`, and its JSON names the
-agent the copy runs as `launch.agentId`, its `state`, its `address`
+by). A record's key is `copies/<port>/<n>`, the port its version's,
+and its JSON names its `state`, its `address`
 `{host, port}` and its `epoch`. A copy is asked when its `state` is
 `live` and it names an address. A COPY'S WORKLOAD is an HTTP POST
 with the fetch the language offers to `http://<host>:<port>/workload`
@@ -433,7 +476,8 @@ with (`content-type: application/json`, `x-cernanto-key` the record's
 key and `x-cernanto-epoch` its epoch) and the body `{}`; the copy
 answers JSON `{calls: {incomingActive, outgoingActive}, modules}`:
 `calls` the two counts of the copy's own agent, and `modules` a
-mapping from the id of each module linked into the copy that holds a
+mapping from the id of each module linked into the copy, as the
+listing's line of that module names it, that holds a
 call now to that module's two counts there (a module the mapping does
 not name holds none in that copy). Every copy is asked at the same
 time, and one that has not answered a 2xx status carrying `calls`
@@ -444,26 +488,27 @@ Every line of the controller's listing gains four numbers,
 `copiesAsked`, `copiesAnswered`, `incomingActive` and
 `outgoingActive`, by its `type`:
 
-- A line that is neither a `module` nor an `interface`: `copiesAsked`
-  counts the copies asked whose record names its agent as
-  `launch.agentId`, `copiesAnswered` those of them that answered, and
+- A line that is neither a `module` nor an `interface`: its copies are
+  the copies whose record's key names one of the line's `ports` as its
+  port. `copiesAsked`
+  counts the copies asked among them, `copiesAnswered` those of them that answered, and
   the two sums add their answers' `calls` (zero with none). The
   request that asks is itself a call this agent holds: one is taken
   off the `incomingActive` of this agent's own line
   (`cernanto/gateway`) when the listing carries it, never below zero.
-- A `module`: `copiesAsked` counts the copies asked whose record's
-  `launch.composition`, a mapping keyed by the ids of the modules
-  linked into the copy, names the module, `copiesAnswered` those of
-  them that answered, and the two sums add, over every copy that
-  answered, what its answer's `modules` holds under the module's id.
+- A `module`: its copies are the copies whose record's key names one
+  of the line's `ports` as its port, the copies that link it.
+  `copiesAsked` counts the copies asked among them, `copiesAnswered`
+  those of them that answered, and the two sums add, over every copy
+  that answered, what its answer's `modules` holds under the line's
+  `agentId`.
 - An `interface`: each of the four is the sum of that number over the
   lines of its implementors in the listing, computed after theirs; with
   none of them in the listing the line stays as the controller gave
-  it. An interface's implementors are the plane's agents whose
-  entry names the interface's id under `implements`, a module or an
-  agent that runs alike, read from the controller's view of the
-  plane's agents, which is asked together with its listing (a
-  listing's own lines name what they implement for modules alone).
+  it. An interface's implementors are the agents its line names under
+  `implementors`, each by the fields the controller's contract declares
+  for one, and an implementor's line is the line that holds the same
+  value under every one of those fields.
 
 For each line that is neither a `module` nor an `interface` with a
 copy that did not answer, in the lines' order, the listing's `notices`

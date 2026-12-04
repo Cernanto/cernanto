@@ -16,6 +16,7 @@
 // `CERNANTO_MACHINE`, beside the proofs' two keep switches, and the
 // launcher hands it on. A plane an operator runs reads none.
 
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir, hostname } from 'node:os';
 import { join } from 'node:path';
@@ -253,13 +254,25 @@ export function proofsEnvironment(): Record<string, string> {
   return named === undefined || named === '' ? {} : { [PROOFS_MACHINE_ENV]: named };
 }
 
-/** A version's name, the controller's spelling: the agent's id as a
- * slug and the version's id.
+/** The longest a version's name is with its agent's id spelled whole. */
+const VERSION_NAME_WHOLE = 63;
+
+/** A version's name, by THE NAMING RULE the controller names a version
+ * by, spelled the same here, since the folder this names is the one the
+ * plane's order names: the agent's id lowered, every sign outside
+ * lowercase letters, digits and the dash written as a dash, then
+ * `-s<port>`; and beyond 63 characters the first 24 of that slug, the
+ * first 8 hex digits of the sha256 of the agent's id, and `-s<port>`.
+ * A name is bounded so that its folder is one whatever the id's
+ * length, and the port tells two versions of one name apart.
  * @example versionName('cernanto/packages', 19990); // 'cernanto-packages-s19990'
  */
 export function versionName(agentId: string, port: number): string {
   const slug = agentId.toLowerCase().replaceAll(/[^a-z0-9-]/g, '-');
-  return `${slug}-s${String(port)}`;
+  const plain = `${slug}-s${String(port)}`;
+  if (plain.length <= VERSION_NAME_WHOLE) return plain;
+  const told = createHash('sha256').update(agentId).digest('hex').slice(0, 8);
+  return `${slug.slice(0, 24)}-${told}-s${String(port)}`;
 }
 
 /** The folder a version's copies boot from. */

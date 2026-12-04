@@ -9,9 +9,10 @@ import { useAgents, useAuth } from '../api/queries.js';
 import { AgentName, Avatar, cx, ErrorLine, Moment } from '../components/ui.js';
 import { dotOf, notReady } from '../model/agent.js';
 import { costWord } from '../model/figures.js';
-import { usePlaneAgents } from '../model/plane-agents.js';
+import { pricedOnPage, usePlaneAgents } from '../model/plane-agents.js';
 import type { PlaneAgents } from '../model/plane-agents.js';
 import { factMoment } from '../model/time.js';
+import { ALL_NAMESPACES } from '../state/namespace.js';
 import { useClock } from '../state/prefs.js';
 import { AgentsTable } from './agents/table.js';
 
@@ -156,10 +157,9 @@ export function Overview(): ReactNode {
 
   const own = planeAgents.agents.filter((agent) => !agent.platform && !agent.pair);
   const activeNow = own.reduce((sum, agent) => sum + (agent.ls.incomingActive ?? 0), 0);
-  // An interface's line is its implementors' figures added up, so it is left out of the sum.
-  const priced = planeAgents.agents.filter(
-    (agent) => agent.ls.type !== 'interface' && agent.ls.costUsd !== undefined,
-  );
+  // The cost of the page's own agents: the platform's, read beside a
+  // namespace's, is counted on the platform's page.
+  const priced = pricedOnPage(planeAgents.agents, ALL_NAMESPACES);
   const cost = priced.reduce((sum, agent) => sum + (agent.ls.costUsd ?? 0), 0);
 
   return (

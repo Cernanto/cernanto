@@ -8,6 +8,9 @@
 // an agent the plane holds, and a call only where its id names one of
 // them.
 
+import { ALL_NAMESPACES, NAMESPACE } from '../state/namespace.js';
+import { nameOnPage } from './namespaces.js';
+
 /** What a text names: an agent, or a call of one. */
 export interface NamedPart {
   agent: string;
@@ -15,38 +18,28 @@ export interface NamedPart {
   call?: string;
 }
 
-/** What may be an agent's id, words joined by slashes; or a call's id,
- * its agent's service, its version's port and its own mark. */
+/** What may be a call's id, its agent's whole id, its version's port
+ * and its own mark; or an agent's id, words joined by slashes. A call's
+ * id begins with an agent's id, so it is looked for first. */
 const NAMED =
-  /([A-Za-z0-9_]+:\d{4,5}:[ck]-[A-Za-z0-9=._~-]+(?::[0-9a-f]{8,})?|[a-z0-9][a-z0-9._-]*(?:\/[a-z0-9][a-z0-9._-]*)+)/g;
-
-/** The name a call's id carries for its agent: the agent's id with
- * every sign that is no letter and no digit written as an underscore. */
-function serviceOf(agentId: string): string {
-  return agentId.replaceAll(/[^A-Za-z0-9]/g, '_');
-}
-
-const services = new WeakMap<ReadonlySet<string>, Map<string, string | null>>();
-
-/** The plane's agents by the name a call's id carries for them. Two
- * agents that share a name are no way to either. */
-function byService(agents: ReadonlySet<string>): Map<string, string | null> {
-  const known = services.get(agents);
-  if (known !== undefined) return known;
-  const made = new Map<string, string | null>();
-  for (const id of agents) {
-    const service = serviceOf(id);
-    made.set(service, made.has(service) ? null : id);
-  }
-  services.set(agents, made);
-  return made;
-}
+  /([a-z0-9][a-z0-9._-]*(?:\/[a-z0-9][a-z0-9._-]*)*:\d{4,5}:[ck]-[A-Za-z0-9=._~-]+(?::[0-9a-f]{8,})?|[a-z0-9][a-z0-9._-]*(?:\/[a-z0-9][a-z0-9._-]*)+)/g;
 
 /**
  * A text in its parts: the words as they are, and between them what
- * names an agent of the plane or a call of one.
+ * names an agent of the plane or a call of one. An agent is named by
+ * its id as the page writes it; a call's id begins with its agent's
+ * whole id, the namespace before the id, which the page reads back to
+ * the id it writes for that agent.
+ *
+ * @param text - The text.
+ * @param agents - The ids the page writes for the agents a text may name.
+ * @param page - The namespace the page stands in, and whether it shows every one.
  */
-export function linksIn(text: string, agents: ReadonlySet<string>): (string | NamedPart)[] {
+export function linksIn(
+  text: string,
+  agents: ReadonlySet<string>,
+  page: { namespace: string; all: boolean } = { namespace: NAMESPACE, all: ALL_NAMESPACES },
+): (string | NamedPart)[] {
   if (agents.size === 0 || !(text.includes('/') || text.includes(':'))) return [text];
   const parts = text.split(NAMED);
   if (parts.length === 1) return [text];
@@ -66,8 +59,9 @@ export function linksIn(text: string, agents: ReadonlySet<string>): (string | Na
     const name = part.replace(/[._-]+$/, '');
     const rest = part.slice(name.length);
     if (name.includes(':')) {
-      const agent = byService(agents).get(name.slice(0, name.indexOf(':')));
-      if (agent === undefined || agent === null) words(part);
+      // A call's id begins with its agent's whole id, as it is.
+      const agent = nameOnPage(name.slice(0, name.indexOf(':')), page);
+      if (agent === undefined || !agents.has(agent)) words(part);
       else {
         out.push({ agent, call: name });
         words(rest);

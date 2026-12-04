@@ -291,7 +291,7 @@ Each comparison on the site, with a recorded run and the limits: [n8n, Zapier an
 
 ## Where it runs
 
-Develop on macOS, Linux or Windows. Run production on your own machines, with no Cernanto fee per task. Linux server deployments can share a store in your AWS account and recover agents on another server. The registry and webhook relay are hosted services with their own terms.
+Develop on macOS, Linux or Windows. Run production on your own machines, with no Cernanto fee per task. Linux server deployments can share a store in your AWS account and recover agents on another server. One plane holds staging beside production, or a copy for each engineer or team, each in a [namespace](docs/NAMESPACES.md) of its own under the same agent ids, with its own settings and logins. A source never names a namespace, so one workspace deploys unchanged into any of them. The registry and webhook relay are hosted services with their own terms.
 
 [Run a plane on your servers](docs/RUNNING-A-PLANE.md) · [Local runtime and deployment details](docs/RUNTIME-AND-GUARANTEES.md)
 

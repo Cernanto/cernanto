@@ -1,13 +1,16 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
+import { agentOfWholeId, PLATFORM_NAMESPACE } from '@cernanto/package-format/browser';
 import { keepPreviousData, useQueries } from '@tanstack/react-query';
 import { useMemo } from 'react';
 
 import { plane, unwrap } from '../api/plane.js';
-import { useAgents, useAuth, useLs } from '../api/queries.js';
+import { useAgents, useAuth, useEveryAgent, useLs } from '../api/queries.js';
 import * as gateway from '../gateway/sdk.gen.js';
 import type { AgentAsk, AgentEntry, LsLine, VersionSummary } from '../gateway/types.gen.js';
+import { ALL_NAMESPACES, NAMESPACE } from '../state/namespace.js';
 import { isPlatform } from './agent.js';
+import { namedOnPage, nameOnPage } from './namespaces.js';
 
 /** One agent as the screens draw it: its line of the listing, its entry
  * as shipped, and the asks that wait for a person on it. */
@@ -54,8 +57,17 @@ function useLastCalls(lines: LsLine[]): { moments: Map<string, string>; read: bo
     queries: asked.map((line) => ({
       queryKey: ['last-call', line.agentId, line.incomingTotal ?? 0] as const,
       queryFn: async (): Promise<string | null> => {
+        // On the page of every namespace a line is named by its whole id,
+        // and its calls are asked in its own namespace.
+        const named = ALL_NAMESPACES ? agentOfWholeId(line.agentId) : undefined;
         const calls = unwrap(
-          await gateway.calls({ client: plane, query: { agent: line.agentId, limit: 1 } }),
+          await gateway.calls({
+            client: plane,
+            query:
+              named === undefined
+                ? { agent: line.agentId, limit: 1 }
+                : { agent: named.agentId, namespace: named.namespace, limit: 1 },
+          }),
           `the calls of ${line.agentId}`,
         ).calls;
         return calls[0]?.at ?? null;
@@ -120,7 +132,9 @@ export function usePlaneAgents(): PlaneAgents {
         ls: line,
         entry: shippedEntry,
         asks: asks.filter((ask) => ask.agent === line.agentId),
-        platform: isPlatform(line.agentId),
+        // A platform agent shown beside the reader's own; on the page of
+        // the platform's namespace its agents are the page's own.
+        platform: isPlatform(line.agentId) && (ALL_NAMESPACES || NAMESPACE !== PLATFORM_NAMESPACE),
         pair: shippedEntry?.form === 'test' || shippedEntry?.form === 'tester',
         standaloneOf: shippedEntry?.form === 'standalone' ? shippedEntry.target : undefined,
         lastCallAt: lastCalls.moments.get(line.agentId),
@@ -143,6 +157,81 @@ export function usePlaneAgents(): PlaneAgents {
 }
 
 const NO_LINES: LsLine[] = [];
+
+/**
+ * The agents whose AI cost a page adds up: its own. A page of a
+ * namespace reads the platform's agents beside its own, and what the
+ * platform's agents cost is no cost of that namespace, so it is left
+ * out there and counted on the platform's own page; the page of every
+ * namespace adds every agent's. An interface's line is its
+ * implementors' figures added up, so it is left out everywhere.
+ * @param agents - The page's agents, the platform's flagged.
+ * @param all - Whether the page shows every namespace at once.
+ * @returns The agents that carry a cost of the page's own.
+ * @example pricedOnPage(planeAgents.agents, false).reduce((sum, agent) => sum + (agent.ls.costUsd ?? 0), 0);
+ */
+export function pricedOnPage(agents: readonly PlaneAgent[], all: boolean): PlaneAgent[] {
+  return agents.filter(
+    (agent) =>
+      agent.ls.type !== 'interface' && agent.ls.costUsd !== undefined && (all || !agent.platform),
+  );
+}
+
+/** What a delete's window holds of the agent it asks about: its id, and
+ * the life it stood under when the window first showed it. */
+export interface DeleteAsked {
+  id: string;
+  life: string;
+}
+
+/**
+ * What a delete's window holds after one more look at the agent. THE
+ * WINDOW ASKS ABOUT THE AGENT IT FIRST SHOWED: what it holds it keeps,
+ * whatever the plane says under that id since, so the removal its
+ * reader confirms names the life they were asked about, a forced one
+ * as the first, and an agent deployed under the id while the window
+ * stood open is another agent, which the plane then leaves as it is. A
+ * window that holds nothing yet takes the agent as it stands, once its
+ * entry says the life it stands under; until then it holds nothing,
+ * and nothing is removed on its word.
+ *
+ * @param held - What the window holds, nothing before it showed an agent whose life is known.
+ * @param agent - The agent as the page reads it now.
+ * @returns What the window holds from here on.
+ * @example deleteAsked(undefined, agent); // { id: 'desk/router', life: 'l-1' }
+ */
+export function deleteAsked(
+  held: DeleteAsked | undefined,
+  agent: Pick<PlaneAgent, 'id' | 'entry'>,
+): DeleteAsked | undefined {
+  if (held !== undefined) return held;
+  const life = agent.entry?.life;
+  return life === undefined ? undefined : { id: agent.id, life };
+}
+
+/**
+ * The agents a text of the page may name, each by the id the page
+ * writes for it: the page's own agents, and beside them the ones a text
+ * leads to in another namespace. A page of one namespace names the
+ * platform's agents its own agents call; the platform's page names the
+ * agents of every namespace, which call its own. A way to one of them
+ * opens the agent's page in its own namespace.
+ *
+ * @param planeAgents - The page's own agents, as the screens draw them.
+ * @returns The ids a text may name.
+ */
+export function useNamedAgents(planeAgents: Pick<PlaneAgents, 'byId'>): ReadonlySet<string> {
+  const every = useEveryAgent();
+  return useMemo(() => {
+    const named = new Set(planeAgents.byId.keys());
+    const elsewhere = namedOnPage(every.data?.agents ?? [], {
+      namespace: NAMESPACE,
+      all: ALL_NAMESPACES,
+    });
+    for (const id of elsewhere) named.add(id);
+    return named;
+  }, [planeAgents.byId, every.data]);
+}
 
 /**
  * The agent the Agents screen opens where an address names none: the
@@ -249,44 +338,33 @@ export function moduleCalled(
   return planeAgents.byId.get(bound)?.ls.type === 'module' ? bound : undefined;
 }
 
-/** An agent's name as the plane writes it at the head of a call's id. */
-function nameInAnId(agentId: string): string {
-  return agentId.replaceAll(/[^A-Za-z0-9]/g, '_');
-}
-
 /**
  * The agent a call of a module ran inside, which the cli's `--in` names
  * to make the same call again. A module has no copy of its own: the
  * request of its call was held by the agent it ran inside, and a call's
- * id begins with that agent's name as the plane writes it there. None
- * for a call of an agent that is no module, and none where the id tells
- * no one agent of the plane: of several whose names read alike in an
- * id, the one the module runs inside is taken, when it is one. None for
- * a call the module ran by itself, in its standalone agent: the same
- * call is made again by naming no agent, which runs it by itself.
+ * id begins with that agent's whole id, which the page reads back to
+ * the id it writes for the agent. None for a call of an agent
+ * that is no module, and none where the id begins with no agent of the
+ * plane. None for a call the module ran by itself, in its standalone
+ * agent: the same call is made again by naming no agent, which runs it
+ * by itself.
  *
  * @param call - The call: its id and the agent it is a call of.
  * @param planeAgents - The plane's agents as the screens draw it.
- * @param versions - Every version the plane lists, of every agent.
+ * @param page - The namespace the page stands in, and whether it shows every one.
  * @returns The agent's id, or nothing.
  */
 export function ranInside(
   call: { callId: string; agentId: string },
   planeAgents: Pick<PlaneAgents, 'agents' | 'byId'>,
-  versions: readonly Pick<VersionSummary, 'agentId' | 'version' | 'composition'>[],
+  page: { namespace: string; all: boolean } = { namespace: NAMESPACE, all: ALL_NAMESPACES },
 ): string | undefined {
   if (planeAgents.byId.get(call.agentId)?.ls.type !== 'module') return undefined;
-  const head = call.callId.slice(0, Math.max(0, call.callId.indexOf(':')));
-  if (head === '') return undefined;
-  const alone = standaloneOf(call.agentId, planeAgents);
-  if (alone !== undefined && nameInAnId(alone) === head) return undefined;
-  const named = planeAgents.agents
-    .map((agent) => agent.id)
-    .filter((id) => id !== call.agentId && nameInAnId(id) === head);
-  if (named.length <= 1) return named[0];
-  const hosts = new Set(runsInside(call.agentId, planeAgents, versions));
-  const hosting = named.filter((id) => hosts.has(id));
-  return hosting.length === 1 ? hosting[0] : undefined;
+  const whole = call.callId.slice(0, Math.max(0, call.callId.indexOf(':')));
+  const head = whole === '' ? undefined : nameOnPage(whole, page);
+  if (head === undefined || head === call.agentId) return undefined;
+  if (standaloneOf(call.agentId, planeAgents) === head) return undefined;
+  return planeAgents.byId.has(head) ? head : undefined;
 }
 
 /**

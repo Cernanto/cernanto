@@ -96,11 +96,11 @@ $ cernanto call examples/basics/counter next
 4
 ```
 
-On Windows the process is found by the folder on its command line and
-ended with the system's own kill, in PowerShell:
+On Windows the folder's name ends in a port, the process carries that
+port on its command line, and PowerShell finds and ends it by it:
 
 ```powershell
-PS> taskkill /F /PID (Get-CimInstance Win32_Process -Filter "Name='node.exe' AND CommandLine LIKE '%basics-counter-s%'").ProcessId
+PS> Stop-Process -Force -Id (Get-ChildItem "$HOME\.cernanto\dev\versions" -Directory -Filter '*basics-counter-s*' | ForEach-Object { Get-CimInstance Win32_Process -Filter "Name='node.exe' AND CommandLine LIKE '%bin.js% $($_.Name -replace '.*-s') %'" }).ProcessId
 ```
 
 A new version starts over at 1: a redeploy of a changed source is a new
@@ -537,7 +537,7 @@ delivery's event.
 
 A backup job, a monitoring tool, a payment provider: systems that tell
 you something by posting a webhook. The agent asks the webhook agent
-for the url of its own id, which the os module's `agentId()` answers,
+for its own url, which ends with its namespace and its id,
 and takes its deliveries by waiting for them: the webhook agent hands
 every delivery posted there to the call that waits for it, or to the
 next call that waits within thirty seconds, and carries that call's
@@ -551,7 +551,7 @@ with `fetch`, the way a provider does.
 ```
 $ URL=$(cernanto call examples/basics/hook url -q | tr -d '"')
 $ echo "$URL"
-https://hooks.cernanto.com/c/<your plane's channel, sixty-four hex characters>/basics-hook
+https://hooks.cernanto.com/c/<your plane's channel, sixty-four hex characters>/default--examples--basics--hook
 ```
 
 Two terminals: one waits for the next delivery, the other is the

@@ -17,6 +17,7 @@ import type { CallBeside } from './server-client.js';
 import { terminalIo } from './terminal.js';
 import type { ConnectIo } from './terminal.js';
 import type { Plane } from './gateway-client.js';
+import { pasted } from './namespace.js';
 
 // `cernanto call <agent> <function> [key=value ...]`: one call of an
 // exported function, narrated as it runs on a terminal (what `trace
@@ -332,7 +333,7 @@ type CallInput = { agentId: string; function: string; args: unknown } & CallBesi
  * @example startedAloneWords('billing/price-book-standalone');
  */
 export function startedAloneWords(standaloneId: string): string {
-  return `started by itself as ${standaloneId}; it parks when idle, and this ends it: cernanto delete ${standaloneId}\n`;
+  return `started by itself as ${standaloneId}; it parks when idle, and this ends it: ${pasted('delete', standaloneId, standaloneId)}\n`;
 }
 
 export async function callAgent(
@@ -352,7 +353,13 @@ export async function callAgent(
       },
     })
     .catch((error: unknown) => {
-      throw asRefusedCall(error, input.agentId, input.function);
+      throw asRefusedCall(
+        error,
+        input.agentId,
+        input.function,
+        pasted('contract', input.agentId, input.agentId),
+        pasted('ls', '', input.agentId),
+      );
     });
   return resultText(result, options.output === 'json');
 }
@@ -435,7 +442,7 @@ export async function callAgentWatched(
               await answerOnScreen(attached.plane, attached.io, ask);
             } catch (error) {
               held.push(
-                `login failed: ${error instanceof Error ? error.message : String(error)}; run: cernanto auth login ${ask.agent} ${ask.name}\n`,
+                `login failed: ${error instanceof Error ? error.message : String(error)}; run: ${pasted('auth login', `${ask.agent} ${ask.name}`, ask.agent)}\n`,
               );
             }
             const flush = held;
@@ -472,7 +479,13 @@ export async function callAgentWatched(
         onRecord: show,
       })
       .catch((error: unknown) => {
-        throw asRefusedCall(error, input.agentId, input.function);
+        throw asRefusedCall(
+          error,
+          input.agentId,
+          input.function,
+          pasted('contract', input.agentId, input.agentId),
+          pasted('ls', '', input.agentId),
+        );
       });
     return { ...answer, replied };
   } finally {

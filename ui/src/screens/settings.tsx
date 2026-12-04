@@ -31,10 +31,12 @@ import {
 import * as gateway from '../gateway/sdk.gen.js';
 import { credentialFor, credentialsOf } from '../model/assistant.js';
 import type { Assistant, Credential } from '../model/assistant.js';
+import { wholeConfig } from '../model/namespaces.js';
 import { usePlaneAgents } from '../model/plane-agents.js';
 import { packageOf, SOURCE } from '../model/package.js';
 import { isPlayground, ownMachine, planeLabel, planeWhere } from '../model/plane.js';
 import { factMoment, tableMoment } from '../model/time.js';
+import { ALL_NAMESPACES } from '../state/namespace.js';
 import { usePlane } from '../state/plane.js';
 import { useClock, usePref } from '../state/prefs.js';
 import { saveFile } from '../state/save.js';
@@ -485,7 +487,7 @@ function AllSettings(): ReactNode {
     queryFn: async () => {
       const answer = unwrap(await gateway.configList({ client: plane }), 'the settings');
       // The plane's listing answers the values too. Only the places and the names are kept.
-      return Object.entries(answer.configuration)
+      return Object.entries(wholeConfig(answer.configuration, ALL_NAMESPACES))
         .map(([place, mapping]) => ({
           place,
           names: typeof mapping === 'object' && mapping !== null ? Object.keys(mapping).sort() : [],

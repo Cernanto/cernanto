@@ -15,9 +15,22 @@ service), functions, uses, usesContracts? (ids to sha256 hex pins),
 implements? ([{id, contractHash}]), contract?, contractCompatibleWith?
 (sha256 hex strings), package?, verified?, form?, testOf?, target?,
 owner?, testerDigest?}`, every other field carried along. An entry is runnable
-when its type is neither `module` nor `interface`. The service name of
-an id is the id with every character outside letters, digits and
-underscores replaced by an underscore.
+when its type is neither `module` nor `interface`.
+
+HOW THESE SENTENCES NAME AN AGENT. Every id handed in is an agent's
+WHOLE ID: an id that begins `cernanto/` is a platform agent's and its
+namespace is `cernanto`; any other whole id begins with its namespace,
+its first segment. A sentence names an agent by its whole id, written
+without the leading `default/` when its namespace is `default`
+(`default/desk/router` reads `desk/router`), so a plane whose agents
+all stand in `default` reads as its people write. A command names an
+agent by THE COMMAND'S WORDS: `-n <namespace> <the whole id without its
+first segment and the slash after it>` (`-n staging desk/router`), and
+the id alone, with no `-n`, when the namespace is `default`
+(`desk/router`) or the id begins `cernanto/` (`cernanto/llm`). Wherever
+a command below names an agent, as `<agentId>` or `<id>`, it carries
+the command's words in that place: `cernanto deploy -n staging
+desk/router`, `cernanto delete desk/router`.
 
 ## A ship
 
@@ -79,7 +92,8 @@ verification pair entry (form test or tester) carries them`. An entry
    <target> started by itself and as an agent of its own`.
    The pair rules below are not a standalone entry's. An entry
    whose `form` is `test` or `tester` is a VERIFICATION PAIR ENTRY. Its `owner` is a
-   handle: letters, digits and underscores, a colon, digits or
+   handle: an agent's id as it is (letters, digits, underscores,
+   hyphens and slashes, at least one of them), a colon, digits or
    nothing, a colon, then at least one character; otherwise refuse
    `<agentId> is a verification <form> entry whose owner is <absent, or
    the owner in double quotes>, not a handle
@@ -105,13 +119,7 @@ verification pair entry (form test or tester) carries them`. An entry
    them: `<agentId>: the tester's package <its first 19 characters> is not
    among the packages the plane holds; redeploy it with: cernanto deploy
    <agentId>`.
-4. THE SPELLING. Refuse an entry whose id's service name equals the
-   service name of ANOTHER id, one on the plane or one shipped beside
-   it: `<agentId> and <other> would both be <service name> on the
-   store; rename one`. The same id replacing its own entry is no
-   collision, and a package under a name the release ships replaces
-   the release's entry like any other.
-5. THE CLAIMS. For each `implements` entry whose id does not start with
+4. THE CLAIMS. For each `implements` entry whose id does not start with
    `openapi:` (a document's stamp passes as claimed): the id names an
    entry of `type: 'interface'` among the ship's entries or the deployed ones;
    otherwise refuse `<agentId> implements <id>, which is no interface
@@ -120,7 +128,7 @@ verification pair entry (form test or tester) carries them`. An entry
    `contract` text (an absent contract hashing as the empty text);
    otherwise refuse `<agentId> implements <id> at a different contract
    than the deployed interface; recompile it`.
-6. THE PINS. For each id in the entry's `uses` whose entry, among the
+5. THE PINS. For each id in the entry's `uses` whose entry, among the
    ship's entries first and the deployed entries second, is a module's: the
    entry's `usesContracts[<id>]` equals the sha256 hex of that module's
    `contract` text (an absent contract hashing as the empty
@@ -145,9 +153,6 @@ or the first refusal, package by package.
   mark while the package is the author's own: refuse `"<id>" is
   installed from a package; deploying your own agent over it would
   replace the package - remove it first (cernanto delete <id>)`.
-- A deployed entry of another id whose service name equals the
-  package's: refuse `"<id>" and the deployed "<other>" would both
-  serve as "<service name>" on the store; rename one`.
 - A need with a hash whose id is in the closure or deployed is met
   when that package's contract hash equals the need's or its
   compatible list holds it, or when the sha256 hex of that entry's

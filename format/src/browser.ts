@@ -9,6 +9,8 @@
 // kit's reader of packages needs Node's hashing and its buffers, so it
 // is not here: a browser asks the plane for what a package holds.
 export * from './naming.js';
+export { deleteNamespace } from './namespace-delete.js';
+export type { NamespaceContents, NamespaceDeletePlane } from './namespace-delete.js';
 export * from './version.js';
 export * from './mcp-registry.js';
 export * from './openapi-directory.js';

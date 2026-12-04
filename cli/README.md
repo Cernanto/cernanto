@@ -68,7 +68,7 @@ $ cernanto ui
 opening the plane's UI in your browser: http://127.0.0.1:7434/
 ```
 
-The counter is a service: it keeps its count across calls and across a crash. `cernanto ls` lists every agent on the plane, and `cernanto contract examples/basics/counter` says what an agent does and how to call it.
+The counter is a service: it keeps its count across calls and across a crash. `cernanto ls` lists your agents, and `cernanto contract examples/basics/counter` says what an agent does and how to call it.
 
 The plane serves its own web UI, and `cernanto ui` opens it in your browser. Select `examples/basics/counter` in the list of agents: the calls you just made are there, read as conversations.
 

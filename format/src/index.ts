@@ -3,6 +3,8 @@
 export * from './wire.js';
 export * from './errors.js';
 export * from './naming.js';
+export { deleteNamespace } from './namespace-delete.js';
+export type { NamespaceContents, NamespaceDeletePlane } from './namespace-delete.js';
 export { bearerHeaders } from './auth-header.js';
 export * from './version.js';
 export * from './package.js';

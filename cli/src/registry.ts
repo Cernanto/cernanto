@@ -56,11 +56,11 @@ export interface RegistryEndpoints {
   indexUrl: string;
 }
 
-/** The one slice of the plane a registry verb reads: its settings,
- * through the config agent; a plane without the function, or none at
- * all, leaves the hosts at their defaults. */
+/** The one slice of the plane a registry verb reads: a setting, by the
+ * gateway's own operation for one; a plane that does not answer, or
+ * none at all, leaves the hosts at their defaults. */
 export interface RegistrySettingsReader {
-  callAgent?(agentId: string, fn: string, args: unknown): Promise<unknown>;
+  configGet?(key: string): Promise<{ value?: unknown }>;
 }
 
 /** The two hosts: the install module's settings
@@ -72,11 +72,9 @@ export async function registryEndpoints(
   plane?: RegistrySettingsReader,
 ): Promise<RegistryEndpoints> {
   const read = async (key: string): Promise<string | undefined> => {
-    if (plane?.callAgent === undefined) return undefined;
+    if (plane?.configGet === undefined) return undefined;
     try {
-      const answer = (await plane.callAgent('cernanto/config', 'getAt', key)) as {
-        value?: unknown;
-      };
+      const answer = await plane.configGet(key);
       return typeof answer.value === 'string' && answer.value !== '' ? answer.value : undefined;
     } catch {
       return undefined;

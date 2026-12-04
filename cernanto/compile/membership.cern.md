@@ -31,11 +31,26 @@ settings and folders, THE MEMBERSHIP, an entry, a held package, a
 reading, a dependency entry, the pins) are declared in its own
 contract, whatever module they came from.
 
+THE COMPILE'S NAMESPACE is kept on THE MEMBERSHIP from its making: the
+making takes it, `default` when absent, and every reach of this module
+into the plane names it. The ids this module reads, holds and answers
+are the workspace's, an agent's id as its source and its package carry
+it. Every function of the verify module that takes a namespace is
+handed the membership's (the deployed entries, the running contract),
+so the entries read are the compile's plane, the namespace's own agents
+and the platform's, each id as the workspace writes it; and a registry
+need lands in the compile's namespace.
+
 ## The entries and the texts
 
 THE DEPLOYED ENTRIES are read at the start of every compile through the
-verify module's deployed entries (a read that fails reads as no entries):
-each entry's id, type, `contract` text, `implements` entries, `uses`,
+verify module's deployed entries. A read that fails for a passing
+reason reads as no entries, so a plane whose controller is mid-change
+still compiles its own agents; A REFUSAL IN THE PLANE'S OWN WORDS, a
+failure of the kind `terminal` (a namespace the plane does not have
+among them), IS THE COMPILE'S FAILURE ITSELF, thrown in those words
+before anything more is read, planned or written, never read as a
+plane with no agents. Each entry read carries its id, type, `contract` text, `implements` entries, `uses`,
 `digest`, `testerDigest`, `verified` stamp and
 `contractCompatibleWith`. THE DEPLOYED TEXTS are the entries that carry a
 contract, by id, each with its type, the interface ids its
@@ -182,8 +197,9 @@ a queue (ids sorted at the start; a resolved MODULE's own uses join
 the queue the same way, so the whole closure the consumer composes is
 held). THE REGISTRY NEEDS, before the ladder: the agents' entries read
 once; for each id of the queue, in order, that no entry carries, ask
-the controller to land it from the registry, `land(0, <the
-reference>, undefined, true)`, the reference the id alone, or the id,
+the controller to land it from the registry in the compile's
+namespace, `land(0, <the reference>, undefined, true, undefined, <the
+namespace>)`, the reference the id alone, or the id,
 `@` and the grant's pin when the grant carries one (the first grant
 that carries a pin deciding); a landing that answers notes (`plan`,
 the id its subject) `<id>: not in the workspace; installed from the
@@ -331,9 +347,12 @@ the reading notes say `reads a service, from the Type: label` for a
 source with a `Type:` line, `reads Uses: ...` with a local mcp server's
 module name, and `reads a task` for a source that states no kind; a
 foreign package whose source states no kind joins the workspace as
-a source with the `Type:` line its manifest's kind writes. The entries,
-the packages and the ladder are proven by the compile agent's own
-compiles.
+a source with the `Type:` line its manifest's kind writes. Loading the
+entries of a membership made for a namespace the plane does not have,
+a name of the tests' own making, fails for good in the plane's own
+words, `no namespace "<the name>" on this plane: cernanto namespace
+create <the name>`. The rest of the entries, the packages and the
+ladder are proven by the compile agent's own compiles.
 
 ## License
 

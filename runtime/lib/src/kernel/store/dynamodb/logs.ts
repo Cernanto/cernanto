@@ -115,11 +115,14 @@ function headOf(item: HeadItem | undefined): LogHead | undefined {
 
 export class DynamoLogs implements Logs {
   private readonly table: PlaneTable;
+  private readonly service: string;
   private readonly life: string;
 
-  /** The logs of one life. */
-  constructor(table: PlaneTable, life: string) {
+  /** The logs of one agent's life: the store is told the agent's name
+   * with the life, and reads it out of no log's name. */
+  constructor(table: PlaneTable, service: string, life: string) {
     this.table = table;
+    this.service = service;
     this.life = life;
   }
 
@@ -160,7 +163,7 @@ export class DynamoLogs implements Logs {
       // index names it, in one write and only while the name's record
       // names this life, so an ended life gains no entry the removal
       // will not come back for.
-      const service = log.slice(0, Math.max(0, log.indexOf('/')));
+      const service = this.service;
       try {
         await this.table.documents.send(
           new TransactWriteCommand({

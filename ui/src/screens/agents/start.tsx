@@ -8,6 +8,7 @@ import { wordsOf } from '../../api/plane.js';
 import { Quiet } from '../../components/ui.js';
 import { agentToOpen, usePlaneAgents } from '../../model/plane-agents.js';
 import { useDrafts } from '../../state/drafts.js';
+import { ALL_NAMESPACES } from '../../state/namespace.js';
 import { usePref } from '../../state/prefs.js';
 import { useListBeside } from '../../state/vibe.js';
 import { FirstSteps } from './first-steps.js';
@@ -37,8 +38,11 @@ export function NoAgent(): ReactNode {
   // choice is by the agents' newest calls, and waits until each was read: it is made once.
   const kept =
     last !== null && (drafts[last] !== undefined || planeAgents.byId.has(last)) ? last : undefined;
-  const asking = planeAgents.loading || (kept === undefined && !planeAgents.callsRead);
-  const open = asking ? undefined : (kept ?? agentToOpen(planeAgents, null));
+  // The page of every namespace is the list of the whole plane: an agent
+  // opened there opens in its own namespace, so none is opened for the reader.
+  const asking =
+    planeAgents.loading || (!ALL_NAMESPACES && kept === undefined && !planeAgents.callsRead);
+  const open = asking || ALL_NAMESPACES ? undefined : (kept ?? agentToOpen(planeAgents, null));
 
   useEffect(() => {
     if (table) {
@@ -57,6 +61,14 @@ export function NoAgent(): ReactNode {
     );
   }
   if (table || asking) return <Quiet>Asking the plane…</Quiet>;
+  if (ALL_NAMESPACES) {
+    return (
+      <Quiet>
+        Every namespace of this plane.
+        <span className="mt-1 block text-xs">An agent opens in its own namespace.</span>
+      </Quiet>
+    );
+  }
   // An agent is being opened; for the moment before it stands, nothing does.
   if (open !== undefined) return null;
   return (

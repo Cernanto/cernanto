@@ -4,7 +4,7 @@
 
 import { client } from './client.gen.js';
 import type { Client, ClientMeta, Options as Options2, RequestResult, ServerSentEventsResult, TDataShape } from './client/index.js';
-import type { AgentDeleteData, AgentDeleteErrors, AgentDeleteResponses, AgentsData, AgentsErrors, AgentsResponses, AgentStartData, AgentStartErrors, AgentStartResponses, AgentTracesData, AgentTracesErrors, AgentTracesResponses, AssistantSetData, AssistantSetErrors, AssistantSetResponses, AssistantViewData, AssistantViewErrors, AssistantViewResponses, AuthListData, AuthListErrors, AuthListResponses, AuthLoginData, AuthLoginErrors, AuthLoginResponses, AuthLogoutData, AuthLogoutErrors, AuthLogoutResponses, CallAgentData, CallAgentErrors, CallAgentResponses, CallAgentStreamData, CallAgentStreamErrors, CallAgentStreamResponse, CallAgentStreamResponses, CallData, CallErrors, CallResponses, CallsData, CallsErrors, CallsResponses, CallsStreamData, CallsStreamErrors, CallsStreamResponse, CallsStreamResponses, CallStreamData, CallStreamErrors, CallStreamResponse, CallStreamResponses, CancelData, CancelErrors, CancelResponses, CompileData, CompileErrors, CompileProgressData, CompileProgressErrors, CompileProgressResponses, CompileResponses, ConfigGetData, ConfigGetErrors, ConfigGetResponses, ConfigListData, ConfigListErrors, ConfigListResponses, ConfigSetData, ConfigSetErrors, ConfigSetResponses, DeployData, DeployErrors, DeployResponses, DescribeData, DescribeErrors, DescribeResponses, DrainHostData, DrainHostErrors, DrainHostResponses, HealthzData, HealthzErrors, HealthzResponses, HistoryData, HistoryErrors, HistoryResponses, LandData, LandErrors, LandResponses, LsData, LsErrors, LsResponses, MetricsData, MetricsErrors, MetricsResponses, OauthCallbackData, OauthCallbackErrors, OauthCallbackResponses, OpenapiDocumentData, OpenapiDocumentErrors, OpenapiDocumentResponses, PackageExistsData, PackageExistsErrors, PackageExistsResponses, PackageFileData, PackageFileErrors, PackageFileResponses, PackageGetData, PackageGetErrors, PackageGetResponses, PackagePutData, PackagePutErrors, PackagePutResponses, TokenCreateData, TokenCreateErrors, TokenCreateResponses, TokenListData, TokenListErrors, TokenListResponses, TokenRevokeData, TokenRevokeErrors, TokenRevokeResponses, UiDocumentData, UiDocumentErrors, UiDocumentResponses, UiScriptData, UiScriptErrors, UiScriptResponses, UiStylesheetData, UiStylesheetErrors, UiStylesheetResponses, UpgradeData, UpgradeErrors, UpgradeResponses } from './types.gen.js';
+import type { AgentDeleteData, AgentDeleteErrors, AgentDeleteResponses, AgentsData, AgentsErrors, AgentsResponses, AgentStartData, AgentStartErrors, AgentStartResponses, AgentTracesData, AgentTracesErrors, AgentTracesResponses, AssistantAskData, AssistantAskErrors, AssistantAskResponse, AssistantAskResponses, AssistantCommandsData, AssistantCommandsErrors, AssistantCommandsResponses, AssistantModelsData, AssistantModelsErrors, AssistantModelsResponses, AssistantSetData, AssistantSetErrors, AssistantSetResponses, AssistantViewData, AssistantViewErrors, AssistantViewResponses, AuthListData, AuthListErrors, AuthListResponses, AuthLoginData, AuthLoginErrors, AuthLoginResponses, AuthLogoutData, AuthLogoutErrors, AuthLogoutResponses, CallAgentData, CallAgentErrors, CallAgentResponses, CallAgentStreamData, CallAgentStreamErrors, CallAgentStreamResponse, CallAgentStreamResponses, CallData, CallErrors, CallResponses, CallsData, CallsErrors, CallsResponses, CallsStreamData, CallsStreamErrors, CallsStreamResponse, CallsStreamResponses, CallStreamData, CallStreamErrors, CallStreamResponse, CallStreamResponses, CancelData, CancelErrors, CancelResponses, CompileData, CompileErrors, CompileProgressData, CompileProgressErrors, CompileProgressResponses, CompileResponses, ConfigGetData, ConfigGetErrors, ConfigGetResponses, ConfigListData, ConfigListErrors, ConfigListResponses, ConfigSetData, ConfigSetErrors, ConfigSetResponses, DeployData, DeployErrors, DeployResponses, DescribeData, DescribeErrors, DescribeResponses, DrainHostData, DrainHostErrors, DrainHostResponses, HealthzData, HealthzErrors, HealthzResponses, HistoryData, HistoryErrors, HistoryResponses, HostsData, HostsErrors, HostsResponses, LandData, LandErrors, LandResponses, LsData, LsErrors, LsResponses, MetricsData, MetricsErrors, MetricsResponses, NamespaceCreateData, NamespaceCreateErrors, NamespaceCreateResponses, NamespaceDeleteData, NamespaceDeleteErrors, NamespaceDeleteResponses, NamespacesData, NamespacesErrors, NamespacesResponses, OauthCallbackData, OauthCallbackErrors, OauthCallbackResponses, OpenapiDocumentData, OpenapiDocumentErrors, OpenapiDocumentResponses, PackageExistsData, PackageExistsErrors, PackageExistsResponses, PackageFileData, PackageFileErrors, PackageFileResponses, PackageGetData, PackageGetErrors, PackageGetResponses, PackagePutData, PackagePutErrors, PackagePutResponses, TokenCreateData, TokenCreateErrors, TokenCreateResponses, TokenListData, TokenListErrors, TokenListResponses, TokenRevokeData, TokenRevokeErrors, TokenRevokeResponses, UiDocumentData, UiDocumentErrors, UiDocumentResponses, UiScriptData, UiScriptErrors, UiScriptResponses, UiStylesheetData, UiStylesheetErrors, UiStylesheetResponses, UpgradeData, UpgradeErrors, UpgradeResponses } from './types.gen.js';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -48,6 +48,15 @@ export const upgrade = <ThrowOnError extends boolean = false>(options: Options<U
 });
 
 /**
+ * The plane's hosts, one per heartbeat that stands: each one's name, the one `drainHost` takes, whether it is live, its processors and its memory, the release it runs and its pressure.
+ */
+export const hosts = <ThrowOnError extends boolean = false>(options?: Options<HostsData, ThrowOnError>): RequestResult<HostsResponses, HostsErrors, ThrowOnError> => (options?.client ?? client).get<HostsResponses, HostsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/hosts',
+    ...options
+});
+
+/**
  * Tells one host to let its copies go for the other hosts to take; a plane of one machine refuses.
  */
 export const drainHost = <ThrowOnError extends boolean = false>(options: Options<DrainHostData, ThrowOnError>): RequestResult<DrainHostResponses, DrainHostErrors, ThrowOnError> => (options.client ?? client).post<DrainHostResponses, DrainHostErrors, ThrowOnError>({
@@ -57,7 +66,38 @@ export const drainHost = <ThrowOnError extends boolean = false>(options: Options
 });
 
 /**
- * Every agent of the plane: status, resources, journal, calls in and out, the calls active now, ai usage and cost; focused on one agent, its functions.
+ * The plane's namespaces: `default` and `cernanto`, which stand on every plane, and the ones a person made, each with the count of its agents.
+ */
+export const namespaces = <ThrowOnError extends boolean = false>(options?: Options<NamespacesData, ThrowOnError>): RequestResult<NamespacesResponses, NamespacesErrors, ThrowOnError> => (options?.client ?? client).get<NamespacesResponses, NamespacesErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/namespaces',
+    ...options
+});
+
+/**
+ * Makes a namespace: its name is added to the plane's list, and nothing else is written.
+ */
+export const namespaceCreate = <ThrowOnError extends boolean = false>(options: Options<NamespaceCreateData, ThrowOnError>): RequestResult<NamespaceCreateResponses, NamespaceCreateErrors, ThrowOnError> => (options.client ?? client).post<NamespaceCreateResponses, NamespaceCreateErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/namespaces',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Removes a namespace that holds nothing: its name is taken off the plane's list. It removes no agent, no setting and no login, and is refused while an agent stands under the name.
+ */
+export const namespaceDelete = <ThrowOnError extends boolean = false>(options: Options<NamespaceDeleteData, ThrowOnError>): RequestResult<NamespaceDeleteResponses, NamespaceDeleteErrors, ThrowOnError> => (options.client ?? client).delete<NamespaceDeleteResponses, NamespaceDeleteErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/namespaces/{name}',
+    ...options
+});
+
+/**
+ * Every agent of a namespace: status, resources, journal, calls in and out, the calls active now, ai usage and cost; focused on one agent, its functions.
  */
 export const ls = <ThrowOnError extends boolean = false>(options?: Options<LsData, ThrowOnError>): RequestResult<LsResponses, LsErrors, ThrowOnError> => (options?.client ?? client).get<LsResponses, LsErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -66,7 +106,7 @@ export const ls = <ThrowOnError extends boolean = false>(options?: Options<LsDat
 });
 
 /**
- * The agents' entries as shipped, the plane's versions and its conditions.
+ * A namespace's agents: their entries as shipped and their versions, with the plane's conditions.
  */
 export const agents = <ThrowOnError extends boolean = false>(options?: Options<AgentsData, ThrowOnError>): RequestResult<AgentsResponses, AgentsErrors, ThrowOnError> => (options?.client ?? client).get<AgentsResponses, AgentsErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -75,7 +115,7 @@ export const agents = <ThrowOnError extends boolean = false>(options?: Options<A
 });
 
 /**
- * Undeploys one agent and its tester, and with a module the module started by itself; refused while deployed agents depend on it unless forced.
+ * Undeploys one agent and its tester, and with a module the module started by itself; refused while deployed agents depend on it unless forced, and, for a request that names the life it saw the agent stand under, while the agent stands under another.
  */
 export const agentDelete = <ThrowOnError extends boolean = false>(options: Options<AgentDeleteData, ThrowOnError>): RequestResult<AgentDeleteResponses, AgentDeleteErrors, ThrowOnError> => (options.client ?? client).delete<AgentDeleteResponses, AgentDeleteErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -95,7 +135,7 @@ export const describe = <ThrowOnError extends boolean = false>(options: Options<
 /**
  * Calls one exported function of a deployed agent and waits for its answer, for as long as it works.
  *
- * The entry gate (an id nothing is deployed as: 404; a module's function is called inside an agent that links the module, the one the body's `in` names, else by itself, in the module's standalone agent, which this call starts when the module is not started by itself; an interface is served by its default implementor, the gate judging that id, or refused when it has none: 400), then one call under the body's idempotency key, waited for until it answers. A target-unavailable failure (a deploy still converging) repeats the call every 300 milliseconds for up to sixty seconds before answering 503. A module's function is taken by a copy that links the module's package as deployed and by no other: while the agent called is rolling onto that package, a copy that still links the one before refuses the call before anything of it runs, and the call is repeated the same way until a copy that links it takes it.
+ * A person's tool to debug, test and trace an agent, behind the cli's `call` and the web UI's Trace tab: what the plane offers the cli, the web UI or a script is an operation of its own in this document. The entry gate (an id nothing is deployed as: 404; a module's function is called inside an agent that links the module, the one the body's `in` names, else by itself, in the module's standalone agent, which this call starts when the module is not started by itself; an interface is served by its default implementor, the gate judging that id, or refused when it has none: 400), then one call under the body's idempotency key, waited for until it answers. A target-unavailable failure (a deploy still converging) repeats the call every 300 milliseconds for up to sixty seconds before answering 503. A module's function is taken by a copy that links the module's package as deployed and by no other: while the agent called is rolling onto that package, a copy that still links the one before refuses the call before anything of it runs, and the call is repeated the same way until a copy that links it takes it.
  */
 export const callAgent = <ThrowOnError extends boolean = false>(options: Options<CallAgentData, ThrowOnError>): RequestResult<CallAgentResponses, CallAgentErrors, ThrowOnError> => (options.client ?? client).post<CallAgentResponses, CallAgentErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -110,7 +150,7 @@ export const callAgent = <ThrowOnError extends boolean = false>(options: Options
 /**
  * Calls one exported function of a deployed agent and answers as server-sent events, opened by a `: stream open` comment line with a `: ping` comment every fifteen seconds: the call's id once a copy took it, each record as the copy makes it, then its answer or its failure.
  *
- * The entry gate of `callAgent` first, answered in its statuses before the stream opens; then one call under the body's idempotency key, followed from its acceptance by the copy that took it and joined with what the store holds, so every record of the call is told once, in the order of its runs and their places, and the stream ends with the call's answer.
+ * As `callAgent`, a person's tool to debug, test and trace an agent. The entry gate of `callAgent` first, answered in its statuses before the stream opens; then one call under the body's idempotency key, followed from its acceptance by the copy that took it and joined with what the store holds, so every record of the call is told once, in the order of its runs and their places, and the stream ends with the call's answer.
  */
 export const callAgentStream = <ThrowOnError extends boolean = false>(options: Options<CallAgentStreamData, ThrowOnError, CallAgentStreamResponse>): Promise<ServerSentEventsResult<CallAgentStreamResponses>> => (options.client ?? client).sse.post<CallAgentStreamResponses, CallAgentStreamErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -158,7 +198,7 @@ export const callsStream = <ThrowOnError extends boolean = false>(options: Optio
 });
 
 /**
- * Which package ran when, newest first: every version on the plane, or one agent's.
+ * Which package ran when, newest first: every version of a namespace's agents, or one agent's.
  */
 export const history_ = <ThrowOnError extends boolean = false>(options?: Options<HistoryData, ThrowOnError>): RequestResult<HistoryResponses, HistoryErrors, ThrowOnError> => (options?.client ?? client).get<HistoryResponses, HistoryErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -167,7 +207,7 @@ export const history_ = <ThrowOnError extends boolean = false>(options?: Options
 });
 
 /**
- * Recent calls, newest first.
+ * Recent calls of a namespace's agents, newest first, or one agent's.
  */
 export const calls = <ThrowOnError extends boolean = false>(options?: Options<CallsData, ThrowOnError>): RequestResult<CallsResponses, CallsErrors, ThrowOnError> => (options?.client ?? client).get<CallsResponses, CallsErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -378,6 +418,39 @@ export const assistantSet = <ThrowOnError extends boolean = false>(options: Opti
         'Content-Type': 'application/json',
         ...options.headers
     }
+});
+
+/**
+ * Runs one turn of a conversation with the plane's coding assistant at the web UI, and answers as server-sent events, as `callAgentStream` answers a call: opened by a `: stream open` comment line with a `: ping` comment every fifteen seconds, the call's id once a copy took the turn, each record as the copy makes it, the turn's lines among them, then its answer or its failure.
+ *
+ * The turn is one call, made and followed as `callAgentStream` makes and follows a call of a function, the body's fields its arguments by their names: the event `{accepted: {callId}}` with the id of the call's request once a copy took it, then an event `{record}` for each record of the call as the copy makes it, then `{result}` with the turn's answer, an AssistantAnswer, or `{error: {kind, message}}`, which ends the stream. What the coding assistant does in the turn is told in the records, as the lines of its console. A turn's own refusals end its stream so, in their words: an id that is not letters, digits, `-` and `_`, one to sixty-four of them; a file whose name is no plain file name; a namespace that is no namespace's name, or one the plane does not list. A turn already run is not run again, and answers that it was cut short. The call is stopped by `cancel` with the id `accepted` named, and read again by `call` and `callStream`.
+ */
+export const assistantAsk = <ThrowOnError extends boolean = false>(options: Options<AssistantAskData, ThrowOnError, AssistantAskResponse>): Promise<ServerSentEventsResult<AssistantAskResponses>> => (options.client ?? client).sse.post<AssistantAskResponses, AssistantAskErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/assistant/ask',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * The commands the plane's coding assistant at the web UI offers, as it answers them, in the folder a turn of the namespace `default` works in.
+ */
+export const assistantCommands = <ThrowOnError extends boolean = false>(options?: Options<AssistantCommandsData, ThrowOnError>): RequestResult<AssistantCommandsResponses, AssistantCommandsErrors, ThrowOnError> => (options?.client ?? client).get<AssistantCommandsResponses, AssistantCommandsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/assistant/commands',
+    ...options
+});
+
+/**
+ * What the plane's coding assistant at the web UI offers to choose for a turn, as it answers it, in the folder a turn of the namespace `default` works in: its models, each with the efforts it takes, and the efforts where no model is listed.
+ */
+export const assistantModels = <ThrowOnError extends boolean = false>(options?: Options<AssistantModelsData, ThrowOnError>): RequestResult<AssistantModelsResponses, AssistantModelsErrors, ThrowOnError> => (options?.client ?? client).get<AssistantModelsResponses, AssistantModelsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/assistant/models',
+    ...options
 });
 
 /**

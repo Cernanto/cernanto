@@ -22,6 +22,8 @@
 // pointer to the sibling that took a request, and a call nobody waits
 // for.
 
+import { agentOfWholeId } from '../language/naming.js';
+
 import { heldCalls } from './active-calls.js';
 import { unackedRequests } from './log.js';
 import type { LogState, RequestAck } from './log.js';
@@ -42,7 +44,9 @@ export interface Workload {
   /** The calls of the copy's own agent. */
   calls: ActiveCalls;
   /** The calls of each module linked into the copy that holds one now,
-   * by the module's id; a module it does not name holds none here. */
+   * by the module's id as its namespace writes it, which is the copy's
+   * own or the platform's, so no two modules of a copy share one; a
+   * module it does not name holds none here. */
   modules: Record<string, ActiveCalls>;
 }
 
@@ -112,6 +116,6 @@ export function workloadOf(unit: ServedUnit): Workload {
   });
   const modules: Record<string, ActiveCalls> = {};
   for (const agentId of new Set([...incoming.keys(), ...outgoing.keys()]))
-    if (agentId !== own) modules[agentId] = callsOf(agentId);
+    if (agentId !== own) modules[agentOfWholeId(agentId).agentId] = callsOf(agentId);
   return { calls: callsOf(own), modules };
 }

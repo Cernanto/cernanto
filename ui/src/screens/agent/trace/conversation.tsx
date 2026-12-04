@@ -14,10 +14,13 @@ import { readCall } from '../../../api/queries.js';
 import { cx, IconButton, Quiet } from '../../../components/ui.js';
 import { partyKind } from '../../../components/party.js';
 import * as gateway from '../../../gateway/sdk.gen.js';
+import { agentWrittenIn } from '@cernanto/package-format/browser';
+
 import {
   childAsked,
   Conversation,
   findIn,
+  isCallOf,
   itemsOf,
   needleOf,
   withHeardEnd,
@@ -27,6 +30,7 @@ import { countWord } from '../../../model/figures.js';
 import { composing } from '../../../model/keys.js';
 import { dayKey } from '../../../model/time.js';
 import type { Followed } from '../../../state/live.js';
+import { NAMESPACE } from '../../../state/namespace.js';
 import { useClock } from '../../../state/prefs.js';
 import { Searched } from './body.js';
 import { CallHead, DayLine, MessageRow, OwnState } from './message.js';
@@ -335,11 +339,12 @@ export function ConversationView({
           if (!here() || untouched?.() === false) return;
           // The call this request made, or none where it cannot be told:
           // never the call of another request like it.
-          const child = childAsked(conversation, message, answer.children);
+          // The conversation holds the calls of the agent on screen,
+          // whose records are written for that agent's namespace.
+          const recordsIn = agentWrittenIn(NAMESPACE, open).namespace;
+          const child = childAsked(conversation, message, answer.children, recordsIn);
           if (child === undefined) {
-            const listed = answer.children.some(
-              (entry) => entry.agentId === target && entry.function === fn,
-            );
+            const listed = answer.children.some((entry) => isCallOf(entry, target, fn, recordsIn));
             setTrouble(
               listed
                 ? `Which call this request made of ${target} cannot be told here: the plane lists the calls a call caused, and not which request made each. This call's own screen, under Calls, lists them.`

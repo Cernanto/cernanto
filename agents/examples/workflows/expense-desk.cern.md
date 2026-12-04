@@ -12,7 +12,8 @@ account the configuration names under `email`, `expenses`
 when it names none, on the plane's mail provider, with the sandbox inbox, `examples/sandbox/inbox`, as the fallback when the plane binds none.
 
 Read the receipt off the picture itself, one reading each: the
-merchant, the date of purchase and the total paid. The picture is the
+merchant, the date of purchase and the total paid. The date is the day
+the receipt shows, written YYYY-MM-DD. The picture is the
 receipt whatever it looks like, a photo or a plain drawing with the
 words on it. The policy: an expense is approved when its total is two
 hundred euros or less. Reply to the sender: approved, with the

@@ -251,9 +251,9 @@ matching this JSON schema:`, a newline and the schema as JSON; the
 reply's text is read as JSON (the text trimmed of surrounding
 whitespace and code fences, else the last span from a `{` to its
 matching `}` that parses) and answered as `structured` beside the
-text; a reply that yields no JSON fails the turn with the CLI's words
-followed by `; the text road answered no JSON`. Any other error result
-fails as it did.
+text; a reply that yields no JSON fails the turn with the words of the
+first ask's error result followed by `; the text road answered no
+JSON`. Any other error result fails as it did.
 
 ## The narration
 

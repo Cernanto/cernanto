@@ -266,6 +266,7 @@ test('the agents a source can use are every entry but a pair of a compile and a 
     agentId: string,
     more: object = {},
   ): Parameters<typeof usableAgents>[0][number] => ({
+    namespace: 'default',
     agentId,
     digest: `sha256:${'a'.repeat(64)}`,
     functions: [],

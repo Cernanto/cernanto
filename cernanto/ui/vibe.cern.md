@@ -6,6 +6,7 @@ Uses:
 
 - cernanto/assistant
 - cernanto/config
+- cernanto/controller
 - cernanto/machine
 - npm:fs-extra
 - file:vibe/
@@ -15,16 +16,17 @@ of the plane's agents, and the plane's coding assistant does it by
 itself in one folder, as its operator runs it, with the `cernanto`
 command at hand. One conversation is one session of the coding
 assistant, continued turn by turn. The surface is three exported
-functions, `ask`, `commands` and `models`.
+functions, `assistantAsk`, `assistantCommands` and `assistantModels`.
 
 ## A turn
 
-`ask` runs one turn. It takes the `message`; the `conversation`, an id
+`assistantAsk` runs one turn. It takes the `message`; the `conversation`, an id
 the caller made for the conversation, and the `turn`, an id the caller
 made for this turn, each made of letters, digits, `-` and `_` alone,
 one to sixty-four of them, and any other id is refused in words; and
-optionally `about`, what the caller's screen shows (`agent`, an
-agent's id; `tab`, the tab of that agent on screen; `call`, a call's
+optionally `about`, what the caller's screen shows (`namespace`, the
+namespace the screen shows; `agent`, an
+agent's id as that namespace writes it; `tab`, the tab of that agent on screen; `call`, a call's
 id; `selected`, a text selected in a source), `files`, the files
 handed with the message, each a `name` and its `text`, and `settings`
 (`model`, `effort` and `mode`, each handed on to the coding assistant
@@ -37,7 +39,9 @@ coding assistant's session, the conversation's folder holding no
 the coding assistant does in the turn is narrated on the console by
 the coding assistant itself.
 
-A TURN RUNS ONCE. Before anything else `ask` writes the turn's mark,
+A TURN RUNS ONCE. Once what it was handed is accepted (its ids, and
+THE NAMESPACE OF THE TURN below), and before anything else, `assistantAsk`
+writes the turn's mark,
 an empty file named by the turn's id in the folder `turns` of THE
 CONVERSATION'S FOLDER, made so that the write fails when the file is
 there. A turn whose mark is there was started before, by a body the
@@ -58,12 +62,31 @@ the mark cannot be read or names none. THE CONVERSATION'S FOLDER is
 `files`, `narration` and `session`, a text file with the coding
 assistant's session id.
 
-THE FOLDER the coding assistant works in is the one the configuration
+THE NAMESPACE OF A TURN is the `namespace` its `about` names, and
+`default` when it names none; one that is not a namespace's name (one
+segment of an id: lowercase letters and digits, with single hyphens
+inside) is refused in words. A NAMESPACE IS MADE BEFORE IT IS USED:
+the turn's namespace is one of the plane's namespaces, asked of the
+plane at every turn, and a turn of a namespace the plane does not
+list is refused with exactly `no namespace "<the namespace>" on this
+plane: cernanto namespace create <the namespace>`. Both refusals come
+BEFORE ANYTHING OF THE TURN IS WRITTEN, its mark, the conversation's
+folder and the working copy among it, so a name that was mistyped, or
+that the plane removed, stands nothing up. A NAMESPACE'S SOURCES ARE ITS OWN: two
+namespaces hold agents of the same ids, so each has a folder of its
+own, and a turn never writes in another namespace's.
+
+THE FOLDER the coding assistant works in, for a turn of the namespace
+`default`, is the one the configuration
 names under `folder`, an absolute path read through cernanto/config
 fresh at every call. A setting that names a folder which is not there
 fails the call with exactly `the folder "<the value>" is not there:
-cernanto config cernanto/ui/vibe folder=<a folder of this machine>`. With no setting it is the folder `workspace` under this
-agent's data folder, made when it is missing: THE WORKING COPY.
+cernanto config cernanto/ui/vibe folder=<a folder of this machine>`. With no setting, and for a turn of any other
+namespace whatever the setting names, it is the folder
+`workspace/<the turn's namespace>` under this
+agent's data folder, made when it is missing: THE WORKING COPY of that
+namespace. `assistantCommands` and `assistantModels` are asked in the folder of the
+namespace `default`.
 
 ## The cli
 
@@ -84,11 +107,12 @@ elsewhere. THE PROGRAM FOLDERS of a turn are
 then that `bin` folder and the folder of the node the plane runs on as
 cernanto/machine answers it, in that order, the second left out when
 it answers none. Where the release holds no such file, THE CLI is the
-program `cernanto` found by its name under the `PATH` of the machine's
-basics, THE PROGRAM FOLDERS are none, and a machine that has no such
-program fails the call with exactly `the cernanto command is not on
-this plane's PATH: npm install -g cernanto, and start the plane from a
-shell that has it`.
+`cernanto` command on the `PATH` of the machine's basics. When the
+basics name a command interpreter in `ComSpec`, this agent runs the
+command through it. THE PROGRAM FOLDERS are then none. When the
+machine has no `cernanto` command, the call fails with exactly `the
+cernanto command is not on this plane's PATH: npm install -g cernanto,
+and start the plane from a shell that has it`.
 
 A run of THE CLI by this agent is started with the child process
 module directly, hidden, in THE FOLDER, under the basics of a child's
@@ -117,7 +141,11 @@ THE INSTRUCTIONS of a turn are the text of the granted file
 is THE WORKING COPY and of `own-folder.md` when the configuration
 names it; then, when the plane is named, the sentence `Every cernanto
 command carries --context local, right after the word cernanto: the
-person's own cli may point at another plane.` The parts are joined by
+person's own cli may point at another plane.`; then, for every turn,
+the namespace `default` among them, the sentence `Every cernanto
+command that names or lists agents carries -n <the turn's namespace>,
+right after its verb: the person's screen shows the namespace <the
+turn's namespace>, and the cli's own context may keep another.` The parts are joined by
 one blank line, each trimmed.
 
 THE INPUT of a turn is the message as it is when it begins with `/`,
@@ -161,20 +189,21 @@ file holds after its last line end waits for its end.
 
 ## The commands and the models
 
-`commands` answers the commands the plane's coding assistant offers
-in THE FOLDER, and `models` what it offers to choose there, each as
-the coding assistant answers it.
+`assistantCommands` answers `{commands}`, the commands the plane's
+coding assistant offers in THE FOLDER, and `assistantModels` what it
+offers to choose there, each as the coding assistant answers it.
 
 ## Tests
 
 Uses: npm:fs-extra
-Mocks: cernanto/assistant, cernanto/config
+Mocks: cernanto/assistant, cernanto/config, cernanto/controller
 
 The tests hand this agent a temporary folder of their own as its
 setting `folder`, through a mock of cernanto/config answering that
-name, and a mock of the coding assistant whose operator's turn records
+name, a mock of the plane's namespaces that lists `default`,
+`staging` and `cernanto`, and a mock of the coding assistant whose operator's turn records
 what it was handed and answers a session id, `completed`, a text of
-the test's own and the mode it was handed. They prove that `ask`
+the test's own and the mode it was handed. They prove that `assistantAsk`
 answers that text and that mode, and `began` true at a conversation's
 first turn and false at its second; that the coding assistant was handed
 the temporary folder, an input that ends with the message and whose
@@ -186,8 +215,18 @@ short and reaches the coding assistant no second time; that a file
 handed with a message lies under the conversation's folder with its
 text and that the input names its path; that a message beginning with
 `/` is handed as it is; that a conversation id holding a `/` is
-refused; and that `commands` and `models` answer what the mock
-answers. They remove the temporary folder after.
+refused; that the instructions of a turn that names no namespace carry
+`-n default`; that a turn whose screen shows the namespace `staging`
+is handed a folder that ends in `workspace/staging`, whatever the
+setting names, and instructions that carry `-n staging`; that a
+namespace that is no namespace's name (`Team`) is refused; that a
+turn whose screen shows `former`, a name of the right form that the
+plane does not list, is refused with exactly `no namespace "former" on
+this plane: cernanto namespace create former`, reaches the coding
+assistant not at all, and leaves no folder `workspace/former` and no
+folder of its conversation behind; and that `assistantCommands` and `assistantModels` answer what the mock
+answers, the commands under `commands`. They remove the temporary folder after, and the folder the
+turn of `staging` was handed.
 
 ## License
 

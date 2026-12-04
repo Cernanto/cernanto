@@ -112,6 +112,14 @@ wrong by instinct.
 8. **Commit** the source with its package. `*.cern binary` in
    `.gitattributes` marks the packages for git.
 
+A plane holds its agents in namespaces, and every command acts in one:
+`default` unless told another. Work where the user works. When the
+user names a namespace, or a command printed `-n <name>`, carry
+`-n <name>` right after the verb on every command that names or lists
+agents (`cernanto deploy -n staging ops/greeter`); when none was
+named, add none. A source never names a namespace: an agent reaches
+its own namespace and the agents under `cernanto/`, by their ids.
+
 Accounts and settings stay out of the source. An agent that needs an
 account asks for it on the first call that needs it, and
 `cernanto auth login <id>` answers the ask in the terminal. A value the

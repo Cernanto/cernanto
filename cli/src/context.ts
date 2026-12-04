@@ -5,6 +5,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 import type { Command } from 'commander';
+import { DEFAULT_NAMESPACE, NAMESPACE_FORM, NAMESPACE_PATTERN } from '@cernanto/package-format';
 
 import { fail } from './output.js';
 import { writePrivateFile } from './private-file.js';
@@ -14,11 +15,15 @@ import { writePrivateFile } from './private-file.js';
 // it brings up and `cernanto login` one for a plane the user did not
 // start; `context` lists them or switches, `--context <name>` picks one
 // for a single run. The file is the one place the cli remembers a
-// plane.
+// plane. A context keeps a namespace beside its plane: the one a
+// command acts in when it names none.
 
 export interface PlaneContext {
   server: string;
   token?: string;
+  /** The namespace a command under this context acts in when it names
+   * none; `default` when the context keeps none. */
+  namespace?: string;
 }
 
 interface ContextsFile {
@@ -53,7 +58,8 @@ function isContextsFile(value: unknown): value is ContextsFile {
     return (
       typeof record['server'] === 'string' &&
       record['server'] !== '' &&
-      (record['token'] === undefined || typeof record['token'] === 'string')
+      (record['token'] === undefined || typeof record['token'] === 'string') &&
+      (record['namespace'] === undefined || typeof record['namespace'] === 'string')
     );
   });
 }
@@ -85,16 +91,62 @@ function write(file: string, data: ContextsFile): void {
   writePrivateFile(file, `${JSON.stringify(data, null, 2)}\n`);
 }
 
-/** Saves a context and makes it current. */
+/** Saves a context and makes it current. A NEW ADDRESS OR A NEW TOKEN
+ * LEAVES THE KEPT NAMESPACE AS IT IS: `dev` and `login` write a
+ * context's plane, and the namespace a person chose for that context
+ * stays, so the command after them acts where the one before did. */
 export function saveContext(
   name: string,
   context: PlaneContext,
   file: string = contextsPath(),
 ): void {
   const data = read(file);
-  data.contexts[name] = context;
+  const kept = data.contexts[name]?.namespace;
+  data.contexts[name] = {
+    ...context,
+    ...(context.namespace === undefined && kept !== undefined ? { namespace: kept } : {}),
+  };
   data.current = name;
   write(file, data);
+}
+
+/** Keeps a namespace in a context, the current one when none is
+ * named: the namespace a command under it acts in when it names none.
+ * `default` is kept as no namespace at all, which is what a context
+ * that never named one holds. Throws in words for a name that is no
+ * namespace's name and for a context that is not there.
+ * @param namespace - The namespace to keep.
+ * @param name - The context; the current one when absent.
+ * @returns The context's name and what it now holds.
+ * @example keepNamespace('staging');
+ */
+export function keepNamespace(
+  namespace: string,
+  name?: string,
+  file: string = contextsPath(),
+): { name: string; context: PlaneContext } {
+  if (!NAMESPACE_PATTERN.test(namespace)) {
+    throw new Error(`"${namespace}" is no namespace's name: ${NAMESPACE_FORM}`);
+  }
+  const data = read(file);
+  const chosen = name ?? overridden ?? data.current;
+  if (chosen === undefined) {
+    throw new Error(
+      'no context is current, so there is none to keep a namespace in: start the local plane (cernanto dev) or log in to one (cernanto login <url> --token <token>)',
+    );
+  }
+  const context = data.contexts[chosen];
+  if (context === undefined) {
+    throw new Error(`no context named "${chosen}"; cernanto context lists them`);
+  }
+  // The context without the namespace it kept, and with the one named
+  // unless that is `default`, which is kept as none.
+  const rest: PlaneContext = { ...context };
+  delete rest.namespace;
+  const next: PlaneContext = namespace === DEFAULT_NAMESPACE ? rest : { ...rest, namespace };
+  data.contexts[chosen] = next;
+  write(file, data);
+  return { name: chosen, context: next };
 }
 
 /** Switches the current context; throws when it does not exist. */
@@ -111,13 +163,19 @@ export function useContext(name: string, file: string = contextsPath()): PlaneCo
   return context;
 }
 
-/** Every context with the current one marked. */
+/** Every context with the current one marked, and the namespace each
+ * keeps, when it keeps one. */
 export function listContexts(
   file: string = contextsPath(),
-): { name: string; server: string; current: boolean }[] {
+): { name: string; server: string; current: boolean; namespace?: string }[] {
   const data = read(file);
   return Object.entries(data.contexts)
-    .map(([name, context]) => ({ name, server: context.server, current: name === data.current }))
+    .map(([name, context]) => ({
+      name,
+      server: context.server,
+      current: name === data.current,
+      ...(context.namespace === undefined ? {} : { namespace: context.namespace }),
+    }))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
@@ -127,6 +185,12 @@ let overridden: string | undefined;
 
 export function overrideContext(name: string | undefined): void {
   overridden = name;
+}
+
+/** The context this run was named for (`--context <name>`), none when
+ * it runs under the current one. */
+export function overriddenContext(): string | undefined {
+  return overridden;
 }
 
 /** The context selected for this process, including a command-line override. */
@@ -165,18 +229,36 @@ export function contextNameOf(url: string): string {
   }
 }
 
-/** `cernanto context [name]`: list the planes this machine knows, or
- * switch to one. */
+/** What a context is said to be: its plane, and the namespace it
+ * keeps when it keeps one. */
+function contextWords(name: string, context: PlaneContext): string {
+  return `context "${name}" -> ${context.server}${context.namespace === undefined ? '' : `, namespace ${context.namespace}`} (current)\n`;
+}
+
+/** `cernanto context [name] [--namespace <name>]`: list the planes
+ * this machine knows, switch to one, or keep a namespace in one. */
 export function registerContext(program: Command): void {
   program
     .command('context')
     .argument('[name]', 'context to switch to; empty lists them')
-    .description('the planes this machine knows; switch the current one')
-    .action((name: string | undefined) => {
+    .option(
+      '-n, --namespace <name>',
+      'keep a namespace in the context: the one a command acts in when it names none',
+    )
+    .description('the planes this machine knows; switch the current one, or keep a namespace in it')
+    .action((name: string | undefined, options: { namespace?: string }) => {
       try {
+        if (options.namespace !== undefined) {
+          // Checked before anything is written: a switch to a context
+          // whose namespace is then refused would leave the switch made.
+          if (!NAMESPACE_PATTERN.test(options.namespace)) keepNamespace(options.namespace, name);
+          if (name !== undefined) useContext(name);
+          const kept = keepNamespace(options.namespace, name);
+          process.stdout.write(contextWords(kept.name, kept.context));
+          return;
+        }
         if (name !== undefined) {
-          const context = useContext(name);
-          process.stdout.write(`context "${name}" -> ${context.server} (current)\n`);
+          process.stdout.write(contextWords(name, useContext(name)));
           return;
         }
         const contexts = listContexts();
@@ -186,7 +268,7 @@ export function registerContext(program: Command): void {
         }
         for (const context of contexts) {
           process.stdout.write(
-            `${context.current ? '*' : ' '} ${context.name}\t${context.server}\n`,
+            `${context.current ? '*' : ' '} ${context.name}\t${context.server}${context.namespace === undefined ? '' : `\tnamespace ${context.namespace}`}\n`,
           );
         }
       } catch (error) {

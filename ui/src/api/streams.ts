@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: BUSL-1.1
 import type {
   AgentCallStreamEvent,
+  AssistantAnswer,
+  AssistantAskBody,
   CallStreamEvent,
   ErrorEnvelope,
   LiveRecord,
@@ -9,9 +11,9 @@ import type {
 } from '../gateway/types.gen.js';
 import { askPlane, PLANE_ORIGIN, PlaneError, refusalOf } from './plane.js';
 
-// The gateway's three streams, read with `fetch` and a reader: the
-// browser's own event source can send neither a bearer nor a POST, and
-// a call that answers as a stream is a POST. Each is asked through the
+// The gateway's streams, read with `fetch` and a reader: the browser's
+// own event source can send neither a bearer nor a POST, and a call
+// that answers as a stream is a POST. Each is asked through the
 // one way the page asks the plane, so a stream that cannot be opened
 // says the plane is not reached, and one that opens says it is.
 
@@ -186,11 +188,21 @@ export function followCall(
 }
 
 /** How a call that was sent ended. */
-export type SendOutcome =
-  | { state: 'completed'; result: unknown; callId?: string }
+export type SendOutcome<Result = unknown> =
+  | { state: 'completed'; result: Result; callId?: string }
   | { state: 'failed'; error: ErrorEnvelope; callId?: string }
   | { state: 'refused'; error: PlaneError }
   | { state: 'lost'; callId?: string; error: unknown };
+
+/** What a sent call is heard with. */
+interface SendHearing {
+  signal?: AbortSignal | undefined;
+  onAccepted?: ((callId: string) => void) | undefined;
+  /** Hears the module's standalone agent when this call started the
+   * module by itself: the plane has one agent more from that moment. */
+  onStarted?: ((standaloneId: string) => void) | undefined;
+  onRecord?: ((record: TraceRecord, lines: string[]) => void) | undefined;
+}
 
 /**
  * Calls one function and follows the call as it runs: `onAccepted`
@@ -198,48 +210,74 @@ export type SendOutcome =
  * the copy makes it, and the answer says how the call ended. A refusal
  * before any copy took the call is `refused`, in the plane's words; a
  * stream that broke before the call's end is `lost`, and the call may
- * still run.
+ * still run. It is the Trace tab's: a person who calls a function by
+ * hand. What the page offers otherwise goes by an operation of its own.
  */
 export async function sendCall(
   agentId: string,
   fn: string,
   args: unknown,
-  options: ViewOptions & {
-    signal?: AbortSignal;
-    /** For a module's function: the agent to run it inside. */
-    in?: string | undefined;
-    /** The contract the arguments were laid out against, the sha256 hex
-     * of its text: the plane refuses the call when the agent was
-     * deployed again since under a contract this one does not fit. */
-    contractHash?: string | undefined;
-    onAccepted?: (callId: string) => void;
-    /** Hears the module's standalone agent when this call started the
-     * module by itself: the plane has one agent more from that moment. */
-    onStarted?: (standaloneId: string) => void;
-    onRecord?: (record: TraceRecord, lines: string[]) => void;
-  },
+  options: ViewOptions &
+    SendHearing & {
+      /** For a module's function: the agent to run it inside. */
+      in?: string | undefined;
+      /** The contract the arguments were laid out against, the sha256 hex
+       * of its text: the plane refuses the call when the agent was
+       * deployed again since under a contract this one does not fit. */
+      contractHash?: string | undefined;
+    },
 ): Promise<SendOutcome> {
   const query = new URLSearchParams();
   viewQuery(query, 'live', options);
-  const what = `the call of ${fn}`;
   const body = {
     ...(args === undefined ? {} : { args }),
     ...(options.in === undefined ? {} : { in: options.in }),
     ...(options.contractHash === undefined ? {} : { contractHash: options.contractHash }),
   };
+  return postAndFollow(
+    `${PLANE_ORIGIN}/v1/agents/${enc(agentId)}/call/${enc(fn)}/stream?${query.toString()}`,
+    body,
+    `the call of ${fn}`,
+    options,
+  );
+}
+
+/**
+ * Asks the plane's coding assistant one turn (`assistantAsk`) and
+ * follows it as it runs, heard as a call sent with `sendCall` is: its
+ * call's id once a copy took the turn, each record as the copy makes
+ * it, and how it ended, its answer the turn's own.
+ */
+export async function sendAsk(
+  turn: AssistantAskBody,
+  options: SendHearing,
+): Promise<SendOutcome<AssistantAnswer>> {
+  return postAndFollow(
+    `${PLANE_ORIGIN}/v1/assistant/ask`,
+    turn,
+    "the coding assistant's turn",
+    options,
+  ) as Promise<SendOutcome<AssistantAnswer>>;
+}
+
+/** Posts a body to an operation that answers as the stream of a call,
+ * and reads the stream to the call's end. */
+async function postAndFollow(
+  address: string,
+  body: unknown,
+  what: string,
+  options: SendHearing,
+): Promise<SendOutcome> {
   let callId: string | undefined;
   const withCall = (): { callId?: string } => (callId === undefined ? {} : { callId });
   let response: Response;
   try {
-    response = await askPlane(
-      `${PLANE_ORIGIN}/v1/agents/${enc(agentId)}/call/${enc(fn)}/stream?${query.toString()}`,
-      {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', accept: 'text/event-stream' },
-        body: JSON.stringify(body),
-        ...(options.signal === undefined ? {} : { signal: options.signal }),
-      },
-    );
+    response = await askPlane(address, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'text/event-stream' },
+      body: JSON.stringify(body),
+      ...(options.signal === undefined ? {} : { signal: options.signal }),
+    });
   } catch (error) {
     return { state: 'lost', error };
   }

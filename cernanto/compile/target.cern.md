@@ -40,6 +40,16 @@ catch and are rethrown as they are. The shapes its functions take and
 answer (THE COMPILE, the report, the entry, a held ship) are declared in
 its own contract, whatever module they came from.
 
+THE COMPILE'S NAMESPACE is the request's `namespace`, `default` when it
+names none. Every id this module reads, writes, reports and narrates
+is the workspace's, an agent's id as its source and its package carry
+it, and this module hands the namespace to whoever reaches the plane
+for the target: to prepare beside the agent's id (the agent's
+`namespace`), to the live cycle with every round and every candidate,
+to the repairs module with its rounds, to the live cycle's evidence
+reads, and to every function of the verify module that takes one (the
+ship, the pair's removal, the verification words).
+
 ## The phases and the port
 
 The four phase modules do the work on a target: prepare resolves its
@@ -513,11 +523,23 @@ and for which no session of this compile, a repair's included, wrote
 a file, the provenance is the held package's own, the `provenance`
 object of its manifest without its `verified` entry (the package
 writer sets the stamp), so a package this compile had nothing to
-write for comes back with the bytes it was handed. Compatibility
-stamps apply only to an ordinary previous contract: breaking starts an
-empty list, unchanged carries the deployed entry's list, compatible
-prepends the previous contract's hash without duplicates; a given
-contract contributes no compatibility stamp.
+write for comes back with the bytes it was handed. THE COMPATIBILITY
+STAMPS FOLLOW THE CONTRACT THE PACKAGE CARRIES. THE STANDING LIST is
+the `contractCompatibleWith` of the held package when one is held for
+the id, else the deployed entry's, and THE STANDING CONTRACT is the
+contract text of that same package, or of that same entry: a list says
+what the contract beside it stands for, and no other text. WHERE THE
+PACKAGE CARRIES THE STANDING CONTRACT, the same text byte for byte,
+the contract did not move and the package carries the standing list
+whole, whichever way the contract came: anchored on, kept by the
+change, or given, since a contract handed back as it stands is the
+standing contract, and so is the kept contract of an implemented
+interface. Otherwise the list is made against the previous contract:
+for an ordinary one, breaking starts an empty list and compatible
+prepends the previous contract's hash to the standing list without
+duplicates; and a given contract that is another text than the
+standing one contributes no compatibility stamp, since no judgment of
+this compile read the one against the other.
 
 THE PACKAGE FACTS of a target, handed to the live cycle with every
 round and to the package module's package writer wherever this

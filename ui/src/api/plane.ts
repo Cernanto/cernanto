@@ -1,8 +1,16 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
+import {
+  DEFAULT_NAMESPACE,
+  isPlatformAgent,
+  NAMESPACE_FORM,
+} from '@cernanto/package-format/browser';
+
 import { createClient, createConfig } from '../gateway/client/index.js';
 import type { Client } from '../gateway/client/index.js';
 import type { ErrorEnvelope } from '../gateway/types.gen.js';
+import { HERE } from '../state/namespace.js';
+import type { PageNamespace } from '../state/namespace.js';
 
 // The plane this page was served by: the UI speaks to the gateway at
 // its own origin and to nothing else, through the functions made from
@@ -60,12 +68,175 @@ export function unansweredWords(cause: string): string {
   return `The plane did not answer${cause === '' ? '' : ` (${cause})`}.`;
 }
 
+// EVERY REQUEST IS MADE IN THE PAGE'S NAMESPACE. The page stands in one
+// namespace, and an operation of the plane that names or lists agents
+// acts in the one its `namespace` parameter names, `default` when it
+// carries none. So the parameter is put on each such request here, at
+// the one place every request of the page passes, and no screen says a
+// namespace of its own. A page that shows every namespace at once asks
+// its listings for all of them.
+
+/** The operations that act in a namespace, by their paths. */
+const IN_A_NAMESPACE =
+  /^\/v1\/(?:(?:ls|agents|history|calls|land|compile|deploy|config)$|agents\/|auth\/(?:accounts$|asks\/)|config\/(?:get|set)$)/;
+
+/** The operations that list, which take every namespace at once. */
+const LISTS = /^\/v1\/(?:ls|agents|history|calls|auth\/accounts|config)$/;
+
 /**
- * Asks the plane as `fetch` does, and hears what came of it: an answer
- * of any kind says the plane is reached, and a request that got none
- * says it is not. A request the page itself gave up says nothing.
+ * The address a request of the page is made at: its own, with the
+ * page's namespace on an operation that acts in one. A request that
+ * names a namespace itself, or asks for every one, is left as it is,
+ * and so is a request in `default`, which reads as it always did.
+ * @param address - The address the page asked.
+ * @param method - The request's method.
+ * @param page - The namespace the page stands in, and whether it shows every one.
+ * @returns The address to ask.
+ * @example addressInNamespace('http://127.0.0.1:7434/v1/ls', 'GET', { namespace: 'staging', all: false });
  */
-export const askPlane: typeof fetch = async (input, init) => {
+export function addressInNamespace(
+  address: string,
+  method: string,
+  page: PageNamespace = HERE,
+): string {
+  let url: URL;
+  try {
+    url = new URL(address, PLANE_ORIGIN);
+  } catch {
+    return address;
+  }
+  if (url.origin !== new URL(PLANE_ORIGIN).origin || !IN_A_NAMESPACE.test(url.pathname)) {
+    return address;
+  }
+  if (url.searchParams.has('namespace') || url.searchParams.has('allNamespaces')) return address;
+  if (page.all) {
+    if (method.toUpperCase() !== 'GET' || !LISTS.test(url.pathname)) return address;
+    // A listing of one agent, or of one place, is that agent's own.
+    if (url.searchParams.has('agent') || url.searchParams.has('place')) return address;
+    url.searchParams.set('allNamespaces', 'true');
+    return url.toString();
+  }
+  if (page.namespace === DEFAULT_NAMESPACE) return address;
+  url.searchParams.set('namespace', page.namespace);
+  return url.toString();
+}
+
+/** What a page of every namespace is refused with. */
+export const ACTS_IN_NONE =
+  'this page shows every namespace at once and acts in none: choose a namespace in the bar';
+
+/** What a page whose address names no namespace's name is refused with. */
+export function namesNoNamespace(said: string): string {
+  return `"${said}" is no namespace's name: ${NAMESPACE_FORM}; choose a namespace in the bar`;
+}
+
+/** The agent a request's path names, when it names one. */
+function agentOfPath(pathname: string): string | undefined {
+  const found = /^\/v1\/agents\/([^/]+)/.exec(pathname);
+  if (found?.[1] === undefined) return undefined;
+  try {
+    return decodeURIComponent(found[1]);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * What a request of the page is refused with BEFORE IT LEAVES, or
+ * nothing. A PAGE THAT STANDS IN NO ONE NAMESPACE SENDS NOTHING THAT
+ * ACTS IN ONE: with no namespace on it the plane would act in
+ * `default`, which the reader of such a page never chose. So a request
+ * that acts in a namespace and names none is refused here, in words,
+ * from a page whose address names no namespace's name, whatever it
+ * asks; and from the page of every namespace unless it is one of the
+ * listings, which are asked for all of them, or names a platform
+ * agent, which is the platform's from every namespace. A request that
+ * names its own namespace passes: an agent's newest call is asked in
+ * the agent's own.
+ * @param address - The address the page asked.
+ * @param method - The request's method.
+ * @param page - Where the page stands.
+ * @returns The refusal's words, or nothing for a request that may leave.
+ */
+export function refusedOfPage(
+  address: string,
+  method: string,
+  page: PageNamespace = HERE,
+): string | undefined {
+  if (!page.all && page.refused === undefined) return undefined;
+  let url: URL;
+  try {
+    url = new URL(address, PLANE_ORIGIN);
+  } catch {
+    return undefined;
+  }
+  if (url.origin !== new URL(PLANE_ORIGIN).origin || !IN_A_NAMESPACE.test(url.pathname)) {
+    return undefined;
+  }
+  if (url.searchParams.has('namespace') || url.searchParams.has('allNamespaces')) return undefined;
+  if (page.refused !== undefined) return namesNoNamespace(page.refused);
+  const listing =
+    method.toUpperCase() === 'GET' &&
+    LISTS.test(url.pathname) &&
+    !url.searchParams.has('agent') &&
+    !url.searchParams.has('place');
+  if (listing) return undefined;
+  const about = agentOfPath(url.pathname);
+  if (about !== undefined && isPlatformAgent(about)) return undefined;
+  return ACTS_IN_NONE;
+}
+
+/** The plane's own shape of a refusal, for one the page makes itself. */
+function refusedHere(words: string): Response {
+  return new Response(JSON.stringify({ error: { kind: 'terminal', message: words } }), {
+    status: 400,
+    headers: { 'content-type': 'application/json' },
+  });
+}
+
+/** A request of the page, made in the page's namespace. A request made
+ * again at another address carries its body as the bytes it is: a body
+ * handed on as a stream would be sent as one, which a browser sends over
+ * HTTP/2 alone, and a plane on a laptop speaks HTTP/1.1. */
+async function inNamespace(
+  input: Parameters<typeof fetch>[0],
+  init: Parameters<typeof fetch>[1],
+): Promise<Parameters<typeof fetch>[0]> {
+  if (input instanceof Request) {
+    const address = addressInNamespace(input.url, input.method);
+    if (address === input.url) return input;
+    const body = input.body === null ? undefined : await input.arrayBuffer();
+    return new Request(address, {
+      method: input.method,
+      headers: input.headers,
+      signal: input.signal,
+      credentials: input.credentials,
+      cache: input.cache,
+      redirect: input.redirect,
+      keepalive: input.keepalive,
+      ...(body === undefined ? {} : { body }),
+    });
+  }
+  const asked = typeof input === 'string' ? input : input.toString();
+  const address = addressInNamespace(asked, init?.method ?? 'GET');
+  return address === asked ? input : address;
+}
+
+/**
+ * Asks the plane as `fetch` does, in the page's namespace, and hears
+ * what came of it: an answer of any kind says the plane is reached, and
+ * a request that got none says it is not. A request the page itself
+ * gave up says nothing.
+ */
+export const askPlane: typeof fetch = async (asked, init) => {
+  // A page that stands in no one namespace is answered here for what
+  // would act in one: nothing leaves, and the plane's reach is untold.
+  const refused =
+    asked instanceof Request
+      ? refusedOfPage(asked.url, asked.method)
+      : refusedOfPage(typeof asked === 'string' ? asked : asked.toString(), init?.method ?? 'GET');
+  if (refused !== undefined) return refusedHere(refused);
+  const input = await inNamespace(asked, init);
   try {
     const response = await globalThis.fetch(input, init);
     tellReach({ answered: true });

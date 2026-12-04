@@ -32,6 +32,17 @@ export const PACKAGES_AGENT = 'cernanto/packages';
 /** The auth agent: the auth agent a lane module asks for its credentials. */
 export const AUTH_AGENT = 'cernanto/auth';
 
+/** The namespace the platform's agents stand in. Their ids begin with
+ * its name and a slash, and such an id is whole as it is: it names the
+ * same agent from every namespace, and no namespace is put before it.
+ * Any other agent's whole id is its namespace, a slash and the id its
+ * package carries. */
+export const PLATFORM_NAMESPACE = 'cernanto';
+
+/** The namespace of whoever names none: a person who never heard of a
+ * namespace, and every function and every call that leaves it out. */
+export const DEFAULT_NAMESPACE = 'default';
+
 /** The port the host job's version boots on: the one entry of the
  * release's bring-up set `cernanto-agent` itself reads. */
 export const HOST_PORT = 19995;
@@ -70,9 +81,25 @@ function secret<Sends, Reads>(agentId: string, functionName: string): SeamFuncti
   return { agentId, function: functionName, secret: true };
 }
 
-/** A copy as the controller and the host job are told of it. */
+/** A copy as the kernel holds it: its agent's whole id, its version's
+ * port, its number and the host that holds it. */
 export interface CopyNamed {
   agentId: string;
+  port: number;
+  copy: number;
+  host: string;
+}
+
+/** An agent as the plane's words name it to the controller: by its two
+ * values, its namespace and its id as that namespace writes it. */
+export interface AgentWord {
+  agentId: string;
+  namespace: string;
+}
+
+/** A copy as the controller is told of it: its agent by its two values,
+ * its version's port, its number and the host that holds it. */
+export interface CopyWord extends AgentWord {
   port: number;
   copy: number;
   host: string;
@@ -97,11 +124,11 @@ export interface AuthField {
 export const SEAM = {
   controller: {
     /** An agent no copy of which takes a call. */
-    need: plain<string, unknown>(CONTROLLER_AGENT, 'need'),
+    need: plain<AgentWord, unknown>(CONTROLLER_AGENT, 'need'),
     /** A copy serves. */
-    copyReady: plain<CopyNamed, unknown>(CONTROLLER_AGENT, 'copyReady'),
+    copyReady: plain<CopyWord, unknown>(CONTROLLER_AGENT, 'copyReady'),
     /** A copy left, and why. */
-    copyExited: plain<CopyNamed & { why?: string }, unknown>(CONTROLLER_AGENT, 'copyExited'),
+    copyExited: plain<CopyWord & { why?: string }, unknown>(CONTROLLER_AGENT, 'copyExited'),
   },
   host: {
     /** A copy that serves asks its host's host job to look at its record. */
@@ -116,8 +143,13 @@ export const SEAM = {
     stopAll: plain<number | undefined, { asked: boolean }>(HOST_AGENT, 'stopAll'),
   },
   config: {
-    /** The implementor an interface defaults to, when one is set. */
-    defaultOf: secret<string, { value: unknown }>(CONFIG_AGENT, 'defaultOf'),
+    /** The implementor an interface defaults to, when one is set: the
+     * interface by its two values, and the implementor's id as the
+     * interface's namespace writes it. */
+    defaultOf: secret<{ interfaceId: string; namespace: string }, { value: unknown }>(
+      CONFIG_AGENT,
+      'defaultOf',
+    ),
   },
   packages: {
     /** How many slices and bytes a package has, when the plane holds it. */

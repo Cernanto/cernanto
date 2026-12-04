@@ -386,6 +386,52 @@ by spaces; every run of whitespace around a newline made one space;
 then cut to 80 characters with `…` appended unless the view is
 detailed or the line is short enough.
 
+## For a reader
+
+The records and the summaries name agents by their WHOLE IDS, as the
+plane keeps them, and everything above is rendered from whole ids. A
+reader writes an agent's id as its namespace writes it, so what is
+told of a call is written for its reader last, after its lines are
+rendered. A whole id that begins `cernanto/` is a platform agent's,
+whole as it is, and its namespace is `cernanto`; any other whole id is
+`<its namespace>/<its id as that namespace writes it>`, and its
+namespace is its first segment. WRITTEN FOR a namespace, a whole id
+that begins `<the namespace>/` loses that beginning, unless the
+namespace is `cernanto`; any other whole id stays as it is.
+
+`summaryForReader(call, namespace?)` answers the summary with
+`namespace` added, the namespace its own agent stands in (its
+`agentId`'s), and with its `agentId` and its `callerAgentId` written
+for that same namespace, whatever namespace is handed in: A SUMMARY
+NAMES ITS AGENT BY TWO VALUES, its `namespace` and its id as that
+namespace writes it, so a summary of a call of another namespace than
+the reader's (a call a platform agent made into a namespace, read
+under the platform's) answers the pair that names that agent, never
+its whole id beside its namespace. The namespace handed in is the
+reader's, and a reader tells an agent of another namespace than its
+own by the `namespace` beside its id. It is a reader's summary,
+declared beside the summary every function above takes and answers,
+which stays as it is.
+`recordForReader(record, namespace?)` answers the record with its
+`agentId`, its `callerAgentId` and its `target`, each where the record
+carries one, written for that namespace, or for the namespace of the
+record's own agent (its `agentId`'s) when none is handed in. A RECORD
+AS A COPY'S STREAM TELLS IT, AND AS THE STORE HOLDS IT, NAMES EVERY
+AGENT BY ITS WHOLE ID: these two functions are how a summary and a
+record are told to a person, each handed through its function before
+it is answered, and their documentation says so to whoever links this
+module. Both are plain synchronous
+functions, called without an await. Each answers a new value and
+leaves what it was handed as it is, and every other member, one this
+source does not name among them, is carried untouched.
+
+A SUMMARY IN A LISTING IS WRITTEN FOR ITS OWN NAMESPACE. ONE CALL'S
+ANSWER, its summary, the summaries of the calls beneath it and every
+record, IS WRITTEN FOR ONE NAMESPACE, that of the agent the call is
+of, so the ids of one answer compare with each other as the plane's
+do, and a call of a platform agent names an agent of another namespace
+by its whole id.
+
 ## Tests
 
 Every input is records the test writes in place; the times are iso
@@ -397,6 +443,16 @@ stamp `2026-08-09 21:00:00`; the same view without a zone reads
 second's begin before the first's end, render as two exchanges each
 with its own end, the one whose end came first first; an ask whose end
 never came renders last, with no reply, after the function's end.
+For a reader: the summary of a call of `staging/desk/router` whose
+caller is `staging/desk/front`, written with no namespace handed in,
+reads `desk/router` and `desk/front` under the `namespace` `staging`,
+with a member the test added carried as it was; written for
+`cernanto`, it reads the same pair, `desk/router` and `desk/front`
+under the `namespace` `staging`, never a whole id beside its
+namespace; a record of `staging/desk/router` whose `target` is
+`cernanto/llm`, written for `staging`, reads `desk/router` and keeps
+the target as it is, and written with no namespace handed in reads the
+same; and what was handed in is unchanged after each.
 
 ## License
 

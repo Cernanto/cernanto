@@ -2,12 +2,59 @@
 // SPDX-License-Identifier: BUSL-1.1
 import { useCallback, useSyncExternalStore } from 'react';
 
+import { keptIn } from './namespace.js';
+
 // What this browser keeps for the reader: the clock, the plane's name
 // and kind, the favorites, what is folded. Each plane is its own
 // address, so each keeps its own. Nothing here is a secret, and
 // nothing here is the plane's.
 
 const PREFIX = 'cernanto.';
+
+// WHAT IS A NAMESPACE'S IS KEPT BY THE NAMESPACE. Two namespaces hold
+// agents of the same ids, so what the browser keeps of an agent, or of
+// the work on one, is kept under the namespace the page stands in: a
+// draft and its lock, a favorite, a compile's progress, the
+// conversation with the coding assistant, the agent opened last, what
+// was sent, and the kind the reader gave the namespace. What is the
+// reader's own, the clock, the widths, what is folded, is kept once.
+// In `default` every key is the one it always was.
+const OF_THE_NAMESPACE = [
+  'draft.',
+  'drafts',
+  'favorites',
+  'compile.',
+  'compiles',
+  'vibe.conversation',
+  'list.last',
+  'sent',
+  'send.last.',
+  'namespace.kind',
+];
+
+/** How a key kept for a namespace other than `default` begins. */
+const OF_ANOTHER_NAMESPACE = /^ns\.[a-z0-9]+(?:-[a-z0-9]+)*\./;
+
+/** The name the browser keeps a key under. */
+function stored(key: string): string {
+  const own = OF_THE_NAMESPACE.some((word) =>
+    word.endsWith('.') ? key.startsWith(word) : key === word || key.startsWith(`${word}.`),
+  );
+  return PREFIX + (own ? keptIn(key) : key);
+}
+
+/** The key the page names a kept name by, when the name is one this
+ * page reads: none for a thing of another namespace. */
+function keyOf(name: string): string | undefined {
+  if (!name.startsWith(PREFIX)) return undefined;
+  const rest = name.slice(PREFIX.length);
+  const here = keptIn('');
+  if (here !== '' && rest.startsWith(here)) {
+    const key = rest.slice(here.length);
+    return stored(key) === name ? key : undefined;
+  }
+  return stored(rest) === name ? rest : undefined;
+}
 const listeners = new Map<string, Set<() => void>>();
 
 /** The keys that begin with one word: a family, each of its things kept
@@ -27,7 +74,7 @@ const unkept = new Set<string>();
 
 function read(key: string): string | null {
   try {
-    return window.localStorage.getItem(PREFIX + key);
+    return window.localStorage.getItem(stored(key));
   } catch {
     return null;
   }
@@ -52,7 +99,8 @@ function tell(key: string): void {
 
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', (event) => {
-    if (event.key?.startsWith(PREFIX) === true) tell(event.key.slice(PREFIX.length));
+    const key = event.key === null ? undefined : keyOf(event.key);
+    if (key !== undefined) tell(key);
   });
 }
 
@@ -81,8 +129,8 @@ export function getPref<T>(key: string, fallback: T): T {
  */
 export function setPref(key: string, value: unknown): void {
   try {
-    if (value === undefined) window.localStorage.removeItem(PREFIX + key);
-    else window.localStorage.setItem(PREFIX + key, JSON.stringify(value));
+    if (value === undefined) window.localStorage.removeItem(stored(key));
+    else window.localStorage.setItem(stored(key), JSON.stringify(value));
     // What the browser took is read from the browser from here on.
     cache.delete(key);
     unkept.delete(key);
@@ -116,7 +164,8 @@ export function prefKeys(prefix: string): string[] {
     const storage = window.localStorage;
     for (let at = 0; at < storage.length; at += 1) {
       const name = storage.key(at);
-      if (name?.startsWith(PREFIX + prefix) === true) keys.add(name.slice(PREFIX.length));
+      const key = name === null ? undefined : keyOf(name);
+      if (key?.startsWith(prefix) === true) keys.add(key);
     }
   } catch {
     // No storage for this page: what the window holds is all there is.
@@ -127,6 +176,38 @@ export function prefKeys(prefix: string): string[] {
     else keys.add(key);
   }
   return [...keys].sort();
+}
+
+/**
+ * What the browser keeps under a family in EVERY namespace, the values
+ * alone: for whoever must know of all of them at once, as the sweep of
+ * the files no draft names, which would otherwise let go of the files
+ * of every namespace but the page's own.
+ *
+ * @param family - The word the family's keys begin with.
+ * @returns Every value the browser holds under it, whatever its namespace.
+ */
+export function prefsOfEveryNamespace<T>(family: string): T[] {
+  const values: T[] = [];
+  try {
+    const storage = window.localStorage;
+    for (let at = 0; at < storage.length; at += 1) {
+      const name = storage.key(at);
+      if (name === null || !name.startsWith(PREFIX)) continue;
+      const key = name.slice(PREFIX.length).replace(OF_ANOTHER_NAMESPACE, '');
+      if (!key.startsWith(family)) continue;
+      const raw = storage.getItem(name);
+      if (raw === null) continue;
+      try {
+        values.push(JSON.parse(raw) as T);
+      } catch {
+        // What is no value of ours is none of the family's.
+      }
+    }
+  } catch {
+    // No storage for this page: the browser keeps nothing for any namespace.
+  }
+  return values;
 }
 
 /** Hears a kept value change, by this window and by another of this

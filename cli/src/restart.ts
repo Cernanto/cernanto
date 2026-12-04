@@ -3,6 +3,7 @@
 import type { Command } from 'commander';
 
 import { resolveAgentSelector } from './deploy/landing.js';
+import { namespaceHeader } from './namespace.js';
 import { fail } from './output.js';
 import { ServerClient } from './server-client.js';
 
@@ -35,6 +36,7 @@ export function registerRestart(program: Command): void {
       try {
         agentId = resolveAgentSelector(agentId);
         const started = await new ServerClient().agentStart(agentId);
+        process.stdout.write(namespaceHeader());
         process.stdout.write(restartedWords(agentId, started));
       } catch (error) {
         fail(error);

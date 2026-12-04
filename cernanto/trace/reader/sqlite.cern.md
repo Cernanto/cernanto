@@ -18,7 +18,12 @@ its `machine.root`; a mark
 naming neither refuses the call with exactly `cernanto-agent's mark names
 no root`. A life's file is `<service>.<life>.sqlite`, the service
 spelled with every character outside `A-Za-z0-9_-` written as `%` and
-the two lowercase hex digits of each of its UTF-8 bytes. A life whose
+the two lowercase hex digits of each of its UTF-8 bytes. A FILE'S NAME
+IS BOUNDED AND AN AGENT'S ID IS NOT: where that spelling is longer
+than 200 characters, the service's part of the name is the spelling's
+first 160 characters, then `~`, then the first 32 lowercase hex digits
+of the sha256 of the service's own text, its UTF-8 bytes as they are,
+which is how the runtime that writes the file names it. A life whose
 file is not there reads as empty. A read waits up to five seconds for
 an agent's process writing the file.
 
@@ -49,7 +54,9 @@ folder, under the service `test_` and a random suffix and a random life
 id, with the runtime's four tables and the rows they choose (two runs
 of one request, a record past its expiry, two calls' facts, a child,
 two copies' totals), read every function back, and remove the file at
-the end.
+the end. They do the same once more under a service of more than two
+hundred and fifty characters with slashes in it, written under the
+bounded name, and read its calls back.
 
 ## License
 

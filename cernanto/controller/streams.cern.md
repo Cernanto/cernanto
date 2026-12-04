@@ -47,9 +47,8 @@ pointer, listed as any record and removed as the snapshots module's
 sweep names it; the key and the names are the snapshots module's
 spellings.
 
-`serviceName` answers THE SERVICE NAME of an agent id: every
-character outside letters, digits and underscores becomes an
-underscore, slashes included. `copyName` answers THE COPY NAME of an
+`serviceName` answers THE SERVICE NAME of an agent id: the id as it
+is, no sign of it rewritten. `copyName` answers THE COPY NAME of an
 agent's copy: `<port>/<n>`.
 
 ## What waits for an agent

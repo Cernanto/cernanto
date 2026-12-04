@@ -458,13 +458,13 @@ function digest(): string { return digestImpl(); }` under its
 documentation, a blank line, `export function composition():
 Record<string, string> { return compositionImpl(); }` under its
 documentation, a blank line, the caller declaration `export const
-caller: () => { agentId?: string; callId?: string; target?: string } = callerImpl;`
+caller: () => { namespace?: string; agentId?: string; callId?: string; target?: string } = callerImpl;`
 under its documentation, followed by a blank line, for the agents
 that have it, then the two call declarations in that order, `export
 const call: { (agentId: string, functionName: string, args: unknown):
 Promise<unknown>; (agentId: string, functionName: string, args: unknown,
 options: { idempotencyKey?: string; wait?: boolean; host?: string;
-accepted?: (call: { callId: string; requestId: string; copy: { key:
+namespace?: string; accepted?: (call: { callId: string; requestId: string; copy: { key:
 string; epoch?: number; address: { host: string; port: number } } })
 => void }): Promise<{ callId: string; requestId?: string; result?:
 unknown }> } = callImpl;` (one declaration with two call signatures,
@@ -521,7 +521,11 @@ these powers; the block teaches, for each function, these facts:
   the example keys an idempotent write on it.
 - `caller`: the agent and call that called this function, when one
   did (an operator's direct call or a plain wire call arrives with
-  neither); the code narrows before use, throwing in
+  neither); AN AGENT IS TWO VALUES, its namespace and its id, and the
+  calling agent comes as the two: `namespace`, the namespace it stands
+  in, and `agentId`, its id as that namespace writes it (a platform
+  agent's are `cernanto` and its id, which begins `cernanto/`); the
+  code narrows before use, throwing in
   words when the function needs a calling agent; the example narrows
   and keeps both ids.
 - `call`: calls an exported function of an agent the code learns
@@ -550,7 +554,14 @@ these powers; the block teaches, for each function, these facts:
   host (a job's copies take their host's lane beside the agent's shared
   one), for an act that is one server's own (the plane's controller
   asks the host job of one server to take a snapshot of or restore a copy there);
-  without it, whichever copy takes the call serves it. `accepted` is
+  without it, whichever copy takes the call serves it. `namespace`
+  is for an agent of the namespace `cernanto`, the platform's, which
+  serves every namespace: it names the namespace the called agent's id
+  is read in, `default` when it is left out, an id that begins
+  `cernanto/` being a platform agent's whatever it names; an agent of
+  any other namespace calls its own namespace and the platform's,
+  leaves `namespace` out, and is refused a call that names another.
+  `accepted` is
   told the moment a copy took the call, before its answer, with the
   call's `callId`, its `requestId` (the id of the request the call's
   records are kept under: the call's id with its request in it) and the

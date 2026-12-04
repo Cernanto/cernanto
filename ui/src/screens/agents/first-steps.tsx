@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
+import { DEFAULT_NAMESPACE } from '@cernanto/package-format/browser';
 import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
@@ -9,6 +10,7 @@ import { standingHere } from '../../app/search.js';
 import { useAskAgain } from '../../api/queries.js';
 import { Button, ErrorLine } from '../../components/ui.js';
 import * as gateway from '../../gateway/sdk.gen.js';
+import { cliCommand, holderWords, NAMESPACE } from '../../state/namespace.js';
 import { usePref } from '../../state/prefs.js';
 
 /** The example a newcomer installs first: it answers the next number to whoever calls it. */
@@ -24,7 +26,11 @@ export function FirstSteps(): ReactNode {
   const [trouble, setTrouble] = useState<string | undefined>(undefined);
   return (
     <div className="rounded-lg border bg-surface p-6">
-      <h2 className="text-[17px] font-semibold text-ink">This plane holds no agent of yours yet</h2>
+      <h2 className="text-[17px] font-semibold text-ink">
+        {NAMESPACE === DEFAULT_NAMESPACE
+          ? 'This plane holds no agent of yours yet'
+          : `${holderWords()} holds no agent yet`}
+      </h2>
       <p className="mt-1 text-[13px] text-ink-secondary">Three steps to a first reply.</p>
       <ol className="mt-4 flex flex-col gap-3 text-[14px]">
         <li className="flex items-start gap-3">
@@ -88,7 +94,7 @@ export function FirstSteps(): ReactNode {
       <p className="mt-5 border-t pt-4 text-[13px] text-ink-muted">
         From a terminal it is one line:{' '}
         <code className="mono rounded-sm bg-sunken px-1.5 py-0.5 text-xs text-ink-secondary">
-          cernanto deploy {FIRST_EXAMPLE}
+          {cliCommand('deploy', FIRST_EXAMPLE, FIRST_EXAMPLE)}
         </code>
       </p>
     </div>

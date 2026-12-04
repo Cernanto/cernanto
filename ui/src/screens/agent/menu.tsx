@@ -22,7 +22,8 @@ import {
 import { VibeMark } from '../../components/vibe-mark.js';
 import * as gateway from '../../gateway/sdk.gen.js';
 import { idParts } from '../../model/agent.js';
-import type { PlaneAgents, PlaneAgent } from '../../model/plane-agents.js';
+import { deleteAsked } from '../../model/plane-agents.js';
+import type { DeleteAsked, PlaneAgents, PlaneAgent } from '../../model/plane-agents.js';
 import { packageOf, SOURCE, useVersions } from '../../model/package.js';
 import { isPlayground, planeWhere } from '../../model/plane.js';
 import { startCompile, useCompiles, useKeptCompile } from '../../state/compiles.js';
@@ -30,6 +31,7 @@ import type { CompileKind, CompileSwitches } from '../../state/compiles.js';
 import { usePlane } from '../../state/plane.js';
 import { useFavorites } from '../../state/prefs.js';
 import { copyText, saveFile } from '../../state/save.js';
+import { cliCommand } from '../../state/namespace.js';
 import { gatherUploads } from '../../state/uploads.js';
 import { openVibeOn } from '../../state/vibe.js';
 import { DEPLOY_WAYS } from './source/ways.js';
@@ -61,6 +63,14 @@ function DeleteDialog({
   const [trouble, setTrouble] = useState<string | undefined>(undefined);
   const [consumers, setConsumers] = useState<string[]>([]);
   const pressedAt = useStanding(open);
+  // What the reader is asked about, fixed for as long as the window
+  // stands: the id and the life it first showed. The page reads the
+  // plane again while the window is open, and what it reads then is
+  // not what the reader was asked.
+  const [held, setHeld] = useState<DeleteAsked | undefined>(undefined);
+  const asked = open ? deleteAsked(held, agent) : undefined;
+  if (asked !== held) setHeld(asked);
+  const id = asked?.id ?? agent.id;
 
   /** Closes the window, by whatever road it is left, and forgets what
    * was typed and what the plane last said of the agent's consumers:
@@ -73,14 +83,19 @@ function DeleteDialog({
   };
 
   const remove = (force: boolean): void => {
+    // Nothing is removed before the window knows which life it asks about.
+    if (asked === undefined) return;
     setBusy(true);
     setTrouble(undefined);
     const still = pressedAt();
     void gateway
       .agentDelete({
         client: plane,
-        path: { agentId: agent.id },
-        query: force ? { force: 'true' } : {},
+        path: { agentId: asked.id },
+        // The delete names the life the window first showed, a forced
+        // one too: an agent deployed again under the id since is another
+        // agent, and is left as it is.
+        query: { ...(force ? { force: 'true' as const } : {}), life: asked.life },
       })
       .then((result) => {
         unwrap(result, 'the removal');
@@ -112,7 +127,7 @@ function DeleteDialog({
   };
 
   const where = planeWhere(standing, PLANE_ADDRESS);
-  const named = !careful || typed === agent.id;
+  const named = !careful || typed === id;
   return (
     <Sheet
       open={open}
@@ -120,7 +135,7 @@ function DeleteDialog({
         if (next) onOpenChange(true);
         else close();
       }}
-      title={`Delete ${agent.id}?`}
+      title={`Delete ${id}?`}
       description={
         agent.standaloneOf === undefined
           ? `On ${where}. A delete removes everything of an agent: its versions, its copies, its settings and its accounts. It cannot be undone.`
@@ -153,7 +168,7 @@ function DeleteDialog({
             <Field
               autoFocus
               value={typed}
-              placeholder={agent.id}
+              placeholder={id}
               className="mono"
               onChange={(event) => {
                 setTyped(event.target.value);
@@ -168,7 +183,7 @@ function DeleteDialog({
           </Button>
           <Button
             look="danger"
-            disabled={busy || !named}
+            disabled={busy || !named || asked === undefined}
             onClick={() => {
               remove(consumers.length > 0);
             }}
@@ -327,9 +342,13 @@ export function AgentMenu({
         </MenuItem>
         <MenuLine />
         <MenuItem
-          hint={<span className="mono text-[11px]">cernanto trace {agent.id} -f</span>}
+          hint={
+            <span className="mono text-[11px]">
+              {cliCommand('trace', `${agent.id} -f`, agent.id)}
+            </span>
+          }
           onSelect={() => {
-            void copyText(`cernanto trace ${agent.id} -f`);
+            void copyText(cliCommand('trace', `${agent.id} -f`, agent.id));
           }}
         >
           Copy the cli's line

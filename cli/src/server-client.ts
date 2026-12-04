@@ -1,11 +1,12 @@
 // Copyright (c) 2026 Cernanto.
 // SPDX-License-Identifier: Apache-2.0
-import { CernantoError } from '@cernanto/package-format';
+import { CernantoError, PLATFORM_NAMESPACE, wholeIdOf } from '@cernanto/package-format';
 
 import {
   accepted,
   currentPlane,
   gatewayClients,
+  kindOfRefusal,
   planeFetch,
   statusOf,
   unread,
@@ -13,6 +14,7 @@ import {
 } from './gateway-client.js';
 import type { GatewayClients, Plane } from './gateway-client.js';
 import * as gateway from './gateway/sdk.gen.js';
+import { commandNamespace, namespaceQuery } from './namespace.js';
 import { localZone } from './output.js';
 import type {
   AgentCallStreamEvent,
@@ -26,6 +28,7 @@ import type {
   HistoryEntry,
   LandResult,
   DrainHostResult,
+  HostsResult,
   UpgradeResult,
   CompileProgressResponse,
   CallStarted,
@@ -38,6 +41,7 @@ import type {
   TokensResult,
   LsResult,
   AuthListResult,
+  NamespaceLine,
   VersionSummary,
 } from './gateway/types.gen.js';
 
@@ -66,7 +70,7 @@ const enc = encodeURIComponent;
  * @param id - A request's id, or a call's.
  * @returns The call's id.
  * @example
- * callOfRequest('ops_bank:20001:c-7:5f2a9c1e0b3d4a6f~2'); // 'ops_bank:20001:c-7~2'
+ * callOfRequest('ops/bank:20001:c-7:5f2a9c1e0b3d4a6f~2'); // 'ops/bank:20001:c-7~2'
  */
 export function callOfRequest(id: string): string {
   const mark = id.indexOf('~');
@@ -177,61 +181,176 @@ function zoneQuery(options: { utc?: boolean }): { zone?: string } {
   return zone === undefined ? {} : { zone };
 }
 
+/** Which namespaces a listing answers for: this run's own, or every
+ * namespace of the plane at once. */
+export interface ListingOf {
+  all?: boolean;
+}
+
 export class ServerClient {
   private readonly gateways: GatewayClients;
+  /** The namespace this client's requests act in. */
+  readonly namespace: string;
+  /** Whether this client's reading of the plane's agents holds the
+   * platform's beside its namespace's own. */
+  private readonly withPlatform: boolean;
 
-  constructor(plane: Plane = currentPlane()) {
+  constructor(
+    plane: Plane = currentPlane(),
+    namespace: string = commandNamespace(),
+    options: { withPlatform?: boolean } = {},
+  ) {
     this.gateways = gatewayClients(plane);
+    this.namespace = namespace;
+    this.withPlatform = options.withPlatform === true;
+  }
+
+  /**
+   * THE PLANE A DEPLOY READS: the agents its ids may name, the run's
+   * namespace's own and the platform's, a platform agent's id being the
+   * platform's from every namespace. It is the plane the compiler itself
+   * reads for the same compile, so a target, a use or a pin that names a
+   * platform agent is found where it stands; every other command reads
+   * its own namespace alone.
+   * @param plane - The plane.
+   * @param namespace - The namespace the deploy acts in.
+   * @returns The client.
+   * @example const client = ServerClient.ofDeploy();
+   */
+  static ofDeploy(
+    plane: Plane = currentPlane(),
+    namespace: string = commandNamespace(),
+  ): ServerClient {
+    return new ServerClient(plane, namespace, { withPlatform: true });
   }
 
   private get plane(): Plane {
     return this.gateways.plane;
   }
 
-  /** Every agent of the plane, with the
+  /** The namespace a request carries: none in `default`, where a
+   * request reads as it always did. */
+  private get named(): { namespace?: string } {
+    return namespaceQuery(this.namespace);
+  }
+
+  /** The namespace of a listing: this client's own, or the word that
+   * asks for every namespace at once. */
+  private listed(of: ListingOf): { namespace?: string; allNamespaces?: 'true' } {
+    return of.all === true ? { allNamespaces: 'true' } : this.named;
+  }
+
+  /** The query a path carries after it, as the fetch is handed it: the
+   * namespace beside what the request names. */
+  private suffixOf(query: URLSearchParams = new URLSearchParams()): string {
+    const namespace = this.named.namespace;
+    if (namespace !== undefined) query.set('namespace', namespace);
+    return query.size === 0 ? '' : `?${query.toString()}`;
+  }
+
+  /** Every agent of a namespace, with the
    * figures the plane samples; focused on one agent, its functions
    * and outstanding runs. */
-  async ls(agent?: string): Promise<LsResult> {
+  async ls(agent?: string, of: ListingOf = {}): Promise<LsResult> {
     return unwrap(
       await gateway.ls({
         client: this.gateways.client,
-        query: { ...(agent === undefined ? {} : { agent }) },
+        query: { ...(agent === undefined ? {} : { agent }), ...this.listed(of) },
       }),
       '/v1/ls',
     );
   }
-  /** The agents' entries as shipped, the plane's versions and its
+  /** The agents' entries as shipped, their versions and the plane's
    * conditions. */
-  async agents(): Promise<AgentsResult> {
-    return unwrap(await gateway.agents({ client: this.gateways.client }), '/v1/agents');
+  async agents(of: ListingOf = {}): Promise<AgentsResult> {
+    const own = unwrap(
+      await gateway.agents({ client: this.gateways.client, query: this.listed(of) }),
+      '/v1/agents',
+    );
+    if (!this.withPlatform || of.all === true || this.namespace === PLATFORM_NAMESPACE) return own;
+    // The platform's agents beside the namespace's own: a platform
+    // agent's id never names an agent of a namespace, so the two never meet.
+    const platform = unwrap(
+      await gateway.agents({
+        client: this.gateways.client,
+        query: { namespace: PLATFORM_NAMESPACE },
+      }),
+      '/v1/agents',
+    );
+    return {
+      ...own,
+      agents: [...own.agents, ...platform.agents],
+      versions: [...own.versions, ...platform.versions],
+    };
   }
 
   /** The entries alone. */
-  async entries(): Promise<AgentEntry[]> {
-    return (await this.agents()).agents;
+  async entries(of: ListingOf = {}): Promise<AgentEntry[]> {
+    return (await this.agents(of)).agents;
   }
 
   /** The agents' accounts and the asks they are parked on; one
    * agent's alone when named. */
-  async auth(agent?: string): Promise<AuthListResult> {
+  async auth(agent?: string, of: ListingOf = {}): Promise<AuthListResult> {
     return unwrap(
       await gateway.authList({
         client: this.gateways.client,
-        ...(agent === undefined ? {} : { query: { agent } }),
+        query: { ...(agent === undefined ? {} : { agent }), ...this.listed(of) },
       }),
       '/v1/auth/accounts',
     );
   }
 
-  /** The agents parked on an ask, for a status column. */
-  async waitingAgents(): Promise<string[]> {
-    return [...new Set((await this.auth()).asks.map((ask) => ask.agent))];
+  /** Forgets one account of an agent, whole. */
+  async authLogout(agent: string, name: string): Promise<void> {
+    unwrap(
+      await gateway.authLogout({
+        client: this.gateways.client,
+        query: { agent, name, ...this.named },
+      }),
+      '/v1/auth/accounts',
+    );
+  }
+
+  /** The plane's namespaces, each with the count of its agents. */
+  async namespaces(): Promise<NamespaceLine[]> {
+    return unwrap(await gateway.namespaces({ client: this.gateways.client }), '/v1/namespaces')
+      .namespaces;
+  }
+
+  /** Makes a namespace. */
+  async namespaceCreate(name: string): Promise<void> {
+    unwrap(
+      await gateway.namespaceCreate({ client: this.gateways.client, body: { name } }),
+      '/v1/namespaces',
+    );
+  }
+
+  /** Removes a namespace that holds nothing; the plane refuses one
+   * under which an agent still stands or is still ending. */
+  async namespaceDelete(name: string): Promise<void> {
+    unwrap(
+      await gateway.namespaceDelete({ client: this.gateways.client, path: { name } }),
+      `/v1/namespaces/${enc(name)}`,
+    );
+  }
+
+  /** The agents parked on an ask, by their whole ids, for a status
+   * column. */
+  async waitingAgents(of: ListingOf = {}): Promise<string[]> {
+    return [
+      ...new Set(
+        (await this.auth(undefined, of)).asks.map((ask) =>
+          wholeIdOf({ namespace: ask.namespace, agentId: ask.agent }),
+        ),
+      ),
+    ];
   }
 
   /** The versions alone; polled, this watches old versions
    * retire and new ones activate. */
-  async versions(): Promise<VersionSummary[]> {
-    return (await this.agents()).versions;
+  async versions(of: ListingOf = {}): Promise<VersionSummary[]> {
+    return (await this.agents(of)).versions;
   }
 
   /** One agent: its entry and its contract. */
@@ -240,18 +359,26 @@ export class ServerClient {
       await gateway.describe({
         client: this.gateways.client,
         path: { agentId },
+        query: this.named,
       }),
       `/v1/agents/${enc(agentId)}`,
     );
   }
 
-  /** Undeploys one agent; consumers block it unless forced. */
-  async agentDelete(agentId: string, force: boolean): Promise<AgentDeleteResult> {
+  /** Undeploys one agent; consumers block it unless forced. A delete
+   * that names the life the agent was listed under removes it only
+   * while it stands under that life: an agent deployed again since is
+   * left as it is, and the plane refuses in words. */
+  async agentDelete(agentId: string, force: boolean, life?: string): Promise<AgentDeleteResult> {
     return unwrap(
       await gateway.agentDelete({
         client: this.gateways.client,
         path: { agentId },
-        query: { ...(force ? { force: 'true' as const } : {}) },
+        query: {
+          ...(force ? { force: 'true' as const } : {}),
+          ...(life === undefined ? {} : { life }),
+          ...this.named,
+        },
       }),
       `/v1/agents/${enc(agentId)}${force ? '?force=true' : ''}`,
     );
@@ -262,7 +389,7 @@ export class ServerClient {
    * keeps a path, a value or the listing. */
   async configGet(key: string): Promise<{ value?: unknown }> {
     const body = unwrap(
-      await gateway.configGet({ client: this.gateways.client, body: { key } }),
+      await gateway.configGet({ client: this.gateways.client, body: { key }, query: this.named }),
       '/v1/config/get',
     );
     return { value: body.value };
@@ -270,17 +397,21 @@ export class ServerClient {
 
   async configSet(key: string, value: unknown): Promise<{ present: boolean }> {
     const body = unwrap(
-      await gateway.configSet({ client: this.gateways.client, body: { key, value } }),
+      await gateway.configSet({
+        client: this.gateways.client,
+        body: { key, value },
+        query: this.named,
+      }),
       '/v1/config/set',
     );
     return { present: body.present };
   }
 
-  async configList(place?: string): Promise<{ configuration?: unknown }> {
+  async configList(place?: string, of: ListingOf = {}): Promise<{ configuration?: unknown }> {
     const body = unwrap(
       await gateway.configList({
         client: this.gateways.client,
-        query: place === undefined ? {} : { place },
+        query: { ...(place === undefined ? {} : { place }), ...this.listed(of) },
       }),
       '/v1/config',
     );
@@ -313,6 +444,7 @@ export class ServerClient {
         client: this.gateways.longHaul,
         path: { agentId, function: fn },
         body: { args, ...besideArgs(options) },
+        query: this.named,
       }),
       `/v1/agents/${enc(agentId)}/call/${enc(fn)}`,
     );
@@ -353,7 +485,7 @@ export class ServerClient {
       const zone = zoneQuery(options).zone;
       if (zone !== undefined) query.set('zone', zone);
     }
-    const suffix = query.size === 0 ? '' : `?${query.toString()}`;
+    const suffix = this.suffixOf(query);
     const path = `/v1/agents/${enc(agentId)}/call/${enc(fn)}/stream`;
     const response = await planeFetch(this.plane, `${this.plane.baseUrl}${path}${suffix}`, {
       longHaul: true,
@@ -368,7 +500,12 @@ export class ServerClient {
         // Not the plane's JSON: the status is the word.
       }
       throw new CernantoError({
-        kind: error?.kind === 'retryable' ? 'retryable' : 'terminal',
+        // The plane's own word when it gave one; a front's answer in
+        // its place is no refusal of the plane's.
+        kind:
+          error?.kind === 'retryable'
+            ? 'retryable'
+            : kindOfRefusal(error === undefined ? {} : { error }, response.status),
         message: error?.message ?? `the plane answered ${String(response.status)} for ${path}`,
       });
     }
@@ -418,6 +555,7 @@ export class ServerClient {
       await gateway.agentStart({
         client: this.gateways.client,
         path: { agentId },
+        query: this.named,
       }),
       `/v1/agents/${enc(agentId)}/start`,
     );
@@ -430,30 +568,35 @@ export class ServerClient {
         client: this.gateways.client,
         path: { agentId },
         body: { traces },
+        query: this.named,
       }),
       `/v1/agents/${enc(agentId)}/traces`,
     );
   }
 
   /** Which package ran when, newest first. */
-  async history(agent?: string): Promise<HistoryEntry[]> {
+  async history(agent?: string, of: ListingOf = {}): Promise<HistoryEntry[]> {
     return unwrap(
       await gateway.history_({
         client: this.gateways.client,
-        query: { ...(agent === undefined ? {} : { agent }) },
+        query: { ...(agent === undefined ? {} : { agent }), ...this.listed(of) },
       }),
       '/v1/history',
     ).entries;
   }
 
   /** Recent calls, newest first. */
-  async calls(filter: { agent?: string; limit?: number }): Promise<CallSummary[]> {
+  async calls(
+    filter: { agent?: string; limit?: number },
+    of: ListingOf = {},
+  ): Promise<CallSummary[]> {
     return unwrap(
       await gateway.calls({
         client: this.gateways.client,
         query: {
           ...(filter.agent === undefined ? {} : { agent: filter.agent }),
           ...(filter.limit === undefined ? {} : { limit: filter.limit }),
+          ...this.listed(of),
         },
       }),
       '/v1/calls',
@@ -635,6 +778,11 @@ export class ServerClient {
     );
   }
 
+  /** The plane's hosts, one per heartbeat that stands. */
+  async hosts(): Promise<HostsResult> {
+    return unwrap(await gateway.hosts({ client: this.gateways.client }), '/v1/hosts');
+  }
+
   /** Lands packages the plane holds among the plane's agents, with what
    * they need: one target, or several as one landing. */
   async land(body: {
@@ -647,6 +795,7 @@ export class ServerClient {
       await gateway.land({
         client: this.gateways.client,
         body,
+        query: this.named,
         signal: AbortSignal.timeout(LANDING_REQUEST_MS),
       }),
       '/v1/land',
@@ -658,7 +807,7 @@ export class ServerClient {
    * follow. */
   async compile(request: CompileRequest): Promise<CallStarted> {
     return unwrap(
-      await gateway.compile({ client: this.gateways.client, body: request }),
+      await gateway.compile({ client: this.gateways.client, body: request, query: this.named }),
       '/v1/compile',
     );
   }
@@ -667,7 +816,7 @@ export class ServerClient {
    * the entries inside itself; the answer is the run to follow. */
   async deploy(request: CompileRequest): Promise<CallStarted> {
     return unwrap(
-      await gateway.deploy({ client: this.gateways.client, body: request }),
+      await gateway.deploy({ client: this.gateways.client, body: request, query: this.named }),
       '/v1/deploy',
     );
   }
@@ -771,7 +920,7 @@ export class ServerClient {
       const zone = zoneQuery(options).zone;
       if (zone !== undefined) query.set('zone', zone);
     }
-    const suffix = query.size === 0 ? '' : `?${query.toString()}`;
+    const suffix = this.suffixOf(query);
     void (async () => {
       const response = await planeFetch(
         this.plane,

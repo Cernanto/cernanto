@@ -77,10 +77,10 @@ kill -9 $(lsof -c node 2>/dev/null | awk '$4 == "cwd" && /basics-counter-s/ {pri
 cernanto call examples/basics/counter next
 ```
 
-On Windows, use PowerShell to interrupt the process between those two calls:
+On Windows, use PowerShell to interrupt the process between those two calls. The counter's folder name ends in a port, and its process carries that port on its command line:
 
 ```powershell
-taskkill /F /PID (Get-CimInstance Win32_Process -Filter "Name='node.exe' AND CommandLine LIKE '%basics-counter-s%'").ProcessId
+Stop-Process -Force -Id (Get-ChildItem "$HOME\.cernanto\dev\versions" -Directory -Filter '*basics-counter-s*' | ForEach-Object { Get-CimInstance Win32_Process -Filter "Name='node.exe' AND CommandLine LIKE '%bin.js% $($_.Name -replace '.*-s') %'" }).ProcessId
 ```
 
 The [support walkthrough](../agents/examples/workflows/support-follow-up/README.md#5-interrupt-a-waiting-call) demonstrates an interrupted wait with a recorded model decision.
@@ -195,7 +195,7 @@ The basics tour [changes an agent while one of its calls waits](../agents/exampl
 
 ## Watching the plane
 
-Observability comes with the runtime, with nothing to add to an agent's source. `cernanto ls` lists every agent on the plane, one line each, the way `ps` lists processes. Its header and one of its lines, the triage example while one of its two calls still waited:
+Observability comes with the runtime, with nothing to add to an agent's source. `cernanto ls` lists your agents, one line each, the way `ps` lists processes. Its header and one of its lines, the triage example while one of its two calls still waited:
 
 ```
 AGENT                           TYPE       STATUS    CPU  RAM    SNAPSHOT  JOURNAL  CALLS IN  ACTIVE IN  CALLS OUT  ACTIVE OUT  AI TOKENS  AI COST

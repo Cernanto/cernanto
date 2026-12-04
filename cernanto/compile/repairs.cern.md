@@ -158,12 +158,23 @@ entry and joined by `, `, by `cernanto config <the entry>` for a
 setting's words (an entry whose last characters are exactly
 `=<value>`) and by `cernanto auth login <the account>` for every
 other entry, an account's, and ends without a repair, the entries
-answered as the target's `waitingFor`.
+answered as the target's `waitingFor`. A COMMAND SAYS ITS NAMESPACE:
+when the rounds' namespace is neither absent nor `default`, each of
+the two commands carries `-n <the namespace>` right after `config` or
+`login`, unless its entry begins `cernanto/`.
+
+THE COMPILE'S NAMESPACE is the rounds' `namespace`, `default` when
+absent. Every id this module is handed, records and answers is the
+workspace's, and the namespace is handed to whoever reaches the plane:
+to the live cycle with every round and with its evidence reads, and to
+every function of the verify module that takes one.
 
 THE ACCOUNTS THE OPERATOR GAVE are settled by the rounds. cernanto/auth
 keeps, for the agent, the accounts whose credential its provider has
 yet to take, the unaccepted ones; they are asked of it, accepted and
-forgotten on the agent's behalf, by the agent's id. A VERIFIED round,
+forgotten on the agent's behalf, by the agent's TWO VALUES, its id as
+the workspace writes it and the compile's namespace, which every
+function of cernanto/auth that takes an agent takes beside it. A VERIFIED round,
 the one that just ran or one reused from the record, has each of them
 accepted before it answers: the tests passed with it.
 A FAILING round that is neither waiting nor a platform fault asks for

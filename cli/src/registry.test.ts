@@ -26,21 +26,21 @@ test("the registry hosts are the plane's settings, the public registry's otherwi
   const endpoints = await registryEndpoints();
   assert.match(endpoints.gateUrl, /^https:\/\/[^/]+$/);
   assert.match(endpoints.indexUrl, /^https:\/\/[^/]+$/);
-  const unset = await registryEndpoints({ callAgent: () => Promise.resolve({ value: null }) });
+  const unset = await registryEndpoints({ configGet: () => Promise.resolve({ value: null }) });
   assert.deepEqual(unset, endpoints);
   const silent = await registryEndpoints({
-    callAgent: () => Promise.reject(new Error('no plane')),
+    configGet: () => Promise.reject(new Error('no plane')),
   });
   assert.deepEqual(silent, endpoints);
   // A plane that names the hosts steers the cli, a trailing slash
   // trimmed; the same setting steers the plane's own landing.
   const asked: unknown[] = [];
   const configured = await registryEndpoints({
-    callAgent: (agentId, fn, args) => {
-      asked.push([agentId, fn, args]);
+    configGet: (key) => {
+      asked.push(key);
       return Promise.resolve({
         value:
-          args === 'cernanto/controller/install/registry-gate'
+          key === 'cernanto/controller/install/registry-gate'
             ? 'http://127.0.0.1:7001/'
             : 'http://127.0.0.1:7002',
       });
@@ -51,8 +51,8 @@ test("the registry hosts are the plane's settings, the public registry's otherwi
     indexUrl: 'http://127.0.0.1:7002',
   });
   assert.deepEqual(asked, [
-    ['cernanto/config', 'getAt', 'cernanto/controller/install/registry-gate'],
-    ['cernanto/config', 'getAt', 'cernanto/controller/install/registry-index'],
+    'cernanto/controller/install/registry-gate',
+    'cernanto/controller/install/registry-index',
   ]);
   const url = authorizeUrlOf(
     'https://github.com/login/oauth/authorize',

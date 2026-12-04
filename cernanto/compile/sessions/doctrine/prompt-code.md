@@ -236,6 +236,23 @@ one keeps its name and fields, whatever the shape's rules would have
 you declare afresh, because consumers compile against it and the compile
 refuses any drift:
 
+## contract-above
+
+It is, as a rule, the contract the document {{target}} declares, beside
+whatever this agent exports of its own, which this workspace already
+carries, so it is not repeated here. Its exact text, which the compile
+holds this agent to, is the file {{file}} of this workspace: read it
+before you change an exported declaration, and where it differs from
+what the workspace's other files carry, it is the one to keep.
+
+## document-contract-in-workspace
+
+The document's contract is long and is not repeated here. Its
+operations are the functions src/index.ts already exports, each with
+its documentation, and its types lie in src/openapi/, in the module the
+code imports them from ('./openapi/{{name}}.types.js'). Open what the
+change needs of them.
+
 ## anchor-contract
 
 A previous version of this agent is deployed with the contract below,

@@ -870,6 +870,7 @@ test('watchedCompile closes the asks when the compile ends: the verdict is the l
   writeFileSync(join(root, 'ops', 'greeter.cern.md'), '# Greeter\n');
   const response: PlaneCompileResponse = {
     protocol: 0,
+    namespace: 'default',
     status: 'ok',
     issues: [],
     agents: [
@@ -1040,6 +1041,7 @@ test('a compile that ends while a login holds the terminal tells the login at on
   // above the prompt the moment it comes, and the login stays theirs.
   const answer = (verification: 'live' | 'waiting'): PlaneCompileResponse => ({
     protocol: 0,
+    namespace: 'default',
     status: 'ok',
     issues: [],
     agents: [
@@ -1156,6 +1158,7 @@ test('an interrupt after the compile ended says its verdict, never that the comp
             status: 'done',
             answer: {
               protocol: 0,
+              namespace: 'default',
               status: 'ok',
               issues: [],
               agents: [
@@ -1268,6 +1271,7 @@ test('watchedCompile drives the plane compile under the screen and closes with t
   writeFileSync(join(root, 'ops', 'greeter.cern.md'), '# Greeter\n');
   const response: PlaneCompileResponse = {
     protocol: 0,
+    namespace: 'default',
     status: 'ok',
     issues: [],
     agents: [
@@ -1534,6 +1538,7 @@ test("under noAsk another agent's ask, another compile's round and an old ask en
   const g = 'ops/greeter';
   const response: PlaneCompileResponse = {
     protocol: 0,
+    namespace: 'default',
     status: 'ok',
     issues: [],
     agents: [{ agentId: g, status: 'compiled', attempts: 1, triageCount: 0, costUsd: 0 }],

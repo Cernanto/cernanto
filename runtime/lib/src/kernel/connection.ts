@@ -16,7 +16,7 @@ import { declaredAnswerOf } from '../language/declared-answer.js';
 import { serviceNameOf } from '../language/naming.js';
 import { processFacts } from './facts.js';
 import { subjectToken } from './subjects.js';
-import { PLANE_FORMAT, PLANE_FORMAT_KEY } from './store.js';
+import { KERNEL_RECORD_PREFIXES, PLANE_FORMAT, PLANE_FORMAT_KEY } from './store.js';
 import type { Store, StoreName } from './store.js';
 import { openFilesStore } from './store/files/index.js';
 import { openDynamoStore } from './store/dynamodb/index.js';
@@ -277,17 +277,19 @@ export function openStore(): Promise<Store> {
   return planeStore();
 }
 
-/** Whether this process read the plane's format already: once per
- * process, at its first opening. */
-let formatChecked = false;
-
-/** The plane's shape, read once at the first opening: a plane that
- * names the shape this release reads is opened; one that names
+/** The shape of the plane a store holds, read at its opening: a plane
+ * that names the shape this release reads is opened; one that names
  * another, or one with records and no shape named, is not read, in
  * words that say how to start it afresh, since nothing of its calls is
- * carried over; a fresh plane is stamped with this release's shape. */
-async function assertPlaneFormat(handles: Store): Promise<void> {
-  if (formatChecked) return;
+ * carried over; a fresh plane is stamped with this release's shape.
+ * EVERY OPENING OF A PLANE'S STORE PASSES HERE BEFORE ANYTHING IS
+ * READ OR WRITTEN THROUGH IT: the store a process serves on, and the
+ * store of one ask that the launcher and `cernanto-agent` open for
+ * themselves, which is the first to write on a plane at a host's
+ * start. THE ANSWER IS OF THE STORE THAT WAS OPENED, AND IS KEPT FOR
+ * NO OTHER: one process may open the stores of two planes, and what
+ * one of them answered says nothing of the other. */
+export async function assertPlaneFormat(handles: Store): Promise<void> {
   const reset =
     'its calls cannot be carried over; run `cernanto dev reset` to start the plane afresh (on servers, stop every host and empty the store first)';
   const refuse = (found: unknown): never => {
@@ -306,20 +308,33 @@ async function assertPlaneFormat(handles: Store): Promise<void> {
         found = read.value;
       }
       if (found !== PLANE_FORMAT) refuse(found);
-      formatChecked = true;
       return;
     }
-    const standing = await handles.records.list('agents/');
-    if (standing.entries.length > 0) refuse('unnamed, an earlier release');
+    // A STORE IS FRESH WHEN IT HOLDS NONE OF THE KERNEL'S OWN RECORDS,
+    // whichever family: a start that was stopped before it served left a
+    // life and a copy's place and no agent yet. Another process may
+    // have stamped a fresh plane and written on it since the read
+    // above, so what stands is held against the shape once more before
+    // it is called an earlier release's.
+    let stands = false;
+    for (const prefix of KERNEL_RECORD_PREFIXES) {
+      if ((await handles.records.list(prefix)).entries.length > 0) {
+        stands = true;
+        break;
+      }
+    }
+    if (stands) {
+      if ((await handles.records.read(PLANE_FORMAT_KEY)).value === null) {
+        refuse('unnamed, an earlier release');
+      }
+      continue;
+    }
     const written = await handles.records.write(
       PLANE_FORMAT_KEY,
       JSON.stringify({ format: PLANE_FORMAT, since: Date.now() }),
       null,
     );
-    if (written.ok) {
-      formatChecked = true;
-      return;
-    }
+    if (written.ok) return;
     // Another process of a fresh plane stamped it first: read again.
   }
 }

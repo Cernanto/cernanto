@@ -246,9 +246,14 @@ leaves cleanly writes its entry `state: 'stopped'` with `ready` false;
 this agent reads the entry at its next sweep. AN ORDER is `{name, launch,
 release, copies, everyHost?, draining?, retiredAt?, ...}`, what the
 controller orders a version to run; an order with `retiredAt` is
-retired. THE VERSION NAME of an agent id and a port is the id lowered
-with every character outside lowercase letters, digits and dash replaced
-by a dash, then `-s<port>`.
+retired. THE VERSION NAME of an agent id and a port is the plane's one
+naming rule, the rule an order's own `name` was made by, so the name
+spelled here and the name an order carries are the same text for every
+id: the id lowered with every character outside lowercase letters,
+digits and dash replaced by a dash, then `-s<port>`; and where that is
+longer than 63 characters, the first 24 characters of that slug, a
+dash, the first 8 hex characters of the sha256 of the agent id as it
+is, and `-s<port>`.
 
 ## The heartbeat
 
@@ -358,8 +363,12 @@ launch of the copy before, and for this agent's own copy once the first
 beat over the first heartbeat landed (the first that carries the
 machine's facts), this agent tells the controller the copy is ready, a
 call of `cernanto/controller` by its id on its `copyReady` with the
-copy's agent id, its port, its number and this host, not awaited by the
-sweep, a failure said once.
+copy's agent by its two values, its id as its namespace writes it and
+that namespace, read off the whole id its record holds (an id that
+begins `cernanto/` is the platform's, in `cernanto`, as it is; any
+other is its namespace, a slash and its id; a text that is neither
+names no agent, and no word is said of it), its port, its number and
+this host, not awaited by the sweep, a failure said once.
 
 ## The defaults and the operator token, at the start of `serve`
 
@@ -544,8 +553,8 @@ process is gone; then it is held no more. A HELD COPY FOUND GONE that
 this agent was not stopping (a crash, a kill from outside) is held no
 more, and this agent tells the controller at once, a call of
 `cernanto/controller` by its id on its `copyExited` with the copy's
-agent id, its port, its number, this host and `why` `the process of the
-copy is gone`, not awaited by the sweep, a failure said (`the controller
+agent by its two values, as `copyReady` names it, its port, its number,
+this host and `why` `the process of the copy is gone`, not awaited by the sweep, a failure said (`the controller
 could not be told that <key> is gone: <why>`). THE FOLDERS LEAVE WITH
 THE VERSION: when a version's order is retired and no record of it
 names this host with a live process, its folder under

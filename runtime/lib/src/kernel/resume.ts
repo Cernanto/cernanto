@@ -26,6 +26,7 @@ import {
   entryOf,
   versionLogsPrefix,
   serviceLogsPrefix,
+  serviceOfLog,
   stateOf,
   unfinishedWork,
 } from './log.js';
@@ -60,7 +61,7 @@ export async function takeOverLog(
   if (held !== undefined) return held;
   const handles = await planeStore();
   const life = ownLifeId();
-  const standing = await handles.logsOf(life).read(log, 0);
+  const standing = await handles.logsOf(serviceOfLog(log), life).read(log, 0);
   const owner = standing.head?.owner;
   if (owner !== undefined && owner !== '' && owner !== unit.journal?.attempt) {
     const holder = await liveCopyByAttempt(destinationOfLog(log)?.service ?? unit.service, owner);
@@ -169,7 +170,7 @@ async function takeOverVersion(unit: ServedUnit, version: string, copy?: number)
           await (
             await planeStore()
           )
-            .logsOf(ownLifeId())
+            .logsOf(unit.service, ownLifeId())
             .list(versionLogsPrefix(unit.service, version))
         ).map((entry) => entry.log)
       : [`${unit.service}/${version}/${String(copy)}`];
@@ -196,7 +197,7 @@ export async function sweepDeadLogs(
   unit: Pick<ServedUnit, 'service' | 'journal' | 'taken'>,
 ): Promise<string[]> {
   const handles = await planeStore();
-  const logs = handles.logsOf(ownLifeId());
+  const logs = handles.logsOf(unit.service, ownLifeId());
   const retired: string[] = [];
   const own = unit.journal?.log;
   const now = Date.now();

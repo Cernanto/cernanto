@@ -193,7 +193,11 @@ answers removed is a change.
 THE HAND-ON, for a task's or a job's version of any agent but the
 controller itself (`cernanto/controller`), when the agents record holds a newer
 version of its agent under the same life: ask
-the agent, by its id, the runtime's function `#handOn` with
+the agent, BY ITS TWO VALUES, the language's call
+naming an agent by its id as its namespace writes it and, among the
+call's options, its `namespace` (for a whole id that begins
+`cernanto/`, the id itself and `cernanto`; for any other, the whole id
+without its first segment and the slash after it, and that segment), the runtime's function `#handOn` with
 `{version}`, the retired version's port in decimal, awaited forty
 seconds at most. The agent's newest version takes over the calls the
 retired version's copies held when they died and answers

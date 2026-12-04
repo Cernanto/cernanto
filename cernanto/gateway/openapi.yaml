@@ -7,7 +7,7 @@ info:
   license:
     name: Apache License, Version 2.0
     identifier: Apache-2.0
-  description: "The plane's public API, the one thing outside callers speak to; nothing else of the plane is ever exposed. The operations are the cli's verbs and the oauth landing, named as the cli names them. Answers are JSON unless an operation says otherwise; an error answers `{error: {kind, message}}` with a status by the kind: terminal and contract-violation 400, judgment-inconclusive 422, retryable and target-unavailable 503, an unexpected failure 500. A request no operation matches is answered 404 with exactly `the gateway has no route for <METHOD> <url>`, carrying no kind. Bodies arrive whole; a body over 256 MiB is refused 413."
+  description: "The plane's public API, the one thing outside callers speak to; nothing else of the plane is ever exposed. The operations are the cli's verbs and the oauth landing, named as the cli names them. Every agent stands in a namespace, and an operation that names or lists agents acts in the namespace its `namespace` parameter names, `default` when it carries none: an agent's id is written as its namespace writes it, in a request and in an answer, and an answer names an agent by two fields, its `namespace` and that id. The platform's own agents stand in the namespace `cernanto`, and their ids, which begin `cernanto/`, are written whole from every namespace. The plane itself keeps an agent under its whole id, `<namespace>/<that id>`, and a platform agent under its id as it is: its own records, its copies and a call's id name an agent so. A command an error's words carry (`cernanto deploy <agent>`, `cernanto call <agent> <function>`, `cernanto delete <agent>`, `cernanto contract <agent>`) names the request's namespace right after its verb, `-n <namespace>`, when that namespace is not `default` and the agent the command names is not a platform agent's, so that pasted it acts where the request did. Answers are JSON unless an operation says otherwise; an error answers `{error: {kind, message}}` with a status by the kind: terminal and contract-violation 400, judgment-inconclusive 422, retryable and target-unavailable 503, an unexpected failure 500. A request no operation matches is answered 404 with exactly `the gateway has no route for <METHOD> <url>`, carrying no kind. Bodies arrive whole; a body over 256 MiB is refused 413."
 servers:
   - url: http://127.0.0.1:7434
     description: The plane on this machine.
@@ -15,7 +15,9 @@ security:
   - operatorToken: []
 tags:
   - name: plane
-    description: "The plane: its status, its release, the configuration's coding assistant, the tokens, the release its hosts upgrade to, a host's drain."
+    description: "The plane: its status, its release, its namespaces, the configuration's coding assistant, the tokens, its hosts, the release they upgrade to, a host's drain."
+  - name: assistant
+    description: "The plane's coding assistant at the web UI: a turn of a conversation, and what it offers to choose."
   - name: agents
     description: "The deployed agents: the plane's agents, one agent, its calls, its program."
   - name: calls
@@ -103,6 +105,31 @@ paths:
           $ref: "#/components/responses/Unexpected"
         "503":
           $ref: "#/components/responses/Unavailable"
+  /v1/hosts:
+    get:
+      operationId: hosts
+      tags:
+        - plane
+      summary: "The plane's hosts, one per heartbeat that stands: each one's name, the one `drainHost` takes, whether it is live, its processors and its memory, the release it runs and its pressure."
+      responses:
+        "200":
+          description: "The hosts, ordered by name."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HostsResult"
+        "400":
+          description: "The hosts could not be read, in the words of what failed."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/Unexpected"
+        "503":
+          $ref: "#/components/responses/Unavailable"
   /v1/hosts/{host}/drain:
     post:
       operationId: drainHost
@@ -130,14 +157,92 @@ paths:
           $ref: "#/components/responses/Unexpected"
         "503":
           $ref: "#/components/responses/Unavailable"
+  /v1/namespaces:
+    get:
+      operationId: namespaces
+      tags:
+        - plane
+      summary: "The plane's namespaces: `default` and `cernanto`, which stand on every plane, and the ones a person made, each with the count of its agents."
+      responses:
+        "200":
+          description: "The namespaces, `default` first, the made names sorted, `cernanto` last."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NamespacesResult"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/Unexpected"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+    post:
+      operationId: namespaceCreate
+      tags:
+        - plane
+      summary: "Makes a namespace: its name is added to the plane's list, and nothing else is written."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NamespaceCreateBody"
+      responses:
+        "200":
+          description: "The namespace, made."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NamespaceCreated"
+        "400":
+          description: "A name that is no namespace's name, or one the plane has already: `{error: {kind: \"terminal\", message}}`, the controller's words."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/Unexpected"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /v1/namespaces/{name}:
+    delete:
+      operationId: namespaceDelete
+      tags:
+        - plane
+      summary: "Removes a namespace that holds nothing: its name is taken off the plane's list. It removes no agent, no setting and no login, and is refused while an agent stands under the name."
+      parameters:
+        - $ref: "#/components/parameters/namespaceName"
+      responses:
+        "200":
+          description: "The namespace, removed."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NamespaceRemoved"
+        "400":
+          description: "`default` or `cernanto`, a name the plane does not have, or a namespace under which an agent still stands or is still ending: `{error: {kind: \"terminal\", message}}`, the controller's words, which name what stands."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/Unexpected"
+        "503":
+          $ref: "#/components/responses/Unavailable"
   /v1/ls:
     get:
       operationId: ls
       tags:
         - agents
-      summary: "Every agent of the plane: status, resources, journal, calls in and out, the calls active now, ai usage and cost; focused on one agent, its functions."
+      summary: "Every agent of a namespace: status, resources, journal, calls in and out, the calls active now, ai usage and cost; focused on one agent, its functions."
       parameters:
         - $ref: "#/components/parameters/agentQ"
+        - $ref: "#/components/parameters/namespace"
+        - $ref: "#/components/parameters/allNamespaces"
       responses:
         "200":
           description: The lines; metrics says whether any line carries sampled figures.
@@ -156,7 +261,10 @@ paths:
       operationId: agents
       tags:
         - agents
-      summary: "The agents' entries as shipped, the plane's versions and its conditions."
+      summary: "A namespace's agents: their entries as shipped and their versions, with the plane's conditions."
+      parameters:
+        - $ref: "#/components/parameters/namespace"
+        - $ref: "#/components/parameters/allNamespaces"
       responses:
         "200":
           description: The entries.
@@ -178,6 +286,7 @@ paths:
       summary: "One agent: its entry as shipped and its contract."
       parameters:
         - $ref: "#/components/parameters/agentId"
+        - $ref: "#/components/parameters/namespace"
       responses:
         "200":
           description: The agent.
@@ -201,10 +310,12 @@ paths:
       operationId: agentDelete
       tags:
         - agents
-      summary: Undeploys one agent and its tester, and with a module the module started by itself; refused while deployed agents depend on it unless forced.
+      summary: "Undeploys one agent and its tester, and with a module the module started by itself; refused while deployed agents depend on it unless forced, and, for a request that names the life it saw the agent stand under, while the agent stands under another."
       parameters:
         - $ref: "#/components/parameters/agentId"
         - $ref: "#/components/parameters/force"
+        - $ref: "#/components/parameters/namespace"
+        - $ref: "#/components/parameters/life"
       responses:
         "200":
           description: "What the removal did, verbatim."
@@ -216,6 +327,12 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: "Exactly `no agent \"<agentId>\"`, carrying no kind."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "400":
+          description: "A request that names a `life` the agent does not stand under: nothing removed, `{error: {kind: \"terminal\", message}}`, the controller's words."
           content:
             application/json:
               schema:
@@ -236,10 +353,11 @@ paths:
       tags:
         - agents
       summary: "Calls one exported function of a deployed agent and waits for its answer, for as long as it works."
-      description: "The entry gate (an id nothing is deployed as: 404; a module's function is called inside an agent that links the module, the one the body's `in` names, else by itself, in the module's standalone agent, which this call starts when the module is not started by itself; an interface is served by its default implementor, the gate judging that id, or refused when it has none: 400), then one call under the body's idempotency key, waited for until it answers. A target-unavailable failure (a deploy still converging) repeats the call every 300 milliseconds for up to sixty seconds before answering 503. A module's function is taken by a copy that links the module's package as deployed and by no other: while the agent called is rolling onto that package, a copy that still links the one before refuses the call before anything of it runs, and the call is repeated the same way until a copy that links it takes it."
+      description: "A person's tool to debug, test and trace an agent, behind the cli's `call` and the web UI's Trace tab: what the plane offers the cli, the web UI or a script is an operation of its own in this document. The entry gate (an id nothing is deployed as: 404; a module's function is called inside an agent that links the module, the one the body's `in` names, else by itself, in the module's standalone agent, which this call starts when the module is not started by itself; an interface is served by its default implementor, the gate judging that id, or refused when it has none: 400), then one call under the body's idempotency key, waited for until it answers. A target-unavailable failure (a deploy still converging) repeats the call every 300 milliseconds for up to sixty seconds before answering 503. A module's function is taken by a copy that links the module's package as deployed and by no other: while the agent called is rolling onto that package, a copy that still links the one before refuses the call before anything of it runs, and the call is repeated the same way until a copy that links it takes it."
       parameters:
         - $ref: "#/components/parameters/agentId"
         - $ref: "#/components/parameters/functionName"
+        - $ref: "#/components/parameters/namespace"
       requestBody:
         required: false
         content:
@@ -293,7 +411,7 @@ paths:
       tags:
         - agents
       summary: "Calls one exported function of a deployed agent and answers as server-sent events, opened by a `: stream open` comment line with a `: ping` comment every fifteen seconds: the call's id once a copy took it, each record as the copy makes it, then its answer or its failure."
-      description: "The entry gate of `callAgent` first, answered in its statuses before the stream opens; then one call under the body's idempotency key, followed from its acceptance by the copy that took it and joined with what the store holds, so every record of the call is told once, in the order of its runs and their places, and the stream ends with the call's answer."
+      description: "As `callAgent`, a person's tool to debug, test and trace an agent. The entry gate of `callAgent` first, answered in its statuses before the stream opens; then one call under the body's idempotency key, followed from its acceptance by the copy that took it and joined with what the store holds, so every record of the call is told once, in the order of its runs and their places, and the stream ends with the call's answer."
       parameters:
         - $ref: "#/components/parameters/agentId"
         - $ref: "#/components/parameters/functionName"
@@ -301,6 +419,7 @@ paths:
         - $ref: "#/components/parameters/details"
         - $ref: "#/components/parameters/debug"
         - $ref: "#/components/parameters/zone"
+        - $ref: "#/components/parameters/namespace"
       requestBody:
         required: false
         content:
@@ -348,6 +467,7 @@ paths:
       description: "A worker's, a service's or a job's program runs again, and what its process held goes with it. A task keeps nothing between calls and has no program to start again. A module has none of its own either: a call of a module that names no `in` starts it by itself, and the delete of its standalone agent, `<the module's id>-standalone`, ends that."
       parameters:
         - $ref: "#/components/parameters/agentId"
+        - $ref: "#/components/parameters/namespace"
       responses:
         "202":
           description: The start is on the list; the plane births the version that runs it.
@@ -376,6 +496,7 @@ paths:
       description: "`on` stores each call with its details and the console's lines, `debug` the same with the agent's debug lines, `off` nothing; the call totals and the active calls are counted under every value. A module is `on` or `off`. The answer names the agents that start again for the change."
       parameters:
         - $ref: "#/components/parameters/agentId"
+        - $ref: "#/components/parameters/namespace"
       requestBody:
         required: true
         content:
@@ -415,6 +536,7 @@ paths:
         - $ref: "#/components/parameters/details"
         - $ref: "#/components/parameters/debug"
         - $ref: "#/components/parameters/zone"
+        - $ref: "#/components/parameters/namespace"
       responses:
         "200":
           description: The stream; it ends when the client goes.
@@ -434,9 +556,11 @@ paths:
       operationId: history
       tags:
         - agents
-      summary: "Which package ran when, newest first: every version on the plane, or one agent's."
+      summary: "Which package ran when, newest first: every version of a namespace's agents, or one agent's."
       parameters:
         - $ref: "#/components/parameters/agentQ"
+        - $ref: "#/components/parameters/namespace"
+        - $ref: "#/components/parameters/allNamespaces"
       responses:
         "200":
           description: "The entries, newest first."
@@ -455,10 +579,12 @@ paths:
       operationId: calls
       tags:
         - calls
-      summary: "Recent calls, newest first."
+      summary: "Recent calls of a namespace's agents, newest first, or one agent's."
       parameters:
         - $ref: "#/components/parameters/agentQ"
         - $ref: "#/components/parameters/limit"
+        - $ref: "#/components/parameters/namespace"
+        - $ref: "#/components/parameters/allNamespaces"
       responses:
         "200":
           description: The calls.
@@ -599,6 +725,8 @@ paths:
       tags:
         - deploy
       summary: "Lands a package the plane holds into the agents record as its own entry, with the packages it needs: the closure resolved through the registry, the admission, the entries shipped."
+      parameters:
+        - $ref: "#/components/parameters/namespace"
       requestBody:
         required: true
         content:
@@ -626,6 +754,8 @@ paths:
       tags:
         - deploy
       summary: "Compiles the targets the landing found not current: the workspace upload, the given contracts, the switches; the compile runs behind the API as a run of its own, nothing ships."
+      parameters:
+        - $ref: "#/components/parameters/namespace"
       requestBody:
         required: true
         content:
@@ -661,6 +791,8 @@ paths:
       tags:
         - deploy
       summary: "The whole road for the targets the landing handed over: the plane compiles, verifies when asked, ships the entries inside itself and the run answers when they converged."
+      parameters:
+        - $ref: "#/components/parameters/namespace"
       requestBody:
         required: true
         content:
@@ -820,6 +952,8 @@ paths:
       summary: "The agents' accounts and the asks they are parked on, by agent: what the auth list shows; an agent keeps its own alone."
       parameters:
         - $ref: "#/components/parameters/agentQ"
+        - $ref: "#/components/parameters/namespace"
+        - $ref: "#/components/parameters/allNamespaces"
       responses:
         "200":
           description: The accounts and the pending asks.
@@ -841,6 +975,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/agentRequiredQ"
         - $ref: "#/components/parameters/nameRequiredQ"
+        - $ref: "#/components/parameters/namespace"
       responses:
         "200":
           description: The account is forgotten.
@@ -868,6 +1003,7 @@ paths:
       summary: "Answers a pending fields ask: the operator's filled fields become the asking agent's account and every call parked on it resumes."
       parameters:
         - $ref: "#/components/parameters/askId"
+        - $ref: "#/components/parameters/namespace"
       requestBody:
         required: true
         content:
@@ -1062,6 +1198,89 @@ paths:
           $ref: "#/components/responses/Unexpected"
         "503":
           $ref: "#/components/responses/Unavailable"
+  /v1/assistant/ask:
+    post:
+      operationId: assistantAsk
+      tags:
+        - assistant
+      summary: "Runs one turn of a conversation with the plane's coding assistant at the web UI, and answers as server-sent events, as `callAgentStream` answers a call: opened by a `: stream open` comment line with a `: ping` comment every fifteen seconds, the call's id once a copy took the turn, each record as the copy makes it, the turn's lines among them, then its answer or its failure."
+      description: "The turn is one call, made and followed as `callAgentStream` makes and follows a call of a function, the body's fields its arguments by their names: the event `{accepted: {callId}}` with the id of the call's request once a copy took it, then an event `{record}` for each record of the call as the copy makes it, then `{result}` with the turn's answer, an AssistantAnswer, or `{error: {kind, message}}`, which ends the stream. What the coding assistant does in the turn is told in the records, as the lines of its console. A turn's own refusals end its stream so, in their words: an id that is not letters, digits, `-` and `_`, one to sixty-four of them; a file whose name is no plain file name; a namespace that is no namespace's name, or one the plane does not list. A turn already run is not run again, and answers that it was cut short. The call is stopped by `cancel` with the id `accepted` named, and read again by `call` and `callStream`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssistantAskBody"
+      responses:
+        "200":
+          description: "The stream; it ends with the turn's answer or its failure, or when the client goes."
+          content:
+            text/event-stream:
+              schema:
+                type: string
+                description: "Each data event is one AgentCallStreamEvent as JSON, its `result` an AssistantAnswer."
+        "400":
+          description: "A body the document's validator refuses, naming the field, before the operation runs."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/Unexpected"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /v1/assistant/commands:
+    get:
+      operationId: assistantCommands
+      tags:
+        - assistant
+      summary: "The commands the plane's coding assistant at the web UI offers, as it answers them, in the folder a turn of the namespace `default` works in."
+      responses:
+        "200":
+          description: "The commands."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AssistantCommandsResult"
+        "400":
+          description: "The coding assistant's refusal, in its words: the folder its turns work in is not there."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/Unexpected"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /v1/assistant/models:
+    get:
+      operationId: assistantModels
+      tags:
+        - assistant
+      summary: "What the plane's coding assistant at the web UI offers to choose for a turn, as it answers it, in the folder a turn of the namespace `default` works in: its models, each with the efforts it takes, and the efforts where no model is listed."
+      responses:
+        "200":
+          description: "The models and the efforts."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AssistantModelsResult"
+        "400":
+          description: "The coding assistant's refusal, in its words: the folder its turns work in is not there."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/Unexpected"
+        "503":
+          $ref: "#/components/responses/Unavailable"
   /v1/config/get:
     post:
       operationId: configGet
@@ -1069,6 +1288,8 @@ paths:
       tags:
         - plane
       summary: "Reads one setting as the operator, or an interface's default by its key; the configuration is secret, so no record keeps the key or the value."
+      parameters:
+        - $ref: "#/components/parameters/namespace"
       requestBody:
         required: true
         content:
@@ -1095,6 +1316,8 @@ paths:
       tags:
         - plane
       summary: "Writes one setting, plane-wide, as the operator; null removes it. The configuration is secret, so no record keeps the key or the value."
+      parameters:
+        - $ref: "#/components/parameters/namespace"
       requestBody:
         required: true
         content:
@@ -1125,9 +1348,11 @@ paths:
         - name: place
           in: query
           required: false
-          description: "An agent's id: that place's settings and default alone; without one, every place with its mapping."
+          description: "An agent's id, as the request's namespace writes it: that place's settings and default alone; without one, every place of the namespace with its mapping. An empty value is no place."
           schema:
             type: string
+        - $ref: "#/components/parameters/namespace"
+        - $ref: "#/components/parameters/allNamespaces"
       responses:
         "200":
           description: The mapping asked for, empty when nothing stands.
@@ -1177,6 +1402,18 @@ paths:
           in: header
           required: false
           description: "What the browser says the request is for. A request for a frame is refused, so no other site's page shows the UI inside itself."
+          schema:
+            type: string
+        - name: ns
+          in: query
+          required: false
+          description: "The namespace the page opens in, a word of the page's own address. The page reads it for itself: the document answered is the same for every namespace."
+          schema:
+            type: string
+        - name: all
+          in: query
+          required: false
+          description: "The page opens on every namespace of the plane at once, a word of the page's own address, which the page reads for itself."
           schema:
             type: string
       responses:
@@ -1271,7 +1508,38 @@ components:
       required: true
       schema:
         type: string
-      description: "The agent's id, url-encoded (its slashes as %2F)."
+      description: "The agent's id as its namespace writes it, url-encoded (its slashes as %2F); the request's `namespace` says which namespace. An id that begins `cernanto/` is a platform agent's, whatever namespace is named."
+    namespace:
+      name: namespace
+      in: query
+      schema:
+        type: string
+        default: default
+        minLength: 1
+        maxLength: 63
+        pattern: "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+      description: "The namespace the request acts in: one name, lowercase letters and digits, with single hyphens inside, 63 characters at most. `default` when absent. A request whose `namespace` is not such a name, the empty text and a text with a slash among them, is refused before its operation runs, 400: a name of several segments would name another namespace's agent. The plane's namespaces are the ones `namespaces` answers; `default` and `cernanto` stand on every plane. An operation that reads or changes the agents of a namespace, or their logins, refuses a namespace the plane does not list, 400, a terminal failure, `no namespace \"<namespace>\" on this plane: cernanto namespace create <namespace>`, a read as a write. A setting is kept under its agent's id whatever namespace the request names, a call of an agent in a namespace the plane does not list finds no agent, and a listing of its calls is empty."
+    allNamespaces:
+      name: allNamespaces
+      in: query
+      schema:
+        type: string
+        enum:
+          - "true"
+      description: "Answers for every namespace of the plane at once, `default` and `cernanto` among them, each item under its own `namespace`; `namespace` is not read. It names no one agent: beside an `agent` or a `place` that is not empty it is refused 400, a terminal failure, `every namespace at once names no agent: ask for \"<the agent or the place>\" with its namespace`, before anything is read. A request for every namespace at once names no namespace and is held to none."
+    life:
+      name: life
+      in: query
+      schema:
+        type: string
+      description: "The life the asker saw the agent stand under, as its entry carried it: the agent is removed only while it stands under that life, so a delete prepared a while ago never removes an agent deployed since."
+    namespaceName:
+      name: name
+      in: path
+      required: true
+      schema:
+        type: string
+      description: "A namespace's name."
     functionName:
       name: function
       in: path
@@ -1333,7 +1601,7 @@ components:
       required: true
       schema:
         type: string
-      description: The agent that owns the account.
+      description: "The agent that owns the account, its id as the request's namespace writes it."
     nameRequiredQ:
       name: name
       in: query
@@ -1353,7 +1621,7 @@ components:
       in: query
       schema:
         type: string
-      description: "One agent's id: keeps its lines, its calls or its history only."
+      description: "One agent's id, as the request's namespace writes it: keeps its lines, its calls or its history only. An empty value is no agent: the listing answers as it does with none."
     take:
       name: take
       in: query
@@ -1556,6 +1824,9 @@ components:
       description: What an agent removal did.
       type: object
       properties:
+        namespace:
+          type: string
+          description: "The namespace of the agent the delete named; `removed` and every consumer are written as it writes them."
         removed:
           type: string
           description: The agent that was removed, when one was.
@@ -1568,11 +1839,80 @@ components:
             type: string
           description: The agents whose uses name the agent.
       required:
+        - namespace
         - consumers
+    NamespaceLine:
+      description: One namespace of the plane.
+      type: object
+      properties:
+        name:
+          type: string
+          description: "The namespace's name."
+        agents:
+          type: number
+          description: How many agents stand in it.
+        fixed:
+          type: boolean
+          description: "True on `default` and `cernanto`, which stand on every plane and are never removed."
+      required:
+        - name
+        - agents
+    NamespacesResult:
+      description: "The plane's namespaces."
+      type: object
+      properties:
+        namespaces:
+          type: array
+          items:
+            $ref: "#/components/schemas/NamespaceLine"
+          description: "`default` first, then the names a person made, sorted, then `cernanto`."
+      required:
+        - namespaces
+    NamespaceCreateBody:
+      description: The namespace to make.
+      type: object
+      properties:
+        name:
+          type: string
+          description: "The namespace's name: lowercase letters and digits, with single hyphens inside, 63 characters at most."
+      required:
+        - name
+    NamespaceCreated:
+      description: A namespace made.
+      type: object
+      properties:
+        name:
+          type: string
+        created:
+          type: boolean
+      required:
+        - name
+        - created
+    NamespaceRemoved:
+      description: A namespace removed.
+      type: object
+      properties:
+        name:
+          type: string
+        removed:
+          type: boolean
+      required:
+        - name
+        - removed
     AgentEntry:
-      description: One agent's entry as shipped.
+      description: "One agent's entry as shipped, with the namespace it stands in and the life it stands under. Its id, and every agent's id it carries (its uses, the keys of its pins and of its composition, the interfaces it implements, its target), is written as its namespace writes it."
       allOf:
         - $ref: "#/components/schemas/ShipEntryWire"
+        - type: object
+          properties:
+            namespace:
+              type: string
+              description: "The namespace the agent stands in."
+            life:
+              type: string
+              description: "The life the agent stands under: one span of its deployment, from its first ship to its delete. A delete that names it removes the agent only while it stands under it."
+          required:
+            - namespace
     AgentsResult:
       description: "The plane's agents, versions and judgments."
       type: object
@@ -1600,9 +1940,12 @@ components:
       description: "An agent program's start."
       type: object
       properties:
+        namespace:
+          type: string
+          description: "The namespace the agent stands in."
         agentId:
           type: string
-          description: "The agent whose program starts."
+          description: "The agent whose program starts, as its namespace writes it."
         run:
           type: number
           description: "Which run of the program this start asks for: one more than the run before it."
@@ -1610,6 +1953,7 @@ components:
           type: string
           description: "Absent: the call is a new version's own, and its id exists once that version's process has booted."
       required:
+        - namespace
         - agentId
     AgentTracesRequest:
       description: "What an agent's traces are set to."
@@ -1623,6 +1967,9 @@ components:
       description: "A write of an agent's traces."
       type: object
       properties:
+        namespace:
+          type: string
+          description: "The namespace of the agent the write named; its `agentId` and every id of `starts` are written as it writes them."
         agentId:
           type: string
         traces:
@@ -1636,6 +1983,7 @@ components:
           items:
             $ref: "#/components/schemas/AgentStarting"
       required:
+        - namespace
         - agentId
         - traces
         - changed
@@ -1684,6 +2032,45 @@ components:
           type: string
       required:
         - host
+    HostsResult:
+      description: "The plane's hosts."
+      type: object
+      properties:
+        hosts:
+          type: array
+          items:
+            $ref: "#/components/schemas/HostSummary"
+          description: "One per heartbeat that stands, ordered by name."
+      required:
+        - hosts
+    HostSummary:
+      description: "One host of the plane, as its heartbeat says it."
+      type: object
+      properties:
+        name:
+          type: string
+          description: "The host's name, the one `drainHost` takes."
+        ready:
+          type: boolean
+          description: "Whether the host is live: its heartbeat stands, no word to its host job found it gone, and it does not drain."
+        cpuMillicores:
+          type: number
+          description: "Its processors, a thousand to each."
+        memoryMi:
+          type: number
+          description: "Its memory, in Mi."
+        release:
+          type: string
+          description: "The release its host job runs."
+        pressure:
+          type: number
+          description: "Its live memory over its total memory, zero to one, when it measures one."
+      required:
+        - name
+        - ready
+        - cpuMillicores
+        - memoryMi
+        - release
     BeginRecord:
       type: object
       properties:
@@ -2021,9 +2408,12 @@ components:
       description: "One logged-in account of an agent, never its value."
       type: object
       properties:
+        namespace:
+          type: string
+          description: "The namespace the agent stands in."
         agent:
           type: string
-          description: The agent that owns the account.
+          description: "The agent that owns the account, its id as its namespace writes it."
         name:
           type: string
           description: "The account's name: the one the agent's source gave it, else the provider's word."
@@ -2044,6 +2434,7 @@ components:
           type: string
           description: The operator who logged it in, when known.
       required:
+        - namespace
         - agent
         - name
         - provider
@@ -2062,9 +2453,12 @@ components:
             - oauth
             - display
           description: "How the account logs in: `fields` is what the operator pastes, `oauth` is an authorization the operator completes in the browser, `display` is something the operator reads and acts on."
+        namespace:
+          type: string
+          description: "The namespace of the agent that owns the account: an ask is of that namespace, whoever asked, and is answered from it."
         agent:
           type: string
-          description: The agent that owns the account.
+          description: "The agent that owns the account, its id as its namespace writes it."
         name:
           type: string
           description: The account's name.
@@ -2106,6 +2500,7 @@ components:
       required:
         - id
         - kind
+        - namespace
         - agent
         - name
         - provider
@@ -2207,9 +2602,12 @@ components:
       description: "One version of an agent: one package, port-addressed and immutable, and the calls still pinned to it."
       type: object
       properties:
+        namespace:
+          type: string
+          description: "The namespace the agent stands in."
         agentId:
           type: string
-          description: The agent it is a version of.
+          description: "The agent it is a version of, its id as its namespace writes it."
         version:
           type: number
           description: The version number.
@@ -2230,11 +2628,12 @@ components:
           type: object
           additionalProperties:
             type: string
-          description: The module agents composed into it, each to the digest of its package; absent when nothing is composed.
+          description: "The module agents composed into it, each id as the version's namespace writes it, to the digest of its package; absent when nothing is composed."
         createdAt:
           type: string
           description: When it was planned.
       required:
+        - namespace
         - agentId
         - version
         - port
@@ -2350,14 +2749,14 @@ components:
       properties:
         key:
           type: string
-          description: "The key of the setting: an agent's id, a slash and the setting's name (cernanto/trace/retention-minutes); an interface's default is <the interface id>/default (cernanto/decision/default)."
+          description: "The key of the setting: an agent's id as the request's namespace writes it, a slash and the setting's name (cernanto/trace/retention-minutes); an interface's default is <the interface id>/default (cernanto/decision/default)."
       required:
         - key
     ConfigGetResult:
       type: object
       properties:
         value:
-          description: "The value: the place's setting, null when it holds none under the name."
+          description: "The value: the place's setting, null when it holds none under the name. An interface's default, an implementor's id, is written as the key's namespace writes it."
       required:
         - value
     ConfigSetBody:
@@ -2365,9 +2764,9 @@ components:
       properties:
         key:
           type: string
-          description: "The key to write, <agent id>/<name>."
+          description: "The key to write, <agent id>/<name>, the agent's id as the request's namespace writes it."
         value:
-          description: "The value, any JSON; null or absent removes the entry."
+          description: "The value, any JSON; null or absent removes the entry. An interface's default names its implementor as the key's namespace writes it."
       required:
         - key
     ConfigSetResult:
@@ -2384,7 +2783,7 @@ components:
         configuration:
           type: object
           additionalProperties: true
-          description: "One place's mapping from names to values, or every place's mapping."
+          description: "One place's mapping from names to values; or, with no place, the mapping of every place of the request's namespace, each place written as that namespace writes it; or, asked for every namespace at once, a mapping from each namespace's name to that namespace's mapping of its places."
       required:
         - configuration
     AssistantViewResult:
@@ -2398,6 +2797,177 @@ components:
           description: The coding assistant, or null when none is connected.
       required:
         - assistant
+    AssistantAskBody:
+      description: "One turn of a conversation with the plane's coding assistant at the web UI."
+      type: object
+      properties:
+        message:
+          type: string
+          description: "What the person wrote; a message beginning with `/` is a command of the coding assistant's own and goes as it is."
+        conversation:
+          type: string
+          description: "An id the caller made for the conversation: letters, digits, `-` and `_`, one to sixty-four of them. A conversation is one session of the coding assistant, continued turn by turn."
+        turn:
+          type: string
+          description: "An id the caller made for this turn, made as the conversation's."
+        about:
+          $ref: "#/components/schemas/AssistantAbout"
+        files:
+          type: array
+          items:
+            $ref: "#/components/schemas/AssistantFile"
+          description: "Files handed with the message."
+        settings:
+          $ref: "#/components/schemas/AssistantTurnSettings"
+      required:
+        - message
+        - conversation
+        - turn
+    AssistantAbout:
+      description: "What the person's screen shows, which the turn is about."
+      type: object
+      properties:
+        namespace:
+          type: string
+          description: "The namespace the screen shows; `default` when absent. The turn works in that namespace's own folder, and its commands carry it."
+        agent:
+          type: string
+          description: "An agent's id, as that namespace writes it."
+        tab:
+          type: string
+          description: "The tab of that agent on screen."
+        call:
+          type: string
+          description: "A call's id."
+        selected:
+          type: string
+          description: "A text selected in a source."
+    AssistantFile:
+      description: "A file handed with a message."
+      type: object
+      properties:
+        name:
+          type: string
+          description: "A plain file name: no separator of a path, no `..`, one to two hundred characters."
+        text:
+          type: string
+          description: "The file's text."
+      required:
+        - name
+        - text
+    AssistantTurnSettings:
+      description: "The settings of a turn, each handed on to the coding assistant as it is when named."
+      type: object
+      properties:
+        model:
+          type: string
+          description: "The model to run the turn: a `value` of `assistantModels`."
+        effort:
+          type: string
+          description: "The reasoning effort."
+        mode:
+          type: string
+          enum:
+            - auto
+            - bypass
+          description: "How a step is let through."
+    AssistantAnswer:
+      description: "What a turn answers: the `result` of the last event of `assistantAsk`."
+      type: object
+      properties:
+        text:
+          type: string
+          description: "The coding assistant's last words."
+        status:
+          type: string
+          enum:
+            - completed
+            - failed
+          description: "How the coding assistant's turn ended."
+        mode:
+          type: string
+          description: "The mode the turn ran in; empty for a turn that was not run."
+        model:
+          type: string
+          description: "The model that served the turn, when the coding assistant reports one."
+        began:
+          type: boolean
+          description: "True when this turn began the coding assistant's session; false when it went on with one."
+      required:
+        - text
+        - status
+        - mode
+        - began
+    AssistantCommandsResult:
+      description: "The commands the plane's coding assistant at the web UI offers."
+      type: object
+      properties:
+        commands:
+          type: array
+          items:
+            $ref: "#/components/schemas/AssistantCommand"
+      required:
+        - commands
+    AssistantCommand:
+      description: "One command the coding assistant offers."
+      type: object
+      properties:
+        name:
+          type: string
+          description: "The command's name, without a leading slash."
+        description:
+          type: string
+          description: "What the command does."
+        argumentHint:
+          type: string
+          description: "What the command takes after its name; absent when nothing."
+      required:
+        - name
+        - description
+    AssistantModelsResult:
+      description: "What may be chosen for a turn."
+      type: object
+      properties:
+        models:
+          type: array
+          items:
+            $ref: "#/components/schemas/AssistantModel"
+          description: "The models listed, the default first."
+        efforts:
+          type: array
+          items:
+            type: string
+          description: "The efforts a turn takes where no model is listed."
+      required:
+        - models
+        - efforts
+    AssistantModel:
+      description: "One model that may be chosen for a turn."
+      type: object
+      properties:
+        value:
+          type: string
+          description: "The word a turn's `model` takes."
+        name:
+          type: string
+          description: "The name the coding assistant shows."
+        description:
+          type: string
+          description: "What the model is."
+        efforts:
+          type: array
+          items:
+            type: string
+          description: "The efforts the model takes, least first."
+        auto:
+          type: boolean
+          description: "True when a turn on this model has the check of the mode `auto`."
+      required:
+        - value
+        - name
+        - description
+        - efforts
+        - auto
     Healthz:
       type: object
       properties:
@@ -2413,8 +2983,12 @@ components:
         at:
           type: string
           description: When the version was planned.
+        namespace:
+          type: string
+          description: "The namespace the agent stands in."
         agentId:
           type: string
+          description: "The agent, its id as its namespace writes it."
         version:
           type: number
         digest:
@@ -2431,6 +3005,7 @@ components:
             - draining
       required:
         - at
+        - namespace
         - agentId
         - version
         - digest
@@ -2457,7 +3032,7 @@ components:
           description: "Names the call when given: requests under one key are one call while it runs and until its answer is delivered."
         in:
           type: string
-          description: "For a module's function: the agent to run it inside, one of the agents that link the module. The call is that agent's own, with the module's memory in the copy that takes it. Absent, the call runs the module by itself, in its standalone agent, which the call starts when the module is not started by itself."
+          description: "For a module's function: the agent to run it inside, its id as the request's namespace writes it, one of the agents that link the module. The call is that agent's own, with the module's memory in the copy that takes it. Absent, the call runs the module by itself, in its standalone agent, which the call starts when the module is not started by itself."
         contractHash:
           type: string
           description: "The contract the arguments were read against: the sha256 hex of its text, as `describe` answered it. Given, the call is refused when the agent's contract is of any other text now, and, for an interface, when the implementor it is called through implements it under another contract, so arguments shaped for one contract never reach another. Absent, the call is made as it is."
@@ -2471,7 +3046,7 @@ components:
           description: "The id of the call's request, under which its records are kept: the call's handle with the request's own part after one more colon."
         started:
           type: string
-          description: "The module's standalone agent, when this call started the module by itself; absent from every other answer."
+          description: "The module's standalone agent, its id as the request's namespace writes it, when this call started the module by itself; absent from every other answer."
       required:
         - result
         - callId
@@ -2487,7 +3062,7 @@ components:
               description: "The id of the call's request, under which its records are kept: the call's handle with the request's own part after one more colon."
             started:
               type: string
-              description: "The module's standalone agent, when this call started the module by itself; absent otherwise."
+              description: "The module's standalone agent, its id as the request's namespace writes it, when this call started the module by itself; absent otherwise."
           required:
             - callId
         record:
@@ -2522,6 +3097,9 @@ components:
       description: One package the landing landed.
       type: object
       properties:
+        namespace:
+          type: string
+          description: "The namespace the package landed in: the landing's, or `cernanto` for a platform agent's package; its `agentId` and `neededBy` are written as it writes them."
         agentId:
           type: string
         version:
@@ -2531,6 +3109,7 @@ components:
         neededBy:
           type: string
       required:
+        - namespace
         - agentId
         - version
         - digest
@@ -2709,6 +3288,9 @@ components:
       properties:
         protocol:
           type: number
+        namespace:
+          type: string
+          description: "The namespace the compile was for; the ids of its report are the workspace's."
         status:
           type: string
           enum:
@@ -2731,6 +3313,7 @@ components:
           $ref: "#/components/schemas/Shipped"
       required:
         - protocol
+        - namespace
         - status
         - issues
         - agents
@@ -2921,10 +3504,14 @@ components:
       required:
         - calls
     CallSummary:
+      description: "One call, its agent named by two fields, its `namespace` and its `agentId` as that namespace writes it, and its caller's id written for the same namespace, in a listing of calls and among the calls beneath a call alike. The records of one call's answer are lines to read, each agent's id in them written as the namespace of the call asked for writes it (an agent of another namespace by its whole id), so a record names a call beneath by its two fields written for that namespace."
       type: object
       properties:
         callId:
           type: string
+        namespace:
+          type: string
+          description: "The namespace of the agent the call is of."
         agentId:
           type: string
         function:
@@ -2948,6 +3535,7 @@ components:
           type: string
       required:
         - callId
+        - namespace
         - agentId
         - function
         - at
@@ -3135,6 +3723,7 @@ components:
           type: string
         notices:
           type: array
+          description: "What the listing could not read, in words. A notice that names an agent stands in the answer where that agent's line does, and names the agent as the line does: by its id as its namespace writes it when one namespace is listed, and by `<namespace>/<that id>` (a platform agent's by its id alone) when every namespace is listed at once, so two agents of one id are told apart."
           items:
             type: string
         callsComplete:
@@ -3150,8 +3739,12 @@ components:
     LsLine:
       type: object
       properties:
+        namespace:
+          type: string
+          description: "The namespace the agent stands in."
         agentId:
           type: string
+          description: "The agent's id as its namespace writes it."
         type:
           type: string
           enum:
@@ -3215,6 +3808,7 @@ components:
         traces:
           $ref: "#/components/schemas/Traces"
       required:
+        - namespace
         - agentId
         - type
         - status

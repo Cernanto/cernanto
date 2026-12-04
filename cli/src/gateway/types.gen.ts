@@ -51,6 +51,10 @@ export type AgentDeleteConflict = {
  */
 export type AgentDeleteResult = {
     /**
+     * The namespace of the agent the delete named; `removed` and every consumer are written as it writes them.
+     */
+    namespace: string;
+    /**
      * The agent that was removed, when one was.
      */
     removed?: string;
@@ -65,9 +69,72 @@ export type AgentDeleteResult = {
 };
 
 /**
- * One agent's entry as shipped.
+ * One namespace of the plane.
  */
-export type AgentEntry = ShipEntryWire;
+export type NamespaceLine = {
+    /**
+     * The namespace's name.
+     */
+    name: string;
+    /**
+     * How many agents stand in it.
+     */
+    agents: number;
+    /**
+     * True on `default` and `cernanto`, which stand on every plane and are never removed.
+     */
+    fixed?: boolean;
+};
+
+/**
+ * The plane's namespaces.
+ */
+export type NamespacesResult = {
+    /**
+     * `default` first, then the names a person made, sorted, then `cernanto`.
+     */
+    namespaces: Array<NamespaceLine>;
+};
+
+/**
+ * The namespace to make.
+ */
+export type NamespaceCreateBody = {
+    /**
+     * The namespace's name: lowercase letters and digits, with single hyphens inside, 63 characters at most.
+     */
+    name: string;
+};
+
+/**
+ * A namespace made.
+ */
+export type NamespaceCreated = {
+    name: string;
+    created: boolean;
+};
+
+/**
+ * A namespace removed.
+ */
+export type NamespaceRemoved = {
+    name: string;
+    removed: boolean;
+};
+
+/**
+ * One agent's entry as shipped, with the namespace it stands in and the life it stands under. Its id, and every agent's id it carries (its uses, the keys of its pins and of its composition, the interfaces it implements, its target), is written as its namespace writes it.
+ */
+export type AgentEntry = ShipEntryWire & {
+    /**
+     * The namespace the agent stands in.
+     */
+    namespace: string;
+    /**
+     * The life the agent stands under: one span of its deployment, from its first ship to its delete. A delete that names it removes the agent only while it stands under it.
+     */
+    life?: string;
+};
 
 /**
  * The plane's agents, versions and judgments.
@@ -92,7 +159,11 @@ export type AgentsResult = {
  */
 export type AgentStartResult = {
     /**
-     * The agent whose program starts.
+     * The namespace the agent stands in.
+     */
+    namespace: string;
+    /**
+     * The agent whose program starts, as its namespace writes it.
      */
     agentId: string;
     /**
@@ -116,6 +187,10 @@ export type AgentTracesRequest = {
  * A write of an agent's traces.
  */
 export type AgentTracesResult = {
+    /**
+     * The namespace of the agent the write named; its `agentId` and every id of `starts` are written as it writes them.
+     */
+    namespace: string;
     agentId: string;
     traces: Traces;
     /**
@@ -166,6 +241,46 @@ export type UpgradeResult = {
  */
 export type DrainHostResult = {
     host: string;
+};
+
+/**
+ * The plane's hosts.
+ */
+export type HostsResult = {
+    /**
+     * One per heartbeat that stands, ordered by name.
+     */
+    hosts: Array<HostSummary>;
+};
+
+/**
+ * One host of the plane, as its heartbeat says it.
+ */
+export type HostSummary = {
+    /**
+     * The host's name, the one `drainHost` takes.
+     */
+    name: string;
+    /**
+     * Whether the host is live: its heartbeat stands, no word to its host job found it gone, and it does not drain.
+     */
+    ready: boolean;
+    /**
+     * Its processors, a thousand to each.
+     */
+    cpuMillicores: number;
+    /**
+     * Its memory, in Mi.
+     */
+    memoryMi: number;
+    /**
+     * The release its host job runs.
+     */
+    release: string;
+    /**
+     * Its live memory over its total memory, zero to one, when it measures one.
+     */
+    pressure?: number;
 };
 
 export type BeginRecord = {
@@ -350,7 +465,11 @@ export type AuthListResult = {
  */
 export type AgentAccount = {
     /**
-     * The agent that owns the account.
+     * The namespace the agent stands in.
+     */
+    namespace: string;
+    /**
+     * The agent that owns the account, its id as its namespace writes it.
      */
     agent: string;
     /**
@@ -386,7 +505,11 @@ export type AgentAsk = {
      */
     kind: 'fields' | 'oauth' | 'display';
     /**
-     * The agent that owns the account.
+     * The namespace of the agent that owns the account: an ask is of that namespace, whoever asked, and is answered from it.
+     */
+    namespace: string;
+    /**
+     * The agent that owns the account, its id as its namespace writes it.
      */
     agent: string;
     /**
@@ -501,7 +624,11 @@ export type ErrorResponse = {
  */
 export type VersionSummary = {
     /**
-     * The agent it is a version of.
+     * The namespace the agent stands in.
+     */
+    namespace: string;
+    /**
+     * The agent it is a version of, its id as its namespace writes it.
      */
     agentId: string;
     /**
@@ -521,7 +648,7 @@ export type VersionSummary = {
      */
     status: 'pending' | 'active' | 'draining';
     /**
-     * The module agents composed into it, each to the digest of its package; absent when nothing is composed.
+     * The module agents composed into it, each id as the version's namespace writes it, to the digest of its package; absent when nothing is composed.
      */
     composition?: {
         [key: string]: string;
@@ -615,25 +742,25 @@ export type AssistantView = {
 
 export type ConfigGetBody = {
     /**
-     * The key of the setting: an agent's id, a slash and the setting's name (cernanto/trace/retention-minutes); an interface's default is <the interface id>/default (cernanto/decision/default).
+     * The key of the setting: an agent's id as the request's namespace writes it, a slash and the setting's name (cernanto/trace/retention-minutes); an interface's default is <the interface id>/default (cernanto/decision/default).
      */
     key: string;
 };
 
 export type ConfigGetResult = {
     /**
-     * The value: the place's setting, null when it holds none under the name.
+     * The value: the place's setting, null when it holds none under the name. An interface's default, an implementor's id, is written as the key's namespace writes it.
      */
     value: unknown;
 };
 
 export type ConfigSetBody = {
     /**
-     * The key to write, <agent id>/<name>.
+     * The key to write, <agent id>/<name>, the agent's id as the request's namespace writes it.
      */
     key: string;
     /**
-     * The value, any JSON; null or absent removes the entry.
+     * The value, any JSON; null or absent removes the entry. An interface's default names its implementor as the key's namespace writes it.
      */
     value?: unknown;
 };
@@ -647,7 +774,7 @@ export type ConfigSetResult = {
 
 export type ConfigListResult = {
     /**
-     * One place's mapping from names to values, or every place's mapping.
+     * One place's mapping from names to values; or, with no place, the mapping of every place of the request's namespace, each place written as that namespace writes it; or, asked for every namespace at once, a mapping from each namespace's name to that namespace's mapping of its places.
      */
     configuration: {
         [key: string]: unknown;
@@ -664,6 +791,179 @@ export type AssistantViewResult = {
     assistant: null | AssistantView;
 };
 
+/**
+ * One turn of a conversation with the plane's coding assistant at the web UI.
+ */
+export type AssistantAskBody = {
+    /**
+     * What the person wrote; a message beginning with `/` is a command of the coding assistant's own and goes as it is.
+     */
+    message: string;
+    /**
+     * An id the caller made for the conversation: letters, digits, `-` and `_`, one to sixty-four of them. A conversation is one session of the coding assistant, continued turn by turn.
+     */
+    conversation: string;
+    /**
+     * An id the caller made for this turn, made as the conversation's.
+     */
+    turn: string;
+    about?: AssistantAbout;
+    /**
+     * Files handed with the message.
+     */
+    files?: Array<AssistantFile>;
+    settings?: AssistantTurnSettings;
+};
+
+/**
+ * What the person's screen shows, which the turn is about.
+ */
+export type AssistantAbout = {
+    /**
+     * The namespace the screen shows; `default` when absent. The turn works in that namespace's own folder, and its commands carry it.
+     */
+    namespace?: string;
+    /**
+     * An agent's id, as that namespace writes it.
+     */
+    agent?: string;
+    /**
+     * The tab of that agent on screen.
+     */
+    tab?: string;
+    /**
+     * A call's id.
+     */
+    call?: string;
+    /**
+     * A text selected in a source.
+     */
+    selected?: string;
+};
+
+/**
+ * A file handed with a message.
+ */
+export type AssistantFile = {
+    /**
+     * A plain file name: no separator of a path, no `..`, one to two hundred characters.
+     */
+    name: string;
+    /**
+     * The file's text.
+     */
+    text: string;
+};
+
+/**
+ * The settings of a turn, each handed on to the coding assistant as it is when named.
+ */
+export type AssistantTurnSettings = {
+    /**
+     * The model to run the turn: a `value` of `assistantModels`.
+     */
+    model?: string;
+    /**
+     * The reasoning effort.
+     */
+    effort?: string;
+    /**
+     * How a step is let through.
+     */
+    mode?: 'auto' | 'bypass';
+};
+
+/**
+ * What a turn answers: the `result` of the last event of `assistantAsk`.
+ */
+export type AssistantAnswer = {
+    /**
+     * The coding assistant's last words.
+     */
+    text: string;
+    /**
+     * How the coding assistant's turn ended.
+     */
+    status: 'completed' | 'failed';
+    /**
+     * The mode the turn ran in; empty for a turn that was not run.
+     */
+    mode: string;
+    /**
+     * The model that served the turn, when the coding assistant reports one.
+     */
+    model?: string;
+    /**
+     * True when this turn began the coding assistant's session; false when it went on with one.
+     */
+    began: boolean;
+};
+
+/**
+ * The commands the plane's coding assistant at the web UI offers.
+ */
+export type AssistantCommandsResult = {
+    commands: Array<AssistantCommand>;
+};
+
+/**
+ * One command the coding assistant offers.
+ */
+export type AssistantCommand = {
+    /**
+     * The command's name, without a leading slash.
+     */
+    name: string;
+    /**
+     * What the command does.
+     */
+    description: string;
+    /**
+     * What the command takes after its name; absent when nothing.
+     */
+    argumentHint?: string;
+};
+
+/**
+ * What may be chosen for a turn.
+ */
+export type AssistantModelsResult = {
+    /**
+     * The models listed, the default first.
+     */
+    models: Array<AssistantModel>;
+    /**
+     * The efforts a turn takes where no model is listed.
+     */
+    efforts: Array<string>;
+};
+
+/**
+ * One model that may be chosen for a turn.
+ */
+export type AssistantModel = {
+    /**
+     * The word a turn's `model` takes.
+     */
+    value: string;
+    /**
+     * The name the coding assistant shows.
+     */
+    name: string;
+    /**
+     * What the model is.
+     */
+    description: string;
+    /**
+     * The efforts the model takes, least first.
+     */
+    efforts: Array<string>;
+    /**
+     * True when a turn on this model has the check of the mode `auto`.
+     */
+    auto: boolean;
+};
+
 export type Healthz = {
     ok: true;
 };
@@ -676,6 +976,13 @@ export type HistoryEntry = {
      * When the version was planned.
      */
     at: string;
+    /**
+     * The namespace the agent stands in.
+     */
+    namespace: string;
+    /**
+     * The agent, its id as its namespace writes it.
+     */
     agentId: string;
     version: number;
     /**
@@ -712,7 +1019,7 @@ export type AgentCallRequest = {
      */
     idempotencyKey?: string;
     /**
-     * For a module's function: the agent to run it inside, one of the agents that link the module. The call is that agent's own, with the module's memory in the copy that takes it. Absent, the call runs the module by itself, in its standalone agent, which the call starts when the module is not started by itself.
+     * For a module's function: the agent to run it inside, its id as the request's namespace writes it, one of the agents that link the module. The call is that agent's own, with the module's memory in the copy that takes it. Absent, the call runs the module by itself, in its standalone agent, which the call starts when the module is not started by itself.
      */
     in?: string;
     /**
@@ -731,7 +1038,7 @@ export type AgentCallResponse = {
      */
     callId: string;
     /**
-     * The module's standalone agent, when this call started the module by itself; absent from every other answer.
+     * The module's standalone agent, its id as the request's namespace writes it, when this call started the module by itself; absent from every other answer.
      */
     started?: string;
 };
@@ -746,7 +1053,7 @@ export type AgentCallStreamEvent = {
          */
         callId: string;
         /**
-         * The module's standalone agent, when this call started the module by itself; absent otherwise.
+         * The module's standalone agent, its id as the request's namespace writes it, when this call started the module by itself; absent otherwise.
          */
         started?: string;
     };
@@ -785,6 +1092,10 @@ export type LandRequest = {
  * One package the landing landed.
  */
 export type LandedPackage = {
+    /**
+     * The namespace the package landed in: the landing's, or `cernanto` for a platform agent's package; its `agentId` and `neededBy` are written as it writes them.
+     */
+    namespace: string;
     agentId: string;
     version: string;
     digest: string;
@@ -915,6 +1226,10 @@ export type CompileRequest = {
  */
 export type PlaneCompileResponse = {
     protocol: number;
+    /**
+     * The namespace the compile was for; the ids of its report are the workspace's.
+     */
+    namespace: string;
     status: 'ok' | 'source-gate-failure' | 'compile-failure';
     issues: Array<CompileIssue>;
     agents: Array<CompileAgentReport>;
@@ -1032,8 +1347,15 @@ export type CallsResponse = {
     calls: Array<CallSummary>;
 };
 
+/**
+ * One call, its agent named by two fields, its `namespace` and its `agentId` as that namespace writes it, and its caller's id written for the same namespace, in a listing of calls and among the calls beneath a call alike. The records of one call's answer are lines to read, each agent's id in them written as the namespace of the call asked for writes it (an agent of another namespace by its whole id), so a record names a call beneath by its two fields written for that namespace.
+ */
 export type CallSummary = {
     callId: string;
+    /**
+     * The namespace of the agent the call is of.
+     */
+    namespace: string;
     agentId: string;
     function: string;
     /**
@@ -1185,6 +1507,9 @@ export type LsResult = {
     metrics: boolean;
     sampledAt: string;
     usageSince: string;
+    /**
+     * What the listing could not read, in words. A notice that names an agent stands in the answer where that agent's line does, and names the agent as the line does: by its id as its namespace writes it when one namespace is listed, and by `<namespace>/<that id>` (a platform agent's by its id alone) when every namespace is listed at once, so two agents of one id are told apart.
+     */
     notices: Array<string>;
     /**
      * Every unfinished call had caller metadata available at this sample.
@@ -1193,6 +1518,13 @@ export type LsResult = {
 };
 
 export type LsLine = {
+    /**
+     * The namespace the agent stands in.
+     */
+    namespace: string;
+    /**
+     * The agent's id as its namespace writes it.
+     */
     agentId: string;
     type: 'task' | 'job' | 'service' | 'worker' | 'module' | 'interface';
     status: string;
@@ -1264,9 +1596,29 @@ export type TraceRecord = FunctionRecord | AgentCallRecord | StepRecord | SleepR
 export type UiFile = string;
 
 /**
- * The agent's id, url-encoded (its slashes as %2F).
+ * The agent's id as its namespace writes it, url-encoded (its slashes as %2F); the request's `namespace` says which namespace. An id that begins `cernanto/` is a platform agent's, whatever namespace is named.
  */
 export type AgentId = string;
+
+/**
+ * The namespace the request acts in: one name, lowercase letters and digits, with single hyphens inside, 63 characters at most. `default` when absent. A request whose `namespace` is not such a name, the empty text and a text with a slash among them, is refused before its operation runs, 400: a name of several segments would name another namespace's agent. The plane's namespaces are the ones `namespaces` answers; `default` and `cernanto` stand on every plane. An operation that reads or changes the agents of a namespace, or their logins, refuses a namespace the plane does not list, 400, a terminal failure, `no namespace "<namespace>" on this plane: cernanto namespace create <namespace>`, a read as a write. A setting is kept under its agent's id whatever namespace the request names, a call of an agent in a namespace the plane does not list finds no agent, and a listing of its calls is empty.
+ */
+export type Namespace = string;
+
+/**
+ * Answers for every namespace of the plane at once, `default` and `cernanto` among them, each item under its own `namespace`; `namespace` is not read. It names no one agent: beside an `agent` or a `place` that is not empty it is refused 400, a terminal failure, `every namespace at once names no agent: ask for "<the agent or the place>" with its namespace`, before anything is read. A request for every namespace at once names no namespace and is held to none.
+ */
+export type AllNamespaces = 'true';
+
+/**
+ * The life the asker saw the agent stand under, as its entry carried it: the agent is removed only while it stands under that life, so a delete prepared a while ago never removes an agent deployed since.
+ */
+export type Life = string;
+
+/**
+ * A namespace's name.
+ */
+export type NamespaceName = string;
 
 /**
  * The exported function to call.
@@ -1303,7 +1655,7 @@ export type Force = 'true';
 export type Limit = number;
 
 /**
- * The agent that owns the account.
+ * The agent that owns the account, its id as the request's namespace writes it.
  */
 export type AgentRequiredQ = string;
 
@@ -1318,7 +1670,7 @@ export type NameRequiredQ = string;
 export type AskId = string;
 
 /**
- * One agent's id: keeps its lines, its calls or its history only.
+ * One agent's id, as the request's namespace writes it: keeps its lines, its calls or its history only. An empty value is no agent: the listing answers as it does with none.
  */
 export type AgentQ = string;
 
@@ -1480,6 +1832,43 @@ export type UpgradeResponses = {
 
 export type UpgradeResponse = UpgradeResponses[keyof UpgradeResponses];
 
+export type HostsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/v1/hosts';
+};
+
+export type HostsErrors = {
+    /**
+     * The hosts could not be read, in the words of what failed.
+     */
+    400: ErrorResponse;
+    /**
+     * No admitted bearer: exactly `unauthorized: the API needs the bearer`, or `unauthorized: the operator token "<name>" was revoked`.
+     */
+    401: ErrorResponse;
+    /**
+     * A route that failed unexpectedly, the same shape.
+     */
+    500: ErrorResponse;
+    /**
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
+     */
+    503: ErrorResponse;
+};
+
+export type HostsError = HostsErrors[keyof HostsErrors];
+
+export type HostsResponses = {
+    /**
+     * The hosts, ordered by name.
+     */
+    200: HostsResult;
+};
+
+export type HostsResponse = HostsResponses[keyof HostsResponses];
+
 export type DrainHostData = {
     body?: never;
     path: {
@@ -1522,14 +1911,134 @@ export type DrainHostResponses = {
 
 export type DrainHostResponse = DrainHostResponses[keyof DrainHostResponses];
 
+export type NamespacesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/v1/namespaces';
+};
+
+export type NamespacesErrors = {
+    /**
+     * No admitted bearer: exactly `unauthorized: the API needs the bearer`, or `unauthorized: the operator token "<name>" was revoked`.
+     */
+    401: ErrorResponse;
+    /**
+     * A route that failed unexpectedly, the same shape.
+     */
+    500: ErrorResponse;
+    /**
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
+     */
+    503: ErrorResponse;
+};
+
+export type NamespacesError = NamespacesErrors[keyof NamespacesErrors];
+
+export type NamespacesResponses = {
+    /**
+     * The namespaces, `default` first, the made names sorted, `cernanto` last.
+     */
+    200: NamespacesResult;
+};
+
+export type NamespacesResponse = NamespacesResponses[keyof NamespacesResponses];
+
+export type NamespaceCreateData = {
+    body: NamespaceCreateBody;
+    path?: never;
+    query?: never;
+    url: '/v1/namespaces';
+};
+
+export type NamespaceCreateErrors = {
+    /**
+     * A name that is no namespace's name, or one the plane has already: `{error: {kind: "terminal", message}}`, the controller's words.
+     */
+    400: ErrorResponse;
+    /**
+     * No admitted bearer: exactly `unauthorized: the API needs the bearer`, or `unauthorized: the operator token "<name>" was revoked`.
+     */
+    401: ErrorResponse;
+    /**
+     * A route that failed unexpectedly, the same shape.
+     */
+    500: ErrorResponse;
+    /**
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
+     */
+    503: ErrorResponse;
+};
+
+export type NamespaceCreateError = NamespaceCreateErrors[keyof NamespaceCreateErrors];
+
+export type NamespaceCreateResponses = {
+    /**
+     * The namespace, made.
+     */
+    200: NamespaceCreated;
+};
+
+export type NamespaceCreateResponse = NamespaceCreateResponses[keyof NamespaceCreateResponses];
+
+export type NamespaceDeleteData = {
+    body?: never;
+    path: {
+        /**
+         * A namespace's name.
+         */
+        name: string;
+    };
+    query?: never;
+    url: '/v1/namespaces/{name}';
+};
+
+export type NamespaceDeleteErrors = {
+    /**
+     * `default` or `cernanto`, a name the plane does not have, or a namespace under which an agent still stands or is still ending: `{error: {kind: "terminal", message}}`, the controller's words, which name what stands.
+     */
+    400: ErrorResponse;
+    /**
+     * No admitted bearer: exactly `unauthorized: the API needs the bearer`, or `unauthorized: the operator token "<name>" was revoked`.
+     */
+    401: ErrorResponse;
+    /**
+     * A route that failed unexpectedly, the same shape.
+     */
+    500: ErrorResponse;
+    /**
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
+     */
+    503: ErrorResponse;
+};
+
+export type NamespaceDeleteError = NamespaceDeleteErrors[keyof NamespaceDeleteErrors];
+
+export type NamespaceDeleteResponses = {
+    /**
+     * The namespace, removed.
+     */
+    200: NamespaceRemoved;
+};
+
+export type NamespaceDeleteResponse = NamespaceDeleteResponses[keyof NamespaceDeleteResponses];
+
 export type LsData = {
     body?: never;
     path?: never;
     query?: {
         /**
-         * One agent's id: keeps its lines, its calls or its history only.
+         * One agent's id, as the request's namespace writes it: keeps its lines, its calls or its history only. An empty value is no agent: the listing answers as it does with none.
          */
         agent?: string;
+        /**
+         * The namespace the request acts in: one name, lowercase letters and digits, with single hyphens inside, 63 characters at most. `default` when absent. A request whose `namespace` is not such a name, the empty text and a text with a slash among them, is refused before its operation runs, 400: a name of several segments would name another namespace's agent. The plane's namespaces are the ones `namespaces` answers; `default` and `cernanto` stand on every plane. An operation that reads or changes the agents of a namespace, or their logins, refuses a namespace the plane does not list, 400, a terminal failure, `no namespace "<namespace>" on this plane: cernanto namespace create <namespace>`, a read as a write. A setting is kept under its agent's id whatever namespace the request names, a call of an agent in a namespace the plane does not list finds no agent, and a listing of its calls is empty.
+         */
+        namespace?: string;
+        /**
+         * Answers for every namespace of the plane at once, `default` and `cernanto` among them, each item under its own `namespace`; `namespace` is not read. It names no one agent: beside an `agent` or a `place` that is not empty it is refused 400, a terminal failure, `every namespace at once names no agent: ask for "<the agent or the place>" with its namespace`, before anything is read. A request for every namespace at once names no namespace and is held to none.
+         */
+        allNamespaces?: 'true';
     };
     url: '/v1/ls';
 };
@@ -1563,7 +2072,16 @@ export type LsResponse = LsResponses[keyof LsResponses];
 export type AgentsData = {
     body?: never;
     path?: never;
-    query?: never;
+    query?: {
+        /**
+         * The namespace the request acts in: one name, lowercase letters and digits, with single hyphens inside, 63 characters at most. `default` when absent. A request whose `namespace` is not such a name, the empty text and a text with a slash among them, is refused before its operation runs, 400: a name of several segments would name another namespace's agent. The plane's namespaces are the ones `namespaces` answers; `default` and `cernanto` stand on every plane. An operation that reads or changes the agents of a namespace, or their logins, refuses a namespace the plane does not list, 400, a terminal failure, `no namespace "<namespace>" on this plane: cernanto namespace create <namespace>`, a read as a write. A setting is kept under its agent's id whatever namespace the request names, a call of an agent in a namespace the plane does not list finds no agent, and a listing of its calls is empty.
+         */
+        namespace?: string;
+        /**
+         * Answers for every namespace of the plane at once, `default` and `cernanto` among them, each item under its own `namespace`; `namespace` is not read. It names no one agent: beside an `agent` or a `place` that is not empty it is refused 400, a terminal failure, `every namespace at once names no agent: ask for "<the agent or the place>" with its namespace`, before anything is read. A request for every namespace at once names no namespace and is held to none.
+         */
+        allNamespaces?: 'true';
+    };
     url: '/v1/agents';
 };
 
@@ -1597,7 +2115,7 @@ export type AgentDeleteData = {
     body?: never;
     path: {
         /**
-         * The agent's id, url-encoded (its slashes as %2F).
+         * The agent's id as its namespace writes it, url-encoded (its slashes as %2F); the request's `namespace` says which namespace. An id that begins `cernanto/` is a platform agent's, whatever namespace is named.
          */
         agentId: string;
     };
@@ -1606,11 +2124,23 @@ export type AgentDeleteData = {
          * Removes the agent even when deployed agents depend on it.
          */
         force?: 'true';
+        /**
+         * The namespace the request acts in: one name, lowercase letters and digits, with single hyphens inside, 63 characters at most. `default` when absent. A request whose `namespace` is not such a name, the empty text and a text with a slash among them, is refused before its operation runs, 400: a name of several segments would name another namespace's agent. The plane's namespaces are the ones `namespaces` answers; `default` and `cernanto` stand on every plane. An operation that reads or changes the agents of a namespace, or their logins, refuses a namespace the plane does not list, 400, a terminal failure, `no namespace "<namespace>" on this plane: cernanto namespace create <namespace>`, a read as a write. A setting is kept under its agent's id whatever namespace the request names, a call of an agent in a namespace the plane does not list finds no agent, and a listing of its calls is empty.
+         */
+        namespace?: string;
+        /**
+         * The life the asker saw the agent stand under, as its entry carried it: the agent is removed only while it stands under that life, so a delete prepared a while ago never removes an agent deployed since.
+         */
+        life?: string;
     };
     url: '/v1/agents/{agentId}';
 };
 
 export type AgentDeleteErrors = {
+    /**
+     * A request that names a `life` the agent does not stand under: nothing removed, `{error: {kind: "terminal", message}}`, the controller's words.
+     */
+    400: ErrorResponse;
     /**
      * No admitted bearer: exactly `unauthorized: the API needs the bearer`, or `unauthorized: the operator token "<name>" was revoked`.
      */
@@ -1648,11 +2178,16 @@ export type DescribeData = {
     body?: never;
     path: {
         /**
-         * The agent's id, url-encoded (its slashes as %2F).
+         * The agent's id as its namespace writes it, url-encoded (its slashes as %2F); the request's `namespace` says which namespace. An id that begins `cernanto/` is a platform agent's, whatever namespace is named.
          */
         agentId: string;
     };
-    query?: never;
+    query?: {
+        /**
+         * The namespace the request acts in: one name, lowercase letters and digits, with single hyphens inside, 63 characters at most. `default` when absent. A request whose `namespace` is not such a name, the empty text and a text with a slash among them, is refused before its operation runs, 400: a name of several segments would name another namespace's agent. The plane's namespaces are the ones `namespaces` answers; `default` and `cernanto` stand on every plane. An operation that reads or changes the agents of a namespace, or their logins, refuses a namespace the plane does not list, 400, a terminal failure, `no namespace "<namespace>" on this plane: cernanto namespace create <namespace>`, a read as a write. A setting is kept under its agent's id whatever namespace the request names, a call of an agent in a namespace the plane does not list finds no agent, and a listing of its calls is empty.
+         */
+        namespace?: string;
+    };
     url: '/v1/agents/{agentId}';
 };
 
@@ -1690,7 +2225,7 @@ export type CallAgentData = {
     body?: AgentCallRequest;
     path: {
         /**
-         * The agent's id, url-encoded (its slashes as %2F).
+         * The agent's id as its namespace writes it, url-encoded (its slashes as %2F); the request's `namespace` says which namespace. An id that begins `cernanto/` is a platform agent's, whatever namespace is named.
          */
         agentId: string;
         /**
@@ -1698,7 +2233,12 @@ export type CallAgentData = {
          */
         function: string;
     };
-    query?: never;
+    query?: {
+        /**
+         * The namespace the request acts in: one name, lowercase letters and digits, with single hyphens inside, 63 characters at most. `default` when absent. A request whose `namespace` is not such a name, the empty text and a text with a slash among them, is refused before its operation runs, 400: a name of several segments would name another namespace's agent. The plane's namespaces are the ones `namespaces` answers; `default` and `cernanto` stand on every plane. An operation that reads or changes the agents of a namespace, or their logins, refuses a namespace the plane does not list, 400, a terminal failure, `no namespace "<namespace>" on this plane: cernanto namespace create <namespace>`, a read as a write. A setting is kept under its agent's id whatever namespace the request names, a call of an agent in a namespace the plane does not list finds no agent, and a listing of its calls is empty.
+         */
+        namespace?: string;
+    };
     url: '/v1/agents/{agentId}/call/{function}';
 };
 
@@ -1748,7 +2288,7 @@ export type CallAgentStreamData = {
     body?: AgentCallRequest;
     path: {
         /**
-         * The agent's id, url-encoded (its slashes as %2F).
+         * The agent's id as its namespace writes it, url-encoded (its slashes as %2F); the request's `namespace` says which namespace. An id that begins `cernanto/` is a platform agent's, whatever namespace is named.
          */
         agentId: string;
         /**
@@ -1773,6 +2313,10 @@ export type CallAgentStreamData = {
          * With `view`: the IANA time zone the view's clocks and stamps read in (`Asia/Tokyo`); utc when absent.
          */
         zone?: string;
+        /**
+         * The namespace the request acts in: one name, lowercase letters and digits, with single hyphens inside, 63 characters at most. `default` when absent. A request whose `namespace` is not such a name, the empty text and a text with a slash among them, is refused before its operation runs, 400: a name of several segments would name another namespace's agent. The plane's namespaces are the ones `namespaces` answers; `default` and `cernanto` stand on every plane. An operation that reads or changes the agents of a namespace, or their logins, refuses a namespace the plane does not list, 400, a terminal failure, `no namespace "<namespace>" on this plane: cernanto namespace create <namespace>`, a read as a write. A setting is kept under its agent's id whatever namespace the request names, a call of an agent in a namespace the plane does not list finds no agent, and a listing of its calls is empty.
+         */
+        namespace?: string;
     };
     url: '/v1/agents/{agentId}/call/{function}/stream';
 };
@@ -1819,11 +2363,16 @@ export type AgentStartData = {
     body?: never;
     path: {
         /**
-         * The agent's id, url-encoded (its slashes as %2F).
+         * The agent's id as its namespace writes it, url-encoded (its slashes as %2F); the request's `namespace` says which namespace. An id that begins `cernanto/` is a platform agent's, whatever namespace is named.
          */
         agentId: string;
     };
-    query?: never;
+    query?: {
+        /**
+         * The namespace the request acts in: one name, lowercase letters and digits, with single hyphens inside, 63 characters at most. `default` when absent. A request whose `namespace` is not such a name, the empty text and a text with a slash among them, is refused before its operation runs, 400: a name of several segments would name another namespace's agent. The plane's namespaces are the ones `namespaces` answers; `default` and `cernanto` stand on every plane. An operation that reads or changes the agents of a namespace, or their logins, refuses a namespace the plane does not list, 400, a terminal failure, `no namespace "<namespace>" on this plane: cernanto namespace create <namespace>`, a read as a write. A setting is kept under its agent's id whatever namespace the request names, a call of an agent in a namespace the plane does not list finds no agent, and a listing of its calls is empty.
+         */
+        namespace?: string;
+    };
     url: '/v1/agents/{agentId}/start';
 };
 
@@ -1861,11 +2410,16 @@ export type AgentTracesData = {
     body: AgentTracesRequest;
     path: {
         /**
-         * The agent's id, url-encoded (its slashes as %2F).
+         * The agent's id as its namespace writes it, url-encoded (its slashes as %2F); the request's `namespace` says which namespace. An id that begins `cernanto/` is a platform agent's, whatever namespace is named.
          */
         agentId: string;
     };
-    query?: never;
+    query?: {
+        /**
+         * The namespace the request acts in: one name, lowercase letters and digits, with single hyphens inside, 63 characters at most. `default` when absent. A request whose `namespace` is not such a name, the empty text and a text with a slash among them, is refused before its operation runs, 400: a name of several segments would name another namespace's agent. The plane's namespaces are the ones `namespaces` answers; `default` and `cernanto` stand on every plane. An operation that reads or changes the agents of a namespace, or their logins, refuses a namespace the plane does not list, 400, a terminal failure, `no namespace "<namespace>" on this plane: cernanto namespace create <namespace>`, a read as a write. A setting is kept under its agent's id whatever namespace the request names, a call of an agent in a namespace the plane does not list finds no agent, and a listing of its calls is empty.
+         */
+        namespace?: string;
+    };
     url: '/v1/agents/{agentId}/traces';
 };
 
@@ -1903,7 +2457,7 @@ export type CallsStreamData = {
     body?: never;
     path: {
         /**
-         * The agent's id, url-encoded (its slashes as %2F).
+         * The agent's id as its namespace writes it, url-encoded (its slashes as %2F); the request's `namespace` says which namespace. An id that begins `cernanto/` is a platform agent's, whatever namespace is named.
          */
         agentId: string;
     };
@@ -1932,6 +2486,10 @@ export type CallsStreamData = {
          * With `view`: the IANA time zone the view's clocks and stamps read in (`Asia/Tokyo`); utc when absent.
          */
         zone?: string;
+        /**
+         * The namespace the request acts in: one name, lowercase letters and digits, with single hyphens inside, 63 characters at most. `default` when absent. A request whose `namespace` is not such a name, the empty text and a text with a slash among them, is refused before its operation runs, 400: a name of several segments would name another namespace's agent. The plane's namespaces are the ones `namespaces` answers; `default` and `cernanto` stand on every plane. An operation that reads or changes the agents of a namespace, or their logins, refuses a namespace the plane does not list, 400, a terminal failure, `no namespace "<namespace>" on this plane: cernanto namespace create <namespace>`, a read as a write. A setting is kept under its agent's id whatever namespace the request names, a call of an agent in a namespace the plane does not list finds no agent, and a listing of its calls is empty.
+         */
+        namespace?: string;
     };
     url: '/v1/agents/{agentId}/calls/stream';
 };
@@ -1967,9 +2525,17 @@ export type HistoryData = {
     path?: never;
     query?: {
         /**
-         * One agent's id: keeps its lines, its calls or its history only.
+         * One agent's id, as the request's namespace writes it: keeps its lines, its calls or its history only. An empty value is no agent: the listing answers as it does with none.
          */
         agent?: string;
+        /**
+         * The namespace the request acts in: one name, lowercase letters and digits, with single hyphens inside, 63 characters at most. `default` when absent. A request whose `namespace` is not such a name, the empty text and a text with a slash among them, is refused before its operation runs, 400: a name of several segments would name another namespace's agent. The plane's namespaces are the ones `namespaces` answers; `default` and `cernanto` stand on every plane. An operation that reads or changes the agents of a namespace, or their logins, refuses a namespace the plane does not list, 400, a terminal failure, `no namespace "<namespace>" on this plane: cernanto namespace create <namespace>`, a read as a write. A setting is kept under its agent's id whatever namespace the request names, a call of an agent in a namespace the plane does not list finds no agent, and a listing of its calls is empty.
+         */
+        namespace?: string;
+        /**
+         * Answers for every namespace of the plane at once, `default` and `cernanto` among them, each item under its own `namespace`; `namespace` is not read. It names no one agent: beside an `agent` or a `place` that is not empty it is refused 400, a terminal failure, `every namespace at once names no agent: ask for "<the agent or the place>" with its namespace`, before anything is read. A request for every namespace at once names no namespace and is held to none.
+         */
+        allNamespaces?: 'true';
     };
     url: '/v1/history';
 };
@@ -2005,10 +2571,18 @@ export type CallsData = {
     path?: never;
     query?: {
         /**
-         * One agent's id: keeps its lines, its calls or its history only.
+         * One agent's id, as the request's namespace writes it: keeps its lines, its calls or its history only. An empty value is no agent: the listing answers as it does with none.
          */
         agent?: string;
         limit?: number;
+        /**
+         * The namespace the request acts in: one name, lowercase letters and digits, with single hyphens inside, 63 characters at most. `default` when absent. A request whose `namespace` is not such a name, the empty text and a text with a slash among them, is refused before its operation runs, 400: a name of several segments would name another namespace's agent. The plane's namespaces are the ones `namespaces` answers; `default` and `cernanto` stand on every plane. An operation that reads or changes the agents of a namespace, or their logins, refuses a namespace the plane does not list, 400, a terminal failure, `no namespace "<namespace>" on this plane: cernanto namespace create <namespace>`, a read as a write. A setting is kept under its agent's id whatever namespace the request names, a call of an agent in a namespace the plane does not list finds no agent, and a listing of its calls is empty.
+         */
+        namespace?: string;
+        /**
+         * Answers for every namespace of the plane at once, `default` and `cernanto` among them, each item under its own `namespace`; `namespace` is not read. It names no one agent: beside an `agent` or a `place` that is not empty it is refused 400, a terminal failure, `every namespace at once names no agent: ask for "<the agent or the place>" with its namespace`, before anything is read. A request for every namespace at once names no namespace and is held to none.
+         */
+        allNamespaces?: 'true';
     };
     url: '/v1/calls';
 };
@@ -2261,7 +2835,12 @@ export type CompileProgressResponse2 = CompileProgressResponses[keyof CompilePro
 export type LandData = {
     body: LandRequest;
     path?: never;
-    query?: never;
+    query?: {
+        /**
+         * The namespace the request acts in: one name, lowercase letters and digits, with single hyphens inside, 63 characters at most. `default` when absent. A request whose `namespace` is not such a name, the empty text and a text with a slash among them, is refused before its operation runs, 400: a name of several segments would name another namespace's agent. The plane's namespaces are the ones `namespaces` answers; `default` and `cernanto` stand on every plane. An operation that reads or changes the agents of a namespace, or their logins, refuses a namespace the plane does not list, 400, a terminal failure, `no namespace "<namespace>" on this plane: cernanto namespace create <namespace>`, a read as a write. A setting is kept under its agent's id whatever namespace the request names, a call of an agent in a namespace the plane does not list finds no agent, and a listing of its calls is empty.
+         */
+        namespace?: string;
+    };
     url: '/v1/land';
 };
 
@@ -2298,7 +2877,12 @@ export type LandResponse = LandResponses[keyof LandResponses];
 export type CompileData = {
     body: CompileRequest;
     path?: never;
-    query?: never;
+    query?: {
+        /**
+         * The namespace the request acts in: one name, lowercase letters and digits, with single hyphens inside, 63 characters at most. `default` when absent. A request whose `namespace` is not such a name, the empty text and a text with a slash among them, is refused before its operation runs, 400: a name of several segments would name another namespace's agent. The plane's namespaces are the ones `namespaces` answers; `default` and `cernanto` stand on every plane. An operation that reads or changes the agents of a namespace, or their logins, refuses a namespace the plane does not list, 400, a terminal failure, `no namespace "<namespace>" on this plane: cernanto namespace create <namespace>`, a read as a write. A setting is kept under its agent's id whatever namespace the request names, a call of an agent in a namespace the plane does not list finds no agent, and a listing of its calls is empty.
+         */
+        namespace?: string;
+    };
     url: '/v1/compile';
 };
 
@@ -2335,7 +2919,12 @@ export type CompileResponse = CompileResponses[keyof CompileResponses];
 export type DeployData = {
     body: CompileRequest;
     path?: never;
-    query?: never;
+    query?: {
+        /**
+         * The namespace the request acts in: one name, lowercase letters and digits, with single hyphens inside, 63 characters at most. `default` when absent. A request whose `namespace` is not such a name, the empty text and a text with a slash among them, is refused before its operation runs, 400: a name of several segments would name another namespace's agent. The plane's namespaces are the ones `namespaces` answers; `default` and `cernanto` stand on every plane. An operation that reads or changes the agents of a namespace, or their logins, refuses a namespace the plane does not list, 400, a terminal failure, `no namespace "<namespace>" on this plane: cernanto namespace create <namespace>`, a read as a write. A setting is kept under its agent's id whatever namespace the request names, a call of an agent in a namespace the plane does not list finds no agent, and a listing of its calls is empty.
+         */
+        namespace?: string;
+    };
     url: '/v1/deploy';
 };
 
@@ -2547,13 +3136,17 @@ export type AuthLogoutData = {
     path?: never;
     query: {
         /**
-         * The agent that owns the account.
+         * The agent that owns the account, its id as the request's namespace writes it.
          */
         agent: string;
         /**
          * The account's name.
          */
         name: string;
+        /**
+         * The namespace the request acts in: one name, lowercase letters and digits, with single hyphens inside, 63 characters at most. `default` when absent. A request whose `namespace` is not such a name, the empty text and a text with a slash among them, is refused before its operation runs, 400: a name of several segments would name another namespace's agent. The plane's namespaces are the ones `namespaces` answers; `default` and `cernanto` stand on every plane. An operation that reads or changes the agents of a namespace, or their logins, refuses a namespace the plane does not list, 400, a terminal failure, `no namespace "<namespace>" on this plane: cernanto namespace create <namespace>`, a read as a write. A setting is kept under its agent's id whatever namespace the request names, a call of an agent in a namespace the plane does not list finds no agent, and a listing of its calls is empty.
+         */
+        namespace?: string;
     };
     url: '/v1/auth/accounts';
 };
@@ -2593,9 +3186,17 @@ export type AuthListData = {
     path?: never;
     query?: {
         /**
-         * One agent's id: keeps its lines, its calls or its history only.
+         * One agent's id, as the request's namespace writes it: keeps its lines, its calls or its history only. An empty value is no agent: the listing answers as it does with none.
          */
         agent?: string;
+        /**
+         * The namespace the request acts in: one name, lowercase letters and digits, with single hyphens inside, 63 characters at most. `default` when absent. A request whose `namespace` is not such a name, the empty text and a text with a slash among them, is refused before its operation runs, 400: a name of several segments would name another namespace's agent. The plane's namespaces are the ones `namespaces` answers; `default` and `cernanto` stand on every plane. An operation that reads or changes the agents of a namespace, or their logins, refuses a namespace the plane does not list, 400, a terminal failure, `no namespace "<namespace>" on this plane: cernanto namespace create <namespace>`, a read as a write. A setting is kept under its agent's id whatever namespace the request names, a call of an agent in a namespace the plane does not list finds no agent, and a listing of its calls is empty.
+         */
+        namespace?: string;
+        /**
+         * Answers for every namespace of the plane at once, `default` and `cernanto` among them, each item under its own `namespace`; `namespace` is not read. It names no one agent: beside an `agent` or a `place` that is not empty it is refused 400, a terminal failure, `every namespace at once names no agent: ask for "<the agent or the place>" with its namespace`, before anything is read. A request for every namespace at once names no namespace and is held to none.
+         */
+        allNamespaces?: 'true';
     };
     url: '/v1/auth/accounts';
 };
@@ -2634,7 +3235,12 @@ export type AuthLoginData = {
          */
         id: string;
     };
-    query?: never;
+    query?: {
+        /**
+         * The namespace the request acts in: one name, lowercase letters and digits, with single hyphens inside, 63 characters at most. `default` when absent. A request whose `namespace` is not such a name, the empty text and a text with a slash among them, is refused before its operation runs, 400: a name of several segments would name another namespace's agent. The plane's namespaces are the ones `namespaces` answers; `default` and `cernanto` stand on every plane. An operation that reads or changes the agents of a namespace, or their logins, refuses a namespace the plane does not list, 400, a terminal failure, `no namespace "<namespace>" on this plane: cernanto namespace create <namespace>`, a read as a write. A setting is kept under its agent's id whatever namespace the request names, a call of an agent in a namespace the plane does not list finds no agent, and a listing of its calls is empty.
+         */
+        namespace?: string;
+    };
     url: '/v1/auth/asks/{id}';
 };
 
@@ -2889,10 +3495,126 @@ export type AssistantSetResponses = {
 
 export type AssistantSetResponse = AssistantSetResponses[keyof AssistantSetResponses];
 
+export type AssistantAskData = {
+    body: AssistantAskBody;
+    path?: never;
+    query?: never;
+    url: '/v1/assistant/ask';
+};
+
+export type AssistantAskErrors = {
+    /**
+     * A body the document's validator refuses, naming the field, before the operation runs.
+     */
+    400: ErrorResponse;
+    /**
+     * No admitted bearer: exactly `unauthorized: the API needs the bearer`, or `unauthorized: the operator token "<name>" was revoked`.
+     */
+    401: ErrorResponse;
+    /**
+     * A route that failed unexpectedly, the same shape.
+     */
+    500: ErrorResponse;
+    /**
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
+     */
+    503: ErrorResponse;
+};
+
+export type AssistantAskError = AssistantAskErrors[keyof AssistantAskErrors];
+
+export type AssistantAskResponses = {
+    /**
+     * Each data event is one AgentCallStreamEvent as JSON, its `result` an AssistantAnswer.
+     */
+    200: string;
+};
+
+export type AssistantAskResponse = AssistantAskResponses[keyof AssistantAskResponses];
+
+export type AssistantCommandsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/v1/assistant/commands';
+};
+
+export type AssistantCommandsErrors = {
+    /**
+     * The coding assistant's refusal, in its words: the folder its turns work in is not there.
+     */
+    400: ErrorResponse;
+    /**
+     * No admitted bearer: exactly `unauthorized: the API needs the bearer`, or `unauthorized: the operator token "<name>" was revoked`.
+     */
+    401: ErrorResponse;
+    /**
+     * A route that failed unexpectedly, the same shape.
+     */
+    500: ErrorResponse;
+    /**
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
+     */
+    503: ErrorResponse;
+};
+
+export type AssistantCommandsError = AssistantCommandsErrors[keyof AssistantCommandsErrors];
+
+export type AssistantCommandsResponses = {
+    /**
+     * The commands.
+     */
+    200: AssistantCommandsResult;
+};
+
+export type AssistantCommandsResponse = AssistantCommandsResponses[keyof AssistantCommandsResponses];
+
+export type AssistantModelsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/v1/assistant/models';
+};
+
+export type AssistantModelsErrors = {
+    /**
+     * The coding assistant's refusal, in its words: the folder its turns work in is not there.
+     */
+    400: ErrorResponse;
+    /**
+     * No admitted bearer: exactly `unauthorized: the API needs the bearer`, or `unauthorized: the operator token "<name>" was revoked`.
+     */
+    401: ErrorResponse;
+    /**
+     * A route that failed unexpectedly, the same shape.
+     */
+    500: ErrorResponse;
+    /**
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
+     */
+    503: ErrorResponse;
+};
+
+export type AssistantModelsError = AssistantModelsErrors[keyof AssistantModelsErrors];
+
+export type AssistantModelsResponses = {
+    /**
+     * The models and the efforts.
+     */
+    200: AssistantModelsResult;
+};
+
+export type AssistantModelsResponse = AssistantModelsResponses[keyof AssistantModelsResponses];
+
 export type ConfigGetData = {
     body: ConfigGetBody;
     path?: never;
-    query?: never;
+    query?: {
+        /**
+         * The namespace the request acts in: one name, lowercase letters and digits, with single hyphens inside, 63 characters at most. `default` when absent. A request whose `namespace` is not such a name, the empty text and a text with a slash among them, is refused before its operation runs, 400: a name of several segments would name another namespace's agent. The plane's namespaces are the ones `namespaces` answers; `default` and `cernanto` stand on every plane. An operation that reads or changes the agents of a namespace, or their logins, refuses a namespace the plane does not list, 400, a terminal failure, `no namespace "<namespace>" on this plane: cernanto namespace create <namespace>`, a read as a write. A setting is kept under its agent's id whatever namespace the request names, a call of an agent in a namespace the plane does not list finds no agent, and a listing of its calls is empty.
+         */
+        namespace?: string;
+    };
     url: '/v1/config/get';
 };
 
@@ -2925,7 +3647,12 @@ export type ConfigGetResponse = ConfigGetResponses[keyof ConfigGetResponses];
 export type ConfigSetData = {
     body: ConfigSetBody;
     path?: never;
-    query?: never;
+    query?: {
+        /**
+         * The namespace the request acts in: one name, lowercase letters and digits, with single hyphens inside, 63 characters at most. `default` when absent. A request whose `namespace` is not such a name, the empty text and a text with a slash among them, is refused before its operation runs, 400: a name of several segments would name another namespace's agent. The plane's namespaces are the ones `namespaces` answers; `default` and `cernanto` stand on every plane. An operation that reads or changes the agents of a namespace, or their logins, refuses a namespace the plane does not list, 400, a terminal failure, `no namespace "<namespace>" on this plane: cernanto namespace create <namespace>`, a read as a write. A setting is kept under its agent's id whatever namespace the request names, a call of an agent in a namespace the plane does not list finds no agent, and a listing of its calls is empty.
+         */
+        namespace?: string;
+    };
     url: '/v1/config/set';
 };
 
@@ -2960,9 +3687,17 @@ export type ConfigListData = {
     path?: never;
     query?: {
         /**
-         * An agent's id: that place's settings and default alone; without one, every place with its mapping.
+         * An agent's id, as the request's namespace writes it: that place's settings and default alone; without one, every place of the namespace with its mapping. An empty value is no place.
          */
         place?: string;
+        /**
+         * The namespace the request acts in: one name, lowercase letters and digits, with single hyphens inside, 63 characters at most. `default` when absent. A request whose `namespace` is not such a name, the empty text and a text with a slash among them, is refused before its operation runs, 400: a name of several segments would name another namespace's agent. The plane's namespaces are the ones `namespaces` answers; `default` and `cernanto` stand on every plane. An operation that reads or changes the agents of a namespace, or their logins, refuses a namespace the plane does not list, 400, a terminal failure, `no namespace "<namespace>" on this plane: cernanto namespace create <namespace>`, a read as a write. A setting is kept under its agent's id whatever namespace the request names, a call of an agent in a namespace the plane does not list finds no agent, and a listing of its calls is empty.
+         */
+        namespace?: string;
+        /**
+         * Answers for every namespace of the plane at once, `default` and `cernanto` among them, each item under its own `namespace`; `namespace` is not read. It names no one agent: beside an `agent` or a `place` that is not empty it is refused 400, a terminal failure, `every namespace at once names no agent: ask for "<the agent or the place>" with its namespace`, before anything is read. A request for every namespace at once names no namespace and is held to none.
+         */
+        allNamespaces?: 'true';
     };
     url: '/v1/config';
 };
@@ -3037,7 +3772,16 @@ export type UiDocumentData = {
         'sec-fetch-dest'?: string;
     };
     path?: never;
-    query?: never;
+    query?: {
+        /**
+         * The namespace the page opens in, a word of the page's own address. The page reads it for itself: the document answered is the same for every namespace.
+         */
+        ns?: string;
+        /**
+         * The page opens on every namespace of the plane at once, a word of the page's own address, which the page reads for itself.
+         */
+        all?: string;
+    };
     url: '/';
 };
 

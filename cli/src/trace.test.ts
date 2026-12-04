@@ -45,6 +45,7 @@ async function run(
 
 const SUMMARY = {
   callId: 'inv_1',
+  namespace: 'default',
   agentId: 'payments/payment-retry',
   function: 'onPaymentFailed',
   at: '2026-08-09T12:00:00Z',
@@ -110,6 +111,7 @@ test('trace -o json assembles the tree the walk tells, no view asked', async () 
   const asked: unknown[] = [];
   const call = (callId: string, agentId: string) => ({
     callId,
+    namespace: 'default',
     agentId,
     function: 'refund',
     at: '2026-08-16T20:00:00Z',
@@ -224,6 +226,7 @@ test("trace of an agent id reads the agent's latest call; none yet says so", asy
           ? [
               {
                 callId: 'inv_run',
+                namespace: 'default',
                 agentId: 'text/word-count',
                 function: 'run',
                 at: '2026-08-19T10:00:00Z',
@@ -434,6 +437,7 @@ test('trace of an agent id asks again while its latest call is young and still r
       return Promise.resolve([
         {
           callId: 'inv_young',
+          namespace: 'default',
           agentId: 'text/word-count',
           function: 'run',
           at: startedAt,
@@ -472,6 +476,7 @@ test('an agent id is told from a call id by its shape, a single segment included
       return Promise.resolve([
         {
           callId: 'hello:20002:k-1',
+          namespace: 'default',
           agentId: 'hello',
           function: 'greet',
           at: '2026-08-19T10:00:00Z',

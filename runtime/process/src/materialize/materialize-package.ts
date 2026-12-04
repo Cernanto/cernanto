@@ -57,6 +57,8 @@ import {
   wireStubModule,
 } from './glue.js';
 import type { LinkedSurface } from './glue.js';
+import { IN_THE_DEFAULT_NAMESPACE, idsOfPackage } from './ids.js';
+import type { PackageIds } from './ids.js';
 import { installClosure } from './install.js';
 import {
   isLocalMcpServer,
@@ -164,6 +166,12 @@ export interface MaterializePackageInput {
    * which the standalone agent links it under and is named after.
    * Absent, the name the package itself carries. */
   target?: string | undefined;
+  /** The namespace of the copy the package is laid out for: the
+   * package's ids are read in it, a platform agent's package aside,
+   * whose namespace is the platform's. Absent, it is the namespace of
+   * whoever names none. The ids a launch names (`testOf`, `target`) and
+   * the ones the resolver is asked by are whole. */
+  namespace?: string | undefined;
   dependency: DependencyResolver;
   /** The seam's agent the glue names: the auth agent a lane module
    * asks for its credentials. */
@@ -357,14 +365,22 @@ export type StubKind = 'linked' | 'bind' | 'wire';
  * dependency's own; the bind's sha is the consumer's pin when it has
  * one, else the dependency's current hash. A bind and a wire stub
  * answer what they were written from beside the source, so whoever
- * needs the same contract's words reads it no second time.
+ * needs the same contract's words reads it no second time. The id is
+ * the one the consumer's package wrote: the dependency's facts are
+ * asked by its whole id, and the stub hands the runtime that whole id.
+ * Where the caller holds the whole id already (the id a launch names
+ * for a tester's target), it hands it as `whole`, and no id is made
+ * from the written one a second time.
  */
 export async function dependencyStubSource(
-  agentId: string,
+  written: string,
   type: AgentType | undefined,
   contractHash: string | undefined,
   resolve: DependencyResolver,
+  ids: PackageIds = IN_THE_DEFAULT_NAMESPACE,
+  whole?: string,
 ): Promise<{ kind: StubKind; source: string; facts: DependencyFacts; declared?: DeclaredWire }> {
+  const agentId = whole ?? ids.whole(written);
   const facts = await resolveFacts(resolve, agentId, `the stub of ${agentId}`);
   // The consumer was compiled against the contract its pin names: a
   // dependency whose contract moved since is not written into it
@@ -402,12 +418,13 @@ export async function dependencyStubSource(
     return {
       kind: 'bind',
       source: bindModule(
-        agentId,
+        written,
         sha,
         declared.functions,
         declared.secret,
         declared.shapes,
         declared.parameters,
+        { whole: agentId, namespace: ids.namespace },
       ),
       facts,
       declared,
@@ -431,16 +448,19 @@ export async function dependencyStubSource(
   };
 }
 
-/** Writes one dependency's stub at `dist/agents/<stub>.js`. */
+/** Writes one dependency's stub at `dist/agents/<stub>.js`, the file
+ * named from the id the package wrote, which is the name its code
+ * imports. */
 export async function writeDependencyStub(
   dist: string,
-  agentId: string,
+  written: string,
   type: AgentType | undefined,
   contractHash: string | undefined,
   resolve: DependencyResolver,
+  ids: PackageIds = IN_THE_DEFAULT_NAMESPACE,
 ): Promise<{ kind: StubKind; facts: DependencyFacts; declared?: DeclaredWire }> {
-  const stub = await dependencyStubSource(agentId, type, contractHash, resolve);
-  writeText(join(dist, 'agents', `${stubFileName(agentId)}.js`), stub.source);
+  const stub = await dependencyStubSource(written, type, contractHash, resolve, ids);
+  writeText(join(dist, 'agents', `${stubFileName(written)}.js`), stub.source);
   return {
     kind: stub.kind,
     facts: stub.facts,
@@ -448,12 +468,34 @@ export async function writeDependencyStub(
   };
 }
 
-/** Writes the glue the code imports: entry, os, stubs, binds, assets, lanes. */
+/**
+ * Lays the composition's files every layout that runs carries from its
+ * start: the table of the modules composed into the version, which
+ * every interface's stub imports to bind an implementor linked beside
+ * it, and, for an agent that answers calls, the linked functions its
+ * entry answers beside its own. Both are empty until the version's
+ * modules are placed and the composition is finished, and stay empty
+ * where no module is placed. An agent's own layout, a standalone
+ * agent's and a tester's all lay them here.
+ * @param dist - The layout's `dist` folder.
+ * @param type - The type the layout runs as: a tester runs as a task,
+ *   a standalone agent as a service.
+ * @example writeEmptyComposition(join(dir, 'dist'), 'task');
+ */
+function writeEmptyComposition(dist: string, type: AgentType): void {
+  writeText(join(dist, 'linked.js'), linkedTableModule([]));
+  if (answersCalls(type)) writeText(join(dist, LINKED_FUNCTIONS_FILE), linkedFunctionsModule([]));
+}
+
+/** Writes the glue the code imports: entry, os, stubs, binds, assets,
+ * lanes. Answers the modules linked, by their whole ids, and the ids
+ * the package uses, as it wrote them. */
 async function writeGlue(
   pkg: ReadPackage,
   dist: string,
   resolve: DependencyResolver,
   seam: MaterializeSeam,
+  ids: PackageIds,
 ): Promise<{ links: string[]; uses: string[] }> {
   const { manifest } = pkg;
   const links: string[] = [];
@@ -461,7 +503,7 @@ async function writeGlue(
   // Every stub is a file named from its agent's id: two ids that read
   // as one file are refused before either is written.
   refuseStubCollisions(uses);
-  const os = osModule(manifest.type);
+  const os = osModule(manifest.type, ids.namespace);
   if (os !== undefined) writeText(join(dist, 'os.js'), os);
   if (manifest.type !== 'interface') {
     const own = declaredWireOf(pkg.contract);
@@ -469,14 +511,7 @@ async function writeGlue(
       join(dist, 'main.js'),
       entryModule(manifest.type, manifest.functions, own.secret, own.shapes, own.parameters),
     );
-    // The table of the modules composed here: empty until the
-    // version's modules are placed and the composition finished.
-    writeText(join(dist, 'linked.js'), linkedTableModule([]));
-    // The linked functions the entry answers beside the agent's own:
-    // none until then.
-    if (answersCalls(manifest.type)) {
-      writeText(join(dist, LINKED_FUNCTIONS_FILE), linkedFunctionsModule([]));
-    }
+    writeEmptyComposition(dist, manifest.type);
   }
   if (manifest.files.length > 0) writeText(join(dist, 'assets.js'), assetsModule(manifest.files));
   // What the auth agent's contract declares, read once: where a grant placed
@@ -485,8 +520,15 @@ async function writeGlue(
   for (const agentId of uses) {
     const use = manifest.uses[agentId];
     if (use === undefined) continue;
-    const written = await writeDependencyStub(dist, agentId, use.type, use.contractHash, resolve);
-    if (written.kind === 'linked') links.push(agentId);
+    const written = await writeDependencyStub(
+      dist,
+      agentId,
+      use.type,
+      use.contractHash,
+      resolve,
+      ids,
+    );
+    if (written.kind === 'linked') links.push(ids.whole(agentId));
     if (agentId === seam.auth) {
       auth = written.declared ?? declaredWireOf(written.facts.contract, written.facts.functions);
     }
@@ -592,19 +634,24 @@ async function writeTesterGlue(
   dist: string,
   resolve: DependencyResolver,
   testOf: string | undefined,
+  ids: PackageIds,
 ): Promise<{ wiring: Record<string, unknown>; mocks: string[]; linkedAs: string }> {
   const { manifest } = pkg;
+  // The target as the package names it, which is what the tests import
+  // its stub by, and its whole id, which is what the plane keeps it
+  // under; `testOf` is the launch's own word, a whole id.
   const target = manifest.name;
+  const wholeTarget = ids.whole(target);
   const tests = testsOf(pkg);
   const mocked = sortedUnique(tests.mocks.map((mock) => mock.id));
   // The id the tester's own composition links a module target under.
-  const linkedAs = manifest.type === 'module' ? (testOf ?? target) : target;
+  const linkedAs = manifest.type === 'module' ? (testOf ?? wholeTarget) : wholeTarget;
   refuseStubCollisions([target, ...tests.uses, ...mocked]);
   writeTests(pkg, dist);
-  const os = osModule('task');
+  const os = osModule('task', ids.namespace);
   if (os !== undefined) writeText(join(dist, 'os.js'), os);
   writeText(join(dist, 'main.js'), entryModule('task', ['run']));
-  writeText(join(dist, LINKED_FUNCTIONS_FILE), linkedFunctionsModule([]));
+  writeEmptyComposition(dist, 'task');
   writeText(join(dist, 'index.js'), testerTaskEntryModule());
   writeText(join(dist, 'suite.js'), suiteRunnerModule());
   const links: string[] = [];
@@ -613,8 +660,14 @@ async function writeTesterGlue(
   if (manifest.type === 'module') {
     // The tests import the module by its own stub name; the stub
     // links whatever id the composition places the module under.
-    const stub = await dependencyStubSource(linkedAs, 'module', manifest.contractHash, () =>
-      Promise.resolve({ ...own, name: linkedAs }),
+    // `linkedAs` is whole already: the stub is written from it as it stands.
+    const stub = await dependencyStubSource(
+      linkedAs,
+      'module',
+      manifest.contractHash,
+      () => Promise.resolve({ ...own, name: linkedAs }),
+      ids,
+      linkedAs,
     );
     writeText(join(dist, 'agents', `${stubFileName(target)}.js`), stub.source);
     links.push(linkedAs);
@@ -625,7 +678,7 @@ async function writeTesterGlue(
     writeText(
       join(dist, 'agents', `${stubFileName(target)}.js`),
       wireStubModule(
-        testOf ?? target,
+        testOf ?? wholeTarget,
         manifest.functions,
         declared.secret,
         declared.shapes,
@@ -636,13 +689,14 @@ async function writeTesterGlue(
   if (manifest.contractHash !== undefined) usesContracts[linkedAs] = manifest.contractHash;
   for (const id of sortedUnique(tests.uses)) {
     if (id === target) continue;
-    const granted = await writeDependencyStub(dist, id, undefined, undefined, resolve);
-    if (granted.kind === 'linked') links.push(id);
-    if (granted.facts.contractHash !== undefined) usesContracts[id] = granted.facts.contractHash;
+    const granted = await writeDependencyStub(dist, id, undefined, undefined, resolve, ids);
+    if (granted.kind === 'linked') links.push(ids.whole(id));
+    if (granted.facts.contractHash !== undefined)
+      usesContracts[ids.whole(id)] = granted.facts.contractHash;
   }
   for (const id of mocked) {
     if (id === target || tests.uses.includes(id)) continue;
-    const facts = await resolveFacts(resolve, id, `the stub of the mocked ${id}`);
+    const facts = await resolveFacts(resolve, ids.whole(id), `the stub of the mocked ${id}`);
     const pin = tests.mocks.find((mock) => mock.id === id)?.contractHash;
     const stub = await writeDependencyStub(
       dist,
@@ -650,13 +704,14 @@ async function writeTesterGlue(
       facts.type === 'interface' ? 'interface' : 'task',
       pin,
       () => Promise.resolve(facts),
+      ids,
     );
     const hash = pin ?? stub.facts.contractHash;
-    if (hash !== undefined) usesContracts[id] = hash;
+    if (hash !== undefined) usesContracts[ids.whole(id)] = hash;
   }
-  const uses = sortedUnique([linkedAs, ...tests.uses, ...mocked]);
+  const uses = sortedUnique([linkedAs, ...[...tests.uses, ...mocked].map((id) => ids.whole(id))]);
   const wiring = {
-    agentId: testerIdOf(target),
+    agentId: testerIdOf(wholeTarget),
     type: 'task',
     uses,
     ...(links.length === 0 ? {} : { links }),
@@ -682,8 +737,7 @@ function writeStandaloneGlue(
 ): Record<string, unknown> {
   const { manifest } = pkg;
   writeText(join(dist, 'main.js'), standaloneEntryModule());
-  writeText(join(dist, 'linked.js'), linkedTableModule([]));
-  writeText(join(dist, LINKED_FUNCTIONS_FILE), linkedFunctionsModule([]));
+  writeEmptyComposition(dist, 'service');
   return {
     agentId: standaloneIdOf(moduleId),
     type: 'service',
@@ -696,10 +750,14 @@ function writeStandaloneGlue(
   };
 }
 
+/** The wiring of a package laid out as itself, as the runtime is
+ * handed it: every agent's id in it is whole. `links` are whole
+ * already; `uses` are the ids the package wrote. */
 function wiringOf(
   pkg: ReadPackage,
   links: readonly string[],
   uses: readonly string[],
+  ids: PackageIds,
 ): Record<string, unknown> {
   const { manifest } = pkg;
   const stamps = manifest.implements.filter((entry) => entry.contractHash !== undefined);
@@ -721,18 +779,22 @@ function wiringOf(
   const usesContracts: Record<string, string> = {};
   for (const id of [...uses].sort((a, b) => a.localeCompare(b))) {
     const hash = manifest.uses[id]?.contractHash;
-    if (hash !== undefined) usesContracts[id] = hash;
+    if (hash !== undefined) usesContracts[ids.whole(id)] = hash;
   }
   return {
-    agentId: manifest.name,
+    agentId: ids.whole(manifest.name),
     type: manifest.type,
     ...(stamps.length === 0
       ? {}
       : {
-          implements: stamps.map((entry) => ({ id: entry.id, contractHash: entry.contractHash })),
+          // A document's stamp names no agent and stands as it is.
+          implements: stamps.map((entry) => ({
+            id: entry.id.startsWith('openapi:') ? entry.id : ids.whole(entry.id),
+            contractHash: entry.contractHash,
+          })),
         }),
     ...(openapi === undefined ? {} : { openapi }),
-    uses: [...uses],
+    uses: uses.map((id) => ids.whole(id)),
     ...(links.length === 0 ? {} : { links: [...links] }),
     ...(Object.keys(usesContracts).length === 0 ? {} : { usesContracts }),
     ...(manifest.type === 'interface' ? {} : { entry: 'dist/main.js' }),
@@ -771,9 +833,13 @@ export async function materializePackage(
       `${manifest.name} is ${manifest.type === 'interface' ? 'an' : 'a'} ${manifest.type}: a module alone is started by itself`,
     );
   }
+  // The package's ids, both ways: what its code sees is named from the
+  // ids it wrote, and the plane is asked by the whole ones.
+  const ids = idsOfPackage(manifest.name, input.namespace);
+  const ownId = ids.whole(manifest.name);
   // The module a standalone agent links: under the id the agents record names it
-  // by, which is the package's own name unless its entry says another.
-  const moduleId = input.target ?? manifest.name;
+  // by, which is the package's own whole id unless its entry says another.
+  const moduleId = input.target ?? ownId;
   const dir = input.into;
   mkdirSync(dirname(dir), { recursive: true });
   await rm(dir, { recursive: true, force: true });
@@ -785,13 +851,13 @@ export async function materializePackage(
     mkdirSync(dist, { recursive: true });
     let wiring: Record<string, unknown>;
     if (tester) {
-      const glue = await writeTesterGlue(pkg, dist, input.dependency, input.testOf);
+      const glue = await writeTesterGlue(pkg, dist, input.dependency, input.testOf, ids);
       writeTesterAssets(pkg, staging, dist);
       wiring = glue.wiring;
       mocks = glue.mocks;
       await installClosure({
         directory: staging,
-        packageName: composedPackageNameOf(testerIdOf(manifest.name)),
+        packageName: composedPackageNameOf(testerIdOf(ownId)),
         npm: testsOf(pkg).npm,
         lock: pkg.testsLock,
         closures: input.closures,
@@ -814,20 +880,20 @@ export async function materializePackage(
       for (const [name, bytes] of Object.entries(pkg.files)) {
         writeBytes(insideOf(join(staging, 'assets'), name), bytes);
       }
-      const { links, uses } = await writeGlue(pkg, dist, input.dependency, input.seam);
+      const { links, uses } = await writeGlue(pkg, dist, input.dependency, input.seam, ids);
       if (pkg.contract !== undefined) {
         writeText(join(staging, 'contract.d.ts'), pkg.contract);
         writeText(join(staging, 'types', 'index.d.ts'), pkg.contract);
       }
       await installClosure({
         directory: staging,
-        packageName: composedPackageNameOf(manifest.name),
+        packageName: composedPackageNameOf(ownId),
         npm: manifest.npm,
         lock: pkg.lock,
         closures: input.closures,
         log,
       });
-      wiring = wiringOf(pkg, links, uses);
+      wiring = wiringOf(pkg, links, uses, ids);
     }
     writeText(join(staging, 'cernanto.json'), `${JSON.stringify(wiring, null, 2)}\n`);
     if (manifest.type !== 'interface' && input.composed !== true) {
@@ -848,10 +914,10 @@ export async function materializePackage(
     };
   }
   if (!tester) {
-    log(`${manifest.name}: ${where}`);
+    log(`${ownId}: ${where}`);
     return {
       dir,
-      agentId: manifest.name,
+      agentId: ownId,
       type: manifest.type,
       packageDigest: pkg.packageDigest,
       functions: manifest.functions,
@@ -859,14 +925,14 @@ export async function materializePackage(
   }
   const testOf = input.testOf;
   log(
-    `the tester of ${manifest.name}: ${where}${testOf === undefined ? '' : `, its tests calling ${testOf}`}${mocks.length === 0 ? '' : ` (mocks: ${mocks.join(', ')})`}`,
+    `the tester of ${ownId}: ${where}${testOf === undefined ? '' : `, its tests calling ${testOf}`}${mocks.length === 0 ? '' : ` (mocks: ${mocks.join(', ')})`}`,
   );
   const answer: MaterializedTester = {
     dir,
-    agentId: testerIdOf(manifest.name),
+    agentId: testerIdOf(ownId),
     type: 'task',
     packageDigest: pkg.packageDigest,
-    targetId: manifest.name,
+    targetId: ownId,
     ...(testOf === undefined ? {} : { testOf }),
     mocks,
   };

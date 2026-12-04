@@ -23,6 +23,7 @@
 
 - [Runtime, setup and guarantees](RUNTIME-AND-GUARANTEES.md): local setup, recovery, state across versions, data flow and licensing.
 - [Running a plane on servers](RUNNING-A-PLANE.md): install and operate on your own Linux servers.
+- [Namespaces](NAMESPACES.md): staging beside production on one plane, or a copy for each engineer or team, under the same agent ids.
 - [Examples on real services](../agents/examples/connections/README.md): each way to reach a service, through OpenAPI, MCP or npm, with a key or a sign-in.
 - [The email and chat interfaces](../agents/README.md#the-two-interfaces): the two contracts a workflow reaches people through, whichever provider serves them.
 - [Helpdesk tutorial](../agents/examples/workflows/helpdesk/README.md): use your handbook, add a chat bot and change its policy.

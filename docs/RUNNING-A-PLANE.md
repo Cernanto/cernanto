@@ -330,12 +330,12 @@ printed:
 
 ```sh
 cernanto login https://plane.example.com --token <the operator token> --name prod
-cernanto ls
-cernanto call cernanto/controller/execution hosts --in cernanto/controller   # the hosts and their pressure
+cernanto ls -n cernanto       # the platform's agents
+cernanto cluster hosts        # the hosts, their memory and their pressure
 ```
 
-The plane is up when `cernanto ls` lists the platform's agents ready and the
-hosts answer shows every host live. Bind the plane's coding assistant (below), and deploy
+The plane is up when `cernanto ls -n cernanto` lists the platform's agents ready
+and `cernanto cluster hosts` shows every host ready. Bind the plane's coding assistant (below), and deploy
 your agents with `cernanto deploy` from their workspace.
 
 ## The engines and their keys
@@ -379,6 +379,28 @@ address at 7434. They are set like any setting and read by the gateway at its
 start. Move the port only with what points at it: your front comes to 7434,
 and the cli looks for a plane on its own machine there.
 
+## Namespaces
+
+A plane holds its agents in namespaces, so one project stands on it as
+staging and as production under the same ids, and an operator's token
+acts in every namespace. [Run staging beside production with
+namespaces](NAMESPACES.md) has the commands, what each namespace keeps
+and its limits.
+
+What reads or changes a namespace's agents, or their logins, is
+refused for a name that is not on the plane's list, with the command
+that makes it. A setting is kept under its agent's id whatever
+namespace that names: `cernanto config -n <name>` reads and writes
+there whether or not the plane lists the name, so a setting written
+under a mistyped name is kept, and shows under that name in
+`cernanto config -A`. `cernanto config` shows the settings of one
+namespace, the platform's with `-n cernanto`, and every namespace's
+with `-A`. `-A` lists and nothing else: beside a named agent, a read
+or a write, it is refused, so no setting is ever written into a
+namespace the command did not name. A setting written by its key, as
+the engines' keys below are, is found whatever namespace the command
+acts in, since a platform agent's id is the platform's from every one.
+
 ## What to expect
 
 - **A server dies**: within a lease its heartbeat lapses, the controller's next
@@ -394,7 +416,7 @@ and the cli looks for a plane on its own machine there.
 - **The platform's own traces**: the platform's agents, the ones a release
   installs (the gateway, the controller, the trace agent and the rest), store
   nothing of their calls unless you set them, so the store holds your agents'
-  traces and not the platform's. Their call totals in `cernanto ls` count all the same. To
+  traces and not the platform's. Their call totals in `cernanto ls -n cernanto` count all the same. To
   read what one of them does, turn it on,
   `cernanto traces cernanto/controller on`, and off again after: each change
   starts that agent again as a new version, and what it stores is what it does
@@ -426,7 +448,7 @@ agents roll to it; when the packages bring a new controller, that
 controller lands them once more before the release counts as landed, so a
 release is always landed by its own rules.
 `cernanto cluster drain <host>` drains one host for the others to take its
-copies, before you take the machine down.
+copies, before you take the machine down; `cernanto cluster hosts` names them.
 
 **After an upgrade, deploy again the agents that reach a secured API or a
 remote MCP server.** Such an agent keeps the release its version was born

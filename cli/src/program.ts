@@ -16,6 +16,8 @@ import { registerBareFileForm, registerDeploy } from './deploy/deploy.js';
 import { registerDev } from './dev.js';
 import { registerCall } from './call.js';
 import { registerLogin } from './login.js';
+import { inNamespace } from './namespace.js';
+import { registerNamespace } from './namespaces.js';
 import { registerRegistry, registryClient } from './registry.js';
 import { registerRegistryGet } from './registry-get.js';
 import { registerRestart } from './restart.js';
@@ -40,12 +42,12 @@ import { CLI_VERSION } from './version.js';
 /** What a newcomer's reflex from another tool maps onto here: the
  * unknown-verb line names the verb they meant. Every job has one name. */
 const SYNONYMS: [RegExp, string][] = [
-  [/^(top|list|ps)$/, 'cernanto ls lists every agent'],
+  [/^(top|list|ps)$/, 'cernanto ls lists your agents'],
   [/^invoke$/, 'cernanto call <agent> <function> calls one of its functions'],
   [/^logs?$/, "an agent's live stream is: cernanto trace <agent> -f"],
   [
     /^(doctor|health|status)$/,
-    'cernanto dev says whether the plane is up; cernanto ls lists its agents',
+    'cernanto dev says whether the plane is up; cernanto ls lists your agents',
   ],
   [/^(install|apply|up)$/, 'cernanto deploy <x> lands an agent, a file or a registry package'],
   [/^build$/, 'cernanto compile writes the package without deploying'],
@@ -91,6 +93,47 @@ const SYNONYMS: [RegExp, string][] = [
     'cernanto calls lists the recent calls; cernanto contract <agent> says when it was deployed',
   ],
 ];
+
+/** THE VERBS THAT ACT IN A NAMESPACE, each by its words, with whether
+ * it lists and so takes every namespace at once: each is given `-n`,
+ * and a listing `-A` beside it, after the verb.
+ * Every other verb is the plane's own or the machine's (`dev`, `ui`,
+ * `login`, `context`, `token`, `registry`, `cluster`, `skill`,
+ * `completion`), or names a call, whose id is one on the whole plane
+ * (`cancel`). The options are the verbs' and never the program's: the
+ * registry's token has a `--namespace` of its own. */
+const IN_A_NAMESPACE: [string[], boolean][] = [
+  [['deploy'], false],
+  [['file'], false],
+  [['compile'], false],
+  [['call'], false],
+  [['trace'], false],
+  [['ls'], true],
+  [['contract'], false],
+  [['compiled'], false],
+  [['tests'], false],
+  [['source'], false],
+  [['calls'], true],
+  [['delete'], false],
+  [['restart'], false],
+  [['search'], false],
+  [['auth', 'list'], true],
+  [['auth', 'login'], false],
+  [['auth', 'logout'], false],
+  [['config'], true],
+  [['traces'], true],
+];
+
+/** The verb a path of words names under a command. */
+function verbOf(program: Command, words: string[]): Command {
+  let found = program;
+  for (const word of words) {
+    const next = found.commands.find((command) => command.name() === word);
+    if (next === undefined) throw new Error(`the cli has no verb ${words.join(' ')}`);
+    found = next;
+  }
+  return found;
+}
 
 function unknownVerb(word: string): never {
   const hint = SYNONYMS.find(([pattern]) => pattern.test(word))?.[1];
@@ -161,7 +204,9 @@ export function compileProgram(): Command {
   registerRegistryGet(registerRegistry(program), async () => (await registryClient(false)).client);
   registerCancel(program);
   registerCluster(program);
+  registerNamespace(program);
   registerCompletion(program);
   registerBareFileForm(program, unknownVerb);
+  for (const [words, all] of IN_A_NAMESPACE) inNamespace(verbOf(program, words), { all });
   return program;
 }

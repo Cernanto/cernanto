@@ -32,6 +32,22 @@
       "density": 2,
       "at": "/#/agents"
     },
+    "cernanto-ui-namespace-menu-dark.webp": {
+      "shows": "namespace-menu",
+      "look": "dark",
+      "width": 2200,
+      "height": 1440,
+      "density": 2,
+      "at": "/?ns=staging#/agents/examples/basics/counter"
+    },
+    "cernanto-ui-namespace-menu-light.webp": {
+      "shows": "namespace-menu",
+      "look": "light",
+      "width": 2200,
+      "height": 1440,
+      "density": 2,
+      "at": "/?ns=staging#/agents/examples/basics/counter"
+    },
     "cernanto-ui-new-agent-dark.webp": {
       "shows": "new-agent",
       "look": "dark",

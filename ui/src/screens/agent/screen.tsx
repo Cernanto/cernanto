@@ -14,6 +14,7 @@ import { callable, dotOf } from '../../model/agent.js';
 import { usePlaneAgents } from '../../model/plane-agents.js';
 import type { PlaneAgent } from '../../model/plane-agents.js';
 import { currentDraft, useDrafts, withFiles } from '../../state/drafts.js';
+import { holderWords } from '../../state/namespace.js';
 import { useAgentPanel, useListBeside } from '../../state/vibe.js';
 import { AskVibe } from '../vibe/ask.js';
 import { CallsTab } from './calls/tab.js';
@@ -270,7 +271,7 @@ export function AgentScreen(): ReactNode {
             ? "The plane's agents could not be read."
             : planeAgents.occupied(agentId)
               ? `The plane's listing does not show "${agentId}" yet.`
-              : `This plane holds no agent "${agentId}".`}
+              : `${holderWords()} holds no agent "${agentId}".`}
       </Quiet>
     );
   }

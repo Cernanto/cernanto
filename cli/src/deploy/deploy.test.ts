@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 
 import {
+  CernantoError,
   composePackageManifest,
   readCernPackage,
   writeCernPackage,
@@ -337,6 +338,69 @@ test('a deploy that names no agent lands the workspace and ends on its landed li
     out.join(''),
     /^landed ops\/echo 1\.2\.0 \(sha256:[0-9a-f]+\.\.\.\)\nlanded 1 package; nothing to compile\n$/,
   );
+});
+
+test("a namespace the plane does not have is the plane's to refuse before anything lands or compiles: the deploy ends in the plane's own words", async () => {
+  // The plane refuses the read of a namespace it does not list, and a
+  // landing into it too. A refused landing is otherwise handed to the
+  // compile, which would compile the agent and be refused at its ship.
+  const refusal = new CernantoError({
+    kind: 'terminal',
+    message: 'no namespace "staging" on this plane: cernanto namespace create staging',
+  });
+  const root = workspaceWithCurrent('ops/echo');
+  const { plane, fake } = landingPlaneOf({ callId: 'inv-refused', doneAfter: 1 });
+  const landed: unknown[] = [];
+  const refusing = {
+    ...plane,
+    entries: () => Promise.reject(refusal),
+    land: (body: unknown) => {
+      landed.push(body);
+      return Promise.reject(refusal);
+    },
+  } as unknown as DeployPlane;
+  const out: string[] = [];
+  await assert.rejects(
+    deployAction(
+      ['ops/echo'],
+      {},
+      {
+        client: refusing,
+        agentsRoot: root,
+        stdout: (text) => out.push(text),
+        stderr: () => undefined,
+        assistant: () => Promise.resolve(),
+        asks: {},
+      },
+    ),
+    /^CernantoError: no namespace "staging" on this plane: cernanto namespace create staging$/,
+  );
+  assert.deepEqual(landed, [], 'nothing was landed');
+  assert.equal(fake.submitted.length, 0, 'no compile was submitted');
+  assert.doesNotMatch(out.join(''), /compiling it/);
+  // A plane that could not be read just now refuses nothing here: the
+  // deploy goes on, and its landing meets the plane.
+  const away = {
+    ...plane,
+    entries: () =>
+      Promise.reject(
+        new CernantoError({ kind: 'target-unavailable', message: 'the plane answered 504' }),
+      ),
+  } as unknown as DeployPlane;
+  const lines: string[] = [];
+  await deployAction(
+    ['ops/echo'],
+    {},
+    {
+      client: away,
+      agentsRoot: root,
+      stdout: (text) => lines.push(text),
+      stderr: () => undefined,
+      assistant: () => Promise.resolve(),
+      asks: {},
+    },
+  );
+  assert.match(lines.join(''), /landed 1 package; nothing to compile/);
 });
 
 test('one deploy ends once for everything it shipped: the landed agent, then the compiled one', async () => {

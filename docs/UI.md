@@ -100,6 +100,18 @@ It acts with no approval, as the user the plane runs as: on your own machine tha
 
 **Settings** holds what belongs to the plane and to no one agent: the plane's kind and your name for it, which stand at the top of every screen so that a call or a delete is not made on the wrong plane; the clock and the look; the coding assistant that compiles here and how it is credentialed; the operator tokens (`cernanto token`); every agent's config and accounts, a list each; the export of all sources; and links to your other planes.
 
+## Namespaces
+
+A plane holds its agents in [namespaces](NAMESPACES.md): one project stands on it as staging and as production, each copy under the same ids. The UI shows one namespace at a time, as a `cernanto` command acts in one. The namespace stands in the top bar beside the plane, and a press on it lists the others (`cernanto namespace`): your own, then `cernanto`, the platform's own agents, then **All namespaces**, and at the foot **New namespace** (`cernanto namespace create`).
+
+Everything on the screen is of the namespace the bar names: the list, the Overview, an agent's settings and logins, a draft and its deploy, the coding assistant's conversation and the folder it works in. The namespace is part of the page's address, so a link opens the same place for a colleague, and a command the UI writes for a terminal carries `-n` with it. Until you make a namespace the bar says `default` and everything reads as it always did.
+
+- **All namespaces** lists the whole plane, a part for each namespace (`cernanto ls -A`). An agent chosen there opens in its own namespace. That page reads and acts in no namespace: it has no coding assistant, which works in one namespace's own folder, and nothing is ever sent to `default` because the page named none.
+- **An address that names no namespace of the plane**, a name mistyped or one removed since the address was kept, opens a page that says so and sends nothing; the bar's list leads on.
+- **A platform agent** your agent called, such as the model agent in a conversation, opens in the namespace `cernanto`, and the browser's Back returns to where you were.
+- **A namespace is deleted** from the bar's list while the page stands in it: **Delete** with its name, above **New namespace**, asks once, on a line of its own that says how many agents go with it, and the delete removes its agents, their settings and their logins, and then the name (`cernanto namespace delete`). `default` and `cernanto` stay on every plane.
+- **The plane's kind** is kept for each namespace once you choose one in Settings, so production can ask before a call or a delete while staging does not.
+
 ## A module's function
 
 A module runs inside the agents that use it, so its send box has **In** before the function: `by itself`, or one of the tasks, services and jobs that use it. The first call by itself starts the module as one service, listed as `<module>-standalone`, and the module's menu deletes it. [A module and its user](WRITING-AGENTS.md#a-module-and-its-user) has the rules.

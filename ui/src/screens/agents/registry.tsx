@@ -31,6 +31,7 @@ import { weightWord } from '../../model/package.js';
 import { listed, newestOf, standingOf } from '../../model/registry.js';
 import type { Standing } from '../../model/registry.js';
 import { factMoment } from '../../model/time.js';
+import { cliCommand } from '../../state/namespace.js';
 import { useClock } from '../../state/prefs.js';
 import { CopyButton } from '../agent/trace/body.js';
 
@@ -92,7 +93,7 @@ function Chosen({
   const [busy, setBusy] = useState(false);
   const [trouble, setTrouble] = useState<string | undefined>(undefined);
   const [landed, setLanded] = useState<LandResult | undefined>(undefined);
-  const line = `cernanto deploy ${name}`;
+  const line = cliCommand('deploy', name, name);
   // This part stands for one package while the sheet is open on it: it
   // is gone once the sheet is closed, and once another package is chosen.
   const pressedAt = useStanding();

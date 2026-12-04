@@ -117,7 +117,10 @@ and the partial pins beside it.
      grammar parsed it): for a remote server (the grammar's remote
      url), note (`prepare`) `connecting to <url> for tool schemas` and
      take the lanes module's tool listing for the url with the account
-     named (the agent under compile, and the url's host as the
+     named (the agent under compile BY ITS TWO VALUES, its id as the
+     workspace writes it and the namespace handed with the agent,
+     `default` when absent, the listing's last parameter;
+     and the url's host as the
      account's name; the url's host, here and in every sentence
      below, is the host with its port when the url names one, the
      name the lanes module keeps the account under); a server that
@@ -125,7 +128,10 @@ and the partial pins beside it.
      behalf while the operator logs the account in, so a listing that
      has not answered after two seconds records once the note
      `<the url's host> requires a sign-in; log it in:
-     cernanto auth login <the agent's id> <the url's host>` with
+     cernanto auth login <the agent's id> <the url's host>` (the
+     agent's id as the workspace writes it, with `-n <the agent's
+     namespace>` right after `login` when that namespace is neither
+     absent nor `default` and the id does not begin `cernanto/`) with
      `waitingFor` `[<the agent's id>, <the url's host>]`, takes a
      checkpoint, waits for the answer as long as it
      takes and takes a checkpoint again; for a local server, note
@@ -141,7 +147,8 @@ and the partial pins beside it.
      into the first fetch are the handed pins' pinned onboarding for
      the url when the source is unchanged, and none otherwise.
      The lanes module's document fetch for the url with those words
-     and the account named (the agent under compile, and the url's
+     and the account named (the agent under compile by its two values,
+     as above, the namespace the fetch's last parameter, and the url's
      host as the account's name) is waited for as a listing is: a
      fetch that has not answered after two seconds records once the
      same sign-in note with the same `waitingFor`, with a checkpoint

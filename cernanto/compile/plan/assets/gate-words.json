@@ -45,10 +45,6 @@
   "CE180.3": {
     "message": "Implements names \"{{target}}\" but no source exists at that path under the agents root"
   },
-  "CE161": {
-    "message": "\"{{agentId}}\" and \"{{holder}}\" would both serve as \"{{serviceName}}\" on the store",
-    "hint": "rename one; service names replace every non-alphanumeric character with an underscore"
-  },
   "CE162": {
     "message": "\"{{agentId}}\" is installed from a package; a workspace file may not take the place of an installed package",
     "hint": "remove the install, or move your source to another id"

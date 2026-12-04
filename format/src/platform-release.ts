@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { z } from 'zod';
 
-import { AGENT_PATH_PATTERN } from './naming.js';
+import { AGENT_PATH_PATTERN, PLATFORM_NAMESPACE } from './naming.js';
 import { canonicalJsonBytes, sha256DigestOf } from './package.js';
 import { VERSION_PATTERN } from './version.js';
 
@@ -16,10 +16,6 @@ import { VERSION_PATTERN } from './version.js';
 // release's platform from it. The record is written in one canonical
 // form, so the same packages at the same version are the same bytes
 // wherever the record is made.
-
-/** The namespace of the platform's packages in the registry, the
- * platform publisher's own. */
-export const PLATFORM_NAMESPACE = 'cernanto';
 
 /** The publisher stamped on every platform package. */
 export const PLATFORM_PUBLISHER = 'cernanto';
