@@ -8,7 +8,7 @@
   },
   "scripts": {
     "build": "pnpm --filter @cernanto/runtime-lib run build && pnpm --filter @cernanto/package-format run build && pnpm --filter @cernanto/runtime run build && pnpm -r --filter \"!@cernanto/runtime-lib\" --filter \"!@cernanto/package-format\" --filter \"!@cernanto/runtime\" run build",
-    "typecheck": "pnpm -r run typecheck",
+    "typecheck": "pnpm --filter @cernanto/ui run gateway && pnpm -r run typecheck",
     "lint:format": "prettier --check .",
     "test": "pnpm -r run test",
     "format": "prettier --write .",

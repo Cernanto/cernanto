@@ -89,8 +89,8 @@ settle is an error the code catches, never a guess.
 
 Which engine decides is the plane's setting, not the source's. By default
 it is the language model you signed in with. With a Jev key it is
-TypeSafe's decision model, whose probabilities are shown in the trace
-beside the answer:
+TypeSafe's decision model, which answers in probabilities and writes no
+text:
 
 <!-- lab manual: requires your Jev API key and changes the plane's provider -->
 
@@ -157,12 +157,11 @@ A public API, keyless, in one sentence, and an internal one, authenticated:
 # Open-Meteo
 
 Given a place as latitude and longitude, answer tomorrow's forecast
-for it from Open-Meteo's free forecast, which needs no account and
-whose API is documented at
-https://raw.githubusercontent.com/open-meteo/open-meteo/main/openapi/forecast.yml:
-the highest and the lowest temperature in degrees Celsius, the chance
-of rain as a percentage, and one word for the sky (clear, cloudy, rain
-or snow), chosen with cernanto/decision, with the date the forecast is for.
+for it from Open-Meteo's free forecast: the highest and the lowest
+temperature in degrees Celsius, the chance of rain as a percentage,
+the highest reached at any hour of the day, and one word for the sky
+(clear, cloudy, rain or snow), chosen with cernanto/decision, with the
+date the forecast is for.
 
 Uses:
 
@@ -184,7 +183,7 @@ Given an order id, answer its status and its total.
 cernanto auth login acme/orders orders.acme.internal   # answers the agent's ask: paste the token
 ```
 
-The declaration is the `Uses:` line and the one sentence; the setup is named beside it: the account logged in once, as the agent's own, and kept by the plane; a file the source grants for a lookup table; and, for the tests, a second account of the provider logged in as `tester`, or a `Mocks:` line that has the tests replace the one dependency whose real action a test must not cause. The other direction is one line and one sentence too: an `Implements:` line that names the document and "serve the API that the document describes" make your agent the server of that document, listening on the port its source names, as the refund desk is.
+The declaration is the `Uses:` line and the one sentence; the setup is named beside it: the account logged in once, as the agent's own, and kept by the plane; a file the source grants for a lookup table; and, for the tests, a second account of the provider logged in as `tester`, or a `Mocks:` line that has the tests replace the one dependency whose real action a test must not cause. The other direction is one line and one sentence too: an `Implements:` line that names the document makes your agent the server of that document, and one sentence says where it listens, as the refund desk's source does.
 
 Events arrive through a wait. An agent that works with `cernanto/webhook` is its own endpoint, and on a laptop or a homelab the free hosted relay at hooks.cernanto.com fronts it with no public IP, DNS record or certificate on your side, so a Stripe payment, a GitHub push or a form submission reaches the wait your agent keeps open the moment it happens.
 

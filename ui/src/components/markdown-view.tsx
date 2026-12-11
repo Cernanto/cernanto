@@ -5,6 +5,7 @@ import { Check } from 'lucide-react';
 import { Fragment } from 'react';
 import type { ReactNode } from 'react';
 
+import { entity, MARKS } from '../model/markdown.js';
 import { AgentLink, withAgents } from './agent-links.js';
 import { cx } from './ui.js';
 
@@ -19,54 +20,10 @@ import { cx } from './ui.js';
 
 type Node = ReturnType<typeof markdownLanguage.parser.parse>['topNode'];
 
-/** The marks of the writing itself, which the drawn text does not show. */
-const MARKS = new Set([
-  'HeaderMark',
-  'EmphasisMark',
-  'CodeMark',
-  'LinkMark',
-  'QuoteMark',
-  'ListMark',
-  'TaskMarker',
-  'StrikethroughMark',
-  'SubscriptMark',
-  'SuperscriptMark',
-  'TableDelimiter',
-]);
-
-/** The named entities a text is likely to hold, each by the number of its character. */
-const ENTITIES: Record<string, number> = {
-  amp: 0x26,
-  lt: 0x3c,
-  gt: 0x3e,
-  quot: 0x22,
-  apos: 0x27,
-  nbsp: 0xa0,
-  copy: 0xa9,
-  hellip: 0x2026,
-  mdash: 0x2014,
-  ndash: 0x2013,
-};
-
 function kids(node: Node): Node[] {
   const out: Node[] = [];
   for (let child = node.firstChild; child !== null; child = child.nextSibling) out.push(child);
   return out;
-}
-
-/** An entity as the character it stands for, or as it is written when it is unknown. */
-function entity(written: string): string {
-  const name = written.slice(1, -1);
-  if (name.startsWith('#')) {
-    const code = /^#x/i.test(name) ? Number.parseInt(name.slice(2), 16) : Number(name.slice(1));
-    try {
-      return Number.isInteger(code) && code > 0 ? String.fromCodePoint(code) : written;
-    } catch {
-      return written;
-    }
-  }
-  const named = ENTITIES[name];
-  return named === undefined ? written : String.fromCodePoint(named);
 }
 
 /** Whether an address is one a reader may be sent to from a source. */

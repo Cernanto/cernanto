@@ -1052,7 +1052,7 @@ the report itself:
 
 ```
 $ cernanto call examples/basics/severity assessIncident report="The export button does nothing when clicked, so customers cannot download their invoices. Most customers are affected."
-{"severity":"blocking","page":true,"reach":"most","priority":0.6666666666666666}
+{"severity":"blocking","page":true,"reach":"most","priority":0.666667}
 $ cernanto call examples/basics/severity assessIncident report="The settings page heading has a typo, seen by one customer so far."
 {"severity":"cosmetic","page":false,"reach":"one","priority":0}
 ```

@@ -105,12 +105,19 @@ export function agentOfWholeId(wholeId: string): AgentNamed {
 }
 
 /** The longest spelling of an agent's id that stands whole in a name
- * the machine bounds, and how much of a longer one leads it. A file
- * system gives a name 255 bytes, and what is named after an agent
- * carries more beside the id: a life and a database's own endings, a
- * package's beginning. */
-const SPELLED_WHOLE = 200;
-const SPELLED_HEAD = 160;
+ * the machine bounds, and how much of a longer one leads it. THE BOUND
+ * IS THE PATH'S, NOT THE NAME'S ALONE. A file system gives a name 255
+ * bytes, and a machine may give a whole path little more: a database
+ * is opened under 260 characters on one system, the ending of its own
+ * companion file counted, whatever that system is set to. What is
+ * named after an agent stands under a plane's folder and carries more
+ * beside the id (a life and a database's endings, a package's
+ * beginning), so the name is bounded by what is left of a path: a
+ * life's file is at most 152 characters with its companion's ending,
+ * and the folder it stands in has the rest. A long id's name is never
+ * longer than a whole one's: its head, a mark and 32 hex digits. */
+const SPELLED_WHOLE = 120;
+const SPELLED_HEAD = 80;
 
 /**
  * A name made from an agent's id for a place that bounds its names: a

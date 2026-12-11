@@ -1144,6 +1144,20 @@ export type PackageExists = {
     exists: boolean;
 };
 
+/**
+ * A picture, small enough to be drawn where it is asked for: a site's own icon, or the picture of the organization that publishes a package.
+ */
+export type Icon = {
+    /**
+     * The picture's content type, told by its own first bytes: `image/png`, `image/jpeg`, `image/gif`, `image/webp`, `image/x-icon` or `image/svg+xml`.
+     */
+    kind: string;
+    /**
+     * The picture's bytes as base64 text, 128 kilobytes of bytes at the most.
+     */
+    data: string;
+};
+
 export type PackageStored = {
     /**
      * The digest, as given.
@@ -1591,6 +1605,1242 @@ export type LiveRecord = {
 export type TraceRecord = FunctionRecord | AgentCallRecord | StepRecord | SleepRecord | BeginRecord | LogRecord;
 
 /**
+ * Names the act's call when given: requests under one key are one call while it runs and until its answer is delivered. A client draws one key for one act, and sends it again with a request that it makes again.
+ */
+export type GitIdempotencyKey = string;
+
+/**
+ * How a namespace is kept in sync with its branch, each member set where it is named.
+ */
+export type GitSyncSettings = {
+    /**
+     * `automated` keeps a namespace that follows a mirror of its branch by itself: the plane looks at the branch on a timer and when a provider posts to the connection's webhook, and syncs when the branch moved. `none` stops it.
+     */
+    policy?: string;
+    /**
+     * The seconds between two looks of the timer: 60 at the least, or 0 for no timer. 180 where none was ever set.
+     */
+    interval?: number;
+    /**
+     * True where a sync may leave the namespace with no agent of the repository, which it otherwise refuses.
+     */
+    allowEmpty?: boolean;
+};
+
+/**
+ * What to set of a connection.
+ */
+export type GitRemoteSetBody = {
+    /**
+     * The name the namespace's commits carry.
+     */
+    name?: string;
+    /**
+     * The email the namespace's commits carry.
+     */
+    email?: string;
+    sync?: GitSyncSettings;
+};
+
+/**
+ * A new login for a namespace's repository.
+ */
+export type GitRemoteLoginBody = {
+    /**
+     * The way of the login: `token`, `ssh`, `github`, `gitlab` or `bitbucket`. The connection's own way when absent. An https address logs in with a token, or with the sign-in of `github`, `gitlab` or `bitbucket`; an ssh address with a key that the plane makes, `ssh`; a folder of the plane's machine takes no login. A word that does not fit the address ends the stream in the git agent's words.
+     */
+    provider?: string;
+    /**
+     * True when a person is there to answer the login's ask: the act then waits for the answer. Absent or false, nobody is asked, and the act ends with the words that say how the login is given.
+     */
+    attended?: boolean;
+    idempotencyKey?: GitIdempotencyKey;
+};
+
+/**
+ * A repository to ask for its branches.
+ */
+export type GitLsRemoteBody = {
+    /**
+     * The repository's address, as `gitClone` takes it.
+     */
+    address: string;
+    /**
+     * The way of the login, as `gitClone` takes it.
+     */
+    provider?: string;
+    /**
+     * True when a person is there to answer a login's ask: the act then asks for the login that the repository asks for, and waits for it. Absent, nothing is asked, and a repository that asks for a login is answered with `asksLogin`.
+     */
+    attended?: boolean;
+    idempotencyKey?: GitIdempotencyKey;
+};
+
+/**
+ * The branches of a repository, as the repository itself answers them.
+ */
+export type GitLsRemoteResult = {
+    /**
+     * The repository's place: its host and its path, or the folder.
+     */
+    place: string;
+    /**
+     * True where the repository asks for a login that nobody was there to give: the answer then holds no branch, and the same request with `attended` true asks for the login.
+     */
+    asksLogin?: boolean;
+    /**
+     * The repository's branches, sorted by name; none for a repository with no commit.
+     */
+    branches: Array<{
+        /**
+         * The branch.
+         */
+        name: string;
+        /**
+         * The commit the branch is at.
+         */
+        commit: string;
+    }>;
+    /**
+     * The branch that the repository says is its own, which a clone that names none takes; absent where it says none.
+     */
+    branch?: string;
+};
+
+/**
+ * A repository to connect a namespace to.
+ */
+export type GitCloneBody = {
+    /**
+     * The repository's address, with no login in it: an https address, an ssh address (`ssh://…` or `<user>@<host>:<path>`), or a folder of the plane's machine by its whole path. Git runs on the plane's machine, so the address is one that machine reaches.
+     */
+    address: string;
+    /**
+     * The branch the namespace is put on: the one the repository says is its own when absent, else `main`.
+     */
+    branch?: string;
+    /**
+     * True for a namespace that follows: it never writes the repository, and takes a commit whole or not at all.
+     */
+    follow?: boolean;
+    /**
+     * The way of the login, as `gitRemoteLogin` takes it: by the address when absent, a token over https and a key over ssh.
+     */
+    provider?: string;
+    /**
+     * True when a person is there to answer a login's ask, as `gitRemoteLogin` takes it.
+     */
+    attended?: boolean;
+    idempotencyKey?: GitIdempotencyKey;
+};
+
+/**
+ * A pull as its caller was shown it.
+ */
+export type GitPullBody = {
+    /**
+     * The id of the plan that the caller was shown, as `gitPlan` answered it: the act goes on only where the plan made now has that id. Absent, the plan made now is applied.
+     */
+    plan?: string;
+    /**
+     * The ids of the agents whose removal was allowed. A removal of the plan that is not among them is left, and its agent goes on running.
+     */
+    removals?: Array<string>;
+    idempotencyKey?: GitIdempotencyKey;
+};
+
+/**
+ * A sync as its caller was shown it.
+ */
+export type GitSyncBody = {
+    /**
+     * The id of the plan that the caller was shown, as `gitPull` takes it. A sync asks for no removal to be allowed: what left the repository is removed.
+     */
+    plan?: string;
+    idempotencyKey?: GitIdempotencyKey;
+};
+
+/**
+ * Where a namespace is switched to.
+ */
+export type GitSwitchBody = {
+    /**
+     * A branch, a tag, or a commit by its id, whole or shortened.
+     */
+    to: string;
+    /**
+     * The id of the plan that the caller was shown, as `gitPull` takes it.
+     */
+    plan?: string;
+    /**
+     * The ids of the agents whose removal was allowed, as `gitPull` takes them.
+     */
+    removals?: Array<string>;
+    idempotencyKey?: GitIdempotencyKey;
+};
+
+/**
+ * A commit of agents as they run.
+ */
+export type GitCommitBody = {
+    /**
+     * The commit's message.
+     */
+    message: string;
+    /**
+     * The ids of the agents the commit takes, each as the namespace writes it. Absent or empty, every agent that is not committed.
+     */
+    agents?: Array<string>;
+    /**
+     * True to take out of the repository the files that no agent names any more: a file that a chosen agent named and names no more, and a file that a removed agent had named. A commit otherwise keeps such a file and names it under `kept`. A file that an agent which is not chosen still names stays.
+     */
+    prune?: boolean;
+    /**
+     * The paths, from the repository's root, at which an agent's file may take the place of one that the repository already holds with other content, each a file's path or a folder's with all that lies under it. A commit otherwise refuses such a file, `<path> stands here with other content, and <agentId> would write over it`.
+     */
+    replace?: Array<string>;
+    idempotencyKey?: GitIdempotencyKey;
+};
+
+/**
+ * A new branch.
+ */
+export type GitBranchBody = {
+    /**
+     * The branch's name, one that git takes for a branch.
+     */
+    name: string;
+};
+
+/**
+ * A merge of another branch, or the dropping of one that waits.
+ */
+export type GitMergeBody = {
+    /**
+     * The other branch, the one that is taken into the namespace's own. Not read with `abort`.
+     */
+    branch?: string;
+    /**
+     * The id of the plan that the caller was shown, as `gitPull` takes it.
+     */
+    plan?: string;
+    /**
+     * The ids of the agents whose removal was allowed, as `gitPull` takes them.
+     */
+    removals?: Array<string>;
+    /**
+     * The message of the commit that the merge makes itself, where it ends at once: `Merge branch '<branch>' into <the namespace's branch>` when absent.
+     */
+    message?: string;
+    /**
+     * True to drop the merge that waits, in the place of making one.
+     */
+    abort?: boolean;
+    idempotencyKey?: GitIdempotencyKey;
+};
+
+/**
+ * One agent, and the way it is restored.
+ */
+export type GitRestoreBody = {
+    /**
+     * The agent's id, as the request's namespace writes it.
+     */
+    agentId: string;
+    /**
+     * One of `source`, `discard`, `ours`, `theirs` and `merge`.
+     */
+    way: string;
+    /**
+     * For `source`, the commit whose version is deployed: a branch, a tag or a commit's id. For `ours` and `theirs`, the repository's commit that was shown with the word, whole or shortened.
+     */
+    commit?: string;
+    idempotencyKey?: GitIdempotencyKey;
+};
+
+/**
+ * What the caller of a deploy from source was shown, read before the request is made.
+ */
+export type GitDeployRequest = {
+    /**
+     * An id that the caller drew for this deploy, once: a request made again carries the same one, and begins nothing more.
+     */
+    id: string;
+    /**
+     * The id of the last deploy from source that the caller read for the namespace; absent where it read none.
+     */
+    saw?: string;
+    /**
+     * The connection's id, as `gitRemote` answered it.
+     */
+    connection: string;
+    /**
+     * The commit whose sources the caller was shown: the commit the namespace is level with.
+     */
+    commit: string;
+};
+
+/**
+ * A deploy from source, or the forgetting of one.
+ */
+export type GitDeployBody = {
+    request?: GitDeployRequest;
+    /**
+     * The ids of the agents to compile. Absent or empty, every agent of the commit that is not fit to land.
+     */
+    agents?: Array<string>;
+    /**
+     * True to begin where the last deploy from source has not ended here: that one stays on the list, since its compiles may still land.
+     */
+    again?: boolean;
+    /**
+     * The id of a deploy from source whose end is no longer waited for. With it nothing is begun, and `request` is not read.
+     */
+    forget?: string;
+    idempotencyKey?: GitIdempotencyKey;
+};
+
+/**
+ * The act whose plan is asked for.
+ */
+export type GitPlanBody = {
+    /**
+     * `pull`, `switch`, `sync` or `merge`; `pull` when absent.
+     */
+    act?: string;
+    /**
+     * For `switch`, the branch, the tag or the commit; for `merge`, the other branch.
+     */
+    to?: string;
+};
+
+/**
+ * A commit as a person reads it.
+ */
+export type GitCommitInfo = {
+    /**
+     * The commit's id.
+     */
+    commit: string;
+    /**
+     * The first line of its message.
+     */
+    subject: string;
+    /**
+     * Its author's name.
+     */
+    author: string;
+    /**
+     * Its author's date, an ISO date and time.
+     */
+    date: string;
+};
+
+/**
+ * The tag or the commit a namespace stands at while it is on no branch.
+ */
+export type GitStands = {
+    /**
+     * The commit it stands at.
+     */
+    commit: string;
+    /**
+     * The tag that was named, where one was.
+     */
+    tag?: string;
+};
+
+/**
+ * One agent, and how it differs.
+ */
+export type GitAgentChange = {
+    /**
+     * The agent's id, as the namespace writes it.
+     */
+    agentId: string;
+    /**
+     * `changed`, `new` or `removed`.
+     */
+    change: string;
+};
+
+/**
+ * An agent of a commit that is not fit to land.
+ */
+export type GitAgentNotFit = {
+    /**
+     * The agent's id.
+     */
+    agentId: string;
+    /**
+     * Why, in one sentence: `no package beside its source`, `its source moved since the package was compiled`, `its tests have not passed`, and the like.
+     */
+    why: string;
+};
+
+/**
+ * An agent that an act left as it runs.
+ */
+export type GitAgentApart = {
+    /**
+     * The agent's id.
+     */
+    agentId: string;
+    /**
+     * Why it was left.
+     */
+    why: string;
+    /**
+     * The commit this agent is still level with; absent where it was level with none.
+     */
+    level?: string;
+    /**
+     * The commit whose version of it was not taken: the one that `ours` and `theirs` of a restore name.
+     */
+    offered?: string;
+};
+
+/**
+ * A merge of another branch that waits for its agents to be settled.
+ */
+export type GitMerging = {
+    /**
+     * The other branch.
+     */
+    branch: string;
+    /**
+     * The other branch's commit that is merged.
+     */
+    commit: string;
+    /**
+     * The ids of the agents that both branches changed and that nobody settled yet. With none left, a commit ends the merge.
+     */
+    unsettled: Array<string>;
+};
+
+/**
+ * A deploy from source that has not ended here.
+ */
+export type GitDeploying = {
+    /**
+     * The deploy's id.
+     */
+    id: string;
+    /**
+     * The ids of the agents it compiles.
+     */
+    agents: Array<string>;
+    /**
+     * When it began, an ISO date and time.
+     */
+    began: string;
+};
+
+/**
+ * Where a namespace that is kept in sync stands against its branch.
+ */
+export type GitSyncStatus = {
+    /**
+     * The sync policy.
+     */
+    policy: string;
+    /**
+     * The seconds between two looks of the timer; 0 for no timer.
+     */
+    interval: number;
+    /**
+     * `Synced` when the namespace is level with the commit the repository last answered, clean, and its last sync was not refused; else `OutOfSync`.
+     */
+    status: 'Synced' | 'OutOfSync';
+    /**
+     * The words of a last sync that was refused.
+     */
+    why?: string;
+    /**
+     * When the repository last answered a look, an ISO date and time.
+     */
+    heard?: string;
+    /**
+     * The last look that the repository refused or that failed, the login's refusal among them; the first look that is answered takes it away.
+     */
+    refused?: {
+        /**
+         * When, an ISO date and time.
+         */
+        at: string;
+        /**
+         * The words of the refusal.
+         */
+        why: string;
+    };
+};
+
+/**
+ * Where a namespace stands against its repository. Three answers stand apart: `level`, the commit; `clean`, whether nothing is changed here; and `ready`, whether what was landed has started.
+ */
+export type GitStatus = {
+    /**
+     * False, with nothing else, for a namespace that has no repository.
+     */
+    connected?: boolean;
+    /**
+     * The namespace the status is of.
+     */
+    namespace?: string;
+    /**
+     * The repository's place: its host and its path, `github.com/acme/desk`, and for a folder its path.
+     */
+    place?: string;
+    /**
+     * The branch the namespace is on; absent while it stands at a tag or a commit.
+     */
+    branch?: string;
+    stands?: GitStands;
+    /**
+     * False for a namespace that follows.
+     */
+    writes?: boolean;
+    level?: GitCommitInfo;
+    /**
+     * The commit the namespace goes to, as the repository last answered it.
+     */
+    fetched?: {
+        /**
+         * The commit; absent while the branch holds none.
+         */
+        commit?: string;
+        /**
+         * When the repository answered, an ISO date and time.
+         */
+        at: string;
+    };
+    /**
+     * True when no agent is not committed and none is apart.
+     */
+    clean?: boolean;
+    /**
+     * True when every agent of the namespace that runs a process runs its newest version.
+     */
+    ready?: boolean;
+    /**
+     * The ids of the agents whose newest version has not started yet.
+     */
+    starting?: Array<string>;
+    /**
+     * The agents that were changed, added or removed here since the commit the namespace is level with.
+     */
+    notCommitted?: Array<GitAgentChange>;
+    /**
+     * The agents that the repository's commit holds otherwise than the namespace's own: what a pull would bring.
+     */
+    toPull?: Array<GitAgentChange>;
+    /**
+     * The ids of the agents changed here and in the repository: each waits for `ours` or `theirs`.
+     */
+    inBoth?: Array<string>;
+    /**
+     * The ids of the agents that the repository's commit no longer counts as agents while it still holds their files.
+     */
+    hidden?: Array<string>;
+    /**
+     * The agents of the repository's commit that are not fit to land. The commit is whole when there is none.
+     */
+    notFit?: Array<GitAgentNotFit>;
+    /**
+     * The agents that an act left as they run.
+     */
+    apart?: Array<GitAgentApart>;
+    /**
+     * A commit whose push the repository never answered: it may still reach its branch.
+     */
+    undecided?: {
+        /**
+         * The commit.
+         */
+        commit: string;
+        /**
+         * The branch it was pushed to.
+         */
+        branch: string;
+        /**
+         * When, an ISO date and time.
+         */
+        since: string;
+    };
+    merging?: GitMerging;
+    /**
+     * The deploys from source that have not ended here and were not forgotten: their compiles may still land.
+     */
+    deploying?: Array<GitDeploying>;
+    /**
+     * The id of the last deploy from source of the namespace, ended or not, where there was one: what the next request of `gitDeploy` names as `saw`.
+     */
+    lastDeploy?: string;
+    /**
+     * The act that is being made in the namespace, or one that was cut: nothing else is made meanwhile.
+     */
+    act?: {
+        /**
+         * The act's word.
+         */
+        what: string;
+        /**
+         * When it began, an ISO date and time.
+         */
+        since: string;
+        /**
+         * The moment by which it stops itself; an act past that moment was cut, and the next act finishes it.
+         */
+        until: string;
+    };
+    sync?: GitSyncStatus;
+    /**
+     * With `allNamespaces`, and then alone: the status of each namespace of the plane that has a repository, sorted by name.
+     */
+    statuses?: Array<GitStatus>;
+};
+
+/**
+ * The login of a connection as a person reads it; it carries no secret.
+ */
+export type GitLogin = {
+    /**
+     * `token`, `key`, `sign-in`, or `none` when no login is kept.
+     */
+    way: string;
+    /**
+     * One line that says the way, when the login was given and by whom where that is known.
+     */
+    line?: string;
+    /**
+     * Whether the repository has answered with it.
+     */
+    taken?: boolean;
+    /**
+     * For a key: the one line of its public half, which is added at the repository's server.
+     */
+    publicKey?: string;
+    /**
+     * For a key: the fingerprint of the server's own key that its commands are held to.
+     */
+    hostKey?: string;
+};
+
+/**
+ * The connection of a namespace to its repository.
+ */
+export type GitRemote = {
+    /**
+     * The namespace the answer is of.
+     */
+    namespace?: string;
+    /**
+     * False, with nothing else, for a namespace that has no repository.
+     */
+    connected: boolean;
+    /**
+     * The connection's id, sixteen hex digits drawn at the clone.
+     */
+    connection?: string;
+    /**
+     * The repository's address as it was given.
+     */
+    address?: string;
+    /**
+     * The repository's place.
+     */
+    place?: string;
+    /**
+     * False for a namespace that follows.
+     */
+    writes?: boolean;
+    /**
+     * The way of the login: `token`, `ssh`, `github`, `gitlab`, `bitbucket`, or `none` for a repository that asks for no login.
+     */
+    provider?: string;
+    /**
+     * The branch the namespace is on; absent while it stands at a tag or a commit.
+     */
+    branch?: string;
+    stands?: GitStands;
+    /**
+     * The commit the namespace is level with.
+     */
+    level?: string;
+    /**
+     * The name its commits carry.
+     */
+    name?: string;
+    /**
+     * The email its commits carry.
+     */
+    email?: string;
+    /**
+     * How the namespace is kept in sync.
+     */
+    sync?: {
+        /**
+         * `automated` or `none`.
+         */
+        policy: string;
+        /**
+         * The seconds between two looks of the timer; 0 for no timer.
+         */
+        interval: number;
+        /**
+         * True where a sync may leave the namespace with no agent of the repository.
+         */
+        allowEmpty: boolean;
+    };
+    /**
+     * For a connection that is kept in sync: the address that a provider posts to, for a sync at once. It carries the connection's own word, so it is shown to whoever may set the repository's webhooks and to nobody else.
+     */
+    webhook?: string;
+    login?: GitLogin;
+};
+
+/**
+ * What a clone answers: the `result` of the last event of `gitClone`.
+ */
+export type GitCloneResult = {
+    /**
+     * The namespace the answer is of.
+     */
+    namespace?: string;
+    /**
+     * The connection's id.
+     */
+    connection: string;
+    status: GitStatus;
+};
+
+/**
+ * What a disconnect answers: the `result` of the last event of `gitRemoteRemove`.
+ */
+export type GitDisconnected = {
+    /**
+     * The namespace the answer is of.
+     */
+    namespace?: string;
+    /**
+     * True.
+     */
+    disconnected: boolean;
+};
+
+/**
+ * One line of a plan: what an act does with one agent.
+ */
+export type GitPlanLine = {
+    /**
+     * The agent's id, as the namespace writes it.
+     */
+    agentId: string;
+    /**
+     * `land` deploys the commit's package of the agent, `remove` deletes the agent, and `leave` keeps it as it runs.
+     */
+    does: 'land' | 'remove' | 'leave';
+    /**
+     * How the commit holds the agent against what the namespace was level with; `back` is an agent that a sync brings back over what was changed here.
+     */
+    change?: 'new' | 'changed' | 'removed' | 'back';
+    /**
+     * Why the agent is left, on a `leave` line.
+     */
+    why?: string;
+    /**
+     * In an act's answer: true where the line was made.
+     */
+    done?: boolean;
+};
+
+/**
+ * What an act would do.
+ */
+export type GitPlanResult = {
+    /**
+     * The namespace the answer is of.
+     */
+    namespace?: string;
+    /**
+     * The plan's id, which the act then names.
+     */
+    plan: string;
+    /**
+     * The connection's id.
+     */
+    connection: string;
+    /**
+     * The commit the act goes to; absent while the branch holds none.
+     */
+    commit?: string;
+    /**
+     * The commit the namespace is level with; absent while there is none.
+     */
+    from?: string;
+    /**
+     * For a merge: the commit that the two branches share, from which git merges them.
+     */
+    shared?: string;
+    /**
+     * The plan's lines, sorted by agent. An agent that the act does not touch is on no line.
+     */
+    lines: Array<GitPlanLine>;
+};
+
+/**
+ * What a pull and a switch answer: the `result` of the last event of `gitPull` and of `gitSwitch`.
+ */
+export type GitPullResult = {
+    /**
+     * The namespace the answer is of.
+     */
+    namespace?: string;
+    /**
+     * The commit the namespace was brought level with; absent where the branch holds none.
+     */
+    commit?: string;
+    /**
+     * The plan's lines, each with `done`.
+     */
+    lines: Array<GitPlanLine>;
+    status: GitStatus;
+};
+
+/**
+ * What a sync answers: the `result` of the last event of `gitSync`.
+ */
+export type GitSyncResult = {
+    /**
+     * The namespace the answer is of.
+     */
+    namespace?: string;
+    /**
+     * The commit the namespace was made a mirror of; absent where the branch holds none.
+     */
+    commit?: string;
+    /**
+     * The plan's lines, each with `done`.
+     */
+    lines: Array<GitPlanLine>;
+    /**
+     * The ids of the agents that the sync brought back over what was changed here.
+     */
+    back: Array<string>;
+    status: GitStatus;
+};
+
+/**
+ * A file that a commit keeps in the repository although its agent names it no more.
+ */
+export type GitKeptFile = {
+    /**
+     * The file's path from the repository's root.
+     */
+    path: string;
+    /**
+     * The agent that had named it.
+     */
+    agentId: string;
+};
+
+/**
+ * What a commit answers: the `result` of the last event of `gitCommit`. It says two things apart: that the commit was saved, and whether its tree is whole.
+ */
+export type GitCommitResult = {
+    /**
+     * The namespace the answer is of.
+     */
+    namespace?: string;
+    /**
+     * The commit that was made and pushed.
+     */
+    commit: string;
+    /**
+     * The branch it was pushed to.
+     */
+    branch: string;
+    /**
+     * The agents the commit took.
+     */
+    agents: Array<GitAgentChange>;
+    /**
+     * True when every agent of the commit's tree is fit to land.
+     */
+    whole: boolean;
+    /**
+     * The agents of the tree that are not fit to land.
+     */
+    notWhole: Array<GitAgentNotFit>;
+    /**
+     * The files the commit kept although no agent names them any more; `prune` takes them out.
+     */
+    kept: Array<GitKeptFile>;
+    /**
+     * The first address in what the repository's server said to the push, where it said one: a new branch's pull request, at the providers that offer it.
+     */
+    pullRequest?: string;
+    /**
+     * The branch that the commit of a merge took; absent for any other commit.
+     */
+    merged?: string;
+    status: GitStatus;
+};
+
+/**
+ * A new branch that a namespace was put on.
+ */
+export type GitBranchResult = {
+    /**
+     * The namespace the answer is of.
+     */
+    namespace?: string;
+    /**
+     * The new branch.
+     */
+    branch: string;
+    /**
+     * The branch the namespace left, or the tag or the commit it stood at.
+     */
+    from: string;
+    /**
+     * The commit the namespace is level with, which the branch starts from; absent while there is none.
+     */
+    commit?: string;
+};
+
+/**
+ * The branches and the tags of a repository.
+ */
+export type GitBranchesResult = {
+    /**
+     * The namespace the answer is of.
+     */
+    namespace?: string;
+    /**
+     * The branch the namespace is on.
+     */
+    branch?: string;
+    stands?: GitStands;
+    /**
+     * The branches, sorted by name.
+     */
+    branches: Array<{
+        /**
+         * The branch's name.
+         */
+        name: string;
+        /**
+         * Its newest commit.
+         */
+        commit: string;
+        /**
+         * The first line of that commit's message.
+         */
+        subject: string;
+        /**
+         * That commit's date, an ISO date and time.
+         */
+        date: string;
+    }>;
+    /**
+     * The tags, sorted by name.
+     */
+    tags: Array<{
+        /**
+         * The tag's name.
+         */
+        name: string;
+        /**
+         * The commit it names.
+         */
+        commit: string;
+    }>;
+};
+
+/**
+ * What a merge of a branch answers: the `result` of the last event of `gitMerge`.
+ */
+export type GitMergeResult = {
+    /**
+     * The namespace the answer is of.
+     */
+    namespace?: string;
+    /**
+     * The other branch.
+     */
+    branch?: string;
+    /**
+     * The other branch's commit that was merged.
+     */
+    commit?: string;
+    /**
+     * The plan's lines, each with `done`.
+     */
+    lines?: Array<GitPlanLine>;
+    /**
+     * The ids of the agents that both branches changed and that wait to be settled; empty where the merge ended in its commit.
+     */
+    unsettled?: Array<string>;
+    /**
+     * The commit of two parents that the merge made and pushed, where it ended at once.
+     */
+    merged?: string;
+    /**
+     * As a commit answers it.
+     */
+    pullRequest?: string;
+    /**
+     * True for a merge that was dropped with `abort`.
+     */
+    aborted?: boolean;
+    status: GitStatus;
+};
+
+/**
+ * One file that an agent's source names, merged.
+ */
+export type GitMergedFile = {
+    /**
+     * The file's path as a package carries it.
+     */
+    path: string;
+    /**
+     * The merged text; absent for a file that is no text.
+     */
+    text?: string;
+    /**
+     * True for a file that is no text, which git merges none of.
+     */
+    binary?: boolean;
+};
+
+/**
+ * What a restore answers: the `result` of the last event of `gitRestore`.
+ */
+export type GitRestoreResult = {
+    /**
+     * The namespace the answer is of.
+     */
+    namespace?: string;
+    /**
+     * The agent.
+     */
+    agentId: string;
+    /**
+     * The way that was taken.
+     */
+    way: string;
+    status?: GitStatus;
+    /**
+     * For the way `merge`: the merged texts, git's own marks around each place that it could not merge.
+     */
+    merged?: {
+        /**
+         * The merged source.
+         */
+        source: string;
+        /**
+         * The merged files that the source names.
+         */
+        files: Array<GitMergedFile>;
+    };
+    /**
+     * For the way `merge`: the count of the places that could not be merged.
+     */
+    conflicts?: number;
+};
+
+/**
+ * How one agent's compile ended.
+ */
+export type GitDeployEnd = {
+    /**
+     * The agent's id.
+     */
+    agentId: string;
+    /**
+     * The compiler's own word of how it ended: `compiled`, `current`, `failed` or `skipped`; `refused` where the compiler refused the request before it compiled anything.
+     */
+    ended: string;
+    /**
+     * Why it did not end well, where it did not.
+     */
+    why?: string;
+};
+
+/**
+ * A deploy from source, as the plane keeps it for a namespace.
+ */
+export type GitDeployLine = {
+    /**
+     * The deploy's id.
+     */
+    id: string;
+    /**
+     * The ids of the agents it compiles.
+     */
+    agents: Array<string>;
+    /**
+     * The commit whose sources it compiles.
+     */
+    commit?: string;
+    /**
+     * When it began, an ISO date and time.
+     */
+    began: string;
+    /**
+     * The moment its compile's answer came back; absent while it has not ended here.
+     */
+    ended?: string;
+    /**
+     * Each agent with how it ended, once the answer came back.
+     */
+    how?: Array<GitDeployEnd>;
+    /**
+     * True once a person said that its end is no longer waited for.
+     */
+    forgotten?: boolean;
+};
+
+/**
+ * What a deploy from source answers: the `result` of the last event of `gitDeploy`. A deploy that was made answers `deploy`, `agents` and `status`; with `forget`, and for a request whose id began already, it answers the deploys as they stand, `last` and `earlier`.
+ */
+export type GitDeployResult = {
+    /**
+     * The namespace the answer is of.
+     */
+    namespace?: string;
+    /**
+     * The request's id.
+     */
+    deploy?: string;
+    /**
+     * Each agent with how its compile ended.
+     */
+    agents?: Array<GitDeployEnd>;
+    status?: GitStatus;
+    last?: GitDeployLine;
+    /**
+     * The deploys that gave way before their end came back.
+     */
+    earlier?: Array<GitDeployLine>;
+};
+
+/**
+ * One commit of a page of the history.
+ */
+export type GitLogCommit = {
+    /**
+     * The commit's id.
+     */
+    commit: string;
+    /**
+     * The ids of the commits it was made on: two for the commit of a merge.
+     */
+    parents: Array<string>;
+    /**
+     * The first line of its message.
+     */
+    subject: string;
+    /**
+     * Its author's name.
+     */
+    author: string;
+    /**
+     * Its author's date, an ISO date and time.
+     */
+    date: string;
+    /**
+     * The branches whose newest commit it is.
+     */
+    branches: Array<string>;
+    /**
+     * The tags that name it.
+     */
+    tags: Array<string>;
+    /**
+     * The namespaces of the plane that are level with it, sorted.
+     */
+    namespaces: Array<string>;
+};
+
+/**
+ * A page of the history.
+ */
+export type GitLogResult = {
+    /**
+     * The namespace the answer is of.
+     */
+    namespace?: string;
+    /**
+     * The page's commits, newest first, a commit before the commits it was made on.
+     */
+    commits: Array<GitLogCommit>;
+    /**
+     * The ids the history is counted from: a later page names the same ones.
+     */
+    from: Array<string>;
+    /**
+     * The `skip` of the page after this one; absent where this page holds fewer than fifty commits.
+     */
+    next?: number;
+    /**
+     * With `graph`: git's own drawing of the page, a line each.
+     */
+    drawing?: Array<{
+        /**
+         * The line as git draws it, the commit's id taken out.
+         */
+        text: string;
+        /**
+         * The commit on the line, where it carries one.
+         */
+        commit?: string;
+    }>;
+};
+
+/**
+ * What was changed here; with `toPull`, what waits to be pulled; with `commit`, what that commit changed.
+ */
+export type GitDiffResult = {
+    /**
+     * The namespace the answer is of.
+     */
+    namespace?: string;
+    /**
+     * One for each agent.
+     */
+    diffs: Array<{
+        /**
+         * The agent's id.
+         */
+        agentId: string;
+        /**
+         * `changed`, `new` or `removed`; absent for an agent that was named and that the answer has no change of.
+         */
+        change?: string;
+        /**
+         * The diff of the agent's source, as git prints one: between the commit the namespace is level with and what runs; with `toPull`, between the commit the agent is level with and the commit that is offered; with `commit`, between the commit that it was made on and that commit. Empty for an agent that was named and that the answer has no change of, and for one whose source is the same on both sides.
+         */
+        diff: string;
+        /**
+         * The files the source names that differ between the two.
+         */
+        files: Array<{
+            /**
+             * The file's path as a package carries it.
+             */
+            path: string;
+            /**
+             * `changed`, `new` or `removed`.
+             */
+            change: string;
+        }>;
+    }>;
+};
+
+/**
  * The file's own name, as the UI's document names it.
  */
 export type UiFile = string;
@@ -1736,6 +2986,51 @@ export type Code = string;
 export type Error = string;
 
 export type ErrorDescription = string;
+
+/**
+ * The id of the connection that the caller was shown, as `gitRemote` answered it.
+ */
+export type GitConnection = string;
+
+/**
+ * Names the act's call when given: requests under one key are one call while it runs and until its answer is delivered.
+ */
+export type GitIdempotencyKey2 = string;
+
+/**
+ * One agent's id, as the request's namespace writes it, which is its path in the repository: the answer is of that agent alone.
+ */
+export type GitAgentId = string;
+
+/**
+ * Answers what waits to be pulled in the place of what was changed here: for each agent that the status lists as to pull or as in both, the diff of its source from the commit the agent is level with to the commit that is offered, which is the one the last fetch found, with the granted files that changed between the two. The answer has the same form.
+ */
+export type GitToPull = 'true';
+
+/**
+ * Answers what one commit changed in the place of what was changed here: a branch, a tag or a commit, read as `gitSwitch` reads `to`. For each agent that the commit holds otherwise than the commit it was made on, its first parent, the diff of its source between the two, with the granted files that changed; a commit that was made on none answers every agent of it as new. The answer has the same form.
+ */
+export type GitDiffCommit = string;
+
+/**
+ * Starts a first page at every branch and tag, in the place of the namespace's own branch.
+ */
+export type GitLogAll = 'true';
+
+/**
+ * The ids of the commits the history is counted from, as an earlier page answered them under `from`, one `from` for each: a later page of one history names the same ones.
+ */
+export type GitLogFrom = Array<string>;
+
+/**
+ * How many commits the pages before this one held: the `next` of the page before. Zero when absent.
+ */
+export type GitLogSkip = number;
+
+/**
+ * Answers git's own drawing of the page beside the list, as `drawing`.
+ */
+export type GitLogGraph = 'true';
 
 export type HealthzData = {
     body?: never;
@@ -2520,6 +3815,44 @@ export type CallsStreamResponses = {
 
 export type CallsStreamResponse = CallsStreamResponses[keyof CallsStreamResponses];
 
+export type NamespaceCallsStreamData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * The namespace the request acts in: one name, lowercase letters and digits, with single hyphens inside, 63 characters at most. `default` when absent. A request whose `namespace` is not such a name, the empty text and a text with a slash among them, is refused before its operation runs, 400: a name of several segments would name another namespace's agent. The plane's namespaces are the ones `namespaces` answers; `default` and `cernanto` stand on every plane. An operation that reads or changes the agents of a namespace, or their logins, refuses a namespace the plane does not list, 400, a terminal failure, `no namespace "<namespace>" on this plane: cernanto namespace create <namespace>`, a read as a write. A setting is kept under its agent's id whatever namespace the request names, a call of an agent in a namespace the plane does not list finds no agent, and a listing of its calls is empty.
+         */
+        namespace?: string;
+    };
+    url: '/v1/calls/stream';
+};
+
+export type NamespaceCallsStreamErrors = {
+    /**
+     * No admitted bearer: exactly `unauthorized: the API needs the bearer`, or `unauthorized: the operator token "<name>" was revoked`.
+     */
+    401: ErrorResponse;
+    /**
+     * A route that failed unexpectedly, the same shape.
+     */
+    500: ErrorResponse;
+    /**
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
+     */
+    503: ErrorResponse;
+};
+
+export type NamespaceCallsStreamError = NamespaceCallsStreamErrors[keyof NamespaceCallsStreamErrors];
+
+export type NamespaceCallsStreamResponses = {
+    /**
+     * Each data event is one record of a call as JSON, cut as the operation says: the begin of a function on an agent, its end, the begin of a call the agent makes of another, and that call's end.
+     */
+    200: string;
+};
+
+export type NamespaceCallsStreamResponse = NamespaceCallsStreamResponses[keyof NamespaceCallsStreamResponses];
+
 export type HistoryData = {
     body?: never;
     path?: never;
@@ -3090,7 +4423,7 @@ export type PackageFileData = {
     };
     query: {
         /**
-         * The file's path inside the package: `agent.cern.md`, `cernanto.json`, `contract.d.ts`, `code/index.ts`, a test under `tests/`.
+         * The file's path inside the package: `agent.cern.md`, `cernanto.json`, `contract.d.ts`, `code/index.ts`, a test under `tests/`, a file the source names under `files/`.
          */
         name: string;
     };
@@ -3107,7 +4440,7 @@ export type PackageFileErrors = {
      */
     401: ErrorResponse;
     /**
-     * Exactly `no file "<name>" in <digest>`, carrying no kind, for a package the plane does not hold and for one that carries no such file.
+     * Exactly `no file "<name>" in <digest>`, carrying no kind, for a package the plane does not hold and for one that carries no such file, at whichever run the packages agent says so.
      */
     404: ErrorResponse;
     /**
@@ -3124,12 +4457,58 @@ export type PackageFileError = PackageFileErrors[keyof PackageFileErrors];
 
 export type PackageFileResponses = {
     /**
-     * The file's text.
+     * The file's bytes; a text is its utf8 bytes.
      */
     200: Blob | File;
 };
 
 export type PackageFileResponse = PackageFileResponses[keyof PackageFileResponses];
+
+export type IconData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * One entry as a source writes it: `npm:stripe@^22`, `mcp:https://mcp.atlassian.com/v1/mcp`.
+         */
+        entry: string;
+        /**
+         * The digest of a package whose source names the entry, `sha256:` and its hex. It says where an OpenAPI document is read from, so that what the document says of itself tells its picture; nothing else rests on it.
+         */
+        digest?: string;
+    };
+    url: '/v1/icon';
+};
+
+export type IconErrors = {
+    /**
+     * No admitted bearer: exactly `unauthorized: the API needs the bearer`, or `unauthorized: the operator token "<name>" was revoked`.
+     */
+    401: ErrorResponse;
+    /**
+     * Exactly `no picture for "<entry>"`, carrying no kind, where the function answers null: an entry that is no MCP server, OpenAPI document or npm package, and one whose addresses show no picture.
+     */
+    404: ErrorResponse;
+    /**
+     * A route that failed unexpectedly, the same shape.
+     */
+    500: ErrorResponse;
+    /**
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
+     */
+    503: ErrorResponse;
+};
+
+export type IconError = IconErrors[keyof IconErrors];
+
+export type IconResponses = {
+    /**
+     * The picture.
+     */
+    200: Icon;
+};
+
+export type IconResponse = IconResponses[keyof IconResponses];
 
 export type AuthLogoutData = {
     body?: never;
@@ -3605,6 +4984,890 @@ export type AssistantModelsResponses = {
 };
 
 export type AssistantModelsResponse = AssistantModelsResponses[keyof AssistantModelsResponses];
+
+export type GitStatusData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * The namespace the request acts in: one name, lowercase letters and digits, with single hyphens inside, 63 characters at most. `default` when absent. A request whose `namespace` is not such a name, the empty text and a text with a slash among them, is refused before its operation runs, 400: a name of several segments would name another namespace's agent. The plane's namespaces are the ones `namespaces` answers; `default` and `cernanto` stand on every plane. An operation that reads or changes the agents of a namespace, or their logins, refuses a namespace the plane does not list, 400, a terminal failure, `no namespace "<namespace>" on this plane: cernanto namespace create <namespace>`, a read as a write. A setting is kept under its agent's id whatever namespace the request names, a call of an agent in a namespace the plane does not list finds no agent, and a listing of its calls is empty.
+         */
+        namespace?: string;
+        /**
+         * Answers for every namespace of the plane at once, `default` and `cernanto` among them, each item under its own `namespace`; `namespace` is not read. It names no one agent: beside an `agent` or a `place` that is not empty it is refused 400, a terminal failure, `every namespace at once names no agent: ask for "<the agent or the place>" with its namespace`, before anything is read. A request for every namespace at once names no namespace and is held to none.
+         */
+        allNamespaces?: 'true';
+    };
+    url: '/v1/git/status';
+};
+
+export type GitStatusErrors = {
+    /**
+     * The git agent's refusal, a terminal failure in its own words: a namespace that the plane does not list, in the plane's words; the namespace `cernanto`, which is the platform's own and takes no repository, said in those words; a namespace that has no repository, `<namespace> is connected to no repository: cernanto git clone ADDRESS`, where the operation needs one; while an act is being made in the namespace, `<the act> has been under way since <the moment>: say the command again when it has ended`, where the operation is an act itself; and what the operation's own description names. A command in such a sentence carries ` -n <namespace>` after it when the namespace is not `default`.
+     */
+    400: ErrorResponse;
+    /**
+     * No admitted bearer: exactly `unauthorized: the API needs the bearer`, or `unauthorized: the operator token "<name>" was revoked`.
+     */
+    401: ErrorResponse;
+    /**
+     * A route that failed unexpectedly, the same shape.
+     */
+    500: ErrorResponse;
+    /**
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
+     */
+    503: ErrorResponse;
+};
+
+export type GitStatusError = GitStatusErrors[keyof GitStatusErrors];
+
+export type GitStatusResponses = {
+    /**
+     * The status, or with `allNamespaces` the statuses.
+     */
+    200: GitStatus;
+};
+
+export type GitStatusResponse = GitStatusResponses[keyof GitStatusResponses];
+
+export type GitRemoteRemoveData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * The id of the connection that the caller was shown, as `gitRemote` answered it.
+         */
+        connection: string;
+        /**
+         * The namespace the request acts in: one name, lowercase letters and digits, with single hyphens inside, 63 characters at most. `default` when absent. A request whose `namespace` is not such a name, the empty text and a text with a slash among them, is refused before its operation runs, 400: a name of several segments would name another namespace's agent. The plane's namespaces are the ones `namespaces` answers; `default` and `cernanto` stand on every plane. An operation that reads or changes the agents of a namespace, or their logins, refuses a namespace the plane does not list, 400, a terminal failure, `no namespace "<namespace>" on this plane: cernanto namespace create <namespace>`, a read as a write. A setting is kept under its agent's id whatever namespace the request names, a call of an agent in a namespace the plane does not list finds no agent, and a listing of its calls is empty.
+         */
+        namespace?: string;
+        /**
+         * Names the act's call when given: requests under one key are one call while it runs and until its answer is delivered.
+         */
+        idempotencyKey?: string;
+    };
+    url: '/v1/git/remote';
+};
+
+export type GitRemoteRemoveErrors = {
+    /**
+     * A body or a parameter the document's validator refuses, naming the field, before the operation runs. The act's own refusals end its stream.
+     */
+    400: ErrorResponse;
+    /**
+     * No admitted bearer: exactly `unauthorized: the API needs the bearer`, or `unauthorized: the operator token "<name>" was revoked`.
+     */
+    401: ErrorResponse;
+    /**
+     * A route that failed unexpectedly, the same shape.
+     */
+    500: ErrorResponse;
+    /**
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
+     */
+    503: ErrorResponse;
+};
+
+export type GitRemoteRemoveError = GitRemoteRemoveErrors[keyof GitRemoteRemoveErrors];
+
+export type GitRemoteRemoveResponses = {
+    /**
+     * Each data event is one AgentCallStreamEvent as JSON, its `result` the shape that the operation names.
+     */
+    200: string;
+};
+
+export type GitRemoteRemoveResponse = GitRemoteRemoveResponses[keyof GitRemoteRemoveResponses];
+
+export type GitRemoteData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * The namespace the request acts in: one name, lowercase letters and digits, with single hyphens inside, 63 characters at most. `default` when absent. A request whose `namespace` is not such a name, the empty text and a text with a slash among them, is refused before its operation runs, 400: a name of several segments would name another namespace's agent. The plane's namespaces are the ones `namespaces` answers; `default` and `cernanto` stand on every plane. An operation that reads or changes the agents of a namespace, or their logins, refuses a namespace the plane does not list, 400, a terminal failure, `no namespace "<namespace>" on this plane: cernanto namespace create <namespace>`, a read as a write. A setting is kept under its agent's id whatever namespace the request names, a call of an agent in a namespace the plane does not list finds no agent, and a listing of its calls is empty.
+         */
+        namespace?: string;
+    };
+    url: '/v1/git/remote';
+};
+
+export type GitRemoteErrors = {
+    /**
+     * The git agent's refusal, a terminal failure in its own words: a namespace that the plane does not list, in the plane's words; the namespace `cernanto`, which is the platform's own and takes no repository, said in those words; a namespace that has no repository, `<namespace> is connected to no repository: cernanto git clone ADDRESS`, where the operation needs one; while an act is being made in the namespace, `<the act> has been under way since <the moment>: say the command again when it has ended`, where the operation is an act itself; and what the operation's own description names. A command in such a sentence carries ` -n <namespace>` after it when the namespace is not `default`.
+     */
+    400: ErrorResponse;
+    /**
+     * No admitted bearer: exactly `unauthorized: the API needs the bearer`, or `unauthorized: the operator token "<name>" was revoked`.
+     */
+    401: ErrorResponse;
+    /**
+     * A route that failed unexpectedly, the same shape.
+     */
+    500: ErrorResponse;
+    /**
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
+     */
+    503: ErrorResponse;
+};
+
+export type GitRemoteError = GitRemoteErrors[keyof GitRemoteErrors];
+
+export type GitRemoteResponses = {
+    /**
+     * The connection.
+     */
+    200: GitRemote;
+};
+
+export type GitRemoteResponse = GitRemoteResponses[keyof GitRemoteResponses];
+
+export type GitRemoteSetData = {
+    body: GitRemoteSetBody;
+    path?: never;
+    query?: {
+        /**
+         * The namespace the request acts in: one name, lowercase letters and digits, with single hyphens inside, 63 characters at most. `default` when absent. A request whose `namespace` is not such a name, the empty text and a text with a slash among them, is refused before its operation runs, 400: a name of several segments would name another namespace's agent. The plane's namespaces are the ones `namespaces` answers; `default` and `cernanto` stand on every plane. An operation that reads or changes the agents of a namespace, or their logins, refuses a namespace the plane does not list, 400, a terminal failure, `no namespace "<namespace>" on this plane: cernanto namespace create <namespace>`, a read as a write. A setting is kept under its agent's id whatever namespace the request names, a call of an agent in a namespace the plane does not list finds no agent, and a listing of its calls is empty.
+         */
+        namespace?: string;
+    };
+    url: '/v1/git/remote';
+};
+
+export type GitRemoteSetErrors = {
+    /**
+     * The git agent's refusal, a terminal failure in its own words: a namespace that the plane does not list, in the plane's words; the namespace `cernanto`, which is the platform's own and takes no repository, said in those words; a namespace that has no repository, `<namespace> is connected to no repository: cernanto git clone ADDRESS`, where the operation needs one; while an act is being made in the namespace, `<the act> has been under way since <the moment>: say the command again when it has ended`, where the operation is an act itself; and what the operation's own description names. A command in such a sentence carries ` -n <namespace>` after it when the namespace is not `default`.
+     */
+    400: ErrorResponse;
+    /**
+     * No admitted bearer: exactly `unauthorized: the API needs the bearer`, or `unauthorized: the operator token "<name>" was revoked`.
+     */
+    401: ErrorResponse;
+    /**
+     * A route that failed unexpectedly, the same shape.
+     */
+    500: ErrorResponse;
+    /**
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
+     */
+    503: ErrorResponse;
+};
+
+export type GitRemoteSetError = GitRemoteSetErrors[keyof GitRemoteSetErrors];
+
+export type GitRemoteSetResponses = {
+    /**
+     * The connection as it then stands.
+     */
+    200: GitRemote;
+};
+
+export type GitRemoteSetResponse = GitRemoteSetResponses[keyof GitRemoteSetResponses];
+
+export type GitRemoteLoginData = {
+    body?: GitRemoteLoginBody;
+    path?: never;
+    query?: {
+        /**
+         * The namespace the request acts in: one name, lowercase letters and digits, with single hyphens inside, 63 characters at most. `default` when absent. A request whose `namespace` is not such a name, the empty text and a text with a slash among them, is refused before its operation runs, 400: a name of several segments would name another namespace's agent. The plane's namespaces are the ones `namespaces` answers; `default` and `cernanto` stand on every plane. An operation that reads or changes the agents of a namespace, or their logins, refuses a namespace the plane does not list, 400, a terminal failure, `no namespace "<namespace>" on this plane: cernanto namespace create <namespace>`, a read as a write. A setting is kept under its agent's id whatever namespace the request names, a call of an agent in a namespace the plane does not list finds no agent, and a listing of its calls is empty.
+         */
+        namespace?: string;
+    };
+    url: '/v1/git/remote/login';
+};
+
+export type GitRemoteLoginErrors = {
+    /**
+     * A body or a parameter the document's validator refuses, naming the field, before the operation runs. The act's own refusals end its stream.
+     */
+    400: ErrorResponse;
+    /**
+     * No admitted bearer: exactly `unauthorized: the API needs the bearer`, or `unauthorized: the operator token "<name>" was revoked`.
+     */
+    401: ErrorResponse;
+    /**
+     * A route that failed unexpectedly, the same shape.
+     */
+    500: ErrorResponse;
+    /**
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
+     */
+    503: ErrorResponse;
+};
+
+export type GitRemoteLoginError = GitRemoteLoginErrors[keyof GitRemoteLoginErrors];
+
+export type GitRemoteLoginResponses = {
+    /**
+     * Each data event is one AgentCallStreamEvent as JSON, its `result` the shape that the operation names.
+     */
+    200: string;
+};
+
+export type GitRemoteLoginResponse = GitRemoteLoginResponses[keyof GitRemoteLoginResponses];
+
+export type GitLsRemoteData = {
+    body: GitLsRemoteBody;
+    path?: never;
+    query?: {
+        /**
+         * The namespace the request acts in: one name, lowercase letters and digits, with single hyphens inside, 63 characters at most. `default` when absent. A request whose `namespace` is not such a name, the empty text and a text with a slash among them, is refused before its operation runs, 400: a name of several segments would name another namespace's agent. The plane's namespaces are the ones `namespaces` answers; `default` and `cernanto` stand on every plane. An operation that reads or changes the agents of a namespace, or their logins, refuses a namespace the plane does not list, 400, a terminal failure, `no namespace "<namespace>" on this plane: cernanto namespace create <namespace>`, a read as a write. A setting is kept under its agent's id whatever namespace the request names, a call of an agent in a namespace the plane does not list finds no agent, and a listing of its calls is empty.
+         */
+        namespace?: string;
+    };
+    url: '/v1/git/ls-remote';
+};
+
+export type GitLsRemoteErrors = {
+    /**
+     * A body or a parameter the document's validator refuses, naming the field, before the operation runs. The act's own refusals end its stream.
+     */
+    400: ErrorResponse;
+    /**
+     * No admitted bearer: exactly `unauthorized: the API needs the bearer`, or `unauthorized: the operator token "<name>" was revoked`.
+     */
+    401: ErrorResponse;
+    /**
+     * A route that failed unexpectedly, the same shape.
+     */
+    500: ErrorResponse;
+    /**
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
+     */
+    503: ErrorResponse;
+};
+
+export type GitLsRemoteError = GitLsRemoteErrors[keyof GitLsRemoteErrors];
+
+export type GitLsRemoteResponses = {
+    /**
+     * Each data event is one AgentCallStreamEvent as JSON, its `result` the shape that the operation names.
+     */
+    200: string;
+};
+
+export type GitLsRemoteResponse = GitLsRemoteResponses[keyof GitLsRemoteResponses];
+
+export type GitCloneData = {
+    body: GitCloneBody;
+    path?: never;
+    query?: {
+        /**
+         * The namespace the request acts in: one name, lowercase letters and digits, with single hyphens inside, 63 characters at most. `default` when absent. A request whose `namespace` is not such a name, the empty text and a text with a slash among them, is refused before its operation runs, 400: a name of several segments would name another namespace's agent. The plane's namespaces are the ones `namespaces` answers; `default` and `cernanto` stand on every plane. An operation that reads or changes the agents of a namespace, or their logins, refuses a namespace the plane does not list, 400, a terminal failure, `no namespace "<namespace>" on this plane: cernanto namespace create <namespace>`, a read as a write. A setting is kept under its agent's id whatever namespace the request names, a call of an agent in a namespace the plane does not list finds no agent, and a listing of its calls is empty.
+         */
+        namespace?: string;
+    };
+    url: '/v1/git/clone';
+};
+
+export type GitCloneErrors = {
+    /**
+     * A body or a parameter the document's validator refuses, naming the field, before the operation runs. The act's own refusals end its stream.
+     */
+    400: ErrorResponse;
+    /**
+     * No admitted bearer: exactly `unauthorized: the API needs the bearer`, or `unauthorized: the operator token "<name>" was revoked`.
+     */
+    401: ErrorResponse;
+    /**
+     * A route that failed unexpectedly, the same shape.
+     */
+    500: ErrorResponse;
+    /**
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
+     */
+    503: ErrorResponse;
+};
+
+export type GitCloneError = GitCloneErrors[keyof GitCloneErrors];
+
+export type GitCloneResponses = {
+    /**
+     * Each data event is one AgentCallStreamEvent as JSON, its `result` the shape that the operation names.
+     */
+    200: string;
+};
+
+export type GitCloneResponse = GitCloneResponses[keyof GitCloneResponses];
+
+export type GitFetchData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * The namespace the request acts in: one name, lowercase letters and digits, with single hyphens inside, 63 characters at most. `default` when absent. A request whose `namespace` is not such a name, the empty text and a text with a slash among them, is refused before its operation runs, 400: a name of several segments would name another namespace's agent. The plane's namespaces are the ones `namespaces` answers; `default` and `cernanto` stand on every plane. An operation that reads or changes the agents of a namespace, or their logins, refuses a namespace the plane does not list, 400, a terminal failure, `no namespace "<namespace>" on this plane: cernanto namespace create <namespace>`, a read as a write. A setting is kept under its agent's id whatever namespace the request names, a call of an agent in a namespace the plane does not list finds no agent, and a listing of its calls is empty.
+         */
+        namespace?: string;
+    };
+    url: '/v1/git/fetch';
+};
+
+export type GitFetchErrors = {
+    /**
+     * The git agent's refusal, a terminal failure in its own words: a namespace that the plane does not list, in the plane's words; the namespace `cernanto`, which is the platform's own and takes no repository, said in those words; a namespace that has no repository, `<namespace> is connected to no repository: cernanto git clone ADDRESS`, where the operation needs one; while an act is being made in the namespace, `<the act> has been under way since <the moment>: say the command again when it has ended`, where the operation is an act itself; and what the operation's own description names. A command in such a sentence carries ` -n <namespace>` after it when the namespace is not `default`.
+     */
+    400: ErrorResponse;
+    /**
+     * No admitted bearer: exactly `unauthorized: the API needs the bearer`, or `unauthorized: the operator token "<name>" was revoked`.
+     */
+    401: ErrorResponse;
+    /**
+     * A route that failed unexpectedly, the same shape.
+     */
+    500: ErrorResponse;
+    /**
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
+     */
+    503: ErrorResponse;
+};
+
+export type GitFetchError = GitFetchErrors[keyof GitFetchErrors];
+
+export type GitFetchResponses = {
+    /**
+     * The status.
+     */
+    200: GitStatus;
+};
+
+export type GitFetchResponse = GitFetchResponses[keyof GitFetchResponses];
+
+export type GitPullData = {
+    body?: GitPullBody;
+    path?: never;
+    query?: {
+        /**
+         * The namespace the request acts in: one name, lowercase letters and digits, with single hyphens inside, 63 characters at most. `default` when absent. A request whose `namespace` is not such a name, the empty text and a text with a slash among them, is refused before its operation runs, 400: a name of several segments would name another namespace's agent. The plane's namespaces are the ones `namespaces` answers; `default` and `cernanto` stand on every plane. An operation that reads or changes the agents of a namespace, or their logins, refuses a namespace the plane does not list, 400, a terminal failure, `no namespace "<namespace>" on this plane: cernanto namespace create <namespace>`, a read as a write. A setting is kept under its agent's id whatever namespace the request names, a call of an agent in a namespace the plane does not list finds no agent, and a listing of its calls is empty.
+         */
+        namespace?: string;
+    };
+    url: '/v1/git/pull';
+};
+
+export type GitPullErrors = {
+    /**
+     * A body or a parameter the document's validator refuses, naming the field, before the operation runs. The act's own refusals end its stream.
+     */
+    400: ErrorResponse;
+    /**
+     * No admitted bearer: exactly `unauthorized: the API needs the bearer`, or `unauthorized: the operator token "<name>" was revoked`.
+     */
+    401: ErrorResponse;
+    /**
+     * A route that failed unexpectedly, the same shape.
+     */
+    500: ErrorResponse;
+    /**
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
+     */
+    503: ErrorResponse;
+};
+
+export type GitPullError = GitPullErrors[keyof GitPullErrors];
+
+export type GitPullResponses = {
+    /**
+     * Each data event is one AgentCallStreamEvent as JSON, its `result` the shape that the operation names.
+     */
+    200: string;
+};
+
+export type GitPullResponse = GitPullResponses[keyof GitPullResponses];
+
+export type GitSyncData = {
+    body?: GitSyncBody;
+    path?: never;
+    query?: {
+        /**
+         * The namespace the request acts in: one name, lowercase letters and digits, with single hyphens inside, 63 characters at most. `default` when absent. A request whose `namespace` is not such a name, the empty text and a text with a slash among them, is refused before its operation runs, 400: a name of several segments would name another namespace's agent. The plane's namespaces are the ones `namespaces` answers; `default` and `cernanto` stand on every plane. An operation that reads or changes the agents of a namespace, or their logins, refuses a namespace the plane does not list, 400, a terminal failure, `no namespace "<namespace>" on this plane: cernanto namespace create <namespace>`, a read as a write. A setting is kept under its agent's id whatever namespace the request names, a call of an agent in a namespace the plane does not list finds no agent, and a listing of its calls is empty.
+         */
+        namespace?: string;
+    };
+    url: '/v1/git/sync';
+};
+
+export type GitSyncErrors = {
+    /**
+     * A body or a parameter the document's validator refuses, naming the field, before the operation runs. The act's own refusals end its stream.
+     */
+    400: ErrorResponse;
+    /**
+     * No admitted bearer: exactly `unauthorized: the API needs the bearer`, or `unauthorized: the operator token "<name>" was revoked`.
+     */
+    401: ErrorResponse;
+    /**
+     * A route that failed unexpectedly, the same shape.
+     */
+    500: ErrorResponse;
+    /**
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
+     */
+    503: ErrorResponse;
+};
+
+export type GitSyncError = GitSyncErrors[keyof GitSyncErrors];
+
+export type GitSyncResponses = {
+    /**
+     * Each data event is one AgentCallStreamEvent as JSON, its `result` the shape that the operation names.
+     */
+    200: string;
+};
+
+export type GitSyncResponse = GitSyncResponses[keyof GitSyncResponses];
+
+export type GitSwitchData = {
+    body: GitSwitchBody;
+    path?: never;
+    query?: {
+        /**
+         * The namespace the request acts in: one name, lowercase letters and digits, with single hyphens inside, 63 characters at most. `default` when absent. A request whose `namespace` is not such a name, the empty text and a text with a slash among them, is refused before its operation runs, 400: a name of several segments would name another namespace's agent. The plane's namespaces are the ones `namespaces` answers; `default` and `cernanto` stand on every plane. An operation that reads or changes the agents of a namespace, or their logins, refuses a namespace the plane does not list, 400, a terminal failure, `no namespace "<namespace>" on this plane: cernanto namespace create <namespace>`, a read as a write. A setting is kept under its agent's id whatever namespace the request names, a call of an agent in a namespace the plane does not list finds no agent, and a listing of its calls is empty.
+         */
+        namespace?: string;
+    };
+    url: '/v1/git/switch';
+};
+
+export type GitSwitchErrors = {
+    /**
+     * A body or a parameter the document's validator refuses, naming the field, before the operation runs. The act's own refusals end its stream.
+     */
+    400: ErrorResponse;
+    /**
+     * No admitted bearer: exactly `unauthorized: the API needs the bearer`, or `unauthorized: the operator token "<name>" was revoked`.
+     */
+    401: ErrorResponse;
+    /**
+     * A route that failed unexpectedly, the same shape.
+     */
+    500: ErrorResponse;
+    /**
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
+     */
+    503: ErrorResponse;
+};
+
+export type GitSwitchError = GitSwitchErrors[keyof GitSwitchErrors];
+
+export type GitSwitchResponses = {
+    /**
+     * Each data event is one AgentCallStreamEvent as JSON, its `result` the shape that the operation names.
+     */
+    200: string;
+};
+
+export type GitSwitchResponse = GitSwitchResponses[keyof GitSwitchResponses];
+
+export type GitCommitData = {
+    body: GitCommitBody;
+    path?: never;
+    query?: {
+        /**
+         * The namespace the request acts in: one name, lowercase letters and digits, with single hyphens inside, 63 characters at most. `default` when absent. A request whose `namespace` is not such a name, the empty text and a text with a slash among them, is refused before its operation runs, 400: a name of several segments would name another namespace's agent. The plane's namespaces are the ones `namespaces` answers; `default` and `cernanto` stand on every plane. An operation that reads or changes the agents of a namespace, or their logins, refuses a namespace the plane does not list, 400, a terminal failure, `no namespace "<namespace>" on this plane: cernanto namespace create <namespace>`, a read as a write. A setting is kept under its agent's id whatever namespace the request names, a call of an agent in a namespace the plane does not list finds no agent, and a listing of its calls is empty.
+         */
+        namespace?: string;
+    };
+    url: '/v1/git/commit';
+};
+
+export type GitCommitErrors = {
+    /**
+     * A body or a parameter the document's validator refuses, naming the field, before the operation runs. The act's own refusals end its stream.
+     */
+    400: ErrorResponse;
+    /**
+     * No admitted bearer: exactly `unauthorized: the API needs the bearer`, or `unauthorized: the operator token "<name>" was revoked`.
+     */
+    401: ErrorResponse;
+    /**
+     * A route that failed unexpectedly, the same shape.
+     */
+    500: ErrorResponse;
+    /**
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
+     */
+    503: ErrorResponse;
+};
+
+export type GitCommitError = GitCommitErrors[keyof GitCommitErrors];
+
+export type GitCommitResponses = {
+    /**
+     * Each data event is one AgentCallStreamEvent as JSON, its `result` the shape that the operation names.
+     */
+    200: string;
+};
+
+export type GitCommitResponse = GitCommitResponses[keyof GitCommitResponses];
+
+export type GitBranchesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * The namespace the request acts in: one name, lowercase letters and digits, with single hyphens inside, 63 characters at most. `default` when absent. A request whose `namespace` is not such a name, the empty text and a text with a slash among them, is refused before its operation runs, 400: a name of several segments would name another namespace's agent. The plane's namespaces are the ones `namespaces` answers; `default` and `cernanto` stand on every plane. An operation that reads or changes the agents of a namespace, or their logins, refuses a namespace the plane does not list, 400, a terminal failure, `no namespace "<namespace>" on this plane: cernanto namespace create <namespace>`, a read as a write. A setting is kept under its agent's id whatever namespace the request names, a call of an agent in a namespace the plane does not list finds no agent, and a listing of its calls is empty.
+         */
+        namespace?: string;
+    };
+    url: '/v1/git/branches';
+};
+
+export type GitBranchesErrors = {
+    /**
+     * The git agent's refusal, a terminal failure in its own words: a namespace that the plane does not list, in the plane's words; the namespace `cernanto`, which is the platform's own and takes no repository, said in those words; a namespace that has no repository, `<namespace> is connected to no repository: cernanto git clone ADDRESS`, where the operation needs one; while an act is being made in the namespace, `<the act> has been under way since <the moment>: say the command again when it has ended`, where the operation is an act itself; and what the operation's own description names. A command in such a sentence carries ` -n <namespace>` after it when the namespace is not `default`.
+     */
+    400: ErrorResponse;
+    /**
+     * No admitted bearer: exactly `unauthorized: the API needs the bearer`, or `unauthorized: the operator token "<name>" was revoked`.
+     */
+    401: ErrorResponse;
+    /**
+     * A route that failed unexpectedly, the same shape.
+     */
+    500: ErrorResponse;
+    /**
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
+     */
+    503: ErrorResponse;
+};
+
+export type GitBranchesError = GitBranchesErrors[keyof GitBranchesErrors];
+
+export type GitBranchesResponses = {
+    /**
+     * The branches and the tags.
+     */
+    200: GitBranchesResult;
+};
+
+export type GitBranchesResponse = GitBranchesResponses[keyof GitBranchesResponses];
+
+export type GitBranchData = {
+    body: GitBranchBody;
+    path?: never;
+    query?: {
+        /**
+         * The namespace the request acts in: one name, lowercase letters and digits, with single hyphens inside, 63 characters at most. `default` when absent. A request whose `namespace` is not such a name, the empty text and a text with a slash among them, is refused before its operation runs, 400: a name of several segments would name another namespace's agent. The plane's namespaces are the ones `namespaces` answers; `default` and `cernanto` stand on every plane. An operation that reads or changes the agents of a namespace, or their logins, refuses a namespace the plane does not list, 400, a terminal failure, `no namespace "<namespace>" on this plane: cernanto namespace create <namespace>`, a read as a write. A setting is kept under its agent's id whatever namespace the request names, a call of an agent in a namespace the plane does not list finds no agent, and a listing of its calls is empty.
+         */
+        namespace?: string;
+    };
+    url: '/v1/git/branches';
+};
+
+export type GitBranchErrors = {
+    /**
+     * The git agent's refusal, a terminal failure in its own words: a namespace that the plane does not list, in the plane's words; the namespace `cernanto`, which is the platform's own and takes no repository, said in those words; a namespace that has no repository, `<namespace> is connected to no repository: cernanto git clone ADDRESS`, where the operation needs one; while an act is being made in the namespace, `<the act> has been under way since <the moment>: say the command again when it has ended`, where the operation is an act itself; and what the operation's own description names. A command in such a sentence carries ` -n <namespace>` after it when the namespace is not `default`.
+     */
+    400: ErrorResponse;
+    /**
+     * No admitted bearer: exactly `unauthorized: the API needs the bearer`, or `unauthorized: the operator token "<name>" was revoked`.
+     */
+    401: ErrorResponse;
+    /**
+     * A route that failed unexpectedly, the same shape.
+     */
+    500: ErrorResponse;
+    /**
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
+     */
+    503: ErrorResponse;
+};
+
+export type GitBranchError = GitBranchErrors[keyof GitBranchErrors];
+
+export type GitBranchResponses = {
+    /**
+     * The new branch.
+     */
+    200: GitBranchResult;
+};
+
+export type GitBranchResponse = GitBranchResponses[keyof GitBranchResponses];
+
+export type GitMergeData = {
+    body: GitMergeBody;
+    path?: never;
+    query?: {
+        /**
+         * The namespace the request acts in: one name, lowercase letters and digits, with single hyphens inside, 63 characters at most. `default` when absent. A request whose `namespace` is not such a name, the empty text and a text with a slash among them, is refused before its operation runs, 400: a name of several segments would name another namespace's agent. The plane's namespaces are the ones `namespaces` answers; `default` and `cernanto` stand on every plane. An operation that reads or changes the agents of a namespace, or their logins, refuses a namespace the plane does not list, 400, a terminal failure, `no namespace "<namespace>" on this plane: cernanto namespace create <namespace>`, a read as a write. A setting is kept under its agent's id whatever namespace the request names, a call of an agent in a namespace the plane does not list finds no agent, and a listing of its calls is empty.
+         */
+        namespace?: string;
+    };
+    url: '/v1/git/merge';
+};
+
+export type GitMergeErrors = {
+    /**
+     * A body or a parameter the document's validator refuses, naming the field, before the operation runs. The act's own refusals end its stream.
+     */
+    400: ErrorResponse;
+    /**
+     * No admitted bearer: exactly `unauthorized: the API needs the bearer`, or `unauthorized: the operator token "<name>" was revoked`.
+     */
+    401: ErrorResponse;
+    /**
+     * A route that failed unexpectedly, the same shape.
+     */
+    500: ErrorResponse;
+    /**
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
+     */
+    503: ErrorResponse;
+};
+
+export type GitMergeError = GitMergeErrors[keyof GitMergeErrors];
+
+export type GitMergeResponses = {
+    /**
+     * Each data event is one AgentCallStreamEvent as JSON, its `result` the shape that the operation names.
+     */
+    200: string;
+};
+
+export type GitMergeResponse = GitMergeResponses[keyof GitMergeResponses];
+
+export type GitRestoreData = {
+    body: GitRestoreBody;
+    path?: never;
+    query?: {
+        /**
+         * The namespace the request acts in: one name, lowercase letters and digits, with single hyphens inside, 63 characters at most. `default` when absent. A request whose `namespace` is not such a name, the empty text and a text with a slash among them, is refused before its operation runs, 400: a name of several segments would name another namespace's agent. The plane's namespaces are the ones `namespaces` answers; `default` and `cernanto` stand on every plane. An operation that reads or changes the agents of a namespace, or their logins, refuses a namespace the plane does not list, 400, a terminal failure, `no namespace "<namespace>" on this plane: cernanto namespace create <namespace>`, a read as a write. A setting is kept under its agent's id whatever namespace the request names, a call of an agent in a namespace the plane does not list finds no agent, and a listing of its calls is empty.
+         */
+        namespace?: string;
+    };
+    url: '/v1/git/restore';
+};
+
+export type GitRestoreErrors = {
+    /**
+     * A body or a parameter the document's validator refuses, naming the field, before the operation runs. The act's own refusals end its stream.
+     */
+    400: ErrorResponse;
+    /**
+     * No admitted bearer: exactly `unauthorized: the API needs the bearer`, or `unauthorized: the operator token "<name>" was revoked`.
+     */
+    401: ErrorResponse;
+    /**
+     * A route that failed unexpectedly, the same shape.
+     */
+    500: ErrorResponse;
+    /**
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
+     */
+    503: ErrorResponse;
+};
+
+export type GitRestoreError = GitRestoreErrors[keyof GitRestoreErrors];
+
+export type GitRestoreResponses = {
+    /**
+     * Each data event is one AgentCallStreamEvent as JSON, its `result` the shape that the operation names.
+     */
+    200: string;
+};
+
+export type GitRestoreResponse = GitRestoreResponses[keyof GitRestoreResponses];
+
+export type GitDeployData = {
+    body: GitDeployBody;
+    path?: never;
+    query?: {
+        /**
+         * The namespace the request acts in: one name, lowercase letters and digits, with single hyphens inside, 63 characters at most. `default` when absent. A request whose `namespace` is not such a name, the empty text and a text with a slash among them, is refused before its operation runs, 400: a name of several segments would name another namespace's agent. The plane's namespaces are the ones `namespaces` answers; `default` and `cernanto` stand on every plane. An operation that reads or changes the agents of a namespace, or their logins, refuses a namespace the plane does not list, 400, a terminal failure, `no namespace "<namespace>" on this plane: cernanto namespace create <namespace>`, a read as a write. A setting is kept under its agent's id whatever namespace the request names, a call of an agent in a namespace the plane does not list finds no agent, and a listing of its calls is empty.
+         */
+        namespace?: string;
+    };
+    url: '/v1/git/deploy';
+};
+
+export type GitDeployErrors = {
+    /**
+     * A body or a parameter the document's validator refuses, naming the field, before the operation runs. The act's own refusals end its stream.
+     */
+    400: ErrorResponse;
+    /**
+     * No admitted bearer: exactly `unauthorized: the API needs the bearer`, or `unauthorized: the operator token "<name>" was revoked`.
+     */
+    401: ErrorResponse;
+    /**
+     * A route that failed unexpectedly, the same shape.
+     */
+    500: ErrorResponse;
+    /**
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
+     */
+    503: ErrorResponse;
+};
+
+export type GitDeployError = GitDeployErrors[keyof GitDeployErrors];
+
+export type GitDeployResponses = {
+    /**
+     * Each data event is one AgentCallStreamEvent as JSON, its `result` the shape that the operation names.
+     */
+    200: string;
+};
+
+export type GitDeployResponse = GitDeployResponses[keyof GitDeployResponses];
+
+export type GitLogData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * One agent's id, as the request's namespace writes it, which is its path in the repository: the answer is of that agent alone.
+         */
+        agentId?: string;
+        /**
+         * Starts a first page at every branch and tag, in the place of the namespace's own branch.
+         */
+        all?: 'true';
+        /**
+         * The ids of the commits the history is counted from, as an earlier page answered them under `from`, one `from` for each: a later page of one history names the same ones.
+         */
+        from?: Array<string>;
+        /**
+         * How many commits the pages before this one held: the `next` of the page before. Zero when absent.
+         */
+        skip?: number;
+        /**
+         * Answers git's own drawing of the page beside the list, as `drawing`.
+         */
+        graph?: 'true';
+        /**
+         * The namespace the request acts in: one name, lowercase letters and digits, with single hyphens inside, 63 characters at most. `default` when absent. A request whose `namespace` is not such a name, the empty text and a text with a slash among them, is refused before its operation runs, 400: a name of several segments would name another namespace's agent. The plane's namespaces are the ones `namespaces` answers; `default` and `cernanto` stand on every plane. An operation that reads or changes the agents of a namespace, or their logins, refuses a namespace the plane does not list, 400, a terminal failure, `no namespace "<namespace>" on this plane: cernanto namespace create <namespace>`, a read as a write. A setting is kept under its agent's id whatever namespace the request names, a call of an agent in a namespace the plane does not list finds no agent, and a listing of its calls is empty.
+         */
+        namespace?: string;
+    };
+    url: '/v1/git/log';
+};
+
+export type GitLogErrors = {
+    /**
+     * The git agent's refusal, a terminal failure in its own words: a namespace that the plane does not list, in the plane's words; the namespace `cernanto`, which is the platform's own and takes no repository, said in those words; a namespace that has no repository, `<namespace> is connected to no repository: cernanto git clone ADDRESS`, where the operation needs one; while an act is being made in the namespace, `<the act> has been under way since <the moment>: say the command again when it has ended`, where the operation is an act itself; and what the operation's own description names. A command in such a sentence carries ` -n <namespace>` after it when the namespace is not `default`.
+     */
+    400: ErrorResponse;
+    /**
+     * No admitted bearer: exactly `unauthorized: the API needs the bearer`, or `unauthorized: the operator token "<name>" was revoked`.
+     */
+    401: ErrorResponse;
+    /**
+     * A route that failed unexpectedly, the same shape.
+     */
+    500: ErrorResponse;
+    /**
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
+     */
+    503: ErrorResponse;
+};
+
+export type GitLogError = GitLogErrors[keyof GitLogErrors];
+
+export type GitLogResponses = {
+    /**
+     * The page.
+     */
+    200: GitLogResult;
+};
+
+export type GitLogResponse = GitLogResponses[keyof GitLogResponses];
+
+export type GitDiffData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * One agent's id, as the request's namespace writes it, which is its path in the repository: the answer is of that agent alone.
+         */
+        agentId?: string;
+        /**
+         * Answers what waits to be pulled in the place of what was changed here: for each agent that the status lists as to pull or as in both, the diff of its source from the commit the agent is level with to the commit that is offered, which is the one the last fetch found, with the granted files that changed between the two. The answer has the same form.
+         */
+        toPull?: 'true';
+        /**
+         * Answers what one commit changed in the place of what was changed here: a branch, a tag or a commit, read as `gitSwitch` reads `to`. For each agent that the commit holds otherwise than the commit it was made on, its first parent, the diff of its source between the two, with the granted files that changed; a commit that was made on none answers every agent of it as new. The answer has the same form.
+         */
+        commit?: string;
+        /**
+         * The namespace the request acts in: one name, lowercase letters and digits, with single hyphens inside, 63 characters at most. `default` when absent. A request whose `namespace` is not such a name, the empty text and a text with a slash among them, is refused before its operation runs, 400: a name of several segments would name another namespace's agent. The plane's namespaces are the ones `namespaces` answers; `default` and `cernanto` stand on every plane. An operation that reads or changes the agents of a namespace, or their logins, refuses a namespace the plane does not list, 400, a terminal failure, `no namespace "<namespace>" on this plane: cernanto namespace create <namespace>`, a read as a write. A setting is kept under its agent's id whatever namespace the request names, a call of an agent in a namespace the plane does not list finds no agent, and a listing of its calls is empty.
+         */
+        namespace?: string;
+    };
+    url: '/v1/git/diff';
+};
+
+export type GitDiffErrors = {
+    /**
+     * The git agent's refusal, a terminal failure in its own words: a namespace that the plane does not list, in the plane's words; the namespace `cernanto`, which is the platform's own and takes no repository, said in those words; a namespace that has no repository, `<namespace> is connected to no repository: cernanto git clone ADDRESS`, where the operation needs one; while an act is being made in the namespace, `<the act> has been under way since <the moment>: say the command again when it has ended`, where the operation is an act itself; and what the operation's own description names. A command in such a sentence carries ` -n <namespace>` after it when the namespace is not `default`.
+     */
+    400: ErrorResponse;
+    /**
+     * No admitted bearer: exactly `unauthorized: the API needs the bearer`, or `unauthorized: the operator token "<name>" was revoked`.
+     */
+    401: ErrorResponse;
+    /**
+     * A route that failed unexpectedly, the same shape.
+     */
+    500: ErrorResponse;
+    /**
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
+     */
+    503: ErrorResponse;
+};
+
+export type GitDiffError = GitDiffErrors[keyof GitDiffErrors];
+
+export type GitDiffResponses = {
+    /**
+     * The diffs.
+     */
+    200: GitDiffResult;
+};
+
+export type GitDiffResponse = GitDiffResponses[keyof GitDiffResponses];
+
+export type GitPlanData = {
+    body?: GitPlanBody;
+    path?: never;
+    query?: {
+        /**
+         * The namespace the request acts in: one name, lowercase letters and digits, with single hyphens inside, 63 characters at most. `default` when absent. A request whose `namespace` is not such a name, the empty text and a text with a slash among them, is refused before its operation runs, 400: a name of several segments would name another namespace's agent. The plane's namespaces are the ones `namespaces` answers; `default` and `cernanto` stand on every plane. An operation that reads or changes the agents of a namespace, or their logins, refuses a namespace the plane does not list, 400, a terminal failure, `no namespace "<namespace>" on this plane: cernanto namespace create <namespace>`, a read as a write. A setting is kept under its agent's id whatever namespace the request names, a call of an agent in a namespace the plane does not list finds no agent, and a listing of its calls is empty.
+         */
+        namespace?: string;
+    };
+    url: '/v1/git/plan';
+};
+
+export type GitPlanErrors = {
+    /**
+     * The git agent's refusal, a terminal failure in its own words: a namespace that the plane does not list, in the plane's words; the namespace `cernanto`, which is the platform's own and takes no repository, said in those words; a namespace that has no repository, `<namespace> is connected to no repository: cernanto git clone ADDRESS`, where the operation needs one; while an act is being made in the namespace, `<the act> has been under way since <the moment>: say the command again when it has ended`, where the operation is an act itself; and what the operation's own description names. A command in such a sentence carries ` -n <namespace>` after it when the namespace is not `default`.
+     */
+    400: ErrorResponse;
+    /**
+     * No admitted bearer: exactly `unauthorized: the API needs the bearer`, or `unauthorized: the operator token "<name>" was revoked`.
+     */
+    401: ErrorResponse;
+    /**
+     * A route that failed unexpectedly, the same shape.
+     */
+    500: ErrorResponse;
+    /**
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
+     */
+    503: ErrorResponse;
+};
+
+export type GitPlanError = GitPlanErrors[keyof GitPlanErrors];
+
+export type GitPlanResponses = {
+    /**
+     * The plan.
+     */
+    200: GitPlanResult;
+};
+
+export type GitPlanResponse = GitPlanResponses[keyof GitPlanResponses];
 
 export type ConfigGetData = {
     body: ConfigGetBody;

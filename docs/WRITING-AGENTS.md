@@ -34,8 +34,8 @@ even when it is reported again.
 
 Uses: npm:@faker-js/faker
 
-Generate the customers and payment histories with the @faker-js/faker
-npm package; never hand-write fixture records.
+Generate the customers and payment histories; never hand-write
+fixture records.
 ```
 
 The compile prints what the source declares before it writes anything:
@@ -55,7 +55,9 @@ person responsible for the work would give a colleague, and a rule
 only when it changes an outcome someone cares about; a sentence that
 has to be read twice is split or rewritten. Every branch you care
 about is a sentence (the happy path, the refusal, the duplicate);
-every branch you leave out, the code leaves out too. A source grows with
+every branch you leave out, the code leaves out too. Give a case that
+matters a sentence of its own: inside a long paragraph, the session
+that writes the tests can miss it. A source grows with
 the branches it cares about and can run long; what it never
 carries is two jobs, which is two agents, one using the other.
 
@@ -101,9 +103,8 @@ wait the Retry-After seconds and try again.
 
 Uses: npm:@slack/web-api, cernanto/auth
 
-Send a text to a Slack channel with the @slack/web-api npm package,
-on the connected Slack account, and answer whether it was delivered
-and the message's id.
+Send a text to a Slack channel on the connected Slack account, and
+answer whether it was delivered and the message's id.
 ```
 
 Grant an agent and stop there. Say `text/fact-check` answers whether a
@@ -154,7 +155,7 @@ Nothing else is generated, and nothing is ignored.
 ```
 acme-payments/
   cernanto.json                     the workspace's root
-  .gitattributes                    *.cern binary
+  .gitattributes                    *.cern binary, * -text
   notifications/
     telegram-send.cern.md
     .cern/telegram-send.cern        the compiled module
@@ -180,7 +181,12 @@ compiled against, the documents behind the APIs it names). The next
 deploy starts from it: an unchanged source lands from the package, with
 no compiler in the road, and an edited source has its code edited.
 Never edit a package and never ignore the folder; mark it binary for
-git (`*.cern binary` in `.gitattributes`).
+git (`*.cern binary` in `.gitattributes`). A package is held to its
+source, and to the files the source names, by their bytes, so keep git
+from changing line endings where your agents live: `* -text` in the
+same file, or `agents/** -text` for one folder of a larger repository.
+Git for Windows changes them at a checkout unless told so, and every
+agent would then read as changed there and compile again.
 
 - **An agent's own files live in the folder named for it,** beside its
   source: the prompts and data it names, the OpenAPI document it
@@ -194,7 +200,15 @@ git (`*.cern binary` in `.gitattributes`).
 - **Promotion is a deploy of the same commit onto another plane,** or
   into another [namespace](#namespaces-several-copies-on-one-plane) of
   the same one: the bytes the first verified land as they are, in
-  dependency order.
+  dependency order. A namespace can do it by itself:
+  [connected to the repository](run/GIT.md), it deploys the commits of a
+  branch as they come, with nothing compiled.
+- **Git then works on two trees, with two commands.** `git pull` in
+  your folder changes files, and `cernanto git pull` changes what runs
+  in a namespace. Write in the folder and deploy from it as before;
+  `cernanto git` is for the namespaces that nobody writes in from a
+  folder: production that follows a branch, or a colleague's who works
+  in the web UI.
 - **Agents that are not yours land the same way:** a package from the
   registry, or a package file, is kept in your workspace root's
   `.cern/` folder and committed like your own, and so is every package
@@ -244,7 +258,7 @@ for the work ("keep one count for everyone who calls this agent"):
 | task      | the default, with no line: each call its own world, scaling out and to zero |
 | service   | it keeps its own state between calls, or a call waits for another           |
 | worker    | nobody calls it; it runs on its own time                                    |
-| job       | one live run, started over on a failure, nothing in it recorded             |
+| job       | one live run, nothing in it recorded, never resumed                         |
 | module    | it runs inside the agents that use it                                       |
 | interface | a contract alone that other agents implement                                |
 
@@ -254,7 +268,7 @@ it matters, and `cernanto ls` lists it:
 ```
 examples/basics/counter  plan  reads a service, from the Type: label
 examples/basics/clock    plan  reads a worker, from the Type: label
-examples/basics/echo     plan  reads a task
+examples/basics/usher    plan  reads a task
 ```
 
 A kind written anywhere else, a sentence ("A service.") or a word in
@@ -284,13 +298,13 @@ What each kind means on the plane, for when you want the detail:
   approval arrives, or the time given passes"); how the code waits is
   the coding assistant's.
 - **job**: a callable operation that runs live, a command-line tool
-  whose changing answers steer the work. A retryable failure runs the
-  body again from the start, so say what must not happen twice (a
-  payment, a message) and the code keys it; a process that dies
+  whose changing answers steer the work. A failure that says to try
+  again runs the body again from the start, so say what must not
+  happen twice (a payment, a message) and the code keys it; a process that dies
   mid-call ends the call, failed, and nothing runs it again. A job
   keeps memory for the life of its process, each copy its own and gone
   with the process (a fact that must outlive it lives in an agent that
-  owns storage); it keeps one copy when idle, and may use modules and
+  owns storage); it keeps two copies when idle, and may use modules and
   implement interfaces.
 - **worker**: a program the plane runs; it starts when deployed, keeps
   its own time in its own words ("every weekday at 18:00"), and no
@@ -326,12 +340,13 @@ agent compiles or lands everything beneath it.
 Everything an agent touches is granted on its `Uses:` line; what the
 line does not name is unreachable by construction. The entries follow
 the colon, separated by commas, or stand one per bullet under a bare
-`Uses:`; the prose then says what the agent does, and the coding
-assistant reaches each grant where the work needs it:
+`Uses:`. The line is what the compile reads, so the prose says what
+the agent does and never writes an entry's url or package name again;
+the coding assistant reaches each grant where the work needs it:
 
 - **Another agent**, by its id: `payments/ledger-lookup`, in your
   workspace or already running on the plane. One installed from the
-  registry may carry a version (`acme/fact-check@^2`, the 2.x line). A
+  registry may carry a version (`acme/fact-check@^2.0.0`, the newest 2.x). A
   worker is never granted, and an agent never grants itself.
 - **An MCP server**, by its url: `mcp:https://mcp.stripe.com`; its
   tools become typed functions.
@@ -446,7 +461,13 @@ them by granting them on its `Uses:` line, by their path:
   mail names"), a list written ("list the claims the text makes"), text
   written ("write the reminder as a friendly message"). A picture or a
   document is data too: an attachment or a file read as bytes rides the
-  judgment as it is.
+  judgment as it is. A judgment, this agent's or a decision's, answers
+  from what the code hands it and nothing else: the model reads
+  language and never supplies a fact from its own memory, so a fact
+  the answer rests on (what a provider's code number means, a
+  threshold, the day a message was sent) comes from your source, a
+  file it names, a setting or a search, and a judgment that lacks it
+  fails rather than guessing.
 - **search** (`cernanto/search`): web-consulted answers, for
   questions needing current outside information.
 - **auth** (`cernanto/auth`): credentials are never in sources. Grant
@@ -470,14 +491,16 @@ them by granting them on its `Uses:` line, by their path:
 
 The journal of a call holds the calls it makes to other agents, the
 operations it makes through the OpenAPI documents and MCP servers it
-names, and its own timers, clock reads and random draws. A replay
+names, and its own timers and random draws; a clock read writes no
+record. A replay
 after a crash runs the call's code again from the start: every call
 and recorded operation is answered from the journal, a timer waits
 only what was left of it, the clock (`Date.now()`, `new Date()`) reads
 the first run's moment at the call's start and again after each of
 those steps and runs on with the machine's own between them, so a
-deadline computed from it is the first run's and a time measured
-across a computation is real, and everything else (a fetch, a
+deadline computed right after one of those steps is the first run's,
+one computed later can differ by the time the replay spent since that
+step, and a time measured across a computation is real, and everything else (a fetch, a
 database query, a command) runs again. So the rest of the world is reached through an agent whose job
 is that reach: an npm package that talks to a database, a broker or a
 provider's API, a socket, a command, each lives in an agent of its own,
@@ -539,10 +562,15 @@ given, so asking twice writes once.
   arrives, send one reminder". A wait for time ("wait 5 minutes",
   "within 3 days") is a plain `setTimeout`, durable across a crash:
   the fresh process waits what was left of it. A redeploy of a service
-  starts its waiting calls again from their first line, the wait
-  whole, and with fresh memory, so a deadline that must survive a
-  redeploy rides the call that starts the wait, a moment in its input,
-  or lives in an agent that owns storage.
+  does one of two things to a call that waits. A call that waits only
+  on the service's memory starts again in the new version, from its
+  first line and with fresh memory. A call with a timer armed, or a
+  call to another agent outstanding, finishes on the old version, and
+  a call made later to wake it, such as a person's approval, goes to
+  the new version, which holds no such wait. So a deadline that must
+  survive a redeploy rides the call that starts the wait, a moment in
+  its input, and a wait that must survive one lives in an agent that
+  owns storage.
 - The clock is UTC and the locale C.UTF-8 on every plane, the laptop's
   included, so a call replays the same wherever it runs and a test
   passes the same on the laptop and the servers. A procedure that needs
@@ -674,14 +702,14 @@ Type: module
 
 Uses: npm:pdf-lib
 
-Render an invoice, its lines and its totals, as a PDF with the pdf-lib
-npm package, and answer the bytes.
+Render an invoice, its lines and its totals, as a PDF, and answer the
+bytes.
 ```
 
 Any agent can now grant `billing/invoice-pdf` and say "render the
 invoice".
 In that agent's tests the module's
-code runs for real, in process, as does every agent the service uses,
+code runs for real, in process, as does every agent that agent uses,
 unless the source says the tests replace one with a mock.
 
 A module deploys on its own, like any agent, verified by its own
@@ -689,8 +717,10 @@ tests. Deploying an agent that uses it compiles the module too when it
 is in your folder and not yet deployed, or compiles against the
 deployed module's contract. Change the module's body and deploy it:
 every agent using it rolls onto the new bytes with no recompile. A
-change that adds to its contract does the same; a breaking change
-recompiles the agents that use it, or goes out under a new name. One
+change that only adds a function to its contract does the same; a
+change to what an existing function takes or answers, a field added to
+an answer among them, is breaking, and recompiles the agents that use
+it, or goes out under a new name. One
 version of a module runs per plane.
 
 A module is called where it runs: inside a task, a service or a job
@@ -782,8 +812,8 @@ Implements: email/client
 
 Uses: npm:googleapis, cernanto/auth
 
-Sends email through the Gmail API with the googleapis npm package, on
-the operator's connected Google account.
+Sends email through the Gmail API, on the operator's connected Google
+account.
 ```
 
 The compile holds its surface to the interface exactly and stamps the
@@ -907,9 +937,18 @@ exists, never from scratch, and does the least the change needs:
   package version moved: the previous code is re-checked against the
   new surface, and only a call site that broke gets a session.
 
+When the code misread a sentence, rewording the sentence may not be
+enough. If the deploy says `no change in meaning`, the judgment read
+the new words as meaning what the old ones did, and the code stays as
+it was. Then put into the sentence what the code must carry, in words
+it can be held to (the exact text, the number, the case), add the case
+under `## Tests` so a test proves it, or recompile the agent.
+
 The plan can be asked for alone, the cheapest question to ask of an
 unclear edit. A recompile writes the agents you name from their sources
-instead, as the first deploy did, and the plane says how many
+instead, as the first deploy did; where a source did not change since
+the agent's last compile, the agent keeps its contract, and the tests
+that passed before run against the new code. The plane says how many
 edits separate the running code from its last full compile, which
 is when a recompile is worth it. A compile does the same work and stops
 before the ship, for a package you want in the tree before anything
@@ -970,7 +1009,8 @@ Traces. A deploy keeps what was set, and a delete forgets it.
 The call totals and the active calls of `cernanto ls` are counted
 under all three. Off keeps no value private: an agent that calls one
 whose traces are off still stores what it sent it and what it
-answered. The platform's agents, the ones a release installs, stand
+answered, and at every setting the journal of a task, a service or a
+worker keeps the arguments and answers a replay needs. The platform's agents, the ones a release installs, stand
 at off unless you set them, so a trace ends at the call your agent
 made of them; turn one on (`cernanto traces cernanto/gateway on`) to
 read what it did from then on. A few of them start at on, since the

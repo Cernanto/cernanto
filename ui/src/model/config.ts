@@ -21,9 +21,23 @@ export function shownValue(value: unknown): string {
   return typeof value === 'string' ? value : JSON.stringify(value);
 }
 
-/** What refuses a setting's name, in words, or nothing. */
-export function settingNameTrouble(name: string): string | undefined {
-  return name.includes('/') ? 'A name carries no slash.' : undefined;
+/** The names a place takes no value for, each with the words that say
+ * why: one that stands there is shown to be read and removed, and none
+ * is written or added. */
+export type ReservedNames = Readonly<Record<string, string>>;
+
+/** The default of an interface the plane binds by itself: it would
+ * choose nothing, since the plane's own store decides the implementor. */
+export const BOUND_BY_THE_PLANE: ReservedNames = {
+  default: 'The plane decides the implementor of this interface: a default chooses nothing here.',
+};
+
+/** What refuses a setting's name, in words, or nothing: a name carries
+ * no slash, and a place may take no value for a name. */
+export function settingNameTrouble(name: string, reserved: ReservedNames = {}): string | undefined {
+  if (name.includes('/')) return 'A name carries no slash.';
+  const named = name.trim();
+  return Object.hasOwn(reserved, named) ? reserved[named] : undefined;
 }
 
 /**

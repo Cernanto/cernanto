@@ -12,11 +12,14 @@ export {
   answerOf,
   endRecorded,
   identityOf,
+  MACHINE,
   measured,
+  Ownership,
   present,
   sample,
+  stopOwned,
 } from './kernel/process-adapter.js';
-export type { EndHow, Identity, Recorded, Sample } from './kernel/process-adapter.js';
+export type { EndHow, Identity, Recorded, Sample, StopMachine } from './kernel/process-adapter.js';
 export { execute, npmCommand } from './kernel/programs.js';
 export { CHILD_ENVIRONMENT_NAMES, childEnvironment, setUnder } from './kernel/child-environment.js';
 export { linkFile, linkFolder } from './kernel/links.js';

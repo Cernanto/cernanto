@@ -1,10 +1,10 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
-import { Link } from '@tanstack/react-router';
 import { Reply } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
+import { PlaceLink } from '../../../app/place.js';
 import { useAskAfterCall } from '../../../api/queries.js';
 import { sendCall } from '../../../api/streams.js';
 import { PartyName, PartyPicture } from '../../../components/party.js';
@@ -158,17 +158,17 @@ function AnswerBubble({ send, open }: { send: Send; open: string }): ReactNode {
     <div className="arrive flex flex-row-reverse gap-3 pt-1 pb-1 pl-16">
       {named && (
         <div className="w-7 shrink-0">
-          <Link to="/agents/$" params={{ _splat: author }} title={`Open ${author}`}>
+          <PlaceLink agent={author} title={`Open ${author}`}>
             <PartyPicture id={author} ground="var(--ground)" />
-          </Link>
+          </PlaceLink>
         </div>
       )}
       <div className="flex min-w-0 flex-1 flex-col items-end">
         <div className="mb-1 flex max-w-full flex-row-reverse flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-ink-muted">
           {named && (
-            <Link to="/agents/$" params={{ _splat: author }} className="hover:underline">
+            <PlaceLink agent={author} className="hover:underline">
               <PartyName id={author} />
-            </Link>
+            </PlaceLink>
           )}
           <span className={cx('inline-flex items-center gap-1', failed && 'text-bad')}>
             <Reply size={12} className="shrink-0" aria-hidden="true" />

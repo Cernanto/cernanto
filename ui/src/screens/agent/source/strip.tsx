@@ -3,9 +3,11 @@
 import { Download, Terminal } from 'lucide-react';
 import type { ReactNode } from 'react';
 
+import { useGitStatus } from '../../../api/queries.js';
 import { Button } from '../../../components/ui.js';
 import { ViewSwitch } from '../../../components/view-switch.js';
 import { idParts } from '../../../model/agent.js';
+import { standingOf } from '../../../model/git.js';
 import type { FileView } from '../../../model/view.js';
 import { cliCommand } from '../../../state/namespace.js';
 import { copyText, saveFile } from '../../../state/save.js';
@@ -24,6 +26,23 @@ export function InstalledWords({
       <span className="font-semibold text-ink">Installed from the registry</span>
       {installed.version !== undefined && ` · ${installed.version}`}
       {installed.publisher !== undefined && ` · published by ${installed.publisher}`}
+    </>
+  );
+}
+
+/** Where the agent stands against its namespace's repository, in the
+ * words the Git screen's groups have: the commit it is level with, or
+ * that it is not committed, waits to be pulled, or was changed here
+ * and in the repository. Nothing where the namespace has no
+ * repository. `after` says that other words stand before these. */
+export function GitWords({ agentId, after }: { agentId: string; after: boolean }): ReactNode {
+  const git = useGitStatus();
+  const words = standingOf(git.data, agentId);
+  if (words === undefined) return null;
+  return (
+    <>
+      {after && ' · '}
+      {words}
     </>
   );
 }

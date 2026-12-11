@@ -1,9 +1,9 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
-import { Link } from '@tanstack/react-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
+import { PlaceLink } from '../../../app/place.js';
 import { plane, unwrap, wordsOf } from '../../../api/plane.js';
 import { useAgents, useAskAgain, useAskListing } from '../../../api/queries.js';
 import { PlaneMark } from '../../../components/plane.js';
@@ -14,6 +14,7 @@ import { functionCards } from '../../../model/contract.js';
 import { withHeardEnd } from '../../../model/conversation.js';
 import { BY_ITSELF, moduleCalled, runsInside, standaloneOf } from '../../../model/plane-agents.js';
 import type { PlaneAgents, PlaneAgent } from '../../../model/plane-agents.js';
+import { useDrafts } from '../../../state/drafts.js';
 import { useAgentConversation } from '../../../state/live.js';
 import { useClock, usePref } from '../../../state/prefs.js';
 import { useOwnCalls } from '../../../state/sent.js';
@@ -36,9 +37,8 @@ function Others({ ids, planeAgents }: { ids: string[]; planeAgents: PlaneAgents 
         const other = planeAgents.byId.get(id);
         return (
           <li key={id}>
-            <Link
-              to="/agents/$"
-              params={{ _splat: id }}
+            <PlaceLink
+              agent={id}
               className="flex h-11 items-center gap-3 rounded-md px-3 text-left hover:bg-hover"
             >
               <Avatar
@@ -50,7 +50,7 @@ function Others({ ids, planeAgents }: { ids: string[]; planeAgents: PlaneAgents 
               />
               <AgentName agentId={id} className="flex-1 text-left" />
               <span className="text-xs text-ink-muted">{other?.ls.status ?? ''}</span>
-            </Link>
+            </PlaceLink>
           </li>
         );
       })}
@@ -179,6 +179,8 @@ export function TraceTab({
   const isModule = line.type === 'module';
   const isInterface = line.type === 'interface';
   const settings = useSettings(agent.id, isInterface);
+  const { drafts } = useDrafts();
+  const drafted = drafts[agent.id] !== undefined;
   const bound = settings.data?.['default'];
   const runs = moduleCalled(agent, typeof bound === 'string' ? bound : undefined, planeAgents);
   const runsIn = useMemo(
@@ -316,6 +318,23 @@ export function TraceTab({
       />
     ) : null;
 
+  // A DRAFT CHANGES NOTHING A CALL REACHES: the agent goes on serving
+  // its deployed source. Its word stands where a call is made, so a
+  // reader who changed the source and calls a function knows which of
+  // the two answers.
+  const draftLine =
+    drafted && foot !== null ? (
+      <p className="shrink-0 px-6 pb-1 text-xs text-ink-muted">
+        This agent has a draft. Calls run the deployed version.{' '}
+        <PlaceLink
+          patch={{ tab: 'source', call: undefined, calls: undefined }}
+          className="text-accent-text underline underline-offset-2"
+        >
+          Open the draft
+        </PlaceLink>
+      </p>
+    ) : null;
+
   // An interface has neither copies nor records of its own: its tab
   // lists the agents that implement it, each a way in.
   if (line.type === 'interface') {
@@ -342,6 +361,7 @@ export function TraceTab({
             ))}
           </div>
         )}
+        {draftLine}
         {foot}
       </div>
     );
@@ -412,6 +432,7 @@ export function TraceTab({
           </>
         }
       />
+      {draftLine}
       {foot}
     </div>
   );

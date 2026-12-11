@@ -16,6 +16,7 @@ Uses:
 - cernanto/assistant
 - cernanto/config
 - cernanto/machine
+- cernanto/naming
 - npm:fs-extra
 
 Turn an uploaded workspace of sources into verified, durable agents: the
@@ -145,9 +146,8 @@ namespace is handed to the membership at its making and rides in the
 request the target module is handed; and the reaches this agent makes
 itself through the verify module, the ship after the compile, the wait
 for the shipped agents, the held ship and the removal of its pair, are
-each handed it. A request whose namespace is not a namespace's name,
-one segment of an id (lowercase letters and digits, with single
-hyphens inside), does not fit its contract.
+each handed it. A request whose namespace is no namespace's name does
+not fit its contract.
 
 1. THE ATTEMPT. The call id identifies the compile; the attempt is a
    random token this body mints at its start, its identity in the

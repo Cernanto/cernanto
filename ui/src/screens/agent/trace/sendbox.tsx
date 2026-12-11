@@ -258,11 +258,13 @@ function FieldRows({
   const folded = fields.filter((field) => field.optional && isUnset(drafts[field.name]));
   const shown = fields.filter((field) => more || !folded.includes(field));
   return (
-    <div className="flex flex-col gap-2">
+    // A field's name stands beside its value where the box has room
+    // for both, by its own width.
+    <div className="measured flex flex-col gap-2">
       {shown.map((field) => (
         <div
           key={field.name}
-          className="grid grid-cols-1 items-start gap-x-3 gap-y-1 sm:grid-cols-[minmax(84px,max-content)_minmax(0,1fr)]"
+          className="grid grid-cols-1 items-start gap-x-3 gap-y-1 @sm:grid-cols-[minmax(84px,max-content)_minmax(0,1fr)]"
         >
           <label className="pt-1.5 text-[13px] text-ink-secondary">
             {labelOf(field.name)}

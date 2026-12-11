@@ -94,6 +94,14 @@ body: { detail: id } })`, the `status` a number the document declares
 for the operation and the `body` the shape it declares (left out when
 it declares none).
 
+A `catch` names the failures it settles, by their `kind` or their
+`status`, and rethrows every other one, also where a contract's example
+shows a bare `catch`: a dependency or an engine that cannot run reaches
+the caller in its own words, never as an answer that looks settled.
+`} catch (error) { if ((error as { kind?: unknown }).kind !==
+'judgment-inconclusive') throw error; return await askAPerson(ticket);
+}`
+
 # Requests to the world are bounded
 
 Give every call to a provider the call's own deadline or a short
@@ -144,18 +152,36 @@ has nothing to bind.
 
 A dependency the specification grants is imported from `./agents/`
 and called as a function; every function a dependency exports answers
-a promise, whatever the work behind it: await it where its answer is
-read; a promise handed on as a value is a defect the types do not
-refuse. `call(agentId, functionName, args)` from `./os.js` is the same
-call for a target the code learns only when it runs (an id read from
-data, a consumer a delivery names, `agentId()` when the agent must
-call itself), awaited like any call; a target known when the code is
-written is imported, never called by name. `call` with `wait:
-false` starts work that outlives the request (a compile, a long run
-someone follows rather than waits for): nobody is sent its answer, so
-such work writes its own end where its followers read it, and the
-option is never a way to wait for an answer. `cancel(callId)` asks a
-call to end. The prompt carries the declarations and docs of both.
+a promise, whatever the work behind it: await it before the function
+that made the call answers, whether or not its answer is read. A CALL
+ENDS WITH THE FUNCTION THAT MADE IT: one that is still on its way when
+the function answers is stopped, and may never have left, so a call
+that is started and not awaited (a statement of its own, one under
+`void`, one with a `.then` or a `.catch` that nothing awaits) is lost
+without a word. AWAITING THE IMPORTED FUNCTION IS HOW ANOTHER AGENT IS
+TOLD SOMETHING, too: the call is type-checked, and where a test mocks
+that agent the mock stands in for it. A promise handed on as a value
+is a defect the types do not refuse. `call(agentId, functionName,
+args)` from `./os.js` is the same call for a target the code learns
+only when it runs (an id read from data, a consumer a delivery names,
+`agentId()` when the agent must call itself), awaited like any call;
+a target known when the code is written is imported, never called by
+name. `args` IS WHAT THE WIRE CARRIES FOR THAT FUNCTION, read off its
+declaration: the value of its one parameter as it is (`call(id,
+'heard', word)` for `heard(word: string)`, never an object around
+it), one object keyed by the parameters' names for a function of
+several, `undefined` for a function of none. A call by name is not
+type-checked, one made with the wrong shape is refused by the called
+function, and a test's mock of the agent does not stand in for it.
+`call` with `wait: false`, awaited, starts work that outlives the
+function that asked for it, and it is used only where the
+specification itself says that the answer is not waited for (a
+compile, a long run someone follows rather than waits for, a word
+handed on while the function goes on): it answers once a copy took
+the request, nobody is sent the answer of such a call, so such work
+writes its own end where its followers read it, and the option is
+never a way to wait for an answer. `cancel(callId)` asks a call to
+end. The prompt carries the declarations and docs of both.
 
 # Events: node's own, inside one agent
 

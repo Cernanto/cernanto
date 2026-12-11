@@ -9,7 +9,13 @@ import { readPackageBytes } from '../../../api/queries.js';
 import { Code, languageOfFile } from '../../../components/code.js';
 import { Button, cx, ErrorLine, Field, Quiet, Sheet } from '../../../components/ui.js';
 import { fileStandings, lookOf, readsAsText } from '../../../model/files.js';
-import type { FileStanding, StandingFile, WaitingFile } from '../../../model/files.js';
+import type {
+  Chosen,
+  FileStanding,
+  Picked,
+  StandingFile,
+  WaitingFile,
+} from '../../../model/files.js';
 import { usePackage, weightWord } from '../../../model/package.js';
 import { readBytes } from '../../../state/files.js';
 import { saveFile } from '../../../state/save.js';
@@ -21,18 +27,7 @@ import { saveFile } from '../../../state/save.js';
 // then waits in the browser and goes up with the next deploy. The file
 // an agent already carries is read back from its package.
 
-/** A file as it was chosen: the file, and its path under the folder it
- * was chosen in, empty for a file chosen by itself. */
-export interface Chosen {
-  rel: string;
-  file: File;
-}
-
-/** What one choosing gave: files chosen by themselves, or a folder with the files under it. */
-export interface Picked {
-  folder: string | undefined;
-  files: Chosen[];
-}
+export type { Chosen, Picked };
 
 /** A text longer than this is not laid out to be read: it is downloaded. */
 const MOST_SHOWN = 1024 * 1024;
@@ -180,17 +175,30 @@ export function ChooseFiles({
   );
 }
 
-/** How every line of a source that names files stands, read again as the source and its files change. */
+/**
+ * How every line of a source that names files stands, read again as the
+ * source and its files change. What the package carries is known once
+ * its record was read: until then, and where that reading failed, a
+ * line that would stand on the package says so.
+ */
 export function useFileStandings(
   text: string,
   agentId: string,
   waiting: readonly WaitingFile[],
   digest: string | undefined,
 ): FileStanding[] {
-  const record = usePackage(digest).manifest?.record;
+  const read = usePackage(digest);
+  const record = read.manifest?.record;
+  // An agent that has no package has nothing to read; a record that came is read.
+  const atHand =
+    digest === undefined || read.manifest !== undefined
+      ? 'read'
+      : read.loading
+        ? 'reading'
+        : 'failed';
   return useMemo(
-    () => fileStandings(text, agentId, waiting, record),
-    [text, agentId, waiting, record],
+    () => fileStandings(text, agentId, waiting, record, atHand),
+    [text, agentId, waiting, record, atHand],
   );
 }
 
@@ -273,7 +281,7 @@ function Picture({ bytes, name }: { bytes: Blob; name: string }): ReactNode {
 }
 
 /** How a line stands, in words. */
-function standingWords(line: FileStanding): string {
+export function standingWords(line: FileStanding): string {
   const many = line.files.length > 1 ? `${String(line.files.length)} files. ` : '';
   if (line.standing === 'carried') return `${many}In the package the agent runs.`;
   if (line.standing === 'waiting') {
@@ -281,6 +289,10 @@ function standingWords(line: FileStanding): string {
   }
   if (line.standing === 'outside')
     return 'This path leaves the workspace: no file can stand there.';
+  if (line.standing === 'reading') return 'Reading what the package the agent runs carries…';
+  if (line.standing === 'unread') {
+    return 'What the package the agent runs carries could not be read, so whether a file is behind this entry is not known.';
+  }
   return 'No file is behind this entry yet. Choose its file, or remove the entry.';
 }
 

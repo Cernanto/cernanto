@@ -70,13 +70,6 @@ function addressSearch(): string {
 
 const here = namespaceOfAddress(addressSearch());
 
-/** The path the page itself is served at: the plane's root, or the
- * folder a development server serves it under. */
-const PAGE: string =
-  typeof window === 'undefined'
-    ? '/'
-    : ((window as { location?: { pathname?: string } }).location?.pathname ?? '/');
-
 /** Where this page stands. */
 export const HERE: PageNamespace = here;
 
@@ -92,17 +85,25 @@ export const ACTS_IN: string | undefined = actsIn(here);
  * chosen there opens in its own namespace. */
 export const ALL_NAMESPACES: boolean = here.all;
 
-/** The address of the page in a namespace, at a place after the `#`.
- * `default` is said by saying none, so the address of a plane whose
- * reader never named a namespace is the one it always was.
+/** The address of the page in a namespace, at a place after the `#`:
+ * a query and a place, and nothing before them. THE PAGE NEVER READS
+ * ITS OWN PATH TO MAKE AN ADDRESS, AND NEVER NAMES ONE: a reference
+ * that begins with its query leaves everything before it as the
+ * browser holds it, so the page opens where it is served, whatever
+ * that is (the plane's root, a folder, a file of a development server,
+ * a mount of somebody's proxy), and nothing read off the address bar
+ * reaches a navigation. THE NAMESPACE IS ALWAYS SAID, `default` among
+ * them: a reference can say a query and cannot take one away without
+ * naming a path, so a page that leaves a namespace for `default` says
+ * so. An address that names none still stands in `default`.
  * @param namespace - The namespace, or `all` for every namespace at once.
  * @param place - The place after the `#`, with its `#`; the agents when absent.
- * @returns The address, at the page's own path.
- * @example addressIn('staging', '#/agents/desk/router'); // '/?ns=staging#/agents/desk/router'
+ * @returns The address, relative to the page: its query, whole, and its place.
+ * @example addressIn('staging', '#/agents/desk/router'); // '?ns=staging#/agents/desk/router'
  */
 export function addressIn(namespace: string | { all: true }, place = '#/agents'): string {
-  if (typeof namespace !== 'string') return `${PAGE}?${ALL_WORD}=1${place}`;
-  return `${PAGE}${namespace === DEFAULT_NAMESPACE ? '' : `?${WORD}=${namespace}`}${place}`;
+  if (typeof namespace !== 'string') return `?${ALL_WORD}=1${place}`;
+  return `?${WORD}=${encodeURIComponent(namespace)}${place}`;
 }
 
 /** The address of an agent's page: in the namespace it stands in, a
@@ -110,8 +111,8 @@ export function addressIn(namespace: string | { all: true }, place = '#/agents')
  * @param namespace - The namespace the agent is of.
  * @param agentId - Its id as that namespace writes it.
  * @param rest - What follows the agent's path: a search, a mark.
- * @returns The address, from the page's root.
- * @example agentAddress('staging', 'desk/router'); // '/?ns=staging#/agents/desk/router'
+ * @returns The address, relative to the page.
+ * @example agentAddress('staging', 'desk/router'); // '?ns=staging#/agents/desk/router'
  */
 export function agentAddress(namespace: string, agentId: string, rest = ''): string {
   return addressIn(

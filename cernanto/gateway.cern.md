@@ -2,7 +2,7 @@
 
 Implements: openapi:./gateway/openapi.yaml
 
-Uses: cernanto/trace/view, cernanto/controller, cernanto/compile, cernanto/auth, cernanto/trace, cernanto/config, cernanto/packages, cernanto/documents, cernanto/ui, cernanto/ui/vibe, npm:fs-extra, npm:@prometheus-io/client
+Uses: cernanto/trace/view, cernanto/controller, cernanto/compile, cernanto/auth, cernanto/trace, cernanto/config, cernanto/packages, cernanto/documents, cernanto/ui, cernanto/ui/vibe, cernanto/ui/icons, cernanto/git, npm:fs-extra, npm:@prometheus-io/client, cernanto/controller/waits
 
 The plane's public API: outside callers speak the document's
 operations here, and the document says what each takes, answers and
@@ -243,11 +243,11 @@ answers once the pass is on its way, and the pass outlives it.
   commit because a slice is missing (a removal of the digest moved the
   number its next commit takes while the slices were put), the slices
   are put again and the commit is asked once more.
-- `packageFile` answers the text of the one entry the query names in
-  the package, asked of the packages agent as one entry and never as the
-  package whole: the packages agent's refusal of a name is the document's
-  400 in its words, and a package or an entry it does not hold is the
-  document's not-found answer.
+- `packageFile` answers the bytes of the one entry the query names in
+  the package, asked of the packages agent as one entry, run after run
+  until the entry is whole, and never as the package whole: the packages
+  agent's refusal of a name is the document's 400 in its words, and a
+  package or an entry it does not hold is the document's not-found answer.
 - `healthz` probes the plane's records by asking config for this agent's own setting `port`; an answer,
   a value or none,
   is a healthy plane.

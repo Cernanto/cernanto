@@ -18,6 +18,8 @@ tags:
     description: "The plane: its status, its release, its namespaces, the configuration's coding assistant, the tokens, its hosts, the release they upgrade to, a host's drain."
   - name: assistant
     description: "The plane's coding assistant at the web UI: a turn of a conversation, and what it offers to choose."
+  - name: git
+    description: "Git for a namespace: a namespace of the plane connected to a git repository, what the repository's commits hold deployed with nothing compiled, and what runs committed back. Every operation of the tag is the function of the same name of the agent `cernanto/git`: each parameter of the request, and each field of its body, is handed to the function's parameter of that name, and the request's `namespace` to its `namespace`. The git agent holds the rules of that namespace itself, and the status alone answers for every namespace at once. A READ answers the function's answer as it is, and a refusal in the status of its kind, in the git agent's words. AN ACT ANSWERS AS SERVER-SENT EVENTS, as `callAgentStream` answers a call: opened by a `: stream open` comment line with a `: ping` comment every fifteen seconds. It is one call of that function, made under the request's `idempotencyKey` as a call's own key (the key is no argument of the function), with the function's parameters as its arguments by their names, and followed from its acceptance: the event `{accepted: {callId}}` with the id of the call's request once a copy took it, then an event `{record}` for each record of the call as the copy makes it, the act's own lines among them as the lines of its console, then `{result}` with the function's answer, or `{error: {kind, message}}`, which ends the stream. An act's own refusals end its stream so, in the git agent's words. The call is stopped by `cancel` with the id `accepted` named, and read again by `call` and `callStream`. An act changes one namespace at a time: while one is being made there, another ends with `<the act> has been under way since <the moment>: say the command again when it has ended`."
   - name: agents
     description: "The deployed agents: the plane's agents, one agent, its calls, its program."
   - name: calls
@@ -551,6 +553,28 @@ paths:
           $ref: "#/components/responses/Unexpected"
         "503":
           $ref: "#/components/responses/Unavailable"
+  /v1/calls/stream:
+    get:
+      operationId: namespaceCallsStream
+      tags:
+        - calls
+      summary: "Holds the socket open as server-sent events for every agent of a namespace at once: the streams of the copies that run the namespace's agents, merged as their lines arrive, each copy's in its own order, so one connection tells when a call begins and ends on every agent of the namespace. Nothing stored is read for it, and no copy is looked for on a clock. THE COPIES THAT RUN WHEN IT OPENS are found as the active calls find them, the plane's records under `copies/` listed once: a copy is the namespace's when the port in its record's key (`copies/<port>/<n>`) is the port of a version that the operation `agents` answers for the request's namespace, and it is followed when its `state` is `live` and it names an address. THE COPIES THAT START LATER are told by the controller's waits (`cernanto/controller/waits`): a mark is taken there before the records are listed, and for as long as the client stays one wait is held there for the request's namespace, after the mark at first and then after the highest stamp a wait answered, each wait given five minutes and asked again when it timed out; every copy a wait answers is followed too, by its record `copies/<port>/<copy>`, unless it is followed already. THE STREAM TELLS OF EVERY COPY THAT STARTS, OR IT ENDS: a mark that fails refuses the request before the stream opens, the document's 503 with the kind `retryable`, and a wait that fails ends the stream, so that whoever reads it takes it up again; no stream goes on that can no longer learn of a copy that starts. EACH COPY FOLLOWED is asked for everything it runs, as a copy's stream is asked; one whose first line says `traces: 'off'` is let go at that line, and one whose stream ends is let go, to be followed again when a wait tells that it started again. THE RESPONSE OPENS once each copy found at the opening has answered its first line or its stream has ended, two seconds at the most: what a client reads of the plane after the stream opened is no older than the stream. Of the lines a copy tells, only a record whose `kind` is `begin`, `function` or `agent-call` is told: written for a reader of the request's namespace, and cut to its `kind`, `of`, `function`, `target`, `agentId`, `callId`, `parentCallId`, `callerAgentId`, `seq`, `at`, `durationMs` and `error`, each where the record has it. The stream opens with a `: stream open` comment line and carries a `: ping` comment every fifteen seconds."
+      parameters:
+        - $ref: "#/components/parameters/namespace"
+      responses:
+        "200":
+          description: "The stream; it ends when the client goes, and when a wait for the copies that start later fails."
+          content:
+            text/event-stream:
+              schema:
+                type: string
+                description: "Each data event is one record of a call as JSON, cut as the operation says: the begin of a function on an agent, its end, the begin of a call the agent makes of another, and that call's end."
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/Unexpected"
+        "503":
+          $ref: "#/components/responses/Unavailable"
   /v1/history:
     get:
       operationId: history
@@ -909,20 +933,20 @@ paths:
       operationId: packageFile
       tags:
         - deploy
-      summary: "One file of a package the plane holds, as text: its source, its code, its tests, its contract, or its manifest, which names the rest."
+      summary: "One file of a package the plane holds, as its own bytes: its source, its code, its tests, its contract, its manifest, which names the rest, or a file its source names, which may be no text (a picture, a PDF). It is the function `packageEntryBytes` of the agent `cernanto/packages`, handed the path's `digest` and the query's `name` and asked run after run: first with no `next`, then each time with the `next` the last run answered, until a run answers none (a `next` that is null, or absent); the runs are joined in their order. Between two runs the operation ends with the document's 503, kind `retryable`, when the client went: it hears that by the request's signal where it is handed one that tells it, and a call from another agent hands none."
       parameters:
         - $ref: "#/components/parameters/digest"
         - name: name
           in: query
           required: true
-          description: "The file's path inside the package: `agent.cern.md`, `cernanto.json`, `contract.d.ts`, `code/index.ts`, a test under `tests/`."
+          description: "The file's path inside the package: `agent.cern.md`, `cernanto.json`, `contract.d.ts`, `code/index.ts`, a test under `tests/`, a file the source names under `files/`."
           schema:
             type: string
       responses:
         "200":
-          description: The file's text.
+          description: "The file's bytes; a text is its utf8 bytes."
           content:
-            text/plain:
+            application/octet-stream:
               schema:
                 type: string
                 format: binary
@@ -935,7 +959,45 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
-          description: "Exactly `no file \"<name>\" in <digest>`, carrying no kind, for a package the plane does not hold and for one that carries no such file."
+          description: "Exactly `no file \"<name>\" in <digest>`, carrying no kind, for a package the plane does not hold and for one that carries no such file, at whichever run the packages agent says so."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          $ref: "#/components/responses/Unexpected"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /v1/icon:
+    get:
+      operationId: icon
+      tags:
+        - deploy
+      summary: "The picture that stands for one thing a source uses, an MCP server, an OpenAPI document or an npm package, as its own site or its publisher shows it: for what an agent uses, for what a draft adds and for what a search of the public lists found. It is the function `icon` of the agent `cernanto/ui/icons`, handed the query's `entry` and `digest` under those names; what that function answers is this operation's answer, and its null is the not-found answer."
+      parameters:
+        - name: entry
+          in: query
+          required: true
+          description: "One entry as a source writes it: `npm:stripe@^22`, `mcp:https://mcp.atlassian.com/v1/mcp`."
+          schema:
+            type: string
+        - name: digest
+          in: query
+          required: false
+          description: "The digest of a package whose source names the entry, `sha256:` and its hex. It says where an OpenAPI document is read from, so that what the document says of itself tells its picture; nothing else rests on it."
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The picture.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Icon"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: "Exactly `no picture for \"<entry>\"`, carrying no kind, where the function answers null: an entry that is no MCP server, OpenAPI document or npm package, and one whose addresses show no picture."
           content:
             application/json:
               schema:
@@ -1275,6 +1337,528 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/Unexpected"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /v1/git/status:
+    get:
+      operationId: gitStatus
+      tags:
+        - git
+      summary: "Where a namespace stands against its git repository: the commit it is level with, whether it is clean, and whether what was landed has started; with `allNamespaces`, the status of every namespace that has a repository."
+      description: "Asks the repository nothing: the answer is made from what the last fetch brought and from what runs in the namespace. A namespace that has no repository answers `connected` false and nothing else. With `allNamespaces` the answer is `statuses` alone: one status for each namespace of the plane that has a repository, sorted by name, each with its `namespace`."
+      parameters:
+        - $ref: "#/components/parameters/namespace"
+        - $ref: "#/components/parameters/allNamespaces"
+      responses:
+        "200":
+          description: "The status, or with `allNamespaces` the statuses."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GitStatus"
+        "400":
+          $ref: "#/components/responses/GitRefused"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/Unexpected"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /v1/git/remote:
+    get:
+      operationId: gitRemote
+      tags:
+        - git
+      summary: "The repository a namespace is connected to: its address, the branch or the tag it is at, the commit it is level with, what its commits carry, how it is kept in sync, and its login as a person reads it."
+      description: "A namespace that has no repository answers `connected` false and nothing else. The answer carries no secret: of the login it says the way, when it was given and by whom where that is known."
+      parameters:
+        - $ref: "#/components/parameters/namespace"
+      responses:
+        "200":
+          description: "The connection."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GitRemote"
+        "400":
+          $ref: "#/components/responses/GitRefused"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/Unexpected"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+    post:
+      operationId: gitRemoteSet
+      tags:
+        - git
+      summary: "Sets what a namespace's commits carry, a name and an email, and how the namespace is kept in sync with its branch; each where the body names it."
+      description: "A commit made before a name and an email are set is refused. `sync.policy` `automated` keeps a namespace that follows a mirror of its branch from then on, and `none` stops it. A `sync` that is set asks again for a sync that was refused: the commit of a last sync that was refused is tried by no look until then, and a namespace that is kept in sync takes it up once more as the setting is written. An `interval` that is set starts the timer anew, and with 0 only a webhook's wake makes a look. Refused 400, in the git agent's words, with nothing written: a policy that is neither word, `a sync policy is automated or none, not \"<policy>\"`; `automated` in a namespace that writes its repository, `<namespace> writes its repository, and only a namespace that follows is kept in sync`; `automated` in a namespace that stands at a tag or a commit, `<namespace> stands at <the tag, or the commit's first seven signs>: a namespace is kept in sync with a branch`; and an interval that is neither 0 nor 60 at the least, `a look is made every 60 seconds at the least, or never, with 0`."
+      parameters:
+        - $ref: "#/components/parameters/namespace"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GitRemoteSetBody"
+      responses:
+        "200":
+          description: "The connection as it then stands."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GitRemote"
+        "400":
+          $ref: "#/components/responses/GitRefused"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/Unexpected"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+    delete:
+      operationId: gitRemoteRemove
+      tags:
+        - git
+      summary: "Disconnects a namespace from its repository, as an act: the login of the connection is forgotten and what the plane kept of the repository is discarded; every agent goes on running."
+      description: "An act of the tag `git`, its key the query's `idempotencyKey`; its `result` is a GitDisconnected. It names the connection that its caller was shown: another than the namespace's own ends the stream with `<namespace> is connected otherwise by now: read it again`, so a request that comes late removes no repository that was connected since. An act that is being made refuses it as it refuses every act, and an act that was cut is dropped, what it landed left as it runs."
+      parameters:
+        - $ref: "#/components/parameters/gitConnection"
+        - $ref: "#/components/parameters/namespace"
+        - $ref: "#/components/parameters/gitIdempotencyKey"
+      responses:
+        "200":
+          $ref: "#/components/responses/GitActStream"
+        "400":
+          $ref: "#/components/responses/GitBodyRefused"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/Unexpected"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /v1/git/remote/login:
+    post:
+      operationId: gitRemoteLogin
+      tags:
+        - git
+      summary: "Forgets the login of a namespace's repository and gets a new one, as an act."
+      description: "An act of the tag `git`; its `result` is a GitRemote. With `provider` the login is given another way from then on, and the login of the way before is forgotten once the new one was taken. Where the repository asks for a login the act raises an ask of the platform's namespace, which `authList` lists there and `authLogin` answers, and waits for it only when `attended` is true: with no person there it ends with the words that say how the login is given."
+      parameters:
+        - $ref: "#/components/parameters/namespace"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GitRemoteLoginBody"
+      responses:
+        "200":
+          $ref: "#/components/responses/GitActStream"
+        "400":
+          $ref: "#/components/responses/GitBodyRefused"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/Unexpected"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /v1/git/ls-remote:
+    post:
+      operationId: gitLsRemote
+      tags:
+        - git
+      summary: "Answers the branches of a repository that the namespace is not connected to yet, and the one that is the repository's own, as an act."
+      description: "An act of the tag `git`; its `result` is a GitLsRemoteResult. It reads, and connects nothing: it is what a person asks before a clone, to choose the branch. The namespace has no repository: one that has ends the stream with `<namespace> is connected to <the repository's place>: cernanto git branch`. The address is refused as `gitClone` refuses it. Where the repository asks for a login and `attended` is not true, the result says so with `asksLogin` and no branch, and nothing is asked of anybody. With `attended` true the act raises the login's ask as `gitClone` does and waits for it, and the login that is given is the namespace's own from then on, which the clone finds."
+      parameters:
+        - $ref: "#/components/parameters/namespace"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GitLsRemoteBody"
+      responses:
+        "200":
+          $ref: "#/components/responses/GitActStream"
+        "400":
+          $ref: "#/components/responses/GitBodyRefused"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/Unexpected"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /v1/git/clone:
+    post:
+      operationId: gitClone
+      tags:
+        - git
+      summary: "Connects a namespace to a git repository and deploys what the namespace does not hold, with nothing compiled, as an act."
+      description: "An act of the tag `git`; its `result` is a GitCloneResult. The namespace is there already and has no repository: one that has ends the stream with `<namespace> is connected to <the repository's place>: cernanto git remote remove`. The address carries no login: an https address with a user or a password before its host is refused, `the address carries a login: give it without one, and the plane asks for the login; a token that came this far is to be revoked where it was made`, and a text that is no address with `\"<address>\" is no address: an https or an ssh address, or a folder of the plane's machine by its whole path`. Where the repository asks for a login the act raises an ask of the platform's namespace, as `gitRemoteLogin` does. A branch that was named and that a repository with commits does not hold ends the stream with `<the repository's place> has no branch <branch>`. A repository with no commit connects and brings nothing. A namespace that follows takes the branch's newest commit whole or not at all: where an agent of it is not fit to land, the namespace is connected and nothing is deployed, and the stream ends with `connected, and nothing deployed: <count> left, and a namespace that follows takes a commit whole or not at all`."
+      parameters:
+        - $ref: "#/components/parameters/namespace"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GitCloneBody"
+      responses:
+        "200":
+          $ref: "#/components/responses/GitActStream"
+        "400":
+          $ref: "#/components/responses/GitBodyRefused"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/Unexpected"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /v1/git/fetch:
+    post:
+      operationId: gitFetch
+      tags:
+        - git
+      summary: "Asks the repository what is new, and deploys nothing; it answers the status as the repository's new answer leaves it."
+      description: "It is made as an act of the namespace, so an act that is being made there refuses it, and it tells no line of its own: its answer is the whole of it, and it is no stream. Asked again, it asks the repository again."
+      parameters:
+        - $ref: "#/components/parameters/namespace"
+      responses:
+        "200":
+          description: "The status."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GitStatus"
+        "400":
+          $ref: "#/components/responses/GitRefused"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/Unexpected"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /v1/git/pull:
+    post:
+      operationId: gitPull
+      tags:
+        - git
+      summary: "Makes a namespace level with the newest commit of its branch, as an act: what changed in the repository lands in one landing, and the removals that were allowed follow."
+      description: "An act of the tag `git`; its `result` is a GitPullResult. `plan` names the plan that its caller was shown, as `gitPlan` answered it: where the plan made now has another id the stream ends with `the plan is no longer the one that was shown: read it again`, and nothing is changed. Only the removals among `removals` are made; any other is left and named. In a namespace that writes, an agent changed here and in the repository, and one that is not fit to land, are named and left as they run. A namespace that follows takes the commit whole or not at all: a plan that leaves anything, and a commit that holds an agent which is not fit to land, whether the plan has a line for that agent or none, ends the stream with `<count> left, and a namespace that follows takes a commit whole or not at all`. A landing that the plane refuses ends the stream there in the plane's own words, with no removal made and the namespace where it was; where packages of the registry of that commit had landed before the plane refused the rest, the words end `; <their ids> of <the commit's first seven signs> landed before it and run now`, since those are not taken back."
+      parameters:
+        - $ref: "#/components/parameters/namespace"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GitPullBody"
+      responses:
+        "200":
+          $ref: "#/components/responses/GitActStream"
+        "400":
+          $ref: "#/components/responses/GitBodyRefused"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/Unexpected"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /v1/git/sync:
+    post:
+      operationId: gitSync
+      tags:
+        - git
+      summary: "Makes a namespace that follows a mirror of the newest commit of its branch, now, as an act: what changed lands, what left the repository is removed, and what was changed here by hand is brought back."
+      description: "An act of the tag `git`; its `result` is a GitSyncResult. It is what the timer and a webhook wake, said by hand. `plan` as `gitPull` takes it. The stream ends in the git agent's words for a namespace that writes, `<namespace> writes its repository, and only a namespace that follows is synced`; for one that stands at a tag or a commit, `<namespace> stands at <the tag, or the commit's first seven signs>: a sync follows a branch`; for an agent that runs here and was never the repository's while the commit brings another, `<agentId> runs here and was never the repository's, and <the commit's first seven signs> brings another: cernanto git restore <agentId> --theirs`; and for a sync whose commit holds no agent and whose plan would remove one, unless that was allowed, `the sync would leave <namespace> with no agent of the repository: cernanto git remote set --allow-empty`. The word that an agent is the repository's to take holds for the version of the agent that its commit held: a commit that holds the agent otherwise ends the stream in those words of an agent that was never the repository's again. A landing that the plane refuses ends the sync as `gitPull` says, and is the sync's refusal; a landing that fails otherwise, the store's failure to take a package among it, is no refusal: nothing landed, and the commit is tried again at the next look."
+      parameters:
+        - $ref: "#/components/parameters/namespace"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GitSyncBody"
+      responses:
+        "200":
+          $ref: "#/components/responses/GitActStream"
+        "400":
+          $ref: "#/components/responses/GitBodyRefused"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/Unexpected"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /v1/git/switch:
+    post:
+      operationId: gitSwitch
+      tags:
+        - git
+      summary: "Makes a namespace level with another branch's newest commit, or with a tag or a commit, as an act."
+      description: "An act of the tag `git`; its `result` is a GitPullResult. `to` is read as a branch, else as a tag, else as a commit by its id, whole or shortened; a name the repository holds none of ends the stream with `<the repository's place> has no branch, tag or commit <to>`. `plan` and `removals` as `gitPull` takes them. A namespace switched to a tag or a commit stands there until it is switched again: a pull finds nothing new, and a commit is refused. A switch to a tag or a commit of a namespace that is kept in sync sets its sync policy to `none`."
+      parameters:
+        - $ref: "#/components/parameters/namespace"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GitSwitchBody"
+      responses:
+        "200":
+          $ref: "#/components/responses/GitActStream"
+        "400":
+          $ref: "#/components/responses/GitBodyRefused"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/Unexpected"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /v1/git/commit:
+    post:
+      operationId: gitCommit
+      tags:
+        - git
+      summary: "Commits agents as they run in a namespace, each with its source, the files it names and its package, and pushes the commit at once, as an act."
+      description: "An act of the tag `git`; its `result` is a GitCommitResult. With no `agents` it takes every agent that is not committed. The stream ends in the git agent's words, the first that holds: a namespace that follows, `<namespace> follows its repository and commits nothing`; a namespace that stands at a tag or a commit, `<namespace> stands at <the tag, or the commit's first seven signs> and is on no branch: switch to a branch first`; no name or no email set, `set what the commits carry first: cernanto git remote set --name NAME --email EMAIL`; an empty message, `a commit needs a message`; a repository whose branch moved, `the repository moved: cernanto git pull`; a chosen agent changed here and in the repository, `<agentId> is changed here and in the repository: settle it first`; a chosen agent that is not changed here, `<agentId> is not changed here`; and nothing to take, `nothing to commit`. A commit whose tree would hold a chosen agent that is not fit to land, or would leave not fit an agent that was fit, is refused with the agent named and nothing pushed. A push that the repository never answered ends the stream with `the push was not answered: <the commit's first seven signs> may still reach <branch>`, and the status then says that commit as `undecided`. While a merge of another branch waits, the commit is the merge's own, of two parents: it takes every agent of the merge and every agent that is not committed, and is refused while an agent of the merge is not settled, `the merge of <branch> waits for <the ids>: settle each first`."
+      parameters:
+        - $ref: "#/components/parameters/namespace"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GitCommitBody"
+      responses:
+        "200":
+          $ref: "#/components/responses/GitActStream"
+        "400":
+          $ref: "#/components/responses/GitBodyRefused"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/Unexpected"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /v1/git/branches:
+    get:
+      operationId: gitBranches
+      tags:
+        - git
+      summary: "The branches and the tags of a namespace's repository as the last fetch brought them, with the branch the namespace is on."
+      description: "Asks the repository nothing."
+      parameters:
+        - $ref: "#/components/parameters/namespace"
+      responses:
+        "200":
+          description: "The branches and the tags."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GitBranchesResult"
+        "400":
+          $ref: "#/components/responses/GitRefused"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/Unexpected"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+    post:
+      operationId: gitBranch
+      tags:
+        - git
+      summary: "Puts a namespace on a new branch, which the repository holds from the first commit that is pushed to it; nothing is deployed and nothing is pushed."
+      description: "Refused 400 in the git agent's words: a namespace that follows, `<namespace> follows its repository and commits nothing`; a name that git takes for no branch, `\"<name>\" is no name of a branch`; and a branch that the repository holds, `<the repository's place> has a branch <name>: cernanto git switch <name>`."
+      parameters:
+        - $ref: "#/components/parameters/namespace"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GitBranchBody"
+      responses:
+        "200":
+          description: "The new branch."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GitBranchResult"
+        "400":
+          $ref: "#/components/responses/GitRefused"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/Unexpected"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /v1/git/merge:
+    post:
+      operationId: gitMerge
+      tags:
+        - git
+      summary: "Takes another branch into the one a namespace is on, as an act: git's own merge of the two from the commit they share; what only the other branch changed lands, and an agent that both changed waits to be settled."
+      description: "An act of the tag `git`; its `result` is a GitMergeResult. `plan` and `removals` as `gitPull` takes them. The stream ends in the git agent's words, the first that holds: a namespace that follows or stands, as `gitCommit` refuses it; no name or no email set, as `gitCommit` refuses it; the namespace's own branch, `<namespace> is on <branch> already`; a namespace that is not clean, `<namespace> is not clean: commit what was changed here and settle what is apart first`; a branch the repository does not hold, `<the repository's place> has no branch <branch>`; a repository whose branch moved, `the repository moved: cernanto git pull`; and a file that is no agent's and that both branches changed, `<the paths> changed on both branches and are no agent's files: settle them in the repository itself`, before anything is changed. Where nothing is left unsettled the merge ends at once in its commit of two parents, pushed, which `merged` names. Otherwise it waits, and the status says so as `merging`: each agent among `unsettled` is settled by `gitRestore` with `ours` or `theirs`, after which `gitCommit` makes the commit of the merge. While it waits a pull, a switch, a new branch and another merge end with `a merge of <branch> is being made: settle its agents and commit, or cernanto git merge --abort`. With `abort` the merge that waits is dropped and what it changed is brought back to the commit the namespace is level with, and where a landing or a removal of that fails the merge still waits, what was brought back stays, and `abort` is said again; with none waiting the stream ends with `no merge is being made`."
+      parameters:
+        - $ref: "#/components/parameters/namespace"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GitMergeBody"
+      responses:
+        "200":
+          $ref: "#/components/responses/GitActStream"
+        "400":
+          $ref: "#/components/responses/GitBodyRefused"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/Unexpected"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /v1/git/restore:
+    post:
+      operationId: gitRestore
+      tags:
+        - git
+      summary: "Brings one agent of a namespace to another version, or settles one that is changed here and in the repository, as an act."
+      description: "An act of the tag `git`; its `result` is a GitRestoreResult. `way` says which: `source` deploys what the commit `commit` held of the agent, which then shows as changed here; `discard` throws away a change made here and lands the version of the commit the namespace is level with; `ours` and `theirs` settle an agent changed here and in the repository, `ours` letting what runs stand and `theirs` landing the repository's version over it, each naming in `commit` the repository's commit that was shown with the word, so that a word said after the repository moved on ends the stream with `the repository moved on for <agentId>: it holds <the commit's first seven signs> now`; and `merge` merges the agent's source and the files it names three ways, as git merges text, changes nothing, and answers the merged texts as `merged` with the count of the places that could not be merged. The stream ends in the git agent's words for a way that is none of the five, `\"<way>\" is no way of a restore: source, discard, ours, theirs or merge`; for `source`, `ours` or `theirs` with no commit, `<way> names a commit`; for `source` of an agent changed here, `<agentId> is changed here: commit it or discard the change first`; for `discard` of an agent that was never the repository's, `<agentId> was never the repository's: cernanto delete <agentId>`, and of one that is not changed here, `<agentId> is not changed here`; and for `ours` or `theirs` of an agent that is not in both, `<agentId> is not changed here and in the repository`. In a namespace that follows only `discard` and `theirs` are taken, and `theirs` there says that an agent which runs here and was never the repository's is the repository's to take at the next sync, and lands nothing: the word is of that commit's version of the agent, and a later commit that holds the agent otherwise asks for the word again; a namespace that is kept in sync makes the sync that was refused once more as the word is written. A restore changes the namespace's record only once its landing or its removal was made: where the plane refuses it, or it fails otherwise, the stream ends with that failure, the agent stands as it stood, and the same word is said again."
+      parameters:
+        - $ref: "#/components/parameters/namespace"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GitRestoreBody"
+      responses:
+        "200":
+          $ref: "#/components/responses/GitActStream"
+        "400":
+          $ref: "#/components/responses/GitBodyRefused"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/Unexpected"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /v1/git/deploy:
+    post:
+      operationId: gitDeploy
+      tags:
+        - git
+      summary: "Deploys agents from the source that the namespace's commit holds, as an act: the plane's ordinary compile and deploy of the agents named, or of every agent of that commit that is not fit to land."
+      description: "An act of the tag `git`, and the one operation of the tag that compiles; its `result` is a GitDeployResult. `request` names all that its caller was shown, and the deploy is taken only where all of it still stands: another connection or another commit than the namespace's ends the stream with `the namespace moved since this was shown: read it again`, and another last deploy than `saw` with `the last deploy from source is not the one that was shown: read it again`. A request whose `id` began already begins nothing, and answers the deploys as they stand. Where the last deploy has not ended here the stream ends with `a deploy from source began at <the moment> and has not ended here; its compiles may still land: cernanto git deploy --again`, unless `again` is true. The stream ends too for a namespace that follows, `<namespace> follows its repository, and what runs there was compiled elsewhere`; for an agent that is changed here, named or among the ones the deploy takes where none was named, `<agentId> is changed here: commit it or discard the change first`; where every agent of the commit is fit and none was named, `every agent of <the commit's first seven signs> is fit to land: nothing to deploy from source`; and for a request that was cut before its deploy began, `the deploy from source was cut before it began: say it again`. The call waits for the compiles' end, which may take minutes for each agent. With `forget` it takes one deploy whose end never came back off the list and begins nothing: an id that is not waited for ends the stream with `no deploy from source <id> is waited for`."
+      parameters:
+        - $ref: "#/components/parameters/namespace"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GitDeployBody"
+      responses:
+        "200":
+          $ref: "#/components/responses/GitActStream"
+        "400":
+          $ref: "#/components/responses/GitBodyRefused"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/Unexpected"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /v1/git/log:
+    get:
+      operationId: gitLog
+      tags:
+        - git
+      summary: "A page of the history of a namespace's repository as the last fetch brought it, fifty commits, newest first; each commit with the commits it was made on, the branches and the tags at it, and the namespaces of the plane that are level with it."
+      description: "Asks the repository nothing. A first page starts at the commit the namespace goes to, or with `all` at every branch and tag. A later page names what the page before answered: its `from`, and its `next` as `skip`. A `from` that names a commit the plane no longer holds is refused 400, `the history moved: read it again from its first page`, and an agent that neither commit of the namespace holds, `no agent \"<agentId>\" in the repository`."
+      parameters:
+        - $ref: "#/components/parameters/gitAgentId"
+        - $ref: "#/components/parameters/gitLogAll"
+        - $ref: "#/components/parameters/gitLogFrom"
+        - $ref: "#/components/parameters/gitLogSkip"
+        - $ref: "#/components/parameters/gitLogGraph"
+        - $ref: "#/components/parameters/namespace"
+      responses:
+        "200":
+          description: "The page."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GitLogResult"
+        "400":
+          $ref: "#/components/responses/GitRefused"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/Unexpected"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /v1/git/diff:
+    get:
+      operationId: gitDiff
+      tags:
+        - git
+      summary: "What was changed in a namespace since the commit it is level with, as git prints a diff of each agent's source; of one agent, or of every agent that is not committed. With `toPull`, what waits to be pulled instead; with `commit`, what that one commit changed."
+      description: "Asks the repository nothing: what waits to be pulled is told against the commit that the last fetch found, and a commit as the plane's clone holds it. `toPull` and `commit` together are refused 400 in the git agent's words, `a diff is of what waits to be pulled or of one commit: say one`, and a `commit` that the repository holds none for as `gitSwitch` refuses it."
+      parameters:
+        - $ref: "#/components/parameters/gitAgentId"
+        - $ref: "#/components/parameters/gitToPull"
+        - $ref: "#/components/parameters/gitDiffCommit"
+        - $ref: "#/components/parameters/namespace"
+      responses:
+        "200":
+          description: "The diffs."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GitDiffResult"
+        "400":
+          $ref: "#/components/responses/GitRefused"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/Unexpected"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /v1/git/plan:
+    post:
+      operationId: gitPlan
+      tags:
+        - git
+      summary: "What an act would land, remove and leave in a namespace, with the plan's id, which the act then names; of its own it changes nothing that runs."
+      description: "It asks the repository what is new first, as `gitFetch` does, as an act of its own: while another act is being made in the namespace it is refused in the words of that act, and, as every act does, it first finishes an act of the namespace that was cut, which lands and removes what that act had still to make. That is the one way a plan changes what runs. The plan's id is made of the connection, the commit and the plan's lines, each with what the namespace held for its agent: an act that is handed the id goes on only where the plan made then comes out under it. Refused 400 in the git agent's words: another word than the four, `\"<act>\" has no plan: pull, switch, sync or merge`; `switch` with no `to`, `switch names a branch, tag or commit`; `merge` with no `to`, `merge names a branch`; and the plan of a merge as `gitMerge` refuses the merge."
+      parameters:
+        - $ref: "#/components/parameters/namespace"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GitPlanBody"
+      responses:
+        "200":
+          description: "The plan."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GitPlanResult"
+        "400":
+          $ref: "#/components/responses/GitRefused"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "500":
@@ -1726,6 +2310,70 @@ components:
       in: query
       schema:
         type: string
+    gitConnection:
+      name: connection
+      in: query
+      required: true
+      schema:
+        type: string
+      description: "The id of the connection that the caller was shown, as `gitRemote` answered it."
+    gitIdempotencyKey:
+      name: idempotencyKey
+      in: query
+      schema:
+        type: string
+      description: "Names the act's call when given: requests under one key are one call while it runs and until its answer is delivered."
+    gitAgentId:
+      name: agentId
+      in: query
+      schema:
+        type: string
+      description: "One agent's id, as the request's namespace writes it, which is its path in the repository: the answer is of that agent alone."
+    gitToPull:
+      name: toPull
+      in: query
+      schema:
+        type: string
+        enum:
+          - "true"
+      description: "Answers what waits to be pulled in the place of what was changed here: for each agent that the status lists as to pull or as in both, the diff of its source from the commit the agent is level with to the commit that is offered, which is the one the last fetch found, with the granted files that changed between the two. The answer has the same form."
+    gitDiffCommit:
+      name: commit
+      in: query
+      schema:
+        type: string
+      description: "Answers what one commit changed in the place of what was changed here: a branch, a tag or a commit, read as `gitSwitch` reads `to`. For each agent that the commit holds otherwise than the commit it was made on, its first parent, the diff of its source between the two, with the granted files that changed; a commit that was made on none answers every agent of it as new. The answer has the same form."
+    gitLogAll:
+      name: all
+      in: query
+      schema:
+        type: string
+        enum:
+          - "true"
+      description: "Starts a first page at every branch and tag, in the place of the namespace's own branch."
+    gitLogFrom:
+      name: from
+      in: query
+      schema:
+        type: array
+        items:
+          type: string
+      description: "The ids of the commits the history is counted from, as an earlier page answered them under `from`, one `from` for each: a later page of one history names the same ones."
+    gitLogSkip:
+      name: skip
+      in: query
+      schema:
+        type: integer
+        minimum: 0
+      description: "How many commits the pages before this one held: the `next` of the page before. Zero when absent."
+    gitLogGraph:
+      name: graph
+      in: query
+      schema:
+        type: string
+        enum:
+          - "true"
+      description: "Answers git's own drawing of the page beside the list, as `drawing`."
   responses:
     BadRequest:
       description: A terminal or contract-violation failure.
@@ -1757,6 +2405,25 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/ErrorResponse"
+    GitRefused:
+      description: "The git agent's refusal, a terminal failure in its own words: a namespace that the plane does not list, in the plane's words; the namespace `cernanto`, which is the platform's own and takes no repository, said in those words; a namespace that has no repository, `<namespace> is connected to no repository: cernanto git clone ADDRESS`, where the operation needs one; while an act is being made in the namespace, `<the act> has been under way since <the moment>: say the command again when it has ended`, where the operation is an act itself; and what the operation's own description names. A command in such a sentence carries ` -n <namespace>` after it when the namespace is not `default`."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    GitBodyRefused:
+      description: "A body or a parameter the document's validator refuses, naming the field, before the operation runs. The act's own refusals end its stream."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    GitActStream:
+      description: "The stream of the act's call; it ends with the act's answer or its failure, or when the client goes."
+      content:
+        text/event-stream:
+          schema:
+            type: string
+            description: "Each data event is one AgentCallStreamEvent as JSON, its `result` the shape that the operation names."
   schemas:
     AgentCallRecord:
       type: object
@@ -3184,6 +3851,19 @@ components:
           type: boolean
       required:
         - exists
+    Icon:
+      type: object
+      description: "A picture, small enough to be drawn where it is asked for: a site's own icon, or the picture of the organization that publishes a package."
+      properties:
+        kind:
+          type: string
+          description: "The picture's content type, told by its own first bytes: `image/png`, `image/jpeg`, `image/gif`, `image/webp`, `image/x-icon` or `image/svg+xml`."
+        data:
+          type: string
+          description: "The picture's bytes as base64 text, 128 kilobytes of bytes at the most."
+      required:
+        - kind
+        - data
     PackageStored:
       type: object
       properties:
@@ -3837,3 +4517,1197 @@ components:
         - $ref: "#/components/schemas/SleepRecord"
         - $ref: "#/components/schemas/BeginRecord"
         - $ref: "#/components/schemas/LogRecord"
+    GitIdempotencyKey:
+      type: string
+      description: "Names the act's call when given: requests under one key are one call while it runs and until its answer is delivered. A client draws one key for one act, and sends it again with a request that it makes again."
+    GitSyncSettings:
+      description: "How a namespace is kept in sync with its branch, each member set where it is named."
+      type: object
+      properties:
+        policy:
+          type: string
+          description: "`automated` keeps a namespace that follows a mirror of its branch by itself: the plane looks at the branch on a timer and when a provider posts to the connection's webhook, and syncs when the branch moved. `none` stops it."
+        interval:
+          type: integer
+          description: "The seconds between two looks of the timer: 60 at the least, or 0 for no timer. 180 where none was ever set."
+        allowEmpty:
+          type: boolean
+          description: "True where a sync may leave the namespace with no agent of the repository, which it otherwise refuses."
+    GitRemoteSetBody:
+      description: "What to set of a connection."
+      type: object
+      properties:
+        name:
+          type: string
+          description: "The name the namespace's commits carry."
+        email:
+          type: string
+          description: "The email the namespace's commits carry."
+        sync:
+          $ref: "#/components/schemas/GitSyncSettings"
+    GitRemoteLoginBody:
+      description: "A new login for a namespace's repository."
+      type: object
+      properties:
+        provider:
+          type: string
+          description: "The way of the login: `token`, `ssh`, `github`, `gitlab` or `bitbucket`. The connection's own way when absent. An https address logs in with a token, or with the sign-in of `github`, `gitlab` or `bitbucket`; an ssh address with a key that the plane makes, `ssh`; a folder of the plane's machine takes no login. A word that does not fit the address ends the stream in the git agent's words."
+        attended:
+          type: boolean
+          description: "True when a person is there to answer the login's ask: the act then waits for the answer. Absent or false, nobody is asked, and the act ends with the words that say how the login is given."
+        idempotencyKey:
+          $ref: "#/components/schemas/GitIdempotencyKey"
+    GitLsRemoteBody:
+      description: "A repository to ask for its branches."
+      type: object
+      properties:
+        address:
+          type: string
+          description: "The repository's address, as `gitClone` takes it."
+        provider:
+          type: string
+          description: "The way of the login, as `gitClone` takes it."
+        attended:
+          type: boolean
+          description: "True when a person is there to answer a login's ask: the act then asks for the login that the repository asks for, and waits for it. Absent, nothing is asked, and a repository that asks for a login is answered with `asksLogin`."
+        idempotencyKey:
+          $ref: "#/components/schemas/GitIdempotencyKey"
+      required:
+        - address
+    GitLsRemoteResult:
+      description: "The branches of a repository, as the repository itself answers them."
+      type: object
+      properties:
+        place:
+          type: string
+          description: "The repository's place: its host and its path, or the folder."
+        asksLogin:
+          type: boolean
+          description: "True where the repository asks for a login that nobody was there to give: the answer then holds no branch, and the same request with `attended` true asks for the login."
+        branches:
+          type: array
+          description: "The repository's branches, sorted by name; none for a repository with no commit."
+          items:
+            type: object
+            properties:
+              name:
+                type: string
+                description: "The branch."
+              commit:
+                type: string
+                description: "The commit the branch is at."
+            required:
+              - name
+              - commit
+        branch:
+          type: string
+          description: "The branch that the repository says is its own, which a clone that names none takes; absent where it says none."
+      required:
+        - place
+        - branches
+    GitCloneBody:
+      description: "A repository to connect a namespace to."
+      type: object
+      properties:
+        address:
+          type: string
+          description: "The repository's address, with no login in it: an https address, an ssh address (`ssh://…` or `<user>@<host>:<path>`), or a folder of the plane's machine by its whole path. Git runs on the plane's machine, so the address is one that machine reaches."
+        branch:
+          type: string
+          description: "The branch the namespace is put on: the one the repository says is its own when absent, else `main`."
+        follow:
+          type: boolean
+          description: "True for a namespace that follows: it never writes the repository, and takes a commit whole or not at all."
+        provider:
+          type: string
+          description: "The way of the login, as `gitRemoteLogin` takes it: by the address when absent, a token over https and a key over ssh."
+        attended:
+          type: boolean
+          description: "True when a person is there to answer a login's ask, as `gitRemoteLogin` takes it."
+        idempotencyKey:
+          $ref: "#/components/schemas/GitIdempotencyKey"
+      required:
+        - address
+    GitPullBody:
+      description: "A pull as its caller was shown it."
+      type: object
+      properties:
+        plan:
+          type: string
+          description: "The id of the plan that the caller was shown, as `gitPlan` answered it: the act goes on only where the plan made now has that id. Absent, the plan made now is applied."
+        removals:
+          type: array
+          items:
+            type: string
+          description: "The ids of the agents whose removal was allowed. A removal of the plan that is not among them is left, and its agent goes on running."
+        idempotencyKey:
+          $ref: "#/components/schemas/GitIdempotencyKey"
+    GitSyncBody:
+      description: "A sync as its caller was shown it."
+      type: object
+      properties:
+        plan:
+          type: string
+          description: "The id of the plan that the caller was shown, as `gitPull` takes it. A sync asks for no removal to be allowed: what left the repository is removed."
+        idempotencyKey:
+          $ref: "#/components/schemas/GitIdempotencyKey"
+    GitSwitchBody:
+      description: "Where a namespace is switched to."
+      type: object
+      properties:
+        to:
+          type: string
+          description: "A branch, a tag, or a commit by its id, whole or shortened."
+        plan:
+          type: string
+          description: "The id of the plan that the caller was shown, as `gitPull` takes it."
+        removals:
+          type: array
+          items:
+            type: string
+          description: "The ids of the agents whose removal was allowed, as `gitPull` takes them."
+        idempotencyKey:
+          $ref: "#/components/schemas/GitIdempotencyKey"
+      required:
+        - to
+    GitCommitBody:
+      description: "A commit of agents as they run."
+      type: object
+      properties:
+        message:
+          type: string
+          description: "The commit's message."
+        agents:
+          type: array
+          items:
+            type: string
+          description: "The ids of the agents the commit takes, each as the namespace writes it. Absent or empty, every agent that is not committed."
+        prune:
+          type: boolean
+          description: "True to take out of the repository the files that no agent names any more: a file that a chosen agent named and names no more, and a file that a removed agent had named. A commit otherwise keeps such a file and names it under `kept`. A file that an agent which is not chosen still names stays."
+        replace:
+          type: array
+          items:
+            type: string
+          description: "The paths, from the repository's root, at which an agent's file may take the place of one that the repository already holds with other content, each a file's path or a folder's with all that lies under it. A commit otherwise refuses such a file, `<path> stands here with other content, and <agentId> would write over it`."
+        idempotencyKey:
+          $ref: "#/components/schemas/GitIdempotencyKey"
+      required:
+        - message
+    GitBranchBody:
+      description: "A new branch."
+      type: object
+      properties:
+        name:
+          type: string
+          description: "The branch's name, one that git takes for a branch."
+      required:
+        - name
+    GitMergeBody:
+      description: "A merge of another branch, or the dropping of one that waits."
+      type: object
+      properties:
+        branch:
+          type: string
+          description: "The other branch, the one that is taken into the namespace's own. Not read with `abort`."
+        plan:
+          type: string
+          description: "The id of the plan that the caller was shown, as `gitPull` takes it."
+        removals:
+          type: array
+          items:
+            type: string
+          description: "The ids of the agents whose removal was allowed, as `gitPull` takes them."
+        message:
+          type: string
+          description: "The message of the commit that the merge makes itself, where it ends at once: `Merge branch '<branch>' into <the namespace's branch>` when absent."
+        abort:
+          type: boolean
+          description: "True to drop the merge that waits, in the place of making one."
+        idempotencyKey:
+          $ref: "#/components/schemas/GitIdempotencyKey"
+    GitRestoreBody:
+      description: "One agent, and the way it is restored."
+      type: object
+      properties:
+        agentId:
+          type: string
+          description: "The agent's id, as the request's namespace writes it."
+        way:
+          type: string
+          description: "One of `source`, `discard`, `ours`, `theirs` and `merge`."
+        commit:
+          type: string
+          description: "For `source`, the commit whose version is deployed: a branch, a tag or a commit's id. For `ours` and `theirs`, the repository's commit that was shown with the word, whole or shortened."
+        idempotencyKey:
+          $ref: "#/components/schemas/GitIdempotencyKey"
+      required:
+        - agentId
+        - way
+    GitDeployRequest:
+      description: "What the caller of a deploy from source was shown, read before the request is made."
+      type: object
+      properties:
+        id:
+          type: string
+          description: "An id that the caller drew for this deploy, once: a request made again carries the same one, and begins nothing more."
+        saw:
+          type: string
+          description: "The id of the last deploy from source that the caller read for the namespace; absent where it read none."
+        connection:
+          type: string
+          description: "The connection's id, as `gitRemote` answered it."
+        commit:
+          type: string
+          description: "The commit whose sources the caller was shown: the commit the namespace is level with."
+      required:
+        - id
+        - connection
+        - commit
+    GitDeployBody:
+      description: "A deploy from source, or the forgetting of one."
+      type: object
+      properties:
+        request:
+          $ref: "#/components/schemas/GitDeployRequest"
+        agents:
+          type: array
+          items:
+            type: string
+          description: "The ids of the agents to compile. Absent or empty, every agent of the commit that is not fit to land."
+        again:
+          type: boolean
+          description: "True to begin where the last deploy from source has not ended here: that one stays on the list, since its compiles may still land."
+        forget:
+          type: string
+          description: "The id of a deploy from source whose end is no longer waited for. With it nothing is begun, and `request` is not read."
+        idempotencyKey:
+          $ref: "#/components/schemas/GitIdempotencyKey"
+    GitPlanBody:
+      description: "The act whose plan is asked for."
+      type: object
+      properties:
+        act:
+          type: string
+          description: "`pull`, `switch`, `sync` or `merge`; `pull` when absent."
+        to:
+          type: string
+          description: "For `switch`, the branch, the tag or the commit; for `merge`, the other branch."
+    GitCommitInfo:
+      description: "A commit as a person reads it."
+      type: object
+      properties:
+        commit:
+          type: string
+          description: "The commit's id."
+        subject:
+          type: string
+          description: "The first line of its message."
+        author:
+          type: string
+          description: "Its author's name."
+        date:
+          type: string
+          description: "Its author's date, an ISO date and time."
+      required:
+        - commit
+        - subject
+        - author
+        - date
+    GitStands:
+      description: "The tag or the commit a namespace stands at while it is on no branch."
+      type: object
+      properties:
+        commit:
+          type: string
+          description: "The commit it stands at."
+        tag:
+          type: string
+          description: "The tag that was named, where one was."
+      required:
+        - commit
+    GitAgentChange:
+      description: "One agent, and how it differs."
+      type: object
+      properties:
+        agentId:
+          type: string
+          description: "The agent's id, as the namespace writes it."
+        change:
+          type: string
+          description: "`changed`, `new` or `removed`."
+      required:
+        - agentId
+        - change
+    GitAgentNotFit:
+      description: "An agent of a commit that is not fit to land."
+      type: object
+      properties:
+        agentId:
+          type: string
+          description: "The agent's id."
+        why:
+          type: string
+          description: "Why, in one sentence: `no package beside its source`, `its source moved since the package was compiled`, `its tests have not passed`, and the like."
+      required:
+        - agentId
+        - why
+    GitAgentApart:
+      description: "An agent that an act left as it runs."
+      type: object
+      properties:
+        agentId:
+          type: string
+          description: "The agent's id."
+        why:
+          type: string
+          description: "Why it was left."
+        level:
+          type: string
+          description: "The commit this agent is still level with; absent where it was level with none."
+        offered:
+          type: string
+          description: "The commit whose version of it was not taken: the one that `ours` and `theirs` of a restore name."
+      required:
+        - agentId
+        - why
+    GitMerging:
+      description: "A merge of another branch that waits for its agents to be settled."
+      type: object
+      properties:
+        branch:
+          type: string
+          description: "The other branch."
+        commit:
+          type: string
+          description: "The other branch's commit that is merged."
+        unsettled:
+          type: array
+          items:
+            type: string
+          description: "The ids of the agents that both branches changed and that nobody settled yet. With none left, a commit ends the merge."
+      required:
+        - branch
+        - commit
+        - unsettled
+    GitDeploying:
+      description: "A deploy from source that has not ended here."
+      type: object
+      properties:
+        id:
+          type: string
+          description: "The deploy's id."
+        agents:
+          type: array
+          items:
+            type: string
+          description: "The ids of the agents it compiles."
+        began:
+          type: string
+          description: "When it began, an ISO date and time."
+      required:
+        - id
+        - agents
+        - began
+    GitSyncStatus:
+      description: "Where a namespace that is kept in sync stands against its branch."
+      type: object
+      properties:
+        policy:
+          type: string
+          description: "The sync policy."
+        interval:
+          type: integer
+          description: "The seconds between two looks of the timer; 0 for no timer."
+        status:
+          type: string
+          enum:
+            - Synced
+            - OutOfSync
+          description: "`Synced` when the namespace is level with the commit the repository last answered, clean, and its last sync was not refused; else `OutOfSync`."
+        why:
+          type: string
+          description: "The words of a last sync that was refused."
+        heard:
+          type: string
+          description: "When the repository last answered a look, an ISO date and time."
+        refused:
+          type: object
+          description: "The last look that the repository refused or that failed, the login's refusal among them; the first look that is answered takes it away."
+          properties:
+            at:
+              type: string
+              description: "When, an ISO date and time."
+            why:
+              type: string
+              description: "The words of the refusal."
+          required:
+            - at
+            - why
+      required:
+        - policy
+        - interval
+        - status
+    GitStatus:
+      description: "Where a namespace stands against its repository. Three answers stand apart: `level`, the commit; `clean`, whether nothing is changed here; and `ready`, whether what was landed has started."
+      type: object
+      properties:
+        connected:
+          type: boolean
+          description: "False, with nothing else, for a namespace that has no repository."
+        namespace:
+          type: string
+          description: "The namespace the status is of."
+        place:
+          type: string
+          description: "The repository's place: its host and its path, `github.com/acme/desk`, and for a folder its path."
+        branch:
+          type: string
+          description: "The branch the namespace is on; absent while it stands at a tag or a commit."
+        stands:
+          $ref: "#/components/schemas/GitStands"
+        writes:
+          type: boolean
+          description: "False for a namespace that follows."
+        level:
+          $ref: "#/components/schemas/GitCommitInfo"
+        fetched:
+          type: object
+          description: "The commit the namespace goes to, as the repository last answered it."
+          properties:
+            commit:
+              type: string
+              description: "The commit; absent while the branch holds none."
+            at:
+              type: string
+              description: "When the repository answered, an ISO date and time."
+          required:
+            - at
+        clean:
+          type: boolean
+          description: "True when no agent is not committed and none is apart."
+        ready:
+          type: boolean
+          description: "True when every agent of the namespace that runs a process runs its newest version."
+        starting:
+          type: array
+          items:
+            type: string
+          description: "The ids of the agents whose newest version has not started yet."
+        notCommitted:
+          type: array
+          items:
+            $ref: "#/components/schemas/GitAgentChange"
+          description: "The agents that were changed, added or removed here since the commit the namespace is level with."
+        toPull:
+          type: array
+          items:
+            $ref: "#/components/schemas/GitAgentChange"
+          description: "The agents that the repository's commit holds otherwise than the namespace's own: what a pull would bring."
+        inBoth:
+          type: array
+          items:
+            type: string
+          description: "The ids of the agents changed here and in the repository: each waits for `ours` or `theirs`."
+        hidden:
+          type: array
+          items:
+            type: string
+          description: "The ids of the agents that the repository's commit no longer counts as agents while it still holds their files."
+        notFit:
+          type: array
+          items:
+            $ref: "#/components/schemas/GitAgentNotFit"
+          description: "The agents of the repository's commit that are not fit to land. The commit is whole when there is none."
+        apart:
+          type: array
+          items:
+            $ref: "#/components/schemas/GitAgentApart"
+          description: "The agents that an act left as they run."
+        undecided:
+          type: object
+          description: "A commit whose push the repository never answered: it may still reach its branch."
+          properties:
+            commit:
+              type: string
+              description: "The commit."
+            branch:
+              type: string
+              description: "The branch it was pushed to."
+            since:
+              type: string
+              description: "When, an ISO date and time."
+          required:
+            - commit
+            - branch
+            - since
+        merging:
+          $ref: "#/components/schemas/GitMerging"
+        deploying:
+          type: array
+          items:
+            $ref: "#/components/schemas/GitDeploying"
+          description: "The deploys from source that have not ended here and were not forgotten: their compiles may still land."
+        lastDeploy:
+          type: string
+          description: "The id of the last deploy from source of the namespace, ended or not, where there was one: what the next request of `gitDeploy` names as `saw`."
+        act:
+          type: object
+          description: "The act that is being made in the namespace, or one that was cut: nothing else is made meanwhile."
+          properties:
+            what:
+              type: string
+              description: "The act's word."
+            since:
+              type: string
+              description: "When it began, an ISO date and time."
+            until:
+              type: string
+              description: "The moment by which it stops itself; an act past that moment was cut, and the next act finishes it."
+          required:
+            - what
+            - since
+            - until
+        sync:
+          $ref: "#/components/schemas/GitSyncStatus"
+        statuses:
+          type: array
+          items:
+            $ref: "#/components/schemas/GitStatus"
+          description: "With `allNamespaces`, and then alone: the status of each namespace of the plane that has a repository, sorted by name."
+    GitLogin:
+      description: "The login of a connection as a person reads it; it carries no secret."
+      type: object
+      properties:
+        way:
+          type: string
+          description: "`token`, `key`, `sign-in`, or `none` when no login is kept."
+        line:
+          type: string
+          description: "One line that says the way, when the login was given and by whom where that is known."
+        taken:
+          type: boolean
+          description: "Whether the repository has answered with it."
+        publicKey:
+          type: string
+          description: "For a key: the one line of its public half, which is added at the repository's server."
+        hostKey:
+          type: string
+          description: "For a key: the fingerprint of the server's own key that its commands are held to."
+      required:
+        - way
+    GitRemote:
+      description: "The connection of a namespace to its repository."
+      type: object
+      properties:
+        namespace:
+          type: string
+          description: "The namespace the answer is of."
+        connected:
+          type: boolean
+          description: "False, with nothing else, for a namespace that has no repository."
+        connection:
+          type: string
+          description: "The connection's id, sixteen hex digits drawn at the clone."
+        address:
+          type: string
+          description: "The repository's address as it was given."
+        place:
+          type: string
+          description: "The repository's place."
+        writes:
+          type: boolean
+          description: "False for a namespace that follows."
+        provider:
+          type: string
+          description: "The way of the login: `token`, `ssh`, `github`, `gitlab`, `bitbucket`, or `none` for a repository that asks for no login."
+        branch:
+          type: string
+          description: "The branch the namespace is on; absent while it stands at a tag or a commit."
+        stands:
+          $ref: "#/components/schemas/GitStands"
+        level:
+          type: string
+          description: "The commit the namespace is level with."
+        name:
+          type: string
+          description: "The name its commits carry."
+        email:
+          type: string
+          description: "The email its commits carry."
+        sync:
+          type: object
+          description: "How the namespace is kept in sync."
+          properties:
+            policy:
+              type: string
+              description: "`automated` or `none`."
+            interval:
+              type: integer
+              description: "The seconds between two looks of the timer; 0 for no timer."
+            allowEmpty:
+              type: boolean
+              description: "True where a sync may leave the namespace with no agent of the repository."
+          required:
+            - policy
+            - interval
+            - allowEmpty
+        webhook:
+          type: string
+          description: "For a connection that is kept in sync: the address that a provider posts to, for a sync at once. It carries the connection's own word, so it is shown to whoever may set the repository's webhooks and to nobody else."
+        login:
+          $ref: "#/components/schemas/GitLogin"
+      required:
+        - connected
+    GitCloneResult:
+      description: "What a clone answers: the `result` of the last event of `gitClone`."
+      type: object
+      properties:
+        namespace:
+          type: string
+          description: "The namespace the answer is of."
+        connection:
+          type: string
+          description: "The connection's id."
+        status:
+          $ref: "#/components/schemas/GitStatus"
+      required:
+        - connection
+        - status
+    GitDisconnected:
+      description: "What a disconnect answers: the `result` of the last event of `gitRemoteRemove`."
+      type: object
+      properties:
+        namespace:
+          type: string
+          description: "The namespace the answer is of."
+        disconnected:
+          type: boolean
+          description: "True."
+      required:
+        - disconnected
+    GitPlanLine:
+      description: "One line of a plan: what an act does with one agent."
+      type: object
+      properties:
+        agentId:
+          type: string
+          description: "The agent's id, as the namespace writes it."
+        does:
+          type: string
+          enum:
+            - land
+            - remove
+            - leave
+          description: "`land` deploys the commit's package of the agent, `remove` deletes the agent, and `leave` keeps it as it runs."
+        change:
+          type: string
+          enum:
+            - new
+            - changed
+            - removed
+            - back
+          description: "How the commit holds the agent against what the namespace was level with; `back` is an agent that a sync brings back over what was changed here."
+        why:
+          type: string
+          description: "Why the agent is left, on a `leave` line."
+        done:
+          type: boolean
+          description: "In an act's answer: true where the line was made."
+      required:
+        - agentId
+        - does
+    GitPlanResult:
+      description: "What an act would do."
+      type: object
+      properties:
+        namespace:
+          type: string
+          description: "The namespace the answer is of."
+        plan:
+          type: string
+          description: "The plan's id, which the act then names."
+        connection:
+          type: string
+          description: "The connection's id."
+        commit:
+          type: string
+          description: "The commit the act goes to; absent while the branch holds none."
+        from:
+          type: string
+          description: "The commit the namespace is level with; absent while there is none."
+        shared:
+          type: string
+          description: "For a merge: the commit that the two branches share, from which git merges them."
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/GitPlanLine"
+          description: "The plan's lines, sorted by agent. An agent that the act does not touch is on no line."
+      required:
+        - plan
+        - connection
+        - lines
+    GitPullResult:
+      description: "What a pull and a switch answer: the `result` of the last event of `gitPull` and of `gitSwitch`."
+      type: object
+      properties:
+        namespace:
+          type: string
+          description: "The namespace the answer is of."
+        commit:
+          type: string
+          description: "The commit the namespace was brought level with; absent where the branch holds none."
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/GitPlanLine"
+          description: "The plan's lines, each with `done`."
+        status:
+          $ref: "#/components/schemas/GitStatus"
+      required:
+        - lines
+        - status
+    GitSyncResult:
+      description: "What a sync answers: the `result` of the last event of `gitSync`."
+      type: object
+      properties:
+        namespace:
+          type: string
+          description: "The namespace the answer is of."
+        commit:
+          type: string
+          description: "The commit the namespace was made a mirror of; absent where the branch holds none."
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/GitPlanLine"
+          description: "The plan's lines, each with `done`."
+        back:
+          type: array
+          items:
+            type: string
+          description: "The ids of the agents that the sync brought back over what was changed here."
+        status:
+          $ref: "#/components/schemas/GitStatus"
+      required:
+        - lines
+        - back
+        - status
+    GitKeptFile:
+      description: "A file that a commit keeps in the repository although its agent names it no more."
+      type: object
+      properties:
+        path:
+          type: string
+          description: "The file's path from the repository's root."
+        agentId:
+          type: string
+          description: "The agent that had named it."
+      required:
+        - path
+        - agentId
+    GitCommitResult:
+      description: "What a commit answers: the `result` of the last event of `gitCommit`. It says two things apart: that the commit was saved, and whether its tree is whole."
+      type: object
+      properties:
+        namespace:
+          type: string
+          description: "The namespace the answer is of."
+        commit:
+          type: string
+          description: "The commit that was made and pushed."
+        branch:
+          type: string
+          description: "The branch it was pushed to."
+        agents:
+          type: array
+          items:
+            $ref: "#/components/schemas/GitAgentChange"
+          description: "The agents the commit took."
+        whole:
+          type: boolean
+          description: "True when every agent of the commit's tree is fit to land."
+        notWhole:
+          type: array
+          items:
+            $ref: "#/components/schemas/GitAgentNotFit"
+          description: "The agents of the tree that are not fit to land."
+        kept:
+          type: array
+          items:
+            $ref: "#/components/schemas/GitKeptFile"
+          description: "The files the commit kept although no agent names them any more; `prune` takes them out."
+        pullRequest:
+          type: string
+          description: "The first address in what the repository's server said to the push, where it said one: a new branch's pull request, at the providers that offer it."
+        merged:
+          type: string
+          description: "The branch that the commit of a merge took; absent for any other commit."
+        status:
+          $ref: "#/components/schemas/GitStatus"
+      required:
+        - commit
+        - branch
+        - agents
+        - whole
+        - notWhole
+        - kept
+        - status
+    GitBranchResult:
+      description: "A new branch that a namespace was put on."
+      type: object
+      properties:
+        namespace:
+          type: string
+          description: "The namespace the answer is of."
+        branch:
+          type: string
+          description: "The new branch."
+        from:
+          type: string
+          description: "The branch the namespace left, or the tag or the commit it stood at."
+        commit:
+          type: string
+          description: "The commit the namespace is level with, which the branch starts from; absent while there is none."
+      required:
+        - branch
+        - from
+    GitBranchesResult:
+      description: "The branches and the tags of a repository."
+      type: object
+      properties:
+        namespace:
+          type: string
+          description: "The namespace the answer is of."
+        branch:
+          type: string
+          description: "The branch the namespace is on."
+        stands:
+          $ref: "#/components/schemas/GitStands"
+        branches:
+          type: array
+          description: "The branches, sorted by name."
+          items:
+            type: object
+            properties:
+              name:
+                type: string
+                description: "The branch's name."
+              commit:
+                type: string
+                description: "Its newest commit."
+              subject:
+                type: string
+                description: "The first line of that commit's message."
+              date:
+                type: string
+                description: "That commit's date, an ISO date and time."
+            required:
+              - name
+              - commit
+              - subject
+              - date
+        tags:
+          type: array
+          description: "The tags, sorted by name."
+          items:
+            type: object
+            properties:
+              name:
+                type: string
+                description: "The tag's name."
+              commit:
+                type: string
+                description: "The commit it names."
+            required:
+              - name
+              - commit
+      required:
+        - branches
+        - tags
+    GitMergeResult:
+      description: "What a merge of a branch answers: the `result` of the last event of `gitMerge`."
+      type: object
+      properties:
+        namespace:
+          type: string
+          description: "The namespace the answer is of."
+        branch:
+          type: string
+          description: "The other branch."
+        commit:
+          type: string
+          description: "The other branch's commit that was merged."
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/GitPlanLine"
+          description: "The plan's lines, each with `done`."
+        unsettled:
+          type: array
+          items:
+            type: string
+          description: "The ids of the agents that both branches changed and that wait to be settled; empty where the merge ended in its commit."
+        merged:
+          type: string
+          description: "The commit of two parents that the merge made and pushed, where it ended at once."
+        pullRequest:
+          type: string
+          description: "As a commit answers it."
+        aborted:
+          type: boolean
+          description: "True for a merge that was dropped with `abort`."
+        status:
+          $ref: "#/components/schemas/GitStatus"
+      required:
+        - status
+    GitMergedFile:
+      description: "One file that an agent's source names, merged."
+      type: object
+      properties:
+        path:
+          type: string
+          description: "The file's path as a package carries it."
+        text:
+          type: string
+          description: "The merged text; absent for a file that is no text."
+        binary:
+          type: boolean
+          description: "True for a file that is no text, which git merges none of."
+      required:
+        - path
+    GitRestoreResult:
+      description: "What a restore answers: the `result` of the last event of `gitRestore`."
+      type: object
+      properties:
+        namespace:
+          type: string
+          description: "The namespace the answer is of."
+        agentId:
+          type: string
+          description: "The agent."
+        way:
+          type: string
+          description: "The way that was taken."
+        status:
+          $ref: "#/components/schemas/GitStatus"
+        merged:
+          type: object
+          description: "For the way `merge`: the merged texts, git's own marks around each place that it could not merge."
+          properties:
+            source:
+              type: string
+              description: "The merged source."
+            files:
+              type: array
+              items:
+                $ref: "#/components/schemas/GitMergedFile"
+              description: "The merged files that the source names."
+          required:
+            - source
+            - files
+        conflicts:
+          type: integer
+          description: "For the way `merge`: the count of the places that could not be merged."
+      required:
+        - agentId
+        - way
+    GitDeployEnd:
+      description: "How one agent's compile ended."
+      type: object
+      properties:
+        agentId:
+          type: string
+          description: "The agent's id."
+        ended:
+          type: string
+          description: "The compiler's own word of how it ended: `compiled`, `current`, `failed` or `skipped`; `refused` where the compiler refused the request before it compiled anything."
+        why:
+          type: string
+          description: "Why it did not end well, where it did not."
+      required:
+        - agentId
+        - ended
+    GitDeployLine:
+      description: "A deploy from source, as the plane keeps it for a namespace."
+      type: object
+      properties:
+        id:
+          type: string
+          description: "The deploy's id."
+        agents:
+          type: array
+          items:
+            type: string
+          description: "The ids of the agents it compiles."
+        commit:
+          type: string
+          description: "The commit whose sources it compiles."
+        began:
+          type: string
+          description: "When it began, an ISO date and time."
+        ended:
+          type: string
+          description: "The moment its compile's answer came back; absent while it has not ended here."
+        how:
+          type: array
+          items:
+            $ref: "#/components/schemas/GitDeployEnd"
+          description: "Each agent with how it ended, once the answer came back."
+        forgotten:
+          type: boolean
+          description: "True once a person said that its end is no longer waited for."
+      required:
+        - id
+        - agents
+        - began
+    GitDeployResult:
+      description: "What a deploy from source answers: the `result` of the last event of `gitDeploy`. A deploy that was made answers `deploy`, `agents` and `status`; with `forget`, and for a request whose id began already, it answers the deploys as they stand, `last` and `earlier`."
+      type: object
+      properties:
+        namespace:
+          type: string
+          description: "The namespace the answer is of."
+        deploy:
+          type: string
+          description: "The request's id."
+        agents:
+          type: array
+          items:
+            $ref: "#/components/schemas/GitDeployEnd"
+          description: "Each agent with how its compile ended."
+        status:
+          $ref: "#/components/schemas/GitStatus"
+        last:
+          $ref: "#/components/schemas/GitDeployLine"
+        earlier:
+          type: array
+          items:
+            $ref: "#/components/schemas/GitDeployLine"
+          description: "The deploys that gave way before their end came back."
+    GitLogCommit:
+      description: "One commit of a page of the history."
+      type: object
+      properties:
+        commit:
+          type: string
+          description: "The commit's id."
+        parents:
+          type: array
+          items:
+            type: string
+          description: "The ids of the commits it was made on: two for the commit of a merge."
+        subject:
+          type: string
+          description: "The first line of its message."
+        author:
+          type: string
+          description: "Its author's name."
+        date:
+          type: string
+          description: "Its author's date, an ISO date and time."
+        branches:
+          type: array
+          items:
+            type: string
+          description: "The branches whose newest commit it is."
+        tags:
+          type: array
+          items:
+            type: string
+          description: "The tags that name it."
+        namespaces:
+          type: array
+          items:
+            type: string
+          description: "The namespaces of the plane that are level with it, sorted."
+      required:
+        - commit
+        - parents
+        - subject
+        - author
+        - date
+        - branches
+        - tags
+        - namespaces
+    GitLogResult:
+      description: "A page of the history."
+      type: object
+      properties:
+        namespace:
+          type: string
+          description: "The namespace the answer is of."
+        commits:
+          type: array
+          items:
+            $ref: "#/components/schemas/GitLogCommit"
+          description: "The page's commits, newest first, a commit before the commits it was made on."
+        from:
+          type: array
+          items:
+            type: string
+          description: "The ids the history is counted from: a later page names the same ones."
+        next:
+          type: integer
+          description: "The `skip` of the page after this one; absent where this page holds fewer than fifty commits."
+        drawing:
+          type: array
+          description: "With `graph`: git's own drawing of the page, a line each."
+          items:
+            type: object
+            properties:
+              text:
+                type: string
+                description: "The line as git draws it, the commit's id taken out."
+              commit:
+                type: string
+                description: "The commit on the line, where it carries one."
+            required:
+              - text
+      required:
+        - commits
+        - from
+    GitDiffResult:
+      description: "What was changed here; with `toPull`, what waits to be pulled; with `commit`, what that commit changed."
+      type: object
+      properties:
+        namespace:
+          type: string
+          description: "The namespace the answer is of."
+        diffs:
+          type: array
+          description: "One for each agent."
+          items:
+            type: object
+            properties:
+              agentId:
+                type: string
+                description: "The agent's id."
+              change:
+                type: string
+                description: "`changed`, `new` or `removed`; absent for an agent that was named and that the answer has no change of."
+              diff:
+                type: string
+                description: "The diff of the agent's source, as git prints one: between the commit the namespace is level with and what runs; with `toPull`, between the commit the agent is level with and the commit that is offered; with `commit`, between the commit that it was made on and that commit. Empty for an agent that was named and that the answer has no change of, and for one whose source is the same on both sides."
+              files:
+                type: array
+                description: "The files the source names that differ between the two."
+                items:
+                  type: object
+                  properties:
+                    path:
+                      type: string
+                      description: "The file's path as a package carries it."
+                    change:
+                      type: string
+                      description: "`changed`, `new` or `removed`."
+                  required:
+                    - path
+                    - change
+            required:
+              - agentId
+              - diff
+              - files
+      required:
+        - diffs

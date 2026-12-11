@@ -1,10 +1,10 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
-import { Link } from '@tanstack/react-router';
 import { CornerDownRight, Info, Reply } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 
+import { PlaceLink } from '../../../app/place.js';
 import { useAgents } from '../../../api/queries.js';
 import { PartyName, PartyPicture, partyKind, partyWord } from '../../../components/party.js';
 import { cx, Moment, Tip } from '../../../components/ui.js';
@@ -200,10 +200,9 @@ function OwnLine({ line, frame }: { line: string; frame: OwnFrame }): ReactNode 
   // listed, and where the file is the plane's own beside the package's.
   if (version === undefined || pack.manifest?.record?.[frame.file] === undefined) return line;
   return (
-    <Link
-      to="/agents/$"
-      params={{ _splat: version.agentId }}
-      search={frameAddress(frame, version.version)}
+    <PlaceLink
+      agent={version.agentId}
+      open={frameAddress(frame, version.version)}
       className="text-accent-text underline decoration-1 underline-offset-2 hover:decoration-2"
       title={`Open ${frame.file} at line ${String(frame.line)}, in the version that ran this call`}
       onClick={(event) => {
@@ -211,7 +210,7 @@ function OwnLine({ line, frame }: { line: string; frame: OwnFrame }): ReactNode 
       }}
     >
       {line}
-    </Link>
+    </PlaceLink>
   );
 }
 
@@ -254,9 +253,8 @@ function ToWhom({ id, open }: { id: string; open: string }): ReactNode {
   );
   if (partyKind(id) !== 'agent' || id === open) return chip;
   return (
-    <Link
-      to="/agents/$"
-      params={{ _splat: id }}
+    <PlaceLink
+      agent={id}
       title={`Open ${id}`}
       className="inline-flex max-w-full rounded-full hover:underline"
       onClick={(event) => {
@@ -264,7 +262,7 @@ function ToWhom({ id, open }: { id: string; open: string }): ReactNode {
       }}
     >
       {chip}
-    </Link>
+    </PlaceLink>
   );
 }
 
@@ -544,13 +542,9 @@ export function MessageRow({
         <div className="w-7 shrink-0">
           {head &&
             (leads ? (
-              <Link
-                to="/agents/$"
-                params={{ _splat: message.author }}
-                title={`Open ${message.author}`}
-              >
+              <PlaceLink agent={message.author} title={`Open ${message.author}`}>
                 {picture}
-              </Link>
+              </PlaceLink>
             ) : (
               picture
             ))}
@@ -566,13 +560,9 @@ export function MessageRow({
           >
             {speaker &&
               (leads ? (
-                <Link
-                  to="/agents/$"
-                  params={{ _splat: message.author }}
-                  className="hover:underline"
-                >
+                <PlaceLink agent={message.author} className="hover:underline">
                   {name}
-                </Link>
+                </PlaceLink>
               ) : (
                 name
               ))}

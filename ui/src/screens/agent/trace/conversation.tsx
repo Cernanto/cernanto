@@ -1,13 +1,13 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
 import { useQueries } from '@tanstack/react-query';
-import { useNavigate } from '@tanstack/react-router';
 import { ArrowDown, ChevronDown, ChevronUp, Search, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Virtuoso } from 'react-virtuoso';
 import type { VirtuosoHandle } from 'react-virtuoso';
 
+import { usePlace } from '../../../app/place.js';
 import { plane, unwrap, wordsOf } from '../../../api/plane.js';
 import { standingHere } from '../../../app/search.js';
 import { readCall } from '../../../api/queries.js';
@@ -183,7 +183,7 @@ export function ConversationView({
   boxUntouched?: (() => () => boolean) | undefined;
 }): ReactNode {
   const [clock] = useClock();
-  const navigate = useNavigate();
+  const host = usePlace();
   const list = useRef<VirtuosoHandle>(null);
   const [atFoot, setAtFoot] = useState(true);
   const [held, setHeld] = useState(false);
@@ -312,11 +312,7 @@ export function ConversationView({
       if (partyKind(caller) !== 'agent') return undefined;
       const parent = record.parentCallId;
       return () => {
-        void navigate({
-          to: '/agents/$',
-          params: { _splat: caller },
-          search: { tab: 'calls', call: parent },
-        });
+        host.open(caller, { tab: 'calls', call: parent });
       };
     }
     if (message.kind !== 'ask' && message.kind !== 'reply') return undefined;
@@ -352,11 +348,7 @@ export function ConversationView({
             );
             return;
           }
-          void navigate({
-            to: '/agents/$',
-            params: { _splat: target },
-            search: { tab: 'calls', call: child.callId },
-          });
+          host.open(target, { tab: 'calls', call: child.callId });
         } catch (error) {
           if (here()) setTrouble(wordsOf(error));
         }

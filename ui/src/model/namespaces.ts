@@ -18,6 +18,7 @@ import type {
   LsResult,
   NamespaceLine,
 } from '../gateway/types.gen.js';
+import { screenOf } from './screens.js';
 
 // The namespaces as the screens read them. The plane answers an agent
 // by two fields, its namespace and its id as that namespace writes it,
@@ -353,4 +354,19 @@ export function chooserNamespaces(namespaces: readonly NamespaceLine[]): {
         : a.name.localeCompare(b.name),
   );
   return { own, platform: namespaces.find((one) => one.name === PLATFORM_NAMESPACE) };
+}
+
+/**
+ * The screen a page stands on, as the place another namespace is
+ * opened at: choosing a namespace keeps the reader on the screen of the
+ * rail they were on. An agent's page is the Agents screen, since an
+ * agent is its namespace's own; and a path that names no screen is the
+ * Agents screen too.
+ * @param pathname - The path of the place the page is at, after the `#`.
+ * @returns The place, with its `#`.
+ * @example screenPlace('/git'); // '#/git'
+ * @example screenPlace('/agents/desk/router'); // '#/agents'
+ */
+export function screenPlace(pathname: string): string {
+  return `#/${screenOf(pathname)}`;
 }

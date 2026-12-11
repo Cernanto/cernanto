@@ -8,12 +8,20 @@ import type { NamespaceDeletePlane } from '@cernanto/package-format/browser';
 
 import * as gateway from '../gateway/sdk.gen.js';
 import type {
+  AgentAsk,
   AgentsResult,
+  AssistantView,
   AuthListResult,
   CallResponse,
   CallSummary,
-  AssistantView,
+  GitBranchesResult,
+  GitDiffResult,
+  GitLogResult,
+  GitPlanResult,
+  GitRemote,
+  GitStatus,
   HistoryEntry,
+  Icon,
   LsResult,
   NamespaceLine,
   TokenSummary,
@@ -72,6 +80,14 @@ export const keys = {
   tokens: ['tokens'] as const,
   packageFile: (digest: string, name: string) => ['package-file', digest, name] as const,
   config: (place: string) => ['config', place] as const,
+  git: ['git'] as const,
+  gitStatus: ['git', 'status'] as const,
+  gitRemote: ['git', 'remote'] as const,
+  gitBranches: ['git', 'branches'] as const,
+  gitDiff: (of: string, stamp: string) => ['git', 'diff', of, stamp] as const,
+  gitPlan: (act: string, to: string) => ['git', 'plan', act, to] as const,
+  gitLog: (all: boolean, agentId: string) => ['git', 'log', all, agentId] as const,
+  gitAsks: ['git', 'asks'] as const,
 };
 
 /** Whether this page reads the platform's agents beside its own. */
@@ -177,13 +193,13 @@ export function useHistory(agentId?: string): UseQueryResult<HistoryEntry[]> {
   });
 }
 
-/** Recent calls, newest first: the plane's, or one agent's. */
-export function useCalls(
+/** How recent calls are asked for, newest first: the plane's, or one
+ * agent's. One asking is kept under one key, whoever reads it. */
+export function callsQuery(
   agentId: string | undefined,
   limit: number,
-  enabled = true,
-): UseQueryResult<CallSummary[]> {
-  return useQuery({
+): { queryKey: readonly unknown[]; queryFn: () => Promise<CallSummary[]> } {
+  return {
     queryKey: keys.calls(agentId, limit),
     queryFn: async () =>
       wholeCalls(
@@ -196,8 +212,16 @@ export function useCalls(
         ).calls,
         ALL_NAMESPACES && agentId === undefined,
       ),
-    enabled,
-  });
+  };
+}
+
+/** Recent calls, newest first: the plane's, or one agent's. */
+export function useCalls(
+  agentId: string | undefined,
+  limit: number,
+  enabled = true,
+): UseQueryResult<CallSummary[]> {
+  return useQuery({ ...callsQuery(agentId, limit), enabled });
 }
 
 /** How many calls' stories are read at once. A list in sight holds
@@ -421,6 +445,44 @@ export async function readPackageFile(digest: string, name: string): Promise<str
   return unwrap(result, name) as unknown as string;
 }
 
+/**
+ * The picture that stands for one thing a source uses, as the plane
+ * finds it: asked once and kept, since the plane keeps it too. A thing
+ * the plane has no picture of answers nothing, and so does a plane
+ * that could not be asked: a picture is no reason to tell a failure.
+ * THE ASK IS DROPPED WHEN NOTHING SHOWS THE THING ANY MORE: it takes
+ * the query's signal, so the results of a search that a key later are
+ * gone do not hold the picture of one that stands.
+ *
+ * @param entry - The entry as a source writes it.
+ * @param digest - The package that names the entry, where one does: an OpenAPI document's own words are read from it.
+ */
+export function iconQuery(
+  entry: string,
+  digest: string | undefined,
+): {
+  queryKey: readonly unknown[];
+  queryFn: (context: { signal: AbortSignal }) => Promise<Icon | null>;
+  staleTime: number;
+  retry: false;
+} {
+  return {
+    queryKey: ['icon', entry, digest ?? ''] as const,
+    queryFn: async ({ signal }) => {
+      const result = await gateway.icon({
+        client: plane,
+        query: { entry, ...(digest === undefined ? {} : { digest }) },
+        signal,
+      });
+      // An ask that was dropped has no answer: it is no word that the plane has no picture.
+      signal.throwIfAborted();
+      return result.response?.ok === true && result.data !== undefined ? result.data : null;
+    },
+    staleTime: Infinity,
+    retry: false,
+  };
+}
+
 /** One file of a package the plane holds, as its bytes: a file a source
  * names may be no text. */
 export async function readPackageBytes(digest: string, name: string): Promise<Blob> {
@@ -483,5 +545,176 @@ export function useAskAgain(): () => void {
     void client.invalidateQueries({ queryKey: keys.auth });
     void client.invalidateQueries({ queryKey: ['history'] });
     void client.invalidateQueries({ queryKey: ['calls'] });
+    // A deploy and a delete change what is not committed.
+    void client.invalidateQueries({ queryKey: keys.git });
   }, [client]);
+}
+
+// GIT. A namespace's repository is asked about by the document's own
+// operations for git, each in the page's namespace. What they answer is
+// as fresh as its last asking, like everything else here, and every act
+// of the reader's on the repository asks again.
+
+/** Whether this page asks about a repository at all. The platform's
+ * own namespace takes none, and the plane refuses the question there;
+ * a page whose address names no namespace of the plane asks nothing. */
+export const ASKS_GIT: boolean =
+  HERE.refused === undefined && (ALL_NAMESPACES || HERE.namespace !== PLATFORM_NAMESPACE);
+
+/** Where the page's namespace stands against its repository; on the
+ * page of every namespace, the status of each that has one, under
+ * `statuses`. A namespace with no repository answers `connected` false. */
+export function useGitStatus(enabled = true): UseQueryResult<GitStatus> {
+  return useQuery({
+    queryKey: keys.gitStatus,
+    queryFn: async () =>
+      unwrap(await gateway.gitStatus({ client: plane }), "the repository's status"),
+    enabled: enabled && ASKS_GIT,
+    staleTime: 10_000,
+  });
+}
+
+/** Where every namespace of the plane that has a repository stands:
+ * what the namespace chooser's list says beside each name. */
+export function useGitStatuses(enabled: boolean): UseQueryResult<GitStatus[]> {
+  return useQuery({
+    queryKey: [...keys.git, 'statuses'] as const,
+    queryFn: async () =>
+      unwrap(
+        await gateway.gitStatus({ client: plane, query: { allNamespaces: 'true' } }),
+        "the repositories' status",
+      ).statuses ?? [],
+    enabled,
+    staleTime: 10_000,
+  });
+}
+
+/** The repository the page's namespace is connected to. */
+export function useGitRemote(enabled = true): UseQueryResult<GitRemote> {
+  return useQuery({
+    queryKey: keys.gitRemote,
+    queryFn: async () => unwrap(await gateway.gitRemote({ client: plane }), 'the repository'),
+    enabled,
+    staleTime: 10_000,
+  });
+}
+
+/** The branches and the tags of the namespace's repository. */
+export function useGitBranches(enabled = true): UseQueryResult<GitBranchesResult> {
+  return useQuery({
+    queryKey: keys.gitBranches,
+    queryFn: async () => unwrap(await gateway.gitBranches({ client: plane }), 'the branches'),
+    enabled,
+    staleTime: 15_000,
+  });
+}
+
+/** What was changed here, of every agent that is not committed, as git
+ * prints a diff of each. It is asked again where `stamp` moved: the
+ * commits the namespace stands between, and the agents its groups list. */
+export function useGitChanged(stamp: string, enabled = true): UseQueryResult<GitDiffResult> {
+  return useQuery({
+    queryKey: keys.gitDiff('here', stamp),
+    queryFn: async () => unwrap(await gateway.gitDiff({ client: plane }), 'the changes'),
+    enabled,
+    staleTime: 10_000,
+  });
+}
+
+/** What waits to be pulled, of every agent that is to pull or in both:
+ * the diff from the commit each is level with to the one the last
+ * fetch found. It asks the repository nothing. */
+export function useGitToPull(stamp: string, enabled = true): UseQueryResult<GitDiffResult> {
+  return useQuery({
+    queryKey: keys.gitDiff('toPull', stamp),
+    queryFn: async () =>
+      unwrap(
+        await gateway.gitDiff({ client: plane, query: { toPull: 'true' } }),
+        'what waits to be pulled',
+      ),
+    enabled,
+    staleTime: 10_000,
+  });
+}
+
+/** What one commit changed: each agent it holds otherwise than the
+ * commit it was made on. A commit never changes, so its answer is kept. */
+export function useGitCommitDiff(commit: string | undefined): UseQueryResult<GitDiffResult> {
+  return useQuery({
+    queryKey: keys.gitDiff('commit', commit ?? ''),
+    queryFn: async () =>
+      unwrap(
+        await gateway.gitDiff({ client: plane, query: { commit: commit ?? '' } }),
+        'what the commit changed',
+      ),
+    enabled: commit !== undefined,
+    staleTime: Infinity,
+  });
+}
+
+/** What an act would do: it asks the repository first, so it is asked
+ * only where a screen shows it. */
+export function useGitPlan(
+  act: 'pull' | 'switch' | 'sync' | 'merge',
+  to: string | undefined,
+  enabled: boolean,
+): UseQueryResult<GitPlanResult> {
+  return useQuery({
+    queryKey: keys.gitPlan(act, to ?? ''),
+    queryFn: async () =>
+      unwrap(
+        await gateway.gitPlan({
+          client: plane,
+          body: { act, ...(to === undefined ? {} : { to }) },
+        }),
+        'the plan',
+      ),
+    enabled,
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+  });
+}
+
+/** One page of the history: a first page, or the page after the ones
+ * that `from` and `skip` name. */
+export async function readGitLog(page: {
+  all: boolean;
+  agentId?: string | undefined;
+  from?: string[] | undefined;
+  skip?: number | undefined;
+}): Promise<GitLogResult> {
+  return unwrap(
+    await gateway.gitLog({
+      client: plane,
+      query: {
+        ...(page.all ? { all: 'true' as const } : {}),
+        ...(page.agentId === undefined ? {} : { agentId: page.agentId }),
+        ...(page.from === undefined ? {} : { from: page.from }),
+        ...(page.skip === undefined ? {} : { skip: page.skip }),
+      },
+    }),
+    'the history',
+  );
+}
+
+/** The asks that a login of a repository waits on. A provider of logins
+ * is the platform's, so its asks are of the platform's namespace: they
+ * are asked for there by name, whatever namespace the page stands in.
+ * They are asked for again at each record of the act that may raise
+ * one, and every two seconds while that act runs, as the cli's own
+ * watch of an act does: nothing in an act's stream says that a login
+ * was asked for, or that one was refused and is asked for again. */
+export function useGitAsks(enabled: boolean): UseQueryResult<AgentAsk[]> {
+  return useQuery({
+    queryKey: keys.gitAsks,
+    queryFn: async () =>
+      unwrap(
+        await gateway.authList({ client: plane, query: OF_THE_PLATFORM }),
+        "the repository's logins",
+      ).asks.filter((ask) => ask.agent.startsWith('cernanto/git/provider/')),
+    enabled,
+    staleTime: 0,
+    refetchInterval: enabled ? 2000 : false,
+  });
 }

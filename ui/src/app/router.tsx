@@ -7,21 +7,39 @@ import {
   createRoute,
   createRouter,
   Navigate,
+  useNavigate,
   useRouterState,
 } from '@tanstack/react-router';
 import type { HistoryLocation, RouterHistory } from '@tanstack/react-router';
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import type { ReactNode } from 'react';
 
+import { Quiet } from '../components/ui.js';
+import { asLeft } from '../model/map/prefix.js';
 import { agentOnPage, ofThisPage } from '../model/namespaces.js';
+import { screenToOpen } from '../model/screens.js';
 import { AgentScreen } from '../screens/agent/screen.js';
 import { AgentsLayout } from '../screens/agents/layout.js';
 import { NoAgent } from '../screens/agents/start.js';
+import { GitScreen } from '../screens/git/screen.js';
 import { Overview } from '../screens/overview.js';
 import { Settings } from '../screens/settings.js';
-import { agentAddress, ALL_NAMESPACES, NAMESPACE, restOfPlace } from '../state/namespace.js';
-import { agentSearch, agentsSearch } from './search.js';
+import {
+  addressIn,
+  agentAddress,
+  ALL_NAMESPACES,
+  NAMESPACE,
+  restOfPlace,
+} from '../state/namespace.js';
+import { getPref } from '../state/prefs.js';
+import { mapPlace, mapSearchIn } from './map-place.js';
+import { agentSearch, agentsSearch, mapSearch, patched } from './search.js';
 import { Shell } from './shell.js';
+
+// The canvas and what places its blocks are a file of their own, asked
+// for when the Map is first opened: a reader who never opens it pays
+// nothing for it.
+const MapScreen = lazy(() => import('../screens/map/screen.js'));
 
 // Every agent, call, tab and screen has an address, and all of it
 // stands after the `#`, which a browser keeps to itself and sends to
@@ -29,9 +47,18 @@ import { Shell } from './shell.js';
 
 const rootRoute = createRootRoute({ component: Shell });
 
-/** The UI opens on its agents: the address of nothing leads to them. */
+/** THE UI OPENS WHERE ITS READER LEFT IT: the address of nothing leads
+ * to the screen that was left last, and to the agents on a first visit.
+ * The Map is opened as it was left, on the prefixes it was narrowed to:
+ * the address it is led to says them. */
 function Start(): ReactNode {
-  return <Navigate to="/agents" replace />;
+  const screen = screenToOpen(getPref<string | null>('screen.last', null), { all: ALL_NAMESPACES });
+  if (screen === 'map') {
+    return (
+      <Navigate to="/map" search={asLeft(getPref<unknown>('map.prefix', undefined))} replace />
+    );
+  }
+  return <Navigate to={`/${screen}`} replace />;
 }
 
 const startRoute = createRoute({
@@ -86,6 +113,22 @@ function AgentInItsNamespace(): ReactNode {
     const rest = restOfPlace(window.location.hash);
     window.location.replace(agentAddress(agent.namespace, agent.agentId, rest));
   }, [elsewhere, agentId, agent.namespace, agent.agentId]);
+  // An address made while the contract and the tests were readings of
+  // the Compiled tab is written over by the one that says the same
+  // today, so its old word rides on no link of the screen it opened.
+  const navigate = useNavigate();
+  const older = useRouterState({
+    select: (state) => (state.location.search as Record<string, unknown>)['reading'] !== undefined,
+  });
+  useEffect(() => {
+    if (!older) return;
+    // The router has already laid today's words over the address; the old one is taken out of it.
+    void navigate({
+      to: '.',
+      search: (previous) => patched(previous as Record<string, unknown>, { reading: undefined }),
+      replace: true,
+    });
+  }, [older, navigate]);
   return elsewhere ? null : <AgentScreen />;
 }
 
@@ -94,6 +137,64 @@ const agentRoute = createRoute({
   path: '$',
   component: AgentInItsNamespace,
   validateSearch: agentSearch,
+});
+
+/**
+ * THE MAP DRAWS ONE NAMESPACE, the one the page stands in. An address
+ * of it that names an agent of another, a platform agent that an agent
+ * of the namespace called, is opened as that namespace's Map with the
+ * agent chosen, in the place of the address that named it. EVERY AGENT
+ * THE ADDRESS NAMES IS WRITTEN AGAIN FOR THE PAGE IT OPENS IN, as an
+ * agent's own address is: a page writes an agent in its own words, the
+ * platform's by a whole id and a namespace's by the id there. The page
+ * of every namespace has no Map: no id reaches another namespace, so it
+ * would be several maps side by side.
+ */
+function MapOfTheNamespace(): ReactNode {
+  const search = mapRoute.useSearch();
+  const agentId = search.agent ?? '';
+  const mark = useRouterState({ select: (state) => state.location.hash });
+  const page = { namespace: NAMESPACE, all: ALL_NAMESPACES };
+  const agent = agentOnPage(agentId, page);
+  const elsewhere =
+    !ALL_NAMESPACES && agentId !== '' && agent.agentId !== '' && !ofThisPage(agentId, page);
+  useEffect(() => {
+    if (!elsewhere) return;
+    const there = mapSearchIn(
+      search,
+      { namespace: NAMESPACE, all: ALL_NAMESPACES },
+      agent.namespace,
+    );
+    window.location.replace(addressIn(agent.namespace, mapPlace(there, mark)));
+    // The address is read once, as it stood when it named an agent of another namespace.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [elsewhere, agent.namespace]);
+  if (ALL_NAMESPACES) {
+    return (
+      <Quiet className="flex-1">
+        The Map draws one namespace. Choose a namespace in the bar to see its Map.
+      </Quiet>
+    );
+  }
+  if (elsewhere) return null;
+  return (
+    <Suspense fallback={<Quiet className="flex-1">Opening…</Quiet>}>
+      <MapScreen />
+    </Suspense>
+  );
+}
+
+const mapRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: 'map',
+  component: MapOfTheNamespace,
+  validateSearch: mapSearch,
+});
+
+const gitRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: 'git',
+  component: GitScreen,
 });
 
 const settingsRoute = createRoute({
@@ -105,7 +206,9 @@ const settingsRoute = createRoute({
 const routeTree = rootRoute.addChildren([
   startRoute,
   agentsRoute.addChildren([noAgentRoute, agentRoute]),
+  mapRoute,
   overviewRoute,
+  gitRoute,
   settingsRoute,
 ]);
 
@@ -116,7 +219,9 @@ const routeTree = rootRoute.addChildren([
  * place's search, written after the place's own (`tab=calls?ns=staging`,
  * which is no tab), so the history is made here from the library's own
  * parts: a place is read off the hash by the library's parser, and an
- * address keeps the page's path and query before it.
+ * address keeps the page's query before it. It is said relative to the
+ * page, as every address this page makes is, so the browser keeps the
+ * path and the page's own path is read nowhere.
  */
 function placeHistory(): RouterHistory {
   return createBrowserHistory({
@@ -128,7 +233,7 @@ function placeHistory(): RouterHistory {
       const state = window.history.state as HistoryLocation['state'] | null;
       return state === null ? place : { ...place, state };
     },
-    createHref: (href) => `${window.location.pathname}${window.location.search}#${href}`,
+    createHref: (href) => `${window.location.search}#${href}`,
   });
 }
 

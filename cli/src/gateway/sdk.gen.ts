@@ -4,7 +4,7 @@
 
 import { client } from './client.gen.js';
 import type { Client, ClientMeta, Options as Options2, RequestResult, ServerSentEventsResult, TDataShape } from './client/index.js';
-import type { AgentDeleteData, AgentDeleteErrors, AgentDeleteResponses, AgentsData, AgentsErrors, AgentsResponses, AgentStartData, AgentStartErrors, AgentStartResponses, AgentTracesData, AgentTracesErrors, AgentTracesResponses, AssistantAskData, AssistantAskErrors, AssistantAskResponse, AssistantAskResponses, AssistantCommandsData, AssistantCommandsErrors, AssistantCommandsResponses, AssistantModelsData, AssistantModelsErrors, AssistantModelsResponses, AssistantSetData, AssistantSetErrors, AssistantSetResponses, AssistantViewData, AssistantViewErrors, AssistantViewResponses, AuthListData, AuthListErrors, AuthListResponses, AuthLoginData, AuthLoginErrors, AuthLoginResponses, AuthLogoutData, AuthLogoutErrors, AuthLogoutResponses, CallAgentData, CallAgentErrors, CallAgentResponses, CallAgentStreamData, CallAgentStreamErrors, CallAgentStreamResponse, CallAgentStreamResponses, CallData, CallErrors, CallResponses, CallsData, CallsErrors, CallsResponses, CallsStreamData, CallsStreamErrors, CallsStreamResponse, CallsStreamResponses, CallStreamData, CallStreamErrors, CallStreamResponse, CallStreamResponses, CancelData, CancelErrors, CancelResponses, CompileData, CompileErrors, CompileProgressData, CompileProgressErrors, CompileProgressResponses, CompileResponses, ConfigGetData, ConfigGetErrors, ConfigGetResponses, ConfigListData, ConfigListErrors, ConfigListResponses, ConfigSetData, ConfigSetErrors, ConfigSetResponses, DeployData, DeployErrors, DeployResponses, DescribeData, DescribeErrors, DescribeResponses, DrainHostData, DrainHostErrors, DrainHostResponses, HealthzData, HealthzErrors, HealthzResponses, HistoryData, HistoryErrors, HistoryResponses, HostsData, HostsErrors, HostsResponses, LandData, LandErrors, LandResponses, LsData, LsErrors, LsResponses, MetricsData, MetricsErrors, MetricsResponses, NamespaceCreateData, NamespaceCreateErrors, NamespaceCreateResponses, NamespaceDeleteData, NamespaceDeleteErrors, NamespaceDeleteResponses, NamespacesData, NamespacesErrors, NamespacesResponses, OauthCallbackData, OauthCallbackErrors, OauthCallbackResponses, OpenapiDocumentData, OpenapiDocumentErrors, OpenapiDocumentResponses, PackageExistsData, PackageExistsErrors, PackageExistsResponses, PackageFileData, PackageFileErrors, PackageFileResponses, PackageGetData, PackageGetErrors, PackageGetResponses, PackagePutData, PackagePutErrors, PackagePutResponses, TokenCreateData, TokenCreateErrors, TokenCreateResponses, TokenListData, TokenListErrors, TokenListResponses, TokenRevokeData, TokenRevokeErrors, TokenRevokeResponses, UiDocumentData, UiDocumentErrors, UiDocumentResponses, UiScriptData, UiScriptErrors, UiScriptResponses, UiStylesheetData, UiStylesheetErrors, UiStylesheetResponses, UpgradeData, UpgradeErrors, UpgradeResponses } from './types.gen.js';
+import type { AgentDeleteData, AgentDeleteErrors, AgentDeleteResponses, AgentsData, AgentsErrors, AgentsResponses, AgentStartData, AgentStartErrors, AgentStartResponses, AgentTracesData, AgentTracesErrors, AgentTracesResponses, AssistantAskData, AssistantAskErrors, AssistantAskResponse, AssistantAskResponses, AssistantCommandsData, AssistantCommandsErrors, AssistantCommandsResponses, AssistantModelsData, AssistantModelsErrors, AssistantModelsResponses, AssistantSetData, AssistantSetErrors, AssistantSetResponses, AssistantViewData, AssistantViewErrors, AssistantViewResponses, AuthListData, AuthListErrors, AuthListResponses, AuthLoginData, AuthLoginErrors, AuthLoginResponses, AuthLogoutData, AuthLogoutErrors, AuthLogoutResponses, CallAgentData, CallAgentErrors, CallAgentResponses, CallAgentStreamData, CallAgentStreamErrors, CallAgentStreamResponse, CallAgentStreamResponses, CallData, CallErrors, CallResponses, CallsData, CallsErrors, CallsResponses, CallsStreamData, CallsStreamErrors, CallsStreamResponse, CallsStreamResponses, CallStreamData, CallStreamErrors, CallStreamResponse, CallStreamResponses, CancelData, CancelErrors, CancelResponses, CompileData, CompileErrors, CompileProgressData, CompileProgressErrors, CompileProgressResponses, CompileResponses, ConfigGetData, ConfigGetErrors, ConfigGetResponses, ConfigListData, ConfigListErrors, ConfigListResponses, ConfigSetData, ConfigSetErrors, ConfigSetResponses, DeployData, DeployErrors, DeployResponses, DescribeData, DescribeErrors, DescribeResponses, DrainHostData, DrainHostErrors, DrainHostResponses, GitBranchData, GitBranchErrors, GitBranchesData, GitBranchesErrors, GitBranchesResponses, GitBranchResponses, GitCloneData, GitCloneErrors, GitCloneResponse, GitCloneResponses, GitCommitData, GitCommitErrors, GitCommitResponse, GitCommitResponses, GitDeployData, GitDeployErrors, GitDeployResponse, GitDeployResponses, GitDiffData, GitDiffErrors, GitDiffResponses, GitFetchData, GitFetchErrors, GitFetchResponses, GitLogData, GitLogErrors, GitLogResponses, GitLsRemoteData, GitLsRemoteErrors, GitLsRemoteResponse, GitLsRemoteResponses, GitMergeData, GitMergeErrors, GitMergeResponse, GitMergeResponses, GitPlanData, GitPlanErrors, GitPlanResponses, GitPullData, GitPullErrors, GitPullResponse, GitPullResponses, GitRemoteData, GitRemoteErrors, GitRemoteLoginData, GitRemoteLoginErrors, GitRemoteLoginResponse, GitRemoteLoginResponses, GitRemoteRemoveData, GitRemoteRemoveErrors, GitRemoteRemoveResponse, GitRemoteRemoveResponses, GitRemoteResponses, GitRemoteSetData, GitRemoteSetErrors, GitRemoteSetResponses, GitRestoreData, GitRestoreErrors, GitRestoreResponse, GitRestoreResponses, GitStatusData, GitStatusErrors, GitStatusResponses, GitSwitchData, GitSwitchErrors, GitSwitchResponse, GitSwitchResponses, GitSyncData, GitSyncErrors, GitSyncResponse, GitSyncResponses, HealthzData, HealthzErrors, HealthzResponses, HistoryData, HistoryErrors, HistoryResponses, HostsData, HostsErrors, HostsResponses, IconData, IconErrors, IconResponses, LandData, LandErrors, LandResponses, LsData, LsErrors, LsResponses, MetricsData, MetricsErrors, MetricsResponses, NamespaceCallsStreamData, NamespaceCallsStreamErrors, NamespaceCallsStreamResponse, NamespaceCallsStreamResponses, NamespaceCreateData, NamespaceCreateErrors, NamespaceCreateResponses, NamespaceDeleteData, NamespaceDeleteErrors, NamespaceDeleteResponses, NamespacesData, NamespacesErrors, NamespacesResponses, OauthCallbackData, OauthCallbackErrors, OauthCallbackResponses, OpenapiDocumentData, OpenapiDocumentErrors, OpenapiDocumentResponses, PackageExistsData, PackageExistsErrors, PackageExistsResponses, PackageFileData, PackageFileErrors, PackageFileResponses, PackageGetData, PackageGetErrors, PackageGetResponses, PackagePutData, PackagePutErrors, PackagePutResponses, TokenCreateData, TokenCreateErrors, TokenCreateResponses, TokenListData, TokenListErrors, TokenListResponses, TokenRevokeData, TokenRevokeErrors, TokenRevokeResponses, UiDocumentData, UiDocumentErrors, UiDocumentResponses, UiScriptData, UiScriptErrors, UiScriptResponses, UiStylesheetData, UiStylesheetErrors, UiStylesheetResponses, UpgradeData, UpgradeErrors, UpgradeResponses } from './types.gen.js';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -198,6 +198,15 @@ export const callsStream = <ThrowOnError extends boolean = false>(options: Optio
 });
 
 /**
+ * Holds the socket open as server-sent events for every agent of a namespace at once: the streams of the copies that run the namespace's agents, merged as their lines arrive, each copy's in its own order, so one connection tells when a call begins and ends on every agent of the namespace. Nothing stored is read for it, and no copy is looked for on a clock. THE COPIES THAT RUN WHEN IT OPENS are found as the active calls find them, the plane's records under `copies/` listed once: a copy is the namespace's when the port in its record's key (`copies/<port>/<n>`) is the port of a version that the operation `agents` answers for the request's namespace, and it is followed when its `state` is `live` and it names an address. THE COPIES THAT START LATER are told by the controller's waits (`cernanto/controller/waits`): a mark is taken there before the records are listed, and for as long as the client stays one wait is held there for the request's namespace, after the mark at first and then after the highest stamp a wait answered, each wait given five minutes and asked again when it timed out; every copy a wait answers is followed too, by its record `copies/<port>/<copy>`, unless it is followed already. THE STREAM TELLS OF EVERY COPY THAT STARTS, OR IT ENDS: a mark that fails refuses the request before the stream opens, the document's 503 with the kind `retryable`, and a wait that fails ends the stream, so that whoever reads it takes it up again; no stream goes on that can no longer learn of a copy that starts. EACH COPY FOLLOWED is asked for everything it runs, as a copy's stream is asked; one whose first line says `traces: 'off'` is let go at that line, and one whose stream ends is let go, to be followed again when a wait tells that it started again. THE RESPONSE OPENS once each copy found at the opening has answered its first line or its stream has ended, two seconds at the most: what a client reads of the plane after the stream opened is no older than the stream. Of the lines a copy tells, only a record whose `kind` is `begin`, `function` or `agent-call` is told: written for a reader of the request's namespace, and cut to its `kind`, `of`, `function`, `target`, `agentId`, `callId`, `parentCallId`, `callerAgentId`, `seq`, `at`, `durationMs` and `error`, each where the record has it. The stream opens with a `: stream open` comment line and carries a `: ping` comment every fifteen seconds.
+ */
+export const namespaceCallsStream = <ThrowOnError extends boolean = false>(options?: Options<NamespaceCallsStreamData, ThrowOnError, NamespaceCallsStreamResponse>): Promise<ServerSentEventsResult<NamespaceCallsStreamResponses>> => (options?.client ?? client).sse.get<NamespaceCallsStreamResponses, NamespaceCallsStreamErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/calls/stream',
+    ...options
+});
+
+/**
  * Which package ran when, newest first: every version of a namespace's agents, or one agent's.
  */
 export const history_ = <ThrowOnError extends boolean = false>(options?: Options<HistoryData, ThrowOnError>): RequestResult<HistoryResponses, HistoryErrors, ThrowOnError> => (options?.client ?? client).get<HistoryResponses, HistoryErrors, ThrowOnError>({
@@ -323,11 +332,20 @@ export const packageExists = <ThrowOnError extends boolean = false>(options: Opt
 });
 
 /**
- * One file of a package the plane holds, as text: its source, its code, its tests, its contract, or its manifest, which names the rest.
+ * One file of a package the plane holds, as its own bytes: its source, its code, its tests, its contract, its manifest, which names the rest, or a file its source names, which may be no text (a picture, a PDF). It is the function `packageEntryBytes` of the agent `cernanto/packages`, handed the path's `digest` and the query's `name` and asked run after run: first with no `next`, then each time with the `next` the last run answered, until a run answers none (a `next` that is null, or absent); the runs are joined in their order. Between two runs the operation ends with the document's 503, kind `retryable`, when the client went: it hears that by the request's signal where it is handed one that tells it, and a call from another agent hands none.
  */
 export const packageFile = <ThrowOnError extends boolean = false>(options: Options<PackageFileData, ThrowOnError>): RequestResult<PackageFileResponses, PackageFileErrors, ThrowOnError> => (options.client ?? client).get<PackageFileResponses, PackageFileErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/v1/packages/{digest}/file',
+    ...options
+});
+
+/**
+ * The picture that stands for one thing a source uses, an MCP server, an OpenAPI document or an npm package, as its own site or its publisher shows it: for what an agent uses, for what a draft adds and for what a search of the public lists found. It is the function `icon` of the agent `cernanto/ui/icons`, handed the query's `entry` and `digest` under those names; what that function answers is this operation's answer, and its null is the not-found answer.
+ */
+export const icon = <ThrowOnError extends boolean = false>(options: Options<IconData, ThrowOnError>): RequestResult<IconResponses, IconErrors, ThrowOnError> => (options.client ?? client).get<IconResponses, IconErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/icon',
     ...options
 });
 
@@ -451,6 +469,278 @@ export const assistantModels = <ThrowOnError extends boolean = false>(options?: 
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/v1/assistant/models',
     ...options
+});
+
+/**
+ * Where a namespace stands against its git repository: the commit it is level with, whether it is clean, and whether what was landed has started; with `allNamespaces`, the status of every namespace that has a repository.
+ *
+ * Asks the repository nothing: the answer is made from what the last fetch brought and from what runs in the namespace. A namespace that has no repository answers `connected` false and nothing else. With `allNamespaces` the answer is `statuses` alone: one status for each namespace of the plane that has a repository, sorted by name, each with its `namespace`.
+ */
+export const gitStatus = <ThrowOnError extends boolean = false>(options?: Options<GitStatusData, ThrowOnError>): RequestResult<GitStatusResponses, GitStatusErrors, ThrowOnError> => (options?.client ?? client).get<GitStatusResponses, GitStatusErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/git/status',
+    ...options
+});
+
+/**
+ * Disconnects a namespace from its repository, as an act: the login of the connection is forgotten and what the plane kept of the repository is discarded; every agent goes on running.
+ *
+ * An act of the tag `git`, its key the query's `idempotencyKey`; its `result` is a GitDisconnected. It names the connection that its caller was shown: another than the namespace's own ends the stream with `<namespace> is connected otherwise by now: read it again`, so a request that comes late removes no repository that was connected since. An act that is being made refuses it as it refuses every act, and an act that was cut is dropped, what it landed left as it runs.
+ */
+export const gitRemoteRemove = <ThrowOnError extends boolean = false>(options: Options<GitRemoteRemoveData, ThrowOnError, GitRemoteRemoveResponse>): Promise<ServerSentEventsResult<GitRemoteRemoveResponses>> => (options.client ?? client).sse.delete<GitRemoteRemoveResponses, GitRemoteRemoveErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/git/remote',
+    ...options
+});
+
+/**
+ * The repository a namespace is connected to: its address, the branch or the tag it is at, the commit it is level with, what its commits carry, how it is kept in sync, and its login as a person reads it.
+ *
+ * A namespace that has no repository answers `connected` false and nothing else. The answer carries no secret: of the login it says the way, when it was given and by whom where that is known.
+ */
+export const gitRemote = <ThrowOnError extends boolean = false>(options?: Options<GitRemoteData, ThrowOnError>): RequestResult<GitRemoteResponses, GitRemoteErrors, ThrowOnError> => (options?.client ?? client).get<GitRemoteResponses, GitRemoteErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/git/remote',
+    ...options
+});
+
+/**
+ * Sets what a namespace's commits carry, a name and an email, and how the namespace is kept in sync with its branch; each where the body names it.
+ *
+ * A commit made before a name and an email are set is refused. `sync.policy` `automated` keeps a namespace that follows a mirror of its branch from then on, and `none` stops it. A `sync` that is set asks again for a sync that was refused: the commit of a last sync that was refused is tried by no look until then, and a namespace that is kept in sync takes it up once more as the setting is written. An `interval` that is set starts the timer anew, and with 0 only a webhook's wake makes a look. Refused 400, in the git agent's words, with nothing written: a policy that is neither word, `a sync policy is automated or none, not "<policy>"`; `automated` in a namespace that writes its repository, `<namespace> writes its repository, and only a namespace that follows is kept in sync`; `automated` in a namespace that stands at a tag or a commit, `<namespace> stands at <the tag, or the commit's first seven signs>: a namespace is kept in sync with a branch`; and an interval that is neither 0 nor 60 at the least, `a look is made every 60 seconds at the least, or never, with 0`.
+ */
+export const gitRemoteSet = <ThrowOnError extends boolean = false>(options: Options<GitRemoteSetData, ThrowOnError>): RequestResult<GitRemoteSetResponses, GitRemoteSetErrors, ThrowOnError> => (options.client ?? client).post<GitRemoteSetResponses, GitRemoteSetErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/git/remote',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Forgets the login of a namespace's repository and gets a new one, as an act.
+ *
+ * An act of the tag `git`; its `result` is a GitRemote. With `provider` the login is given another way from then on, and the login of the way before is forgotten once the new one was taken. Where the repository asks for a login the act raises an ask of the platform's namespace, which `authList` lists there and `authLogin` answers, and waits for it only when `attended` is true: with no person there it ends with the words that say how the login is given.
+ */
+export const gitRemoteLogin = <ThrowOnError extends boolean = false>(options?: Options<GitRemoteLoginData, ThrowOnError, GitRemoteLoginResponse>): Promise<ServerSentEventsResult<GitRemoteLoginResponses>> => (options?.client ?? client).sse.post<GitRemoteLoginResponses, GitRemoteLoginErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/git/remote/login',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options?.headers
+    }
+});
+
+/**
+ * Answers the branches of a repository that the namespace is not connected to yet, and the one that is the repository's own, as an act.
+ *
+ * An act of the tag `git`; its `result` is a GitLsRemoteResult. It reads, and connects nothing: it is what a person asks before a clone, to choose the branch. The namespace has no repository: one that has ends the stream with `<namespace> is connected to <the repository's place>: cernanto git branch`. The address is refused as `gitClone` refuses it. Where the repository asks for a login and `attended` is not true, the result says so with `asksLogin` and no branch, and nothing is asked of anybody. With `attended` true the act raises the login's ask as `gitClone` does and waits for it, and the login that is given is the namespace's own from then on, which the clone finds.
+ */
+export const gitLsRemote = <ThrowOnError extends boolean = false>(options: Options<GitLsRemoteData, ThrowOnError, GitLsRemoteResponse>): Promise<ServerSentEventsResult<GitLsRemoteResponses>> => (options.client ?? client).sse.post<GitLsRemoteResponses, GitLsRemoteErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/git/ls-remote',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Connects a namespace to a git repository and deploys what the namespace does not hold, with nothing compiled, as an act.
+ *
+ * An act of the tag `git`; its `result` is a GitCloneResult. The namespace is there already and has no repository: one that has ends the stream with `<namespace> is connected to <the repository's place>: cernanto git remote remove`. The address carries no login: an https address with a user or a password before its host is refused, `the address carries a login: give it without one, and the plane asks for the login; a token that came this far is to be revoked where it was made`, and a text that is no address with `"<address>" is no address: an https or an ssh address, or a folder of the plane's machine by its whole path`. Where the repository asks for a login the act raises an ask of the platform's namespace, as `gitRemoteLogin` does. A branch that was named and that a repository with commits does not hold ends the stream with `<the repository's place> has no branch <branch>`. A repository with no commit connects and brings nothing. A namespace that follows takes the branch's newest commit whole or not at all: where an agent of it is not fit to land, the namespace is connected and nothing is deployed, and the stream ends with `connected, and nothing deployed: <count> left, and a namespace that follows takes a commit whole or not at all`.
+ */
+export const gitClone = <ThrowOnError extends boolean = false>(options: Options<GitCloneData, ThrowOnError, GitCloneResponse>): Promise<ServerSentEventsResult<GitCloneResponses>> => (options.client ?? client).sse.post<GitCloneResponses, GitCloneErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/git/clone',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Asks the repository what is new, and deploys nothing; it answers the status as the repository's new answer leaves it.
+ *
+ * It is made as an act of the namespace, so an act that is being made there refuses it, and it tells no line of its own: its answer is the whole of it, and it is no stream. Asked again, it asks the repository again.
+ */
+export const gitFetch = <ThrowOnError extends boolean = false>(options?: Options<GitFetchData, ThrowOnError>): RequestResult<GitFetchResponses, GitFetchErrors, ThrowOnError> => (options?.client ?? client).post<GitFetchResponses, GitFetchErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/git/fetch',
+    ...options
+});
+
+/**
+ * Makes a namespace level with the newest commit of its branch, as an act: what changed in the repository lands in one landing, and the removals that were allowed follow.
+ *
+ * An act of the tag `git`; its `result` is a GitPullResult. `plan` names the plan that its caller was shown, as `gitPlan` answered it: where the plan made now has another id the stream ends with `the plan is no longer the one that was shown: read it again`, and nothing is changed. Only the removals among `removals` are made; any other is left and named. In a namespace that writes, an agent changed here and in the repository, and one that is not fit to land, are named and left as they run. A namespace that follows takes the commit whole or not at all: a plan that leaves anything, and a commit that holds an agent which is not fit to land, whether the plan has a line for that agent or none, ends the stream with `<count> left, and a namespace that follows takes a commit whole or not at all`. A landing that the plane refuses ends the stream there in the plane's own words, with no removal made and the namespace where it was; where packages of the registry of that commit had landed before the plane refused the rest, the words end `; <their ids> of <the commit's first seven signs> landed before it and run now`, since those are not taken back.
+ */
+export const gitPull = <ThrowOnError extends boolean = false>(options?: Options<GitPullData, ThrowOnError, GitPullResponse>): Promise<ServerSentEventsResult<GitPullResponses>> => (options?.client ?? client).sse.post<GitPullResponses, GitPullErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/git/pull',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options?.headers
+    }
+});
+
+/**
+ * Makes a namespace that follows a mirror of the newest commit of its branch, now, as an act: what changed lands, what left the repository is removed, and what was changed here by hand is brought back.
+ *
+ * An act of the tag `git`; its `result` is a GitSyncResult. It is what the timer and a webhook wake, said by hand. `plan` as `gitPull` takes it. The stream ends in the git agent's words for a namespace that writes, `<namespace> writes its repository, and only a namespace that follows is synced`; for one that stands at a tag or a commit, `<namespace> stands at <the tag, or the commit's first seven signs>: a sync follows a branch`; for an agent that runs here and was never the repository's while the commit brings another, `<agentId> runs here and was never the repository's, and <the commit's first seven signs> brings another: cernanto git restore <agentId> --theirs`; and for a sync whose commit holds no agent and whose plan would remove one, unless that was allowed, `the sync would leave <namespace> with no agent of the repository: cernanto git remote set --allow-empty`. The word that an agent is the repository's to take holds for the version of the agent that its commit held: a commit that holds the agent otherwise ends the stream in those words of an agent that was never the repository's again. A landing that the plane refuses ends the sync as `gitPull` says, and is the sync's refusal; a landing that fails otherwise, the store's failure to take a package among it, is no refusal: nothing landed, and the commit is tried again at the next look.
+ */
+export const gitSync = <ThrowOnError extends boolean = false>(options?: Options<GitSyncData, ThrowOnError, GitSyncResponse>): Promise<ServerSentEventsResult<GitSyncResponses>> => (options?.client ?? client).sse.post<GitSyncResponses, GitSyncErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/git/sync',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options?.headers
+    }
+});
+
+/**
+ * Makes a namespace level with another branch's newest commit, or with a tag or a commit, as an act.
+ *
+ * An act of the tag `git`; its `result` is a GitPullResult. `to` is read as a branch, else as a tag, else as a commit by its id, whole or shortened; a name the repository holds none of ends the stream with `<the repository's place> has no branch, tag or commit <to>`. `plan` and `removals` as `gitPull` takes them. A namespace switched to a tag or a commit stands there until it is switched again: a pull finds nothing new, and a commit is refused. A switch to a tag or a commit of a namespace that is kept in sync sets its sync policy to `none`.
+ */
+export const gitSwitch = <ThrowOnError extends boolean = false>(options: Options<GitSwitchData, ThrowOnError, GitSwitchResponse>): Promise<ServerSentEventsResult<GitSwitchResponses>> => (options.client ?? client).sse.post<GitSwitchResponses, GitSwitchErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/git/switch',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Commits agents as they run in a namespace, each with its source, the files it names and its package, and pushes the commit at once, as an act.
+ *
+ * An act of the tag `git`; its `result` is a GitCommitResult. With no `agents` it takes every agent that is not committed. The stream ends in the git agent's words, the first that holds: a namespace that follows, `<namespace> follows its repository and commits nothing`; a namespace that stands at a tag or a commit, `<namespace> stands at <the tag, or the commit's first seven signs> and is on no branch: switch to a branch first`; no name or no email set, `set what the commits carry first: cernanto git remote set --name NAME --email EMAIL`; an empty message, `a commit needs a message`; a repository whose branch moved, `the repository moved: cernanto git pull`; a chosen agent changed here and in the repository, `<agentId> is changed here and in the repository: settle it first`; a chosen agent that is not changed here, `<agentId> is not changed here`; and nothing to take, `nothing to commit`. A commit whose tree would hold a chosen agent that is not fit to land, or would leave not fit an agent that was fit, is refused with the agent named and nothing pushed. A push that the repository never answered ends the stream with `the push was not answered: <the commit's first seven signs> may still reach <branch>`, and the status then says that commit as `undecided`. While a merge of another branch waits, the commit is the merge's own, of two parents: it takes every agent of the merge and every agent that is not committed, and is refused while an agent of the merge is not settled, `the merge of <branch> waits for <the ids>: settle each first`.
+ */
+export const gitCommit = <ThrowOnError extends boolean = false>(options: Options<GitCommitData, ThrowOnError, GitCommitResponse>): Promise<ServerSentEventsResult<GitCommitResponses>> => (options.client ?? client).sse.post<GitCommitResponses, GitCommitErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/git/commit',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * The branches and the tags of a namespace's repository as the last fetch brought them, with the branch the namespace is on.
+ *
+ * Asks the repository nothing.
+ */
+export const gitBranches = <ThrowOnError extends boolean = false>(options?: Options<GitBranchesData, ThrowOnError>): RequestResult<GitBranchesResponses, GitBranchesErrors, ThrowOnError> => (options?.client ?? client).get<GitBranchesResponses, GitBranchesErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/git/branches',
+    ...options
+});
+
+/**
+ * Puts a namespace on a new branch, which the repository holds from the first commit that is pushed to it; nothing is deployed and nothing is pushed.
+ *
+ * Refused 400 in the git agent's words: a namespace that follows, `<namespace> follows its repository and commits nothing`; a name that git takes for no branch, `"<name>" is no name of a branch`; and a branch that the repository holds, `<the repository's place> has a branch <name>: cernanto git switch <name>`.
+ */
+export const gitBranch = <ThrowOnError extends boolean = false>(options: Options<GitBranchData, ThrowOnError>): RequestResult<GitBranchResponses, GitBranchErrors, ThrowOnError> => (options.client ?? client).post<GitBranchResponses, GitBranchErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/git/branches',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Takes another branch into the one a namespace is on, as an act: git's own merge of the two from the commit they share; what only the other branch changed lands, and an agent that both changed waits to be settled.
+ *
+ * An act of the tag `git`; its `result` is a GitMergeResult. `plan` and `removals` as `gitPull` takes them. The stream ends in the git agent's words, the first that holds: a namespace that follows or stands, as `gitCommit` refuses it; no name or no email set, as `gitCommit` refuses it; the namespace's own branch, `<namespace> is on <branch> already`; a namespace that is not clean, `<namespace> is not clean: commit what was changed here and settle what is apart first`; a branch the repository does not hold, `<the repository's place> has no branch <branch>`; a repository whose branch moved, `the repository moved: cernanto git pull`; and a file that is no agent's and that both branches changed, `<the paths> changed on both branches and are no agent's files: settle them in the repository itself`, before anything is changed. Where nothing is left unsettled the merge ends at once in its commit of two parents, pushed, which `merged` names. Otherwise it waits, and the status says so as `merging`: each agent among `unsettled` is settled by `gitRestore` with `ours` or `theirs`, after which `gitCommit` makes the commit of the merge. While it waits a pull, a switch, a new branch and another merge end with `a merge of <branch> is being made: settle its agents and commit, or cernanto git merge --abort`. With `abort` the merge that waits is dropped and what it changed is brought back to the commit the namespace is level with, and where a landing or a removal of that fails the merge still waits, what was brought back stays, and `abort` is said again; with none waiting the stream ends with `no merge is being made`.
+ */
+export const gitMerge = <ThrowOnError extends boolean = false>(options: Options<GitMergeData, ThrowOnError, GitMergeResponse>): Promise<ServerSentEventsResult<GitMergeResponses>> => (options.client ?? client).sse.post<GitMergeResponses, GitMergeErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/git/merge',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Brings one agent of a namespace to another version, or settles one that is changed here and in the repository, as an act.
+ *
+ * An act of the tag `git`; its `result` is a GitRestoreResult. `way` says which: `source` deploys what the commit `commit` held of the agent, which then shows as changed here; `discard` throws away a change made here and lands the version of the commit the namespace is level with; `ours` and `theirs` settle an agent changed here and in the repository, `ours` letting what runs stand and `theirs` landing the repository's version over it, each naming in `commit` the repository's commit that was shown with the word, so that a word said after the repository moved on ends the stream with `the repository moved on for <agentId>: it holds <the commit's first seven signs> now`; and `merge` merges the agent's source and the files it names three ways, as git merges text, changes nothing, and answers the merged texts as `merged` with the count of the places that could not be merged. The stream ends in the git agent's words for a way that is none of the five, `"<way>" is no way of a restore: source, discard, ours, theirs or merge`; for `source`, `ours` or `theirs` with no commit, `<way> names a commit`; for `source` of an agent changed here, `<agentId> is changed here: commit it or discard the change first`; for `discard` of an agent that was never the repository's, `<agentId> was never the repository's: cernanto delete <agentId>`, and of one that is not changed here, `<agentId> is not changed here`; and for `ours` or `theirs` of an agent that is not in both, `<agentId> is not changed here and in the repository`. In a namespace that follows only `discard` and `theirs` are taken, and `theirs` there says that an agent which runs here and was never the repository's is the repository's to take at the next sync, and lands nothing: the word is of that commit's version of the agent, and a later commit that holds the agent otherwise asks for the word again; a namespace that is kept in sync makes the sync that was refused once more as the word is written. A restore changes the namespace's record only once its landing or its removal was made: where the plane refuses it, or it fails otherwise, the stream ends with that failure, the agent stands as it stood, and the same word is said again.
+ */
+export const gitRestore = <ThrowOnError extends boolean = false>(options: Options<GitRestoreData, ThrowOnError, GitRestoreResponse>): Promise<ServerSentEventsResult<GitRestoreResponses>> => (options.client ?? client).sse.post<GitRestoreResponses, GitRestoreErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/git/restore',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Deploys agents from the source that the namespace's commit holds, as an act: the plane's ordinary compile and deploy of the agents named, or of every agent of that commit that is not fit to land.
+ *
+ * An act of the tag `git`, and the one operation of the tag that compiles; its `result` is a GitDeployResult. `request` names all that its caller was shown, and the deploy is taken only where all of it still stands: another connection or another commit than the namespace's ends the stream with `the namespace moved since this was shown: read it again`, and another last deploy than `saw` with `the last deploy from source is not the one that was shown: read it again`. A request whose `id` began already begins nothing, and answers the deploys as they stand. Where the last deploy has not ended here the stream ends with `a deploy from source began at <the moment> and has not ended here; its compiles may still land: cernanto git deploy --again`, unless `again` is true. The stream ends too for a namespace that follows, `<namespace> follows its repository, and what runs there was compiled elsewhere`; for an agent that is changed here, named or among the ones the deploy takes where none was named, `<agentId> is changed here: commit it or discard the change first`; where every agent of the commit is fit and none was named, `every agent of <the commit's first seven signs> is fit to land: nothing to deploy from source`; and for a request that was cut before its deploy began, `the deploy from source was cut before it began: say it again`. The call waits for the compiles' end, which may take minutes for each agent. With `forget` it takes one deploy whose end never came back off the list and begins nothing: an id that is not waited for ends the stream with `no deploy from source <id> is waited for`.
+ */
+export const gitDeploy = <ThrowOnError extends boolean = false>(options: Options<GitDeployData, ThrowOnError, GitDeployResponse>): Promise<ServerSentEventsResult<GitDeployResponses>> => (options.client ?? client).sse.post<GitDeployResponses, GitDeployErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/git/deploy',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * A page of the history of a namespace's repository as the last fetch brought it, fifty commits, newest first; each commit with the commits it was made on, the branches and the tags at it, and the namespaces of the plane that are level with it.
+ *
+ * Asks the repository nothing. A first page starts at the commit the namespace goes to, or with `all` at every branch and tag. A later page names what the page before answered: its `from`, and its `next` as `skip`. A `from` that names a commit the plane no longer holds is refused 400, `the history moved: read it again from its first page`, and an agent that neither commit of the namespace holds, `no agent "<agentId>" in the repository`.
+ */
+export const gitLog = <ThrowOnError extends boolean = false>(options?: Options<GitLogData, ThrowOnError>): RequestResult<GitLogResponses, GitLogErrors, ThrowOnError> => (options?.client ?? client).get<GitLogResponses, GitLogErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/git/log',
+    ...options
+});
+
+/**
+ * What was changed in a namespace since the commit it is level with, as git prints a diff of each agent's source; of one agent, or of every agent that is not committed. With `toPull`, what waits to be pulled instead; with `commit`, what that one commit changed.
+ *
+ * Asks the repository nothing: what waits to be pulled is told against the commit that the last fetch found, and a commit as the plane's clone holds it. `toPull` and `commit` together are refused 400 in the git agent's words, `a diff is of what waits to be pulled or of one commit: say one`, and a `commit` that the repository holds none for as `gitSwitch` refuses it.
+ */
+export const gitDiff = <ThrowOnError extends boolean = false>(options?: Options<GitDiffData, ThrowOnError>): RequestResult<GitDiffResponses, GitDiffErrors, ThrowOnError> => (options?.client ?? client).get<GitDiffResponses, GitDiffErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/git/diff',
+    ...options
+});
+
+/**
+ * What an act would land, remove and leave in a namespace, with the plan's id, which the act then names; of its own it changes nothing that runs.
+ *
+ * It asks the repository what is new first, as `gitFetch` does, as an act of its own: while another act is being made in the namespace it is refused in the words of that act, and, as every act does, it first finishes an act of the namespace that was cut, which lands and removes what that act had still to make. That is the one way a plan changes what runs. The plan's id is made of the connection, the commit and the plan's lines, each with what the namespace held for its agent: an act that is handed the id goes on only where the plan made then comes out under it. Refused 400 in the git agent's words: another word than the four, `"<act>" has no plan: pull, switch, sync or merge`; `switch` with no `to`, `switch names a branch, tag or commit`; `merge` with no `to`, `merge names a branch`; and the plan of a merge as `gitMerge` refuses the merge.
+ */
+export const gitPlan = <ThrowOnError extends boolean = false>(options?: Options<GitPlanData, ThrowOnError>): RequestResult<GitPlanResponses, GitPlanErrors, ThrowOnError> => (options?.client ?? client).post<GitPlanResponses, GitPlanErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/git/plan',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options?.headers
+    }
 });
 
 /**

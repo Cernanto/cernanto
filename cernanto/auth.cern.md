@@ -1,6 +1,6 @@
 # cernanto/auth
 
-Uses: cernanto/config, cernanto/documents, cernanto/auth/waits, cernanto/controller
+Uses: cernanto/config, cernanto/documents, cernanto/auth/waits, cernanto/controller, cernanto/naming
 
 The agents' accounts. Keep the sealed values, setup fields
 and auth states those accounts hold once logged in, in the plane's
@@ -14,29 +14,11 @@ kept here too, served to the gateway.
 
 ## An agent's account
 
-AN AGENT IS TWO VALUES, its namespace and its id as that namespace
-writes it. A platform agent's namespace is `cernanto` and its id begins
-`cernanto/`; whoever names an agent by an id that begins `cernanto/`
-names that platform agent, whatever namespace stands beside the id. A
-namespace left out is `default`. A NAMESPACE IS A NAME OF ONE SEGMENT: lowercase letters
-and digits with single hyphens inside, 63 characters at most
-(`^(?=.{1,63}$)[a-z0-9]+(?:-[a-z0-9]+)*$`). A function handed a
-`namespace` that is not such a name, the empty text and a text with a
-slash among them, refuses it before it reads or makes anything from it,
-with exactly `"<namespace>" is no namespace's name: lowercase letters
-and digits, with single hyphens inside, 63 characters at most`: a name
-of several segments would name another namespace's agent.
-AN AGENT'S WHOLE ID is the one text
-the plane keeps it under, and its accounts are filed under it: its id
-when the id begins `cernanto/`, and `<its namespace>/<its id>`
-otherwise. Read back, a whole id that begins `cernanto/` is a platform
-agent's, its namespace `cernanto` and its id the whole id; any other
-whole id's first segment is its agent's namespace and the rest the
-agent's id. THE NAMESPACE `cernanto` HOLDS THE PLATFORM'S AGENTS ALONE: an id
-handed with it that does not begin `cernanto/` is refused before
-anything is read or made from it, exactly `the namespace cernanto
-holds the platform's agents alone: "<the id>" is none of them`,
-since its whole id would be a platform agent's.
+AN AGENT'S ACCOUNTS ARE FILED UNDER ITS WHOLE ID. A `namespace` handed
+in is held to a namespace's name before any other refusal, whether or
+not an agent stands beside it; an agent handed with it is made whole in
+it before anything is read or made from it, one that is not the
+platform's being refused there when the namespace is `cernanto`.
 
 AN ACCOUNT belongs to the agent whose code calls this agent, read
 from the call itself (the calling agent's two values, which the os
@@ -379,7 +361,9 @@ take it among those settings:
   is, and answers `{ok: true}`, an unknown account being an error
   naming it. `unaccepted` answers `{names}`, the names of the accounts
   of the calling agent (or of the agent named with `agent` and
-  `namespace`) that carry the mark, in the order their records list.
+  `namespace`) that carry the mark, in the order their records list;
+  its `namespace` is held to a name first, whether an `agent` is named
+  or not.
 - THE RELAY TOKEN is the plane's own secret, kept apart from the
   accounts: listings leave it out, and the webhook agent alone is
   served it. `relayChannel` answers the hex sha256 of the token, the
@@ -611,7 +595,9 @@ handed `cernanto` it is answered and answers `loggedIn`; and an
 answers `forgotten`, the account gone from the listing; and each of
 the three asked with a namespace the plane does not have, a name of
 the right form made for the test, is refused in the exact words, as is
-`authList` asked for every namespace at once beside an `agent`. The on-behalf road of the gateway
+`authList` asked for every namespace at once beside an `agent`; and
+`unaccepted` asked with no `agent` and the `namespace` `a/b` is refused
+as no namespace's name. The on-behalf road of the gateway
 and the compile family is proved by their own tests. Test accounts
 carry a random suffix, so a rerun starts from nothing, and every test
 forgets the accounts it logged in before it ends.

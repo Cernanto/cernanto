@@ -8,6 +8,7 @@ Uses:
 - cernanto/config
 - cernanto/controller
 - cernanto/machine
+- cernanto/naming
 - npm:fs-extra
 - file:vibe/
 
@@ -63,9 +64,8 @@ the mark cannot be read or names none. THE CONVERSATION'S FOLDER is
 assistant's session id.
 
 THE NAMESPACE OF A TURN is the `namespace` its `about` names, and
-`default` when it names none; one that is not a namespace's name (one
-segment of an id: lowercase letters and digits, with single hyphens
-inside) is refused in words. A NAMESPACE IS MADE BEFORE IT IS USED:
+`default` when it names none; one that is no namespace's name is
+refused first. A NAMESPACE IS MADE BEFORE IT IS USED:
 the turn's namespace is one of the plane's namespaces, asked of the
 plane at every turn, and a turn of a namespace the plane does not
 list is refused with exactly `no namespace "<the namespace>" on this

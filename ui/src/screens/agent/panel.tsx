@@ -1,10 +1,10 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
-import { Link } from '@tanstack/react-router';
 import { ChevronDown, ChevronRight, PanelRight } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
+import { PlaceLink } from '../../app/place.js';
 import { wordsOf } from '../../api/plane.js';
 import { useHistory } from '../../api/queries.js';
 import { TypeWord } from '../../components/agent-type.js';
@@ -82,14 +82,19 @@ const COLLEAGUES_SHOWN = 8;
  * agent of the plane's is a way to that agent. A long list shows its
  * first ones and the way to the rest.
  */
-function Colleagues({
+export function Colleagues({
   title,
   ids,
   planeAgents,
+  way,
 }: {
   title: string;
   ids: string[];
   planeAgents: PlaneAgents;
+  /** The way a line leads, where it is another than to the agent it
+   * names: on the Map, to the connection with it. It is handed the id,
+   * the line's drawing and the frame a line stands in. */
+  way?: (id: string, line: ReactNode, frame: string) => ReactNode;
 }): ReactNode {
   const [whole, setWhole] = useState(false);
   if (ids.length === 0) return null;
@@ -133,17 +138,14 @@ function Colleagues({
           const frame = 'flex h-8 items-center gap-2 rounded-md px-1.5';
           return (
             <li key={id}>
-              {other === undefined ? (
+              {way !== undefined ? (
+                way(id, line, cx(frame, 'hover:bg-hover'))
+              ) : other === undefined ? (
                 <div className={frame}>{line}</div>
               ) : (
-                <Link
-                  to="/agents/$"
-                  params={{ _splat: id }}
-                  title={`Open ${id}`}
-                  className={cx(frame, 'hover:bg-hover')}
-                >
+                <PlaceLink agent={id} title={`Open ${id}`} className={cx(frame, 'hover:bg-hover')}>
                   {line}
-                </Link>
+                </PlaceLink>
               )}
             </li>
           );
@@ -310,17 +312,12 @@ export function SidePanel({
                       <span className="font-medium text-ink">Version {entry.version}</span>
                       <span className="text-xs text-ink-muted">{entry.status}</span>
                       <span className="flex-1" />
-                      <Link
-                        to="."
-                        search={(previous) => ({
-                          ...previous,
-                          tab: 'code' as const,
-                          version: entry.version,
-                        })}
+                      <PlaceLink
+                        patch={{ tab: 'code', version: entry.version }}
                         className="text-xs text-accent-text hover:underline"
                       >
                         its compiled code
-                      </Link>
+                      </PlaceLink>
                     </div>
                     <div className="mono truncate text-[11px] text-ink-muted" title={entry.digest}>
                       {entry.digest.replace('sha256:', '').slice(0, 16)}

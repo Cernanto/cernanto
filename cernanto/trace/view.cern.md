@@ -2,6 +2,8 @@
 
 Type: module
 
+Uses: cernanto/naming
+
 Render an agent's call as the conversation it was, and pick, of a
 record that several runs of a call made, the one shown and the order
 it is shown in. The operator reads this text through the cli
@@ -392,12 +394,7 @@ The records and the summaries name agents by their WHOLE IDS, as the
 plane keeps them, and everything above is rendered from whole ids. A
 reader writes an agent's id as its namespace writes it, so what is
 told of a call is written for its reader last, after its lines are
-rendered. A whole id that begins `cernanto/` is a platform agent's,
-whole as it is, and its namespace is `cernanto`; any other whole id is
-`<its namespace>/<its id as that namespace writes it>`, and its
-namespace is its first segment. WRITTEN FOR a namespace, a whole id
-that begins `<the namespace>/` loses that beginning, unless the
-namespace is `cernanto`; any other whole id stays as it is.
+rendered.
 
 `summaryForReader(call, namespace?)` answers the summary with
 `namespace` added, the namespace its own agent stands in (its

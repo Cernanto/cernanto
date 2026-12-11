@@ -110,7 +110,8 @@ wrong by instinct.
    `--recompile` writes the agent afresh from its source; use it only when
    the user asks for a new implementation.
 8. **Commit** the source with its package. `*.cern binary` in
-   `.gitattributes` marks the packages for git.
+   `.gitattributes` marks the packages for git, and `* -text` keeps a
+   checkout on Windows from changing the bytes a package is held to.
 
 A plane holds its agents in namespaces, and every command acts in one:
 `default` unless told another. Work where the user works. When the
@@ -144,8 +145,9 @@ it is not the ordinary kind. A task is the default and needs no line.
 | interface | it is only a contract that other agents implement             |
 
 What the agent works with is granted on the `Uses:` line, exactly,
-and the prose says only the work, never the agent that does it:
-another agent by its id; an MCP server as `mcp:<url>`, a local one as
+and the prose says only the work, never the agent that does it and
+never an entry's url or package name again: another agent by its id;
+an MCP server as `mcp:<url>`, a local one as
 `mcp:<the command that runs it>` with the environment it needs in
 front as `NAME=value` words,
 the last entry of its line; an OpenAPI document as `openapi:<url>`; an
@@ -159,7 +161,11 @@ path: `cernanto/decision` for a decision the code branches on (yes or
 no, one of these, a level, the ones that pass, best first),
 `cernanto/llm` for text read or written, `cernanto/search` for the
 web, `cernanto/auth` for accounts, `cernanto/webhook` for deliveries
-from providers, `cernanto/config` for settings. An implementor names
+from providers, `cernanto/config` for settings. A judgment answers
+from what the code hands it and never from the model's memory, so a
+fact the answer rests on (what a provider's code number means, a
+threshold) comes from the source, a file it names, a setting or a
+search. An implementor names
 its interface on its `Implements:` line (`Implements:
 interfaces/chat`); an API server names its document there
 (`Implements: openapi:orders/openapi.yaml`) and says in prose where it

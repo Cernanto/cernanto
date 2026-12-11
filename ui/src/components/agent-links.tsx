@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
-import { Link } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 
+import { PlaceLink } from '../app/place.js';
 import { linksIn } from '../model/links.js';
 
 const LINK =
@@ -11,9 +11,9 @@ const LINK =
 /** The way to an agent, around its id as a text names it. */
 export function AgentLink({ id, children }: { id: string; children?: ReactNode }): ReactNode {
   return (
-    <Link to="/agents/$" params={{ _splat: id }} className={LINK}>
+    <PlaceLink agent={id} className={LINK}>
       {children ?? id}
-    </Link>
+    </PlaceLink>
   );
 }
 
@@ -30,15 +30,14 @@ export function withAgents(text: string, agents: ReadonlySet<string> | undefined
     if (typeof part === 'string') return part;
     if (part.call === undefined) return <AgentLink key={index} id={part.agent} />;
     return (
-      <Link
+      <PlaceLink
         key={index}
-        to="/agents/$"
-        params={{ _splat: part.agent }}
-        search={{ tab: 'calls', call: part.call }}
+        agent={part.agent}
+        open={{ tab: 'calls', call: part.call }}
         className={LINK}
       >
         {part.call}
-      </Link>
+      </PlaceLink>
     );
   });
 }

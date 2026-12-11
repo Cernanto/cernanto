@@ -25,7 +25,8 @@ export {
   writeCernPackage,
 } from './package-file.js';
 export type { CernPackage, PackageContent } from './package-file.js';
-export { composePackageManifest, describeSource } from './compose.js';
+export { composePackageManifest } from './compose.js';
+export { describeSource } from './describe.js';
 export { parseSourceLabels } from './source-labels.js';
 export {
   docSections,

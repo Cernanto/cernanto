@@ -165,6 +165,14 @@ same plan. So:
   together. A scenario whose assertions share one call keeps them in
   one `it`, and a value a sibling needs is made in the `it` that
   reads it.
+- A function the contract declares with a stream for its answer (an
+  `AsyncIterable`) writes that stream on the agent's own listener,
+  and no call carries one: through the stub the call runs the
+  function until it answers its stream, and answers nothing. So what
+  the function refuses before that is told, and a test holds it: a
+  refusal, in its status and words, and that what the specification
+  admits is not refused. Whether the stream opens and what it tells
+  is not told by a call: never claim the one, never read the other.
 - A value the contract types as a Date is a Date, in process and over
   the wire alike; never re-parse or re-wrap what the type declares.
   `instanceof Date` proves nothing (an Invalid Date passes it): assert

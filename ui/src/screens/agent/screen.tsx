@@ -1,19 +1,21 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
-import { getRouteApi, Link, useNavigate, useRouterState } from '@tanstack/react-router';
+import { Link } from '@tanstack/react-router';
 import { ArrowLeft, Search } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
-import { AGENT_TABS, agentsSearch, patched, standingHere } from '../../app/search.js';
+import { PlaceLink, usePlace } from '../../app/place.js';
+import { AGENT_TABS, agentsSearch, standingHere } from '../../app/search.js';
 import type { AgentTab } from '../../app/search.js';
 import { useAgents } from '../../api/queries.js';
 import { TypeWord } from '../../components/agent-type.js';
-import { AgentName, Avatar, Count, cx, IconButton, Quiet } from '../../components/ui.js';
+import { AgentName, Avatar, Count, cx, IconButton, Quiet, Tag } from '../../components/ui.js';
 import { callable, dotOf } from '../../model/agent.js';
 import { usePlaneAgents } from '../../model/plane-agents.js';
 import type { PlaneAgent } from '../../model/plane-agents.js';
-import { currentDraft, useDrafts, withFiles } from '../../state/drafts.js';
+import { takeOfferedBox, useOfferedBox } from '../../state/boxed.js';
+import { useDrafts } from '../../state/drafts.js';
 import { holderWords } from '../../state/namespace.js';
 import { useAgentPanel, useListBeside } from '../../state/vibe.js';
 import { AskVibe } from '../vibe/ask.js';
@@ -23,12 +25,9 @@ import { ContractTab } from './contract/tab.js';
 import { AgentMenu } from './menu.js';
 import { SidePanel } from './panel.js';
 import { SettingsTab } from './settings/tab.js';
-import { SourceEditor } from './source/editor.js';
-import { SourceTab } from './source/tab.js';
+import { NewSource, SourceTab } from './source/tab.js';
 import type { Loaded } from './trace/sendbox.js';
 import { TraceTab } from './trace/tab.js';
-
-const route = getRouteApi('/agents/$');
 
 const TAB_WORDS: Record<AgentTab, string> = {
   trace: 'Trace',
@@ -44,7 +43,7 @@ const TAB_WORDS: Record<AgentTab, string> = {
 /** What an agent is and how it stands, beside its id: its kind, its
  * status in the plane's own word, its copies ready of those wanted, and
  * the version that serves. */
-function Standing({
+export function Standing({
   agent,
   version,
 }: {
@@ -77,12 +76,15 @@ function Standing({
   );
 }
 
-/** An agent's screen: its head in two lines, who it is and how it
+/**
+ * An agent's screen: its head in two lines, who it is and how it
  * stands and then its six tabs, the chosen tab's screen, and its side
- * panel. */
+ * panel. It is handed where it stands, the agent, the tab and the call
+ * that are open, and reads no address of its own.
+ */
 export function AgentScreen(): ReactNode {
-  const { _splat: agentId = '' } = route.useParams();
-  const search = route.useSearch();
+  const place = usePlace();
+  const { agentId, search } = place;
   const planeAgents = usePlaneAgents();
   const shipped = useAgents();
   // The agent's info shares the right column with the coding assistant,
@@ -91,8 +93,7 @@ export function AgentScreen(): ReactNode {
   // The way back to the list stands where the list and the agent are
   // the screen one at a time.
   const beside = useListBeside();
-  const navigate = useNavigate();
-  const { drafts, save, discard, rename } = useDrafts();
+  const { drafts } = useDrafts();
   const draft = drafts[agentId];
   const agent = planeAgents.byId.get(agentId);
   const tab: AgentTab = search.tab ?? 'trace';
@@ -136,14 +137,23 @@ export function AgentScreen(): ReactNode {
   // The bar's field leads to a function by a mark after the address. The
   // mark is said once: it is handed to the box and leaves the address,
   // so that choosing the same function again is a new mark.
-  const hash = useRouterState({ select: (state) => state.location.hash });
-  const enter = hash.startsWith('send:') ? hash.slice('send:'.length) : undefined;
+  const { mark, dropMark } = place;
+  const enter = mark.startsWith('send:') ? mark.slice('send:'.length) : undefined;
   useEffect(() => {
     if (enter === undefined) return;
     asking.current += 1;
     setBoxed({ agent: agentId, loaded: { function: enter, args: undefined, stamp: Date.now() } });
-    void navigate({ to: '.', search: (previous) => previous, replace: true });
-  }, [enter, agentId, navigate]);
+    dropMark();
+  }, [enter, agentId, dropMark]);
+  // A call loaded for this agent's box from elsewhere, a call opened on
+  // the Map, is taken as any loading is: the newest thing asked of the box.
+  const offered = useOfferedBox(agentId);
+  useEffect(() => {
+    if (offered === undefined) return;
+    asking.current += 1;
+    setBoxed({ agent: agentId, loaded: offered });
+    takeOfferedBox(agentId);
+  }, [offered, agentId]);
   // The tab that is open stands in sight in a row that was moved sideways.
   const tabsRow = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -151,21 +161,6 @@ export function AgentScreen(): ReactNode {
       ?.querySelector('[aria-current="page"]')
       ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [tab, agentId]);
-  // An address made while the contract and the tests were readings of the
-  // Compiled tab is written over by the one that says the same today, so its
-  // old word rides on no link of the screen it opened.
-  const older = useRouterState({
-    select: (state) => (state.location.search as Record<string, unknown>)['reading'] !== undefined,
-  });
-  useEffect(() => {
-    if (!older) return;
-    // The router has already laid today's words over the address; the old one is taken out of it.
-    void navigate({
-      to: '.',
-      search: (previous) => patched(previous as Record<string, unknown>, { reading: undefined }),
-      replace: true,
-    });
-  }, [older, navigate]);
   // The search of the open conversation: the text as it is typed, held
   // for the agent it was typed on, and carried in the address once it
   // is a text, so a link opens the same search.
@@ -175,12 +170,10 @@ export function AgentScreen(): ReactNode {
   const findText = finding?.agent === agentId ? finding.text : undefined;
   const onFind = (text: string | undefined): void => {
     setFinding(text === undefined ? undefined : { agent: agentId, text });
-    void navigate({
-      to: '.',
-      search: (previous) =>
-        patched(previous, { find: text === undefined || text.trim() === '' ? undefined : text }),
-      replace: true,
-    });
+    place.patch(
+      { find: text === undefined || text.trim() === '' ? undefined : text },
+      { replace: true },
+    );
   };
 
   if (agent === undefined) {
@@ -191,7 +184,7 @@ export function AgentScreen(): ReactNode {
     // was read.
     if (draft !== undefined && !planeAgents.loading) {
       return (
-        <div className="flex h-full min-w-0 flex-1 flex-col">
+        <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
           <header className="flex h-[52px] shrink-0 items-center gap-3 border-b bg-ground pr-3 pl-5">
             <Link
               to="/agents"
@@ -214,52 +207,7 @@ export function AgentScreen(): ReactNode {
                   : 'Not deployed'}
             </span>
           </header>
-          <SourceEditor
-            key={draft.id}
-            draft={draft}
-            // A new agent is a draft from its first line on.
-            held
-            deployed={undefined}
-            planeAgents={planeAgents}
-            unchecked={!planeAgents.read}
-            onChange={(text, files) => {
-              // The draft as the browser holds it now: a file's bytes are
-              // kept before the change that names it is made.
-              const stands = currentDraft(draft.id) ?? draft;
-              save(
-                withFiles(
-                  { ...stands, text, updatedAt: new Date().toISOString() },
-                  files ?? stands.files ?? [],
-                ),
-              );
-            }}
-            onRename={async (to) => {
-              // The move is answered a moment later: a reader who went
-              // elsewhere meanwhile is not brought back to the draft.
-              const here = standingHere();
-              const moved = await rename(draft.id, to);
-              // Moved, or kept under both ids where the browser offers no
-              // lock: either way the reader goes on under the new one.
-              if ((moved === 'moved' || moved === 'copied') && here()) {
-                void navigate({ to: '/agents/$', params: { _splat: to }, replace: true });
-              }
-              return moved;
-            }}
-            onDiscard={() => {
-              discard(draft.id);
-              void navigate({ to: '/agents' });
-            }}
-            onRebase={() => undefined}
-            // When the new agent ships, its screen stands on its Source
-            // tab, where the compile's last word still shows.
-            onBegin={() => {
-              void navigate({
-                to: '.',
-                search: (previous) => patched(previous, { tab: 'source' }),
-                replace: true,
-              });
-            }}
-          />
+          <NewSource key={draft.id} draft={draft} planeAgents={planeAgents} />
         </div>
       );
     }
@@ -286,8 +234,25 @@ export function AgentScreen(): ReactNode {
     (tab === 'trace' || (tab === 'calls' && search.call !== undefined));
   const find = searchable ? findText : undefined;
 
+  const menu = (
+    // What a menu or a panel holds of one agent, a dialog that is open or a field
+    // half typed, is that agent's alone: each is made anew for another agent.
+    <AgentMenu key={agent.id} agent={agent} planeAgents={planeAgents} />
+  );
+  const findButton = searchable && (
+    <IconButton
+      label={find === undefined ? 'Search this conversation' : 'Close the search'}
+      active={find !== undefined}
+      onClick={() => {
+        onFind(find === undefined ? '' : undefined);
+      }}
+    >
+      <Search size={16} />
+    </IconButton>
+  );
+
   return (
-    <div className="relative flex h-full min-w-0 flex-1">
+    <div className="relative flex h-full min-h-0 min-w-0 flex-1">
       <div className="flex h-full min-w-0 flex-1 flex-col">
         <header className="shrink-0 border-b bg-ground">
           <div className="flex h-[52px] items-center gap-3 pr-3 pl-5">
@@ -319,25 +284,24 @@ export function AgentScreen(): ReactNode {
               <AgentName agentId={agent.id} className="text-left" />
             </button>
             <Standing agent={agent} version={version} />
+            {/* A draft is written in the Source tab alone: its word says
+                so from every tab, and leads there. */}
+            {draft !== undefined && (
+              <PlaceLink
+                patch={{ tab: 'source', call: undefined, calls: undefined }}
+                title="An edit kept in this browser, not deployed: open it"
+                className="shrink-0"
+              >
+                <Tag>Draft</Tag>
+              </PlaceLink>
+            )}
             {/* An agent that failed or waits offers the coding assistant, with the agent as what is asked about. */}
             {(agent.ls.status === 'Failed' || agent.ls.status === 'Waiting') && (
               <AskVibe about={{ agent: agent.id }} />
             )}
             <span className="flex-1" />
-            {searchable && (
-              <IconButton
-                label={find === undefined ? 'Search this conversation' : 'Close the search'}
-                active={find !== undefined}
-                onClick={() => {
-                  onFind(find === undefined ? '' : undefined);
-                }}
-              >
-                <Search size={16} />
-              </IconButton>
-            )}
-            {/* What a menu or a panel holds of one agent, a dialog that is open or a field
-                half typed, is that agent's alone: each is made anew for another agent. */}
-            <AgentMenu key={agent.id} agent={agent} planeAgents={planeAgents} />
+            {findButton}
+            {menu}
           </div>
           {/* Where the window is too narrow for the six, the row is moved sideways. */}
           <nav
@@ -346,19 +310,16 @@ export function AgentScreen(): ReactNode {
             aria-label="The agent's tabs"
           >
             {AGENT_TABS.map((name) => (
-              <Link
+              <PlaceLink
                 key={name}
-                to="."
-                search={(previous) =>
-                  patched(previous, {
-                    tab: name === 'trace' ? undefined : name,
-                    call: undefined,
-                    calls: undefined,
-                  })
-                }
+                patch={{
+                  tab: name === 'trace' ? undefined : name,
+                  call: undefined,
+                  calls: undefined,
+                }}
                 // The tab that is open is the one link named as current: the
                 // first tab's address is the start of every other's.
-                activeOptions={{ exact: true, includeSearch: true }}
+                exact
                 aria-current={tab === name ? 'page' : undefined}
                 className={cx(
                   'relative flex shrink-0 items-center gap-1.5 text-[13px] whitespace-nowrap transition-colors duration-150',
@@ -372,7 +333,7 @@ export function AgentScreen(): ReactNode {
                   <Count value={waiting} label={`${String(waiting)} waiting for a person`} />
                 )}
                 {tab === name && <span className="absolute inset-x-0 bottom-0 h-0.5 bg-accent" />}
-              </Link>
+              </PlaceLink>
             ))}
           </nav>
         </header>
@@ -409,11 +370,7 @@ export function AgentScreen(): ReactNode {
                 ? {
                     onLoad: (fn: string, read: () => Promise<unknown>) =>
                       load(fn, read, () => {
-                        void navigate({
-                          to: '.',
-                          search: (previous) =>
-                            patched(previous, { tab: undefined, call: undefined }),
-                        });
+                        place.patch({ tab: undefined, call: undefined });
                       }),
                   }
                 : {})}

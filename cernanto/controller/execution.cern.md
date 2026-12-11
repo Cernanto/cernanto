@@ -2,7 +2,7 @@
 
 Type: module
 
-Uses: cernanto/config, cernanto/controller/placement, cernanto/controller/forwarding, cernanto/host, cernanto/documents
+Uses: cernanto/config, cernanto/controller/placement, cernanto/controller/forwarding, cernanto/host, cernanto/documents, cernanto/naming
 
 Acts on the plane's records for the controller. Given a version the
 controller wants, write its order with its copy count; given the
@@ -345,9 +345,7 @@ being back in its own slot, where it holds its calls itself. For every
 other number, while another copy of the version is ready, ask the
 agent, BY ITS TWO VALUES, the language's call
 naming an agent by its id as its namespace writes it and, among the
-call's options, its `namespace` (for a whole id that begins
-`cernanto/`, the id itself and `cernanto`; for any other, the whole id
-without its first segment and the slash after it, and that segment), the runtime's function `#handOn` with
+call's options, its `namespace`, the two values of its whole id, the runtime's function `#handOn` with
 `{version: the order's port in decimal, owner: 'copy-<the
 number>'}`, forty seconds at most, so a live copy of the version
 takes over the calls the dead copy held; note `calls-handed-on` (`<n>
@@ -569,8 +567,8 @@ dot left out unless its name is `.cern`: every file whose name ends in
 `.cern` and that lies in a folder named `.cern` is a package, and its
 id is its path from the release's folder with the `.cern` folder and
 the `.cern` ending dropped, so `cernanto/compile/.cern/gates.cern` is
-`cernanto/compile/gates`. The scan is made once, at the first call
-that needs it, and kept for the life of the process. A mark that cannot
+`cernanto/compile/gates`. The scan is made anew at every call that
+needs it, and nothing of it is kept between two calls. A mark that cannot
 be read, or that names no release's folder, or a folder that cannot be
 read, means none. `releaseAgents {}` answers THE RELEASE'S AGENTS as
 the scan finds them, sorted, and reads nothing else.

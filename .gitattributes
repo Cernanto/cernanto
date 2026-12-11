@@ -1,3 +1,8 @@
+# Git changes no line ending in this repository. A package is held to
+# its source and to the files its source names by their bytes, and a
+# checkout that rewrote them on one system would make every such
+# package stale there.
+* -text
 *.cern binary
 *.cern diff=cern
 # A package is current for its source by the source's bytes: a source keeps

@@ -24,7 +24,11 @@ A procedure drawn on a visual canvas becomes plain English, as in the [support f
 - **Connections.** A service is connected by naming its OpenAPI document, an MCP server or an npm package, so no catalog decides what you can reach.
 - **Cost and custody.** It runs on your own machines under your own credentials, with no fee per task.
 
-Choose a visual tool when its editor, catalog of ready-made app connections or hosted service fits your team. Cernanto asks for a terminal, git and a coding assistant, and its plane brings a [web UI](UI.md) to try an agent and watch its calls. The right choice depends on those requirements, not on whether the workflow is important enough for production.
+Cernanto is installed from a terminal, once, and it compiles with a coding assistant, Claude Code or Codex. From there the work can stay in a browser: the plane's [web UI](UI.md) writes an agent's source in English and deploys it, shows each call as a conversation, and draws every agent and what it uses on one screen, [the Map](write/THE-MAP.md). A block of the Map is a whole agent and a line is a use. The steps are the sentences of an agent's source, so there is no canvas of steps to wire.
+
+It can also stand beside the tool you have. An agent can [serve an HTTP API](write/SERVING-AN-API.md), so a workflow you keep in n8n or Make calls it from one HTTP step, for the part that needs a judgment and a policy that holds, and the rest of the workflow stays where it is.
+
+Choose a visual tool when its canvas of steps, its catalog of ready-made app connections or its hosted service fits your team: Cernanto has none of them, and no import of a workflow. The right choice depends on those requirements, not on whether the workflow is important enough for production.
 
 ## The next stop: Temporal, Inngest, Restate or AWS Step Functions
 

@@ -15,12 +15,8 @@ function.
 ## The namespace
 
 A compile is for one NAMESPACE of the plane, and its ids are the
-workspace's: an agent's id as its source and its package carry it. AN
-AGENT IS TWO VALUES, its namespace and its id as that namespace writes
-it, and that id is the workspace's own. A platform agent's namespace is
-`cernanto` and its id begins `cernanto/`; whoever names an agent by an
-id that begins `cernanto/` names that platform agent, whatever
-namespace stands beside the id. EVERY FUNCTION HERE THAT REACHES THE
+workspace's: an agent's id as its source and its package carry it.
+EVERY FUNCTION HERE THAT REACHES THE
 PLANE TAKES THE COMPILE'S NAMESPACE as its last parameter, `namespace`,
 `default` when absent, AND HANDS IT ON: every function of the
 controller and of cernanto/auth it calls that takes a namespace is

@@ -20,8 +20,8 @@ no root`. A life's file is `<service>.<life>.sqlite`, the service
 spelled with every character outside `A-Za-z0-9_-` written as `%` and
 the two lowercase hex digits of each of its UTF-8 bytes. A FILE'S NAME
 IS BOUNDED AND AN AGENT'S ID IS NOT: where that spelling is longer
-than 200 characters, the service's part of the name is the spelling's
-first 160 characters, then `~`, then the first 32 lowercase hex digits
+than 120 characters, the service's part of the name is the spelling's
+first 80 characters, then `~`, then the first 32 lowercase hex digits
 of the sha256 of the service's own text, its UTF-8 bytes as they are,
 which is how the runtime that writes the file names it. A life whose
 file is not there reads as empty. A read waits up to five seconds for

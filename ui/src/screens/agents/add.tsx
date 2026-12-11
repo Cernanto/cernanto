@@ -1,10 +1,10 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
-import { useNavigate } from '@tanstack/react-router';
 import { Plus, SquarePen } from 'lucide-react';
 import { useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
+import { usePlace } from '../../app/place.js';
 import { plane, unwrap, wordsOf } from '../../api/plane.js';
 import { standingHere } from '../../app/search.js';
 import { useStanding } from '../../app/standing.js';
@@ -72,7 +72,9 @@ function SourcesSheet({
   planeAgents: PlaneAgents;
   onDone: (first: string | undefined) => void;
 }): ReactNode {
-  const { drafts, create } = useDrafts();
+  // An id is held by every draft the browser keeps, one that was
+  // discarded and can still be put back among them.
+  const { every: drafts, create } = useDrafts();
   const [folder, setFolder] = useState('');
   const pressedAt = useStanding(sources.length > 0);
   const idOf = (source: ChosenSource): string => {
@@ -100,8 +102,8 @@ function SourcesSheet({
         Put them under
         <Field
           value={folder}
-          placeholder="a folder, such as payments"
-          aria-label="The folder the agents are put under"
+          placeholder="a prefix, such as payments"
+          aria-label="The prefix the agents are put under"
           className="mono max-w-64"
           onChange={(event) => {
             setFolder(event.target.value);
@@ -322,8 +324,15 @@ const SIGN = 20;
  * own. Writing one is the pen of a new message; the registry is its box,
  * as wherever the UI names it; and a file from the reader's computer
  * wears the mark of its format. */
-export function AddMenu({ planeAgents }: { planeAgents: PlaneAgents }): ReactNode {
-  const navigate = useNavigate();
+export function AddMenu({
+  planeAgents,
+  framed = false,
+}: {
+  planeAgents: PlaneAgents;
+  /** Whether the button stands in a frame of its own: over a picture, where no bar holds it. */
+  framed?: boolean;
+}): ReactNode {
+  const place = usePlace();
   const askAgain = useAskAgain();
   const { create } = useDrafts();
   const sourceInput = useRef<HTMLInputElement>(null);
@@ -334,13 +343,11 @@ export function AddMenu({ planeAgents }: { planeAgents: PlaneAgents }): ReactNod
   const [reading, setReading] = useState(false);
   const [registry, setRegistry] = useState(false);
 
+  // The agent is opened where the reader is: its page on the agents'
+  // screen, its block on the Map.
   const open = (agentId: string | undefined, tab?: 'source'): void => {
     if (agentId === undefined) return;
-    void navigate({
-      to: '/agents/$',
-      params: { _splat: agentId },
-      ...(tab === undefined ? {} : { search: { tab } }),
-    });
+    place.open(agentId, tab === undefined ? undefined : { tab });
   };
 
   const newAgent = (): void => {
@@ -446,7 +453,10 @@ export function AddMenu({ planeAgents }: { planeAgents: PlaneAgents }): ReactNod
       <Menu
         align="start"
         trigger={
-          <IconButton label="Add an agent">
+          <IconButton
+            label="Add an agent"
+            {...(framed ? { className: 'border border-line-strong bg-surface' } : {})}
+          >
             <Plus size={17} />
           </IconButton>
         }

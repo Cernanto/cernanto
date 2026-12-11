@@ -144,7 +144,9 @@ triages and cost, detail `no parsed source` (progress `agent` end ok,
 result `skipped`). A served entry is current with zero usage, its
 remembered contract, `contractChange` `none` and `deployed as is: the
 source is unchanged since its deploy` (progress `agent` end ok, result
-`current`) and its digest the deployed entry's. Every other report starts
+`current`) and its digest the deployed entry's, its package handed back
+as a current report's is, under the stamp that one rule gives (the
+end of the agent, below). Every other report starts
 failed with zero counters and cost. A configured model foreign to the
 compile's coding assistant is noted first (`prepare`, the agent its subject) as
 the compile agent resolved the note.
@@ -685,13 +687,23 @@ target's folder>/interface` (a failure: `the interface ship failed:
    (the source the package is current for, so its text stands, and the
    manifest states that source's description whatever the stored
    package's manifest said) and
-   with the deployed entry's `verified` stamp when the entry carries one, to
+   with THE DEPLOYED ENTRY'S STAMP when the entry carries one, to
    `<work>/packages/<id dashed>.stamped.cern`, stored once and handed
    back (the `digest` stays the running digest; the package the client
    writes beside the source stays verified, byte for byte the one the
    tree already holds when nothing moved); so the file beside the
    source is written on every deploy that names the agent, a lost one
-   recovered from the entry. An agent whose package the plane already
+   recovered from the entry. THE DEPLOYED ENTRY'S STAMP IS WRITTEN BACK
+   WHOLE, BY ONE RULE: its moment as `at`, and as `mocks` the list that
+   the held package's own stamp carries, where the compile holds a
+   package of the agent whose stamp is of that same moment (the
+   entry's stamp is told to this module as its moment alone, and the
+   held package, the tree's own, carries the stamp whole); with no
+   such package the stamp is the moment alone. A SERVED ENTRY'S PACKAGE
+   IS HANDED BACK BY THAT SAME RULE AS A CURRENT REPORT'S, so a package
+   whose tests mock comes back with its list whichever of the two
+   hands it back, and a deploy that only serves an agent leaves its
+   package in the tree byte for byte. An agent whose package the plane already
    runs (current on the plane) is handed back as the plane runs it but
    for those two facts, so
    a deploy leaves the tree's packages of the agents it did not change

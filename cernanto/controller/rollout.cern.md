@@ -2,6 +2,8 @@
 
 Type: module
 
+Uses: cernanto/naming
+
 Decide the life of the plane's versions. Given the agents record, what the
 execution module runs and its settings, say which agents need a new version
 and why, and what each new version is born with. Given an agent's entry and
@@ -60,9 +62,8 @@ entry's `uses` whose entry is a module's, admitted when the entry's
 each id in the entry's `uses` whose entry is an interface's and whose
 pin the entry carries, take every module's entry whose `implements` carries
 that interface at that `contractHash` and that stands in the entry's
-own namespace or in `cernanto` (THE NAMESPACE of an entry is `cernanto`
-when its id begins `cernanto/`, and the first segment of its id
-otherwise: an implementor of another namespace is linked into no agent
+own namespace or in `cernanto` (THE NAMESPACE of an entry is its whole
+id's: an implementor of another namespace is linked into no agent
 of this one, so a change in one namespace rolls nothing of another),
 leaving out a verification pair's
 entry, one that carries `form`: a module's test form is composed into the

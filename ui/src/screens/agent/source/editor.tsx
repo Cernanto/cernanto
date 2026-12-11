@@ -1,12 +1,13 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
 import { parsePackageRef } from '@cernanto/package-format/browser';
-import { Link } from '@tanstack/react-router';
-import { Check, ChevronDown } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { Check, ChevronDown, Undo2 } from 'lucide-react';
 import { DropdownMenu } from 'radix-ui';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { DragEvent, ReactNode } from 'react';
 
+import { PlaceLink, usePlace } from '../../../app/place.js';
 import { readPackageBytes } from '../../../api/queries.js';
 import { useRegistry } from '../../../api/registry.js';
 import { TypeSign } from '../../../components/agent-type.js';
@@ -21,14 +22,15 @@ import {
   entryOf,
   filesTrouble,
   isFileGrantPath,
-  MAX_FILE_BYTES,
-  nameTrouble,
-  offeredPath,
+  linesOfPicked,
+  namesAPlaceTwice,
+  pickedRefusal,
   placeOf,
   withEntryAs,
   withoutEntry,
 } from '../../../model/files.js';
 import type { FileStanding, WaitingFile } from '../../../model/files.js';
+import type * as MarkdownReading from '../../../model/markdown.js';
 import type { PlaneAgents } from '../../../model/plane-agents.js';
 import { composing } from '../../../model/keys.js';
 import { weightWord } from '../../../model/package.js';
@@ -49,6 +51,7 @@ import {
 import type { IdRefusal, LabelName, Scope } from '../../../model/source.js';
 import { startCompile, useCompiles, useKeptCompile } from '../../../state/compiles.js';
 import type { CompileKind, CompileSwitches } from '../../../state/compiles.js';
+import { draftFilesQuery } from '../../../state/draft-files.js';
 import {
   alsoUnder,
   currentDraft,
@@ -57,16 +60,25 @@ import {
   useDrafts,
 } from '../../../state/drafts.js';
 import type { Draft, Moved } from '../../../state/drafts.js';
-import { drawFileKey, dropBytes, keepBytes } from '../../../state/files.js';
+import { drawFileKey, dropBytes, keepBytes, keepLines } from '../../../state/files.js';
 import { copyText } from '../../../state/save.js';
+import { setIdTyped } from '../../../state/typing.js';
 import { gatherUploads } from '../../../state/uploads.js';
 import { CompileArea } from './compile.js';
-import { carriesFiles, FileSheet, pickedOfDrop, useFileStandings, useLostFiles } from './files.js';
+import { useCircleRefusal } from '../../map/graph.js';
+import {
+  carriesFiles,
+  FileSheet,
+  pickedOfDrop,
+  standingWords,
+  useFileStandings,
+  useLostFiles,
+} from './files.js';
 import type { Chosen, Picked } from './files.js';
 import { Chip, GrantField } from './grants.js';
 import type { GrantKind } from './grants.js';
 import { PartHead, Row } from './parts.js';
-import { DeployLine, InstalledWords, SourceStrip } from './strip.js';
+import { DeployLine, GitWords, InstalledWords, SourceStrip } from './strip.js';
 import { DEPLOY_WAYS, DRY_RUN } from './ways.js';
 
 /** The licenses offered first; any SPDX expression can be typed. */
@@ -147,6 +159,8 @@ function Entries({
   takes,
   label,
   files,
+  refuses,
+  digest,
 }: {
   entries: string[];
   /** Takes the entries that are left once one was removed. */
@@ -172,6 +186,10 @@ function Entries({
     /** Why what was chosen last was not taken, in words. */
     said: string | undefined;
   };
+  /** Why an agent is not granted here beside the label's own rules: a circle among the sources. */
+  refuses?: (agentId: string) => string | undefined;
+  /** The package the agent runs, where it runs one: a thing's picture is asked with it. */
+  digest?: string | undefined;
 }): ReactNode {
   const [over, setOver] = useState(false);
   return (
@@ -213,6 +231,7 @@ function Entries({
             <Chip
               key={entry}
               entry={entry}
+              digest={digest}
               // Following an entry leaves the page and loses nothing: a draft is kept.
               lead={entryLead(entry, (id) => planeAgents.byId.has(id))}
               // A file has no page to lead to: its chip opens it.
@@ -228,7 +247,9 @@ function Entries({
                   ? 'No file is behind this entry: open it to choose its file.'
                   : standing?.standing === 'outside'
                     ? 'This path leaves the workspace.'
-                    : undefined
+                    : standing?.standing === 'unread'
+                      ? 'What the package the agent runs carries could not be read.'
+                      : undefined
               }
               onRemove={() => {
                 onChange(entries.filter((held) => held !== entry));
@@ -245,6 +266,7 @@ function Entries({
             label={label}
             {...(only === undefined ? {} : { only })}
             {...(takes === undefined ? {} : { takes })}
+            {...(refuses === undefined ? {} : { refuses })}
             {...(files === undefined
               ? {}
               : { onFiles: files.onPicked, takesDocument: files.document === true })}
@@ -356,6 +378,65 @@ function DraftDiff({
   );
 }
 
+/** The page's reading of Markdown, once it is here: it comes with the
+ * editor's own parser, and is loaded with the first source a page
+ * opens. */
+let reading: typeof MarkdownReading | undefined;
+
+/** What the page knows of a source's saying. */
+interface Said {
+  /** Whether the source says what its agent does, by the page's
+   * reading of Markdown: undefined until that reading is here. */
+  says: boolean | undefined;
+  /** The reading did not come: a part of the page failed to load. */
+  unread: boolean;
+  /** Asks for the reading once more. */
+  readAgain: () => void;
+}
+
+function useSaysWhatItDoes(text: string): Said {
+  const [read, setRead] = useState(reading);
+  const [unread, setUnread] = useState(false);
+  const [asked, setAsked] = useState(0);
+  useEffect(() => {
+    if (read !== undefined) return undefined;
+    let shown = true;
+    void import('../../../model/markdown.js').then(
+      (loaded) => {
+        reading = loaded;
+        if (shown) setRead(loaded);
+      },
+      () => {
+        if (shown) setUnread(true);
+      },
+    );
+    return () => {
+      shown = false;
+    };
+  }, [read, asked]);
+  const says = useMemo(() => read?.saysWhatItDoes(text), [read, text]);
+  return {
+    says,
+    unread: unread && read === undefined,
+    readAgain: () => {
+      setUnread(false);
+      setAsked((times) => times + 1);
+    },
+  };
+}
+
+/**
+ * The one part of a source a page holds, where it holds one. On the
+ * Map a source is written in parts, each beside what the picture draws
+ * of it, and what a source grants is changed on the picture itself:
+ * `text` is what the agent is and does, its id while it can still be
+ * given, its kind and its own text; `tests` is what the source says of
+ * its tests, in its text; a `file` is one line that names a file, with
+ * how it stands and the sheet that shows and changes it. The source is
+ * still one, under the same line of a draft.
+ */
+export type SourcePart = 'text' | 'tests' | { file: { scope: Scope; entry: string } };
+
 /**
  * The page of a source, which is read and written in one place: a
  * source in the parts the scan splits it into, in the order its file
@@ -384,9 +465,12 @@ export function SourceEditor({
   onChange,
   onRename,
   onDiscard,
+  onPutBack,
   onRebase,
   onBegin,
   unchecked = false,
+  simple = false,
+  part,
 }: {
   /** What the page shows: the draft the browser holds, or the source the
    * agent runs, as the draft a first change would make of it. */
@@ -407,6 +491,9 @@ export function SourceEditor({
    * id is a path. */
   onRename?: (to: string) => Promise<Moved>;
   onDiscard: () => void;
+  /** Puts back the changes that were discarded here, while they are
+   * offered: absent where nothing is. */
+  onPutBack?: () => void;
   /** Takes the source the plane runs now for the draft's ground, once the reader saw it moved. */
   onRebase: () => void;
   /** Hears a deploy begin, or a dry run of one, before it is sent. */
@@ -415,7 +502,31 @@ export function SourceEditor({
    * under the draft's id is not known: the draft is written on, and a
    * plan and a deploy wait for a listing that was read. */
   unchecked?: boolean;
+  /** The page without the strip over it, in its fields alone: the form
+   * it has in a column. The strip's switch to the whole file as one
+   * text, its copy and its save stay on the agent's own page. */
+  simple?: boolean;
+  /** The one part of the source the page holds, where it holds one. */
+  part?: SourcePart;
 }): ReactNode {
+  const whole = part === undefined;
+  const testsOnly = part === 'tests';
+  // What the agent is and does stands on the whole page and on its own part.
+  const ownText = whole || part === 'text';
+  const fileOnly = typeof part === 'object' ? part.file : undefined;
+  // A NEW CONNECTION ASKS FOR ITS SENTENCE: where the page was opened to
+  // be written on, a grant just added on the picture, the caret stands
+  // after the agent's text. The mark that asks is said once.
+  const { mark, dropMark } = usePlace();
+  const [writing, setWriting] = useState<number | undefined>(undefined);
+  useEffect(() => {
+    if (mark !== 'write') return;
+    setWriting((held) => (held ?? 0) + 1);
+    dropMark();
+  }, [mark, dropMark]);
+  // An entry that would close a circle among the sources is refused
+  // where it is made, since the compile refuses such sources.
+  const circle = useCircleRefusal(draft.id);
   const compiles = useCompiles();
   const run = compiles.get(draft.id);
   const [diffing, setDiffing] = useState(false);
@@ -454,7 +565,9 @@ export function SourceEditor({
   const kept = useKeptCompile(draft.id);
   const followed = run !== undefined && run.endedAt === undefined;
   const compiling = followed || kept;
-  const { drafts, save } = useDrafts();
+  // An id is held by every draft the browser keeps, one that was
+  // discarded and can still be put back among them.
+  const { drafts, every, save } = useDrafts();
   const stored = useDraftKept(draft.id);
   // The id this draft had, where it was given the one it has on a page
   // the browser offers no lock: it stands under both until the reader
@@ -466,7 +579,7 @@ export function SourceEditor({
   const taken = isNew && planeAgents.occupied(draft.id);
   const refusal = idRefusal(id, {
     agent: (held) => (held === draft.id ? collides || taken : planeAgents.occupied(held)),
-    draft: (held) => held !== draft.id && draftHeld(drafts, held),
+    draft: (held) => held !== draft.id && draftHeld(every, held),
   });
   const idTrouble = refusal === undefined ? undefined : ID_TROUBLE[refusal];
 
@@ -481,11 +594,36 @@ export function SourceEditor({
     [waiting, lost],
   );
   const standings = useFileStandings(text, draft.id, atHand, isNew ? undefined : deployed.digest);
+  // TWO LINES OF THE ONE SOURCE MAY NAME ONE PLACE, its own and its
+  // tests', and a deploy carries one file there; one may name the place
+  // of the source itself, or a file under the folder of another.
+  // Whether what they name agrees is told by the bytes, so it is asked
+  // of the one reading of a draft's files, the Map's own, and only
+  // where the lines may claim one place between them.
+  const twice = namesAPlaceTwice(standings, draft.id);
+  const judged = useQuery({
+    ...draftFilesQuery({ id: draft.id, text, files: atHand }, isNew ? undefined : deployed.digest),
+    enabled: twice,
+  });
+  const placesWait = !twice
+    ? undefined
+    : judged.data !== undefined
+      ? judged.data.wait
+      : judged.isError
+        ? 'The files this source names could not be read: Deploy waits.'
+        : 'The files this source names are being read: Deploy waits.';
   const filesWait =
     lost.size > 0
       ? `${lost.size === 1 ? 'A file' : `${String(lost.size)} files`} chosen for this draft ${lost.size === 1 ? 'is' : 'are'} no longer kept by this browser: choose ${lost.size === 1 ? 'it' : 'them'} again. Deploy waits.`
-      : filesTrouble(standings);
+      : (filesTrouble(standings) ?? placesWait);
   const [opened, setOpened] = useState<{ scope: Scope; entry: string } | undefined>(undefined);
+  // The one line a page of a file holds, as it stands.
+  const fileLine =
+    fileOnly === undefined
+      ? undefined
+      : standings.find(
+          (one) => one.named.scope === fileOnly.scope && one.named.entry === fileOnly.entry,
+        );
   const openLine =
     opened === undefined
       ? undefined
@@ -527,22 +665,7 @@ export function SourceEditor({
     label: 'Uses' | 'Implements',
     lines: { written: string; files: Chosen[] }[],
   ): Promise<void> => {
-    const fresh: WaitingFile[] = [];
-    for (const line of lines) {
-      for (const one of line.files) {
-        const key = drawFileKey();
-        await keepBytes(key, one.file);
-        fresh.push({
-          key,
-          scope,
-          written: line.written,
-          rel: one.rel,
-          name: one.file.name,
-          size: one.file.size,
-          type: one.file.type,
-        });
-      }
-    }
+    const fresh = await keepLines(scope, lines);
     // The source and its files as the browser holds them now: the bytes
     // took a moment to keep, and what was written meanwhile stays.
     const now = currentDraft(draft.id);
@@ -567,44 +690,17 @@ export function SourceEditor({
     onChange(next, [...stood.filter((file) => !gone.includes(file)), ...fresh]);
     void dropBytes(gone.map((file) => file.key));
   };
-  /** Why some chosen files cannot be taken, in words; none where they can. */
-  const refusalOf = (names: string[], files: Chosen[]): string | undefined => {
-    const named = names.map(nameTrouble).find((words) => words !== undefined);
-    if (named !== undefined) return named;
-    const heavy = files.find((one) => one.file.size > MAX_FILE_BYTES);
-    return heavy === undefined
-      ? undefined
-      : `${heavy.file.name} weighs ${weightWord(heavy.file.size)}: a deploy takes a file of ${weightWord(MAX_FILE_BYTES)} at most.`;
-  };
   /** Files chosen for a label: each a line of its own, in the agent's own
    * folder under its name; a folder chosen whole is one line. */
   const addPicked = (scope: Scope, label: 'Uses' | 'Implements', picked: Picked): void => {
     const at = `${scope}:${label}`;
-    const whole = picked.folder !== undefined && label === 'Uses' ? picked.folder : undefined;
-    const files = label === 'Implements' ? picked.files.slice(0, 1) : picked.files;
-    if (files.length === 0) {
-      setSaid({ at, words: 'The folder holds no file.' });
-      return;
-    }
-    const refused = refusalOf(
-      whole === undefined ? files.map((one) => one.file.name) : [whole],
-      files,
-    );
-    if (refused !== undefined) {
-      setSaid({ at, words: refused });
+    const made = linesOfPicked(draft.id, label, picked, weightWord);
+    if ('refused' in made) {
+      setSaid({ at, words: made.refused });
       return;
     }
     setSaid(undefined);
-    void takeLines(
-      scope,
-      label,
-      whole === undefined
-        ? files.map((one) => ({
-            written: offeredPath(draft.id, one.file.name),
-            files: [{ rel: '', file: one.file }],
-          }))
-        : [{ written: offeredPath(draft.id, whole, true), files }],
-    );
+    void takeLines(scope, label, made.lines);
   };
   /** Other files for a line that stands: the line as it is written, its files as they were chosen. */
   const replaceLine = (line: FileStanding, picked: Picked): void => {
@@ -613,7 +709,8 @@ export function SourceEditor({
     const files = whole
       ? picked.files
       : picked.files.slice(0, 1).map((one) => ({ rel: '', file: one.file }));
-    const refused = files.length === 0 ? 'The folder holds no file.' : refusalOf([], files);
+    const refused =
+      files.length === 0 ? 'The folder holds no file.' : pickedRefusal([], files, weightWord);
     if (refused !== undefined) {
       setSaid({ at: `${scope}:${label}`, words: refused });
       return;
@@ -642,6 +739,14 @@ export function SourceEditor({
       return 'The source names this path already.';
     const mine = waiting.filter((file) => file.scope === scope && file.written === written);
     const lastOf = (path: string): string => path.replace(/\/+$/, '').split('/').at(-1) ?? '';
+    // Under another name the package's file is taken to wait under the
+    // new one, which takes knowing what the package carries.
+    if (
+      (line.standing === 'reading' || line.standing === 'unread') &&
+      lastOf(to) !== lastOf(written)
+    ) {
+      return 'What the package the agent runs carries is not read yet: the name stays until it is.';
+    }
     if (mine.length > 0 || line.standing !== 'carried' || lastOf(to) === lastOf(written)) {
       // A file that waits goes with its line, and one the package carries
       // is found again wherever a line names it by the same name.
@@ -772,6 +877,21 @@ export function SourceEditor({
   // would send it under an id the reader does not see: they wait until
   // the field shows the draft's own.
   const idApart = onRename !== undefined && id !== draft.id;
+  // A deploy of several drafts reads the same: it sends none whose
+  // field shows another id.
+  useEffect(() => {
+    setIdTyped(draft.id, idApart ? id : undefined);
+    return () => {
+      setIdTyped(draft.id, undefined);
+    };
+  }, [draft.id, id, idApart]);
+  // A source that says nothing of what its agent does has nothing to
+  // compile: a new draft begins as its title alone, and a plan and a
+  // deploy wait until it says something. The question is asked of the
+  // page's reading of Markdown, which comes with the editor: until it
+  // is here a plan and a deploy wait, and nothing is said of the source.
+  const { says, unread, readAgain } = useSaysWhatItDoes(text);
+  const silent = says === false;
   const blocked =
     compiling ||
     unchecked ||
@@ -779,7 +899,7 @@ export function SourceEditor({
     (isNew && idTrouble !== undefined) ||
     behind ||
     filesWait !== undefined ||
-    text.trim() === '';
+    says !== true;
   // The tests' part and the notice's open and close at their heads. Each
   // stands open where the source says something of it when the editor
   // opens, and closed where it says nothing, as most sources do: their
@@ -829,20 +949,25 @@ export function SourceEditor({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {/* The strip says where the source comes from, never whether it was
-          changed: a first change moves nothing in it, and the line under
-          the page says a draft is held. What is copied and saved from it
-          is the text as it stands here. */}
-      <SourceStrip
-        agentId={draft.id}
-        view={view}
-        onView={setView}
-        text={text}
-        actions={!isNew && installed === undefined && <DeployLine agentId={draft.id} />}
-      >
-        {installed !== undefined && <InstalledWords installed={installed} />}
-      </SourceStrip>
-      {view === 'raw' ? (
+      {/* The strip says where the source comes from and, where the
+          namespace has a repository, how the agent that runs stands
+          against it, never whether the text was changed here: a first
+          change moves nothing in it, and the line under the page says a
+          draft is held. What is copied and saved from it is the text as
+          it stands here. */}
+      {!simple && (
+        <SourceStrip
+          agentId={draft.id}
+          view={view}
+          onView={setView}
+          text={text}
+          actions={!isNew && installed === undefined && <DeployLine agentId={draft.id} />}
+        >
+          {installed !== undefined && <InstalledWords installed={installed} />}
+          {!isNew && <GitWords agentId={draft.id} after={installed !== undefined} />}
+        </SourceStrip>
+      )}
+      {view === 'raw' && !simple ? (
         <div className="flex min-h-0 flex-1 flex-col">
           {problems !== false && <div className="shrink-0 border-b px-5 py-2.5">{problems}</div>}
           <div className="min-h-0 flex-1">
@@ -858,12 +983,17 @@ export function SourceEditor({
           </div>
         </div>
       ) : (
-        <div className="min-h-0 flex-1 overflow-y-auto">
-          <div className="flex w-full flex-col gap-3 px-6 pt-5 pb-5">
+        <div className="measured min-h-0 flex-1 overflow-y-auto">
+          <div
+            className={cx(
+              'flex w-full flex-col gap-3',
+              simple ? 'px-4 pt-4 pb-4' : 'px-6 pt-5 pb-5',
+            )}
+          >
             {/* An id is a field while it can still be given: for the draft of a
                 new agent. An agent that exists is named in the screen's head
                 and in the file's name over this page, and its id is a path. */}
-            {onRename !== undefined && (
+            {onRename !== undefined && ownText && (
               <Row
                 name="Id"
                 // The line under the field says what keeps the id typed from
@@ -906,74 +1036,90 @@ export function SourceEditor({
                 />
               </Row>
             )}
-            <Row name="Type">
-              <TypeMenu
-                type={type}
-                onChoose={(chosen) => {
-                  onChange(setType(text, chosen));
-                }}
-              />
-            </Row>
-            <Row name="Uses">
-              <Entries
-                entries={labels.head.uses}
-                kinds={['agent', 'registry', 'mcp', 'openapi', 'npm', 'file']}
-                planeAgents={planeAgents}
-                self={draft.id}
-                label="Add what it works with"
-                files={filesOf('source', 'Uses')}
-                onChange={(entries) => {
-                  write('source', 'Uses', entries);
-                }}
-                onAdd={(entry) => {
-                  addEntry('source', 'Uses', entry);
-                }}
-              />
-              <Absent ids={absent(labels.head.uses)} drafts={draftIds} />
-            </Row>
-            <Row name="Implements">
-              <Entries
-                entries={labels.head.implements}
-                kinds={['agent', 'registry', 'openapi']}
-                planeAgents={planeAgents}
-                self={draft.id}
-                only={(_id, kind) => kind === 'interface'}
-                takes="an interface"
-                label="Add an interface or an OpenAPI document"
-                files={filesOf('source', 'Implements')}
-                onChange={(entries) => {
-                  write('source', 'Implements', entries);
-                }}
-                onAdd={(entry) => {
-                  addEntry('source', 'Implements', entry);
-                }}
-              />
-              <Absent ids={absent(labels.head.implements)} drafts={draftIds} />
-            </Row>
-            {problems}
-            <div className="mt-1">
-              <MarkdownBox
-                text={agentText}
-                label={`What ${draft.id} does`}
-                // A text that is being written from nothing is given room to be.
-                rows={isNew ? 8 : 4}
-                onChange={(written) => {
-                  onChange(setSectionText(text, 'source', written));
-                }}
-              />
-            </div>
-            {type === 'worker' ? (
-              <PartHead word="Tests">A worker that never ends carries no tests.</PartHead>
-            ) : (
-              <FoldHead
-                word="Tests"
-                open={testsOpen}
-                onToggle={() => {
-                  setTestsOpen(!testsOpen);
-                }}
-              />
+            {ownText && (
+              <Row name="Type">
+                <TypeMenu
+                  type={type}
+                  onChoose={(chosen) => {
+                    onChange(setType(text, chosen));
+                  }}
+                />
+              </Row>
             )}
-            {type !== 'worker' && testsOpen && (
+            {whole && (
+              <>
+                <Row name="Uses">
+                  <Entries
+                    entries={labels.head.uses}
+                    kinds={['agent', 'registry', 'mcp', 'openapi', 'npm', 'file']}
+                    planeAgents={planeAgents}
+                    self={draft.id}
+                    label="Add what it works with"
+                    refuses={circle}
+                    files={filesOf('source', 'Uses')}
+                    digest={isNew ? undefined : deployed.digest}
+                    onChange={(entries) => {
+                      write('source', 'Uses', entries);
+                    }}
+                    onAdd={(entry) => {
+                      addEntry('source', 'Uses', entry);
+                    }}
+                  />
+                  <Absent ids={absent(labels.head.uses)} drafts={draftIds} />
+                </Row>
+                <Row name="Implements">
+                  <Entries
+                    entries={labels.head.implements}
+                    kinds={['agent', 'registry', 'openapi']}
+                    planeAgents={planeAgents}
+                    self={draft.id}
+                    only={(_id, kind) => kind === 'interface'}
+                    takes="an interface"
+                    label="Add an interface or an OpenAPI document"
+                    refuses={circle}
+                    files={filesOf('source', 'Implements')}
+                    digest={isNew ? undefined : deployed.digest}
+                    onChange={(entries) => {
+                      write('source', 'Implements', entries);
+                    }}
+                    onAdd={(entry) => {
+                      addEntry('source', 'Implements', entry);
+                    }}
+                  />
+                  <Absent ids={absent(labels.head.implements)} drafts={draftIds} />
+                </Row>
+              </>
+            )}
+            {ownText && (
+              <>
+                {problems}
+                <div className="mt-1">
+                  <MarkdownBox
+                    text={agentText}
+                    label={`What ${draft.id} does`}
+                    write={writing}
+                    // A text that is being written from nothing is given room to be.
+                    rows={isNew ? 8 : 4}
+                    onChange={(written) => {
+                      onChange(setSectionText(text, 'source', written));
+                    }}
+                  />
+                </div>
+              </>
+            )}
+            {whole &&
+              (type === 'worker' ? (
+                <PartHead word="Tests">A worker that never ends carries no tests.</PartHead>
+              ) : (
+                <FoldHead
+                  word="Tests"
+                  open={testsOpen}
+                  onToggle={() => {
+                    setTestsOpen(!testsOpen);
+                  }}
+                />
+              ))}
+            {whole && type !== 'worker' && testsOpen && (
               <>
                 <Row name="Uses">
                   <Entries
@@ -982,7 +1128,9 @@ export function SourceEditor({
                     planeAgents={planeAgents}
                     self={draft.id}
                     label="Add a tool only the tests use"
+                    refuses={circle}
                     files={filesOf('tests', 'Uses')}
+                    digest={isNew ? undefined : deployed.digest}
                     onChange={(entries) => {
                       write('tests', 'Uses', entries);
                     }}
@@ -1001,6 +1149,7 @@ export function SourceEditor({
                     only={(agentId) => headUses.includes(agentId)}
                     takes="an agent this source uses"
                     label="Add an agent the tests replace"
+                    digest={isNew ? undefined : deployed.digest}
                     onChange={(entries) => {
                       write('tests', 'Mocks', entries);
                     }}
@@ -1009,24 +1158,50 @@ export function SourceEditor({
                     }}
                   />
                 </Row>
-                <MarkdownBox
-                  text={testsText}
-                  label={`What the tests of ${draft.id} cannot know`}
-                  rows={3}
-                  onChange={(written) => {
-                    onChange(setSectionText(text, 'tests', written));
-                  }}
-                />
               </>
             )}
-            <FoldHead
-              word="License"
-              open={noticeOpen}
-              onToggle={() => {
-                setNoticeOpen(!noticeOpen);
-              }}
-            />
-            {noticeOpen && (
+            {type !== 'worker' && ((whole && testsOpen) || testsOnly) && (
+              <MarkdownBox
+                text={testsText}
+                label={`What the tests of ${draft.id} cannot know`}
+                // Where the tests' text is the page's one part, it is given room to be written in.
+                rows={testsOnly ? 6 : 3}
+                onChange={(written) => {
+                  onChange(setSectionText(text, 'tests', written));
+                }}
+              />
+            )}
+            {fileOnly !== undefined && (
+              <div className="flex flex-col gap-2">
+                <p className="text-[13px] leading-snug text-ink-secondary">
+                  {fileLine === undefined
+                    ? 'The source names no file by this entry.'
+                    : standingWords(fileLine)}
+                </p>
+                {fileLine !== undefined && (
+                  <div>
+                    <Button
+                      small
+                      onClick={() => {
+                        setOpened(fileOnly);
+                      }}
+                    >
+                      {fileLine.standing === 'missing' ? 'Choose its file' : 'Open the file'}
+                    </Button>
+                  </div>
+                )}
+              </div>
+            )}
+            {whole && (
+              <FoldHead
+                word="License"
+                open={noticeOpen}
+                onToggle={() => {
+                  setNoticeOpen(!noticeOpen);
+                }}
+              />
+            )}
+            {noticeOpen && whole && (
               <>
                 <Row name="Copyright">
                   <Field
@@ -1096,13 +1271,9 @@ export function SourceEditor({
             a draft that takes another id is not removed from its old one. Look at that one on its
             own screen, and discard it there.
           </span>
-          <Link
-            to="/agents/$"
-            params={{ _splat: twin }}
-            className="shrink-0 underline underline-offset-2"
-          >
+          <PlaceLink agent={twin} className="shrink-0 underline underline-offset-2">
             Open {twin}
-          </Link>
+          </PlaceLink>
         </div>
       )}
       {held && !stored && (
@@ -1138,11 +1309,42 @@ export function SourceEditor({
           </span>
         </div>
       )}
+      {/* Where the changes were discarded: the line that puts them back
+          stands in the place of the draft's own, for as long as it is offered. */}
+      {!held && onPutBack !== undefined && (
+        <div
+          role="status"
+          className={cx(
+            'flex min-h-12 shrink-0 flex-wrap items-center gap-2 border-t bg-surface py-2',
+            simple ? 'px-4' : 'px-5',
+          )}
+        >
+          <span className="min-w-0 flex-1 text-xs leading-snug text-ink-muted">
+            The changes were discarded. They can be put back until this source is changed or left.
+          </span>
+          <Button small onClick={onPutBack}>
+            <Undo2 size={12} />
+            Put back
+          </Button>
+        </div>
+      )}
       {/* The line of a draft: it comes with the first change and leaves with the last. */}
       {held && (
-        <div className="flex min-h-12 shrink-0 flex-wrap items-center gap-2 border-t bg-surface px-5 py-2">
+        <div
+          className={cx(
+            'flex min-h-12 shrink-0 flex-wrap items-center gap-2 border-t bg-surface py-2',
+            simple ? 'px-4' : 'px-5',
+          )}
+        >
           <Tag>Draft</Tag>
-          <span className="min-w-0 flex-1 truncate text-xs text-ink-muted">
+          {/* The words say why Deploy waits. In a column they are read
+              whole, over the buttons, where the page's width cuts them. */}
+          <span
+            className={cx(
+              'min-w-0 flex-1 text-xs text-ink-muted',
+              simple ? 'leading-snug' : 'truncate',
+            )}
+          >
             {kept && !followed
               ? 'A compile of this agent is under way and is not followed in this window: Deploy waits for its end.'
               : unchecked
@@ -1153,87 +1355,98 @@ export function SourceEditor({
                     ? 'An agent stands under this id on the plane: Deploy waits.'
                     : filesWait !== undefined
                       ? filesWait
-                      : isNew
-                        ? 'Not deployed. Nothing of a draft is on the plane, and it is kept in this browser alone.'
-                        : collides
-                          ? 'Written as a new agent, not as this one.'
-                          : changed
-                            ? 'Changed since the deployed source. The agent goes on serving its deployed source.'
-                            : waiting.length > 0
-                              ? 'The same text as the deployed source, with files chosen here that go up with the deploy.'
-                              : 'The same text as the deployed source.'}
+                      : unread
+                        ? 'A part of the page did not load, so the source could not be read: Deploy waits.'
+                        : silent
+                          ? 'The source does not say yet what the agent does: Deploy waits.'
+                          : isNew
+                            ? 'Not deployed. Nothing of a draft is on the plane, and it is kept in this browser alone.'
+                            : collides
+                              ? 'Written as a new agent, not as this one.'
+                              : changed
+                                ? 'Changed since the deployed source. The agent goes on serving its deployed source.'
+                                : waiting.length > 0
+                                  ? 'The same text as the deployed source, with files chosen here that go up with the deploy.'
+                                  : 'The same text as the deployed source.'}
           </span>
-          <Button look="quiet" small onClick={onDiscard}>
-            {isNew || collides ? 'Discard the draft' : 'Discard changes'}
-          </Button>
-          {!isNew && (
-            <Button
-              small
-              disabled={!changed}
-              onClick={() => {
-                setDiffing(true);
-              }}
-            >
-              Diff
+          <div className={simple ? 'flex basis-full items-center justify-end gap-2' : 'contents'}>
+            {unread && (
+              <Button look="quiet" small onClick={readAgain}>
+                Try again
+              </Button>
+            )}
+            <Button look="quiet" small onClick={onDiscard}>
+              {isNew || collides ? 'Discard the draft' : 'Discard changes'}
             </Button>
-          )}
-          <div className="flex items-stretch">
-            <button
-              type="button"
-              disabled={blocked}
-              onClick={() => {
-                begin('deploy');
-              }}
-              className="flex h-7 items-center gap-1.5 rounded-l-md bg-accent px-3 text-xs font-semibold text-on-accent hover:brightness-105 disabled:opacity-50"
-            >
-              Deploy
-              <PlaneMark />
-            </button>
-            <DropdownMenu.Root>
-              <DropdownMenu.Trigger asChild>
-                <button
-                  type="button"
-                  disabled={blocked}
-                  aria-label="More ways to deploy"
-                  className="flex h-7 w-6 items-center justify-center rounded-r-md border-l border-on-accent/25 bg-accent text-on-accent hover:brightness-105 disabled:opacity-50"
-                >
-                  <ChevronDown size={13} />
-                </button>
-              </DropdownMenu.Trigger>
-              <DropdownMenu.Portal>
-                <DropdownMenu.Content
-                  align="end"
-                  side="top"
-                  sideOffset={6}
-                  className="sheet z-[60] w-80 p-1 text-[13px] text-ink"
-                >
-                  {DEPLOY_WAYS.map((way) => (
+            {!isNew && (
+              <Button
+                small
+                disabled={!changed}
+                onClick={() => {
+                  setDiffing(true);
+                }}
+              >
+                Diff
+              </Button>
+            )}
+            <div className="flex items-stretch">
+              <button
+                type="button"
+                disabled={blocked}
+                onClick={() => {
+                  begin('deploy');
+                }}
+                className="flex h-7 items-center gap-1.5 rounded-l-md bg-accent px-3 text-xs font-semibold text-on-accent hover:brightness-105 disabled:opacity-50"
+              >
+                Deploy
+                <PlaneMark />
+              </button>
+              <DropdownMenu.Root>
+                <DropdownMenu.Trigger asChild>
+                  <button
+                    type="button"
+                    disabled={blocked}
+                    aria-label="More ways to deploy"
+                    className="flex h-7 w-6 items-center justify-center rounded-r-md border-l border-on-accent/25 bg-accent text-on-accent hover:brightness-105 disabled:opacity-50"
+                  >
+                    <ChevronDown size={13} />
+                  </button>
+                </DropdownMenu.Trigger>
+                <DropdownMenu.Portal>
+                  <DropdownMenu.Content
+                    align="end"
+                    side="top"
+                    sideOffset={6}
+                    className="sheet z-[60] w-80 p-1 text-[13px] text-ink"
+                  >
+                    {DEPLOY_WAYS.map((way) => (
+                      <DropdownMenu.Item
+                        key={way.word}
+                        onSelect={() => {
+                          begin(way.kind, way.switches);
+                        }}
+                        className="flex cursor-pointer flex-col rounded-md px-2 py-1.5 outline-none data-[highlighted]:bg-hover"
+                      >
+                        <span>{way.word}</span>
+                        <span className="text-xs text-ink-muted">{way.hint}</span>
+                      </DropdownMenu.Item>
+                    ))}
+                    {/* Not a way to deploy: what a deploy would do, asked and not done. */}
+                    <DropdownMenu.Separator className="my-1 h-px bg-line" />
                     <DropdownMenu.Item
-                      key={way.word}
+                      title={DRY_RUN.more}
                       onSelect={() => {
-                        begin(way.kind, way.switches);
+                        begin('plan');
                       }}
                       className="flex cursor-pointer flex-col rounded-md px-2 py-1.5 outline-none data-[highlighted]:bg-hover"
                     >
-                      <span>{way.word}</span>
-                      <span className="text-xs text-ink-muted">{way.hint}</span>
+                      <span>{DRY_RUN.word}</span>
+                      <span className="text-xs text-ink-muted">{DRY_RUN.hint}</span>
                     </DropdownMenu.Item>
-                  ))}
-                  {/* Not a way to deploy: what a deploy would do, asked and not done. */}
-                  <DropdownMenu.Separator className="my-1 h-px bg-line" />
-                  <DropdownMenu.Item
-                    title={DRY_RUN.more}
-                    onSelect={() => {
-                      begin('plan');
-                    }}
-                    className="flex cursor-pointer flex-col rounded-md px-2 py-1.5 outline-none data-[highlighted]:bg-hover"
-                  >
-                    <span>{DRY_RUN.word}</span>
-                    <span className="text-xs text-ink-muted">{DRY_RUN.hint}</span>
-                  </DropdownMenu.Item>
-                </DropdownMenu.Content>
-              </DropdownMenu.Portal>
-            </DropdownMenu.Root>
+                  </DropdownMenu.Content>
+                </DropdownMenu.Portal>
+              </DropdownMenu.Root>
+            </div>
           </div>
         </div>
       )}

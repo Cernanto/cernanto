@@ -1,0 +1,233 @@
+/* Copyright (c) 2026 Cernanto. All rights reserved. */
+/* SPDX-License-Identifier: BUSL-1.1 */
+
+/* The Map: the canvas package's stylesheet, in a layer of its own under
+   the utilities, and the few rules the Map adds. */
+@import '@xyflow/react/dist/style.css' layer(xyflow);
+
+.react-flow {
+  --xy-background-color: var(--ground);
+  --xy-background-pattern-color: var(--border-strong);
+  --xy-edge-stroke: var(--border-strong);
+  --xy-controls-button-background-color: var(--surface);
+  --xy-controls-button-background-color-hover: var(--ui-hover);
+  --xy-controls-button-color: var(--ink-secondary);
+  --xy-controls-button-color-hover: var(--ink);
+  --xy-controls-button-border-color: var(--border);
+  --xy-minimap-background-color: var(--surface);
+  --xy-minimap-node-background-color: var(--border-strong);
+  --xy-minimap-mask-background-color: color-mix(in srgb, var(--ground) 70%, transparent);
+  --xy-attribution-background-color: transparent;
+  font-family: var(--font-body);
+}
+
+.react-flow__controls {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  box-shadow: none;
+}
+
+.react-flow__minimap {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.react-flow__attribution {
+  color: var(--ink-muted);
+  font-size: 10px;
+}
+
+.react-flow__attribution a {
+  color: var(--ink-muted);
+}
+
+/* A block is chosen by a press and never moved. */
+.react-flow__node {
+  cursor: pointer;
+}
+
+/* The picture's own ring of the focus: a block reached by Tab. */
+.react-flow__node:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+  border-radius: 8px;
+}
+
+/* Where a line meets a block: a point nobody sees. */
+.react-flow .map-point {
+  width: 1px;
+  height: 1px;
+  min-width: 0;
+  min-height: 0;
+  border: 0;
+  background: transparent;
+  pointer-events: none;
+}
+
+/* A line that carries a call that is followed as it happens: dots that
+   run towards the agent called, as a network map draws traffic. One
+   step of a stream is one period of its dots, so it never jumps. */
+.map-flow {
+  animation: map-flow 1000ms linear infinite;
+}
+
+@keyframes map-flow {
+  to {
+    stroke-dashoffset: calc(var(--period, 12px) * -1);
+  }
+}
+
+/* A block whose agent holds a call that is followed as it happens. */
+.map-at-work {
+  animation: map-breath 1800ms var(--ease) infinite alternate;
+}
+
+@keyframes map-breath {
+  from {
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 16%, transparent);
+  }
+  to {
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 30%, transparent);
+  }
+}
+
+/* The blocks go to their new places in one short movement. */
+.map-settling .react-flow__node {
+  transition: transform 220ms var(--ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .map-flow,
+  .map-at-work {
+    animation: none;
+  }
+
+  .map-settling .react-flow__node {
+    transition: none;
+  }
+}
+
+/* The +, on the lower edge of a block and of an agent's tests: there
+   under the pointer and on what is chosen. Pressed it opens the field
+   that adds; pulled, a line follows the pointer. */
+.react-flow .map-plus {
+  width: 20px;
+  height: 20px;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--ink);
+  border-radius: 9999px;
+  background: var(--surface);
+  color: var(--ink);
+  opacity: 0;
+  cursor: crosshair;
+  transition: opacity 120ms var(--ease);
+  z-index: 3;
+}
+
+/* An interface's own: pulled onto an agent, that agent implements it. */
+.react-flow .map-plus.map-plus-face {
+  border-radius: 3px;
+  transform: translate(-50%, 50%) rotate(45deg);
+}
+
+.react-flow .map-plus.map-plus-face > * {
+  transform: rotate(-45deg);
+}
+
+.react-flow .map-block:hover .map-plus,
+.react-flow .map-tests:hover .map-plus,
+.react-flow .map-plus.map-plus-shown {
+  opacity: 1;
+}
+
+/* The mark that adds tests to an agent whose source has none: there
+   under the pointer and on what is chosen, as the + is. */
+.react-flow .map-add-tests {
+  opacity: 0;
+  transition: opacity 120ms var(--ease);
+  z-index: 3;
+}
+
+.react-flow .map-block:hover .map-add-tests,
+.react-flow .map-add-tests.map-add-tests-shown,
+.react-flow .map-add-tests:focus-visible {
+  opacity: 1;
+}
+
+/* The + of an agent's tests hangs under their lower edge: their block
+   is small, and its own words stand on that edge. */
+.react-flow .map-plus.map-plus-under {
+  transform: translate(-50%, calc(100% + 2px));
+}
+
+/* What is laid over the picture, the chosen agent's tests and small
+   things in the compact form, stands on a plate of the ground's own
+   colour, a little wider than itself, so what lies behind it is not
+   read through it. */
+.react-flow .map-over::before {
+  content: '';
+  position: absolute;
+  inset: -5px -1px;
+  z-index: -1;
+  border-radius: 8px;
+  background: var(--ground);
+}
+
+/* Where a pulled line may be let go: the whole of a block. */
+.react-flow .map-drop {
+  top: 0;
+  left: 0;
+  right: auto;
+  bottom: auto;
+  transform: none;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  opacity: 0;
+}
+
+/* While a line is pulled, no other block offers its own. */
+.react-flow .map-block .map-plus.map-plus-away,
+.react-flow .map-tests .map-plus.map-plus-away {
+  opacity: 0;
+}
+
+/* Where a line leaves its block: a small ring on the lower edge, one
+   for each line. A line from an interface to an agent that implements
+   it leaves from a small diamond. */
+.react-flow .map-out {
+  position: absolute;
+  bottom: -4px;
+  width: 6px;
+  height: 6px;
+  margin-left: -3px;
+  border: 1.2px solid var(--ink-muted);
+  border-radius: 9999px;
+  background: var(--surface);
+  pointer-events: none;
+}
+
+.react-flow .map-out.map-out-face {
+  border-radius: 0;
+  background: var(--ground);
+  transform: rotate(45deg);
+}
+
+/* The + stands over the points in the middle of the edge; they are not
+   drawn while it shows. */
+.react-flow .map-block:not(.map-plus-off):hover .map-out-mid,
+.react-flow .map-block.map-plus-on .map-out-mid,
+.react-flow .map-tests:not(.map-plus-off):hover .map-out-mid,
+.react-flow .map-tests.map-plus-on .map-out-mid {
+  opacity: 0 !important;
+}

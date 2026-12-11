@@ -74,6 +74,29 @@ export function isPlatformAgent(agentId: string): boolean {
   return agentId.startsWith(PLATFORM_PREFIX);
 }
 
+/** THE INTERFACES A PLANE BINDS BY ITSELF. The implementor of each
+ * follows from the store the plane runs on and from nobody's choice,
+ * so a default set for one of them binds nothing: a client offers no
+ * choice of a default there, and says who decides. Every other
+ * interface is bound by its default, the setting a person makes. The
+ * rule is the runtime's own; this is the copy a client reads, held to
+ * the runtime's table by a check of the tree. */
+export const PLANE_BOUND_INTERFACES: readonly string[] = [
+  'cernanto/documents',
+  'cernanto/objects',
+  'cernanto/trace/reader',
+];
+
+/** Whether the plane itself binds an interface's implementor, so that
+ * no default chooses one.
+ * @param interfaceId - An interface's id.
+ * @returns True for an interface of the plane's own store.
+ * @example boundByThePlane('cernanto/documents'); // true
+ */
+export function boundByThePlane(interfaceId: string): boolean {
+  return PLANE_BOUND_INTERFACES.includes(interfaceId);
+}
+
 /** The namespace an id a person wrote stands in: the platform's for a
  * platform agent's id, whatever namespace the person works in, and
  * that namespace for any other.

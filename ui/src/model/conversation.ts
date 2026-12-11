@@ -166,6 +166,30 @@ export function withItsEnd(told: CallSummary, read: CallState | undefined): Call
   return ended;
 }
 
+/**
+ * HOW A CALL STANDS, WHILE ITS STREAM TELLS IT AND AFTER. While the
+ * stream tells it: as the stream said when it opened, with the end its
+ * own last record brought, so a call that ended under the reader's eyes
+ * is said to have ended and its cancel leaves with its run. Once the
+ * stream closed, the plane's own word of the call stands over what the
+ * stream opened with. Whoever shows one call goes by this, so the same
+ * call is never said to run on one screen and to have ended on another.
+ *
+ * @param parts - Whether the call's stream closed; the plane's own word of the call, as it was last read; what the stream said when it opened; the call as a list holds it, where one does; and the call as the stream's records leave it.
+ * @returns The call as it stands, or nothing where nobody told of it.
+ */
+export function callAsItStands(parts: {
+  closed: boolean;
+  read: CallSummary | undefined;
+  opened: CallSummary | undefined;
+  listed?: CallSummary | undefined;
+  end: CallState | undefined;
+}): CallSummary | undefined {
+  const told =
+    (parts.closed ? parts.read : undefined) ?? parts.opened ?? parts.read ?? parts.listed;
+  return told === undefined ? undefined : withItsEnd(told, parts.end);
+}
+
 /** What the request that made a call has heard of it: nothing final
  * yet, its answer, its failure, the plane's refusal of it before any
  * copy took it, or nothing more to come, the connection lost. */
