@@ -1,9 +1,9 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
-import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
+import { PlaceLink } from '../../../app/place.js';
 import { plane, unwrap, wordsOf } from '../../../api/plane.js';
 import { useAskAgain } from '../../../api/queries.js';
 import { AgentName, cx, ErrorLine, Tip } from '../../../components/ui.js';
@@ -86,13 +86,12 @@ export function TracesPart({ agent }: { agent: PlaneAgent }): ReactNode {
             <ul className="mt-1 flex flex-col">
               {said.agents.map((id) => (
                 <li key={id}>
-                  <Link
-                    to="/agents/$"
-                    params={{ _splat: id }}
+                  <PlaceLink
+                    agent={id}
                     className="flex h-8 items-center rounded-md px-1 hover:bg-hover"
                   >
                     <AgentName agentId={id} className="text-left" />
-                  </Link>
+                  </PlaceLink>
                 </li>
               ))}
             </ul>
@@ -111,15 +110,14 @@ export function TracesOffLine({ agentId }: { agentId: string }): ReactNode {
   return (
     <>
       Its traces are off, so nothing of its calls is stored.{' '}
-      <Link
-        to="/agents/$"
-        params={{ _splat: agentId }}
-        search={{ tab: 'settings' }}
-        hash="traces"
+      <PlaceLink
+        agent={agentId}
+        open={{ tab: 'settings' }}
+        mark="traces"
         className="text-accent-text underline underline-offset-2"
       >
         Turn them on in Settings
-      </Link>
+      </PlaceLink>
       .
     </>
   );

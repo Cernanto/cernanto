@@ -30,12 +30,15 @@ export function MarkdownBox({
   onChange,
   label,
   rows = 4,
+  write,
 }: {
   text: string;
   onChange?: ((text: string) => void) | undefined;
   /** The text's name, for a reader who does not see the head over it. */
   label: string;
   rows?: number;
+  /** Asks for the keyboard, with the caret after the text: a count that moves at each asking. */
+  write?: number | undefined;
 }): ReactNode {
   // The bar of marks is the writing surface's own, drawn in the box's head.
   const [bar, setBar] = useState<HTMLDivElement | null>(null);
@@ -54,7 +57,7 @@ export function MarkdownBox({
         className="flex min-h-10 items-center border-b px-1.5 py-1 opacity-40 transition-opacity duration-150 group-focus-within:opacity-100 group-hover:opacity-100 has-[[data-state=open]]:opacity-100"
       />
       <Suspense fallback={<Quiet>Opening…</Quiet>}>
-        <Editor text={text} onChange={onChange} label={label} rows={rows} bar={bar} />
+        <Editor text={text} onChange={onChange} label={label} rows={rows} bar={bar} write={write} />
       </Suspense>
     </div>
   );

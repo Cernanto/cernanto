@@ -1,11 +1,11 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
-import { getRouteApi, useNavigate } from '@tanstack/react-router';
 import { Terminal } from 'lucide-react';
 import { useMemo } from 'react';
 import type { ReactNode } from 'react';
 
-import { patched, TESTS_FOLDER } from '../../../app/search.js';
+import { usePlace } from '../../../app/place.js';
+import { TESTS_FOLDER } from '../../../app/search.js';
 import type { AgentSearch, Patch } from '../../../app/search.js';
 import { wordsOf } from '../../../api/plane.js';
 import { usePackageFile } from '../../../api/queries.js';
@@ -31,8 +31,6 @@ import { copyText } from '../../../state/save.js';
 import { FileBar } from './file-bar.js';
 import { VersionChoice, VersionGone } from './version.js';
 
-const route = getRouteApi('/agents/$');
-
 /** The folder of a package's code. */
 const CODE_FOLDER = 'code/';
 
@@ -54,8 +52,8 @@ function shortName(name: string): string {
  * the source: a source is the code a person writes in this language,
  * and this is what was compiled from it. */
 export function CodeTab({ agent }: { agent: PlaneAgent }): ReactNode {
-  const search = route.useSearch();
-  const navigate = useNavigate();
+  const place = usePlace();
+  const search = place.search;
   const [clock] = useClock();
   const versions = useVersions(agent.id);
   const gone = useVersionGone(agent.id, search.version);
@@ -78,7 +76,7 @@ export function CodeTab({ agent }: { agent: PlaneAgent }): ReactNode {
       : versions.find((entry) => entry.version === search.version);
 
   const go = (next: Patch<AgentSearch>): void => {
-    void navigate({ to: '.', search: (previous) => patched(previous, next), replace: true });
+    place.patch(next, { replace: true });
   };
   const open = (name: string): void => {
     go({ file: name === files[0] ? undefined : name, line: undefined });

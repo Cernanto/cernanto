@@ -73,11 +73,23 @@ export function AskCard({ ask }: { ask: AgentAsk }): ReactNode {
     setBusy(true);
     setTrouble(undefined);
     void gateway
-      .authLogin({ client: plane, path: { id: ask.id }, body: { fields: values } })
+      // An ask is of the namespace of the agent its account is for, which
+      // may be another than the page's: a repository's login is asked for
+      // by its provider, in the platform's namespace.
+      .authLogin({
+        client: plane,
+        path: { id: ask.id },
+        body: { fields: values },
+        query: { namespace: ask.namespace },
+      })
       .then((result) => {
         unwrap(result, 'the login');
         setValues({});
         void client.invalidateQueries({ queryKey: keys.auth });
+        // A repository's login is listed by the Git screens, which read
+        // the asks again here: the answered one goes, and the one that
+        // takes its place where the login was refused comes.
+        void client.invalidateQueries({ queryKey: keys.gitAsks });
       })
       .catch((error: unknown) => {
         setTrouble(wordsOf(error));

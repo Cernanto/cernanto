@@ -142,10 +142,42 @@ the slices of the commit the manifest names in order, each slice's
 object the bytes of its run,
 stopping once the entry sought is in hand, as a ustar archive of
 512-byte blocks whose pax extended headers name the entry that
-follows them and whose directories and links are walked past. Refuse
+follows them and whose directories and links are walked past. A SLICE
+IS FETCHED ONLY WHERE IT IS NEEDED: for a header on the way to the
+entry, a pax header's own content among them, and for the bytes that
+are asked for. An entry that is walked past is passed by its length
+with nothing of it read, and a slice that lies whole inside what is
+passed is not fetched: the length of a slice is asked of the objects
+without its bytes. Refuse
 a `name` that is not a
 plain relative path (a leading slash, a `..` segment) in plain words
 naming the field.
+
+`packageEntryBytes {digest, name, next}` answers `{data, bytes, next}`:
+the same file as its own bytes, for a file that is no text (a
+picture, a PDF), found and refused as `packageEntry` finds and
+refuses it, ONE RUN AT A TIME. `bytes` is the file's whole length,
+`data` the base64 text of one run of its bytes, and `next` where the
+run after it begins, null once the file is whole. Asked with no
+`next`, the file is looked for and its first run is answered: its
+bytes from the first to the end of the file or of the slice they lie
+in, whichever comes first. Asked with a `next` that an earlier answer
+for the same package and file gave, nothing is looked for again and
+no slice's length is asked: the run that begins there is read from
+the one slice it lies in and answered, to the end of the file or of
+that slice. So a file is read with one walk of the headers and one
+slice fetched for each run, however long it is. A file of no bytes
+answers an empty `data` and a null `next`. `next` IS THIS FUNCTION'S
+OWN TEXT, `<number>:<slice>:<offset>:<left>:<bytes>`: the number of
+the commit the run was read from, as `packageCommitNumber` answers
+it, the index of the slice the next run lies in, where it begins in
+that slice, how many bytes of the file are left from there, and the
+file's length. A `next` that is no text, a text of any other shape,
+and one whose commit number is not the number of the commit that
+stands (the package was committed again since) are each refused in
+plain words naming the field `next`. It answers `{data: null, bytes:
+0, next: null}` when the package does not exist or carries no such
+entry.
 
 ## A package's end
 
@@ -234,7 +266,19 @@ as gone with its manifest, its slices and its index entry; committed
 again under the same digest, its slices put again, it is read back
 whole at a number one past the first commit's, a `removeCommit`
 naming the first commit's number answers `absent` and leaves it
-whole, and one naming its own number removes it. The tests call as
+whole, and one naming its own number removes it. A FILE ACROSS SLICES:
+of a package the tests commit in slices of their own cutting, a file
+whose bytes are no utf8 (every value from 0 to 255, over and over) and
+that lies across three slices is read back byte for byte by
+`packageEntryBytes`, asked with no `next` and then with each `next`
+it answered until one is null, each run ending where its slice ends
+and the runs joined equal to the file; a file that ends exactly where
+a slice ends answers a null `next` with its last run; a file of no
+bytes answers an empty `data` and a null `next`; and `packageEntry`
+reads a text that lies in the last slice, behind that file. A `next`
+that is a number, one that is the text `x`, and a well-formed one
+whose commit number is not the standing commit's are each refused in
+words that name `next`. The tests call as
 the tester of this agent (`cernanto/packages-tester-…`, the pair a
 compile makes to prove it): the package functions are served to them,
 exercised where the live packages agent stays whole (an absent digest's

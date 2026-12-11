@@ -5,6 +5,7 @@ import { Search } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
+import { usePlace } from './place.js';
 import { useAgents, useLs } from '../api/queries.js';
 import { TypeWord } from '../components/agent-type.js';
 import { Avatar, AgentName, cx } from '../components/ui.js';
@@ -49,6 +50,9 @@ export function SearchField({
   onOpenChange: (open: boolean) => void;
 }): ReactNode {
   const navigate = useNavigate();
+  // An agent that is chosen here is opened where the reader is: its
+  // page on the agents' screen, its block on the Map.
+  const place = usePlace();
   const ls = useLs();
   const agents = useAgents();
   const [clock, setClock] = useClock();
@@ -122,7 +126,8 @@ export function SearchField({
         ),
         run: () => {
           close();
-          void navigate({ to: '/agents/$', params: { _splat: line.agentId } });
+          // On the Map the window is fitted to the agent and what it touches.
+          place.open(line.agentId, undefined, place.host === 'map' ? { mark: 'fit' } : undefined);
         },
       });
     }
@@ -144,11 +149,8 @@ export function SearchField({
           ),
           run: () => {
             close();
-            void navigate({
-              to: '/agents/$',
-              params: { _splat: entry.agentId },
-              hash: `send:${fn}`,
-            });
+            // The function is handed to the send box, on the agent's own page.
+            place.page(entry.agentId, {}, { mark: `send:${fn}` });
           },
         });
       }
@@ -180,7 +182,7 @@ export function SearchField({
     );
     action('Settings', () => void navigate({ to: '/settings' }));
     return out;
-  }, [ls.data, agents.data, look, clock, navigate, onOpenChange, setClock, turnLook]);
+  }, [ls.data, agents.data, look, clock, navigate, place, onOpenChange, setClock, turnLook]);
 
   const shown = useMemo(() => {
     const words = text.toLowerCase().split(/\s+/).filter(Boolean);

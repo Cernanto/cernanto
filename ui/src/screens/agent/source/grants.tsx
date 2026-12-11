@@ -1,9 +1,8 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
 import { useQuery } from '@tanstack/react-query';
-import { Link } from '@tanstack/react-router';
 import { X } from 'lucide-react';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import {
@@ -12,19 +11,23 @@ import {
   parsePackageRef,
   searchAgents,
 } from '@cernanto/package-format/browser';
-import type { SearchedAgent } from '@cernanto/package-format/browser';
+import type { DirectoryDocument, SearchedAgent } from '@cernanto/package-format/browser';
 
+import { PlaceLink } from '../../../app/place.js';
 import { useMcpSearch } from '../../../api/mcp-registry.js';
 import { useOpenApiDirectory } from '../../../api/openapi-directory.js';
 import { readRegistryPackage, useRegistry } from '../../../api/registry.js';
 import { TypeWord } from '../../../components/agent-type.js';
 import { KindMark, partyKind, PartyPicture } from '../../../components/party.js';
+import { ThingPicture } from '../../../components/thing-picture.js';
+import { asksPicture } from '../../../model/icon.js';
 import type { PartyKind } from '../../../components/party.js';
 import { cx } from '../../../components/ui.js';
 import type { PlaneAgents } from '../../../model/plane-agents.js';
 import { composing } from '../../../model/keys.js';
 import { grantRefusal, listed, newestOf, typedGrantRefusal } from '../../../model/registry.js';
 import type { EntryLead } from '../../../model/source.js';
+import { useRested } from '../../../state/rested.js';
 import { ChooseFiles } from './files.js';
 import type { Picked } from './files.js';
 
@@ -44,6 +47,12 @@ const KIND_WORDS: Record<GrantKind, string> = {
 
 /** How many of the registry's packages the dropdown lays at once. */
 const REGISTRY_SHOWN = 40;
+
+/** How long the typing rests before npm and the directory of documents are searched, in milliseconds. */
+const REST = 200;
+
+/** No document found: one list, so a field that finds none is not drawn again for it. */
+const NONE_FOUND: DirectoryDocument[] = [];
 
 /** How many servers or documents a search lays in the dropdown at once. */
 const FOUND_SHOWN = 40;
@@ -96,6 +105,8 @@ export function Chip({
   lead,
   onOpen,
   trouble,
+  fresh = false,
+  digest,
 }: {
   entry: string;
   onRemove?: () => void;
@@ -104,6 +115,11 @@ export function Chip({
   onOpen?: (() => void) | undefined;
   /** What is wrong with the entry, in words: it is marked, and says so under the pointer. */
   trouble?: string | undefined;
+  /** The entry is one a draft added to the source its agent runs: it is framed in the accent. */
+  fresh?: boolean;
+  /** The package the agent runs, where it runs one: the picture of a
+   * thing it names is asked with it. */
+  digest?: string | undefined;
 }): ReactNode {
   const kind = entryKind(entry);
   const shown = (
@@ -111,7 +127,12 @@ export function Chip({
       {kind === 'agent' ? (
         <PartyPicture id={entry} size={20} />
       ) : (
-        <KindMark kind={kind} size={20} />
+        <>
+          <KindMark kind={kind} size={20} />
+          {/* The thing's own picture beside the mark of its kind, where the
+              plane found one: the same picture the Map shows of it. */}
+          {asksPicture(kind) && <ThingPicture entry={entry} digest={digest} size={22} alone />}
+        </>
       )}
       <span className={cx('min-w-0 truncate', kind !== 'agent' && 'mono text-xs')}>
         {shortName(entry)}
@@ -124,13 +145,19 @@ export function Chip({
     <span
       className={cx(
         'inline-flex h-7 max-w-full items-center gap-1.5 rounded-full border bg-surface text-[13px] text-ink',
-        trouble === undefined ? 'border-line-strong' : 'border-bad',
+        trouble !== undefined ? 'border-bad' : fresh ? 'border-accent' : 'border-line-strong',
         // A circle sits against the chip's round end; a mark that is no circle keeps off it.
         kind === 'agent' ? 'pl-0.5' : 'pl-1.5',
         onRemove === undefined ? 'pr-2.5' : 'pr-1',
       )}
       // An entry that is marked still says which entry it is.
-      title={trouble === undefined ? entry : `${entry}: ${trouble}`}
+      title={
+        trouble !== undefined
+          ? `${entry}: ${trouble}`
+          : fresh
+            ? `${entry}: added by this draft`
+            : entry
+      }
     >
       {onOpen !== undefined ? (
         <button type="button" onClick={onOpen} className={linked}>
@@ -139,14 +166,9 @@ export function Chip({
       ) : lead === undefined ? (
         shown
       ) : 'agent' in lead ? (
-        <Link
-          to="/agents/$"
-          params={{ _splat: lead.agent }}
-          search={{ tab: 'source' }}
-          className={linked}
-        >
+        <PlaceLink agent={lead.agent} open={{ tab: 'source' }} className={linked}>
           {shown}
-        </Link>
+        </PlaceLink>
       ) : (
         <a href={lead.href} target="_blank" rel="noreferrer noopener" className={linked}>
           {shown}
@@ -179,16 +201,8 @@ function useNpmSearch(
   text: string,
   enabled: boolean,
 ): { packages: NpmPackage[]; searching: boolean } {
-  const [settled, setSettled] = useState(text);
-  useEffect(() => {
-    // The search runs 200 milliseconds after the last key.
-    const timer = window.setTimeout(() => {
-      setSettled(text);
-    }, 200);
-    return () => {
-      window.clearTimeout(timer);
-    };
-  }, [text]);
+  // The search runs once the typing has rested.
+  const settled = useRested(text, REST);
   const query = useQuery({
     queryKey: ['npm-search', settled],
     queryFn: async ({ signal }): Promise<NpmPackage[]> => {
@@ -251,6 +265,8 @@ export function GrantField({
   label,
   onFiles,
   takesDocument = false,
+  refuses,
+  autoFocus = false,
 }: {
   kinds: GrantKind[];
   /** What the label already holds. */
@@ -271,6 +287,12 @@ export function GrantField({
   onFiles?: ((picked: Picked) => void) | undefined;
   /** The label takes one document chosen on the computer, and no other file. */
   takesDocument?: boolean;
+  /** Why an agent is not granted here beside the label's own rules, in
+   * words: that it would close a circle among the sources, which the
+   * compile refuses. Nothing where it may be granted. */
+  refuses?: ((agentId: string) => string | undefined) | undefined;
+  /** Whether the field takes the keyboard as it appears. */
+  autoFocus?: boolean;
 }): ReactNode {
   const [text, setText] = useState('');
   const [open, setOpen] = useState(false);
@@ -293,6 +315,19 @@ export function GrantField({
   // A label that takes a document of the workspace searches no public one.
   const searchesDocuments = active === 'openapi' && !takesDocument;
   const directory = useOpenApiDirectory(open && searchesDocuments);
+  // THE DIRECTORY IS SEARCHED ONCE THE TYPING RESTS, as npm and the MCP
+  // Registry are, though its list is already here: a line stands for
+  // the text in the field alone, and no picture is asked for a result
+  // that a key later is gone.
+  const restedBare = useRested(bare, REST);
+  const seeksDocuments = searchesDocuments && bare.length >= 2;
+  const documents = useMemo(
+    () =>
+      seeksDocuments && restedBare === bare
+        ? foundDocuments(directory.data ?? NONE_FOUND, bare, FOUND_SHOWN)
+        : NONE_FOUND,
+    [seeksDocuments, restedBare, bare, directory.data],
+  );
 
   // An entry put in the field for a value takes the keyboard where the value goes.
   useLayoutEffect(() => {
@@ -306,7 +341,8 @@ export function GrantField({
     const held = new Set(entries);
     /** Why an entry typed whole is not granted here, as far as this plane knows what it is. */
     const typedRefusal = (entry: string): string | undefined =>
-      typedGrantRefusal(entry, self, (id) => planeAgents.byId.get(id)?.ls.type, only, takes);
+      typedGrantRefusal(entry, self, (id) => planeAgents.byId.get(id)?.ls.type, only, takes) ??
+      refuses?.(parsePackageRef(entry)?.name ?? entry);
     if (active === 'agent') {
       const offered = (id: string, type: string): boolean =>
         id !== self && type !== 'worker' && (only === undefined || only(id, type));
@@ -321,10 +357,12 @@ export function GrantField({
       )) {
         const planeAgent = planeAgents.byId.get(id);
         if (!offered(id, planeAgent?.ls.type ?? 'task')) continue;
+        const refused = refuses?.(id);
         out.push({
           key: `agent:${id}`,
           entry: id,
           heading: 'Of the platform',
+          ...(refused === undefined ? {} : { refused }),
           render: () => (
             <>
               <PartyPicture id={id} size={22} />
@@ -352,10 +390,12 @@ export function GrantField({
         }));
       for (const { agent } of found(onThePlane)) {
         const description = agent.entry?.description;
+        const refused = refuses?.(agent.id);
         out.push({
           key: `agent:${agent.id}`,
           entry: agent.id,
           heading: 'On this plane',
+          ...(refused === undefined ? {} : { refused }),
           render: () => (
             <>
               <PartyPicture id={agent.id} size={22} />
@@ -398,9 +438,9 @@ export function GrantField({
         // One the plane runs is held to the plane's own word of its
         // kind, and says so on its line where the label does not take it.
         const refused =
-          running === undefined
+          (running === undefined
             ? undefined
-            : grantRefusal(entry.name, running.ls.type, only, takes);
+            : grantRefusal(entry.name, running.ls.type, only, takes)) ?? refuses?.(entry.name);
         out.push({
           key: `registry:${entry.name}`,
           entry: entry.name,
@@ -465,7 +505,7 @@ export function GrantField({
           heading: 'On npm',
           render: () => (
             <>
-              <KindMark kind="npm" size={22} />
+              <ThingPicture entry={entry} size={22} />
               <span className="mono min-w-0 shrink truncate text-xs text-ink">{pack.name}</span>
               <span className="min-w-0 flex-1 truncate text-xs text-ink-muted">
                 {pack.description ?? ''}
@@ -501,7 +541,7 @@ export function GrantField({
           ...(offer.wants === undefined ? {} : { wants: offer.wants }),
           render: () => (
             <>
-              <KindMark kind="mcp" size={22} />
+              <ThingPicture entry={offer.entry} size={22} />
               <span className="mono max-w-[50%] min-w-0 shrink-0 truncate text-xs text-ink">
                 {offer.name}
               </span>
@@ -518,20 +558,24 @@ export function GrantField({
         });
       }
     }
-    if (searchesDocuments && bare.length >= 2) {
-      for (const found of foundDocuments(directory.data ?? [], bare, FOUND_SHOWN)) {
+    if (seeksDocuments) {
+      for (const document of documents) {
         out.push({
-          key: `found:${found.entry}`,
-          entry: found.entry,
+          key: `found:${document.entry}`,
+          entry: document.entry,
           heading: "In Jentic's directory",
           render: () => (
             <>
-              <KindMark kind="openapi" size={22} />
+              <ThingPicture entry={document.entry} size={22} />
               <span className="mono max-w-[50%] min-w-0 shrink-0 truncate text-xs text-ink">
-                {found.api === 'main' ? found.provider : `${found.provider}/${found.api}`}
+                {document.api === 'main'
+                  ? document.provider
+                  : `${document.provider}/${document.api}`}
               </span>
-              <span className="min-w-0 flex-1 truncate text-xs text-ink-muted">{found.title}</span>
-              {held.has(found.entry) && (
+              <span className="min-w-0 flex-1 truncate text-xs text-ink-muted">
+                {document.title}
+              </span>
+              {held.has(document.entry) && (
                 <span className="shrink-0 text-xs text-ink-muted">granted</span>
               )}
             </>
@@ -569,14 +613,15 @@ export function GrantField({
   }, [
     active,
     bare,
-    directory.data,
+    documents,
     entries,
     mcp.offers,
     npm.packages,
     only,
     planeAgents,
+    refuses,
     registry.data,
-    searchesDocuments,
+    seeksDocuments,
     self,
     takes,
   ]);
@@ -662,6 +707,7 @@ export function GrantField({
         value={text}
         aria-label={label}
         spellCheck={false}
+        autoFocus={autoFocus}
         onFocus={() => {
           setOpen(true);
         }}
@@ -757,6 +803,9 @@ export function GrantField({
           )}
           {searchesDocuments && directory.isLoading && (
             <div className="px-2 pt-2 text-xs text-ink-muted">Reading Jentic's directory…</div>
+          )}
+          {seeksDocuments && directory.data !== undefined && restedBare !== bare && (
+            <div className="px-2 pt-2 text-xs text-ink-muted">Searching Jentic's directory…</div>
           )}
           {refusal !== undefined && (
             <div role="alert" className="px-2 pt-2 text-xs text-bad">

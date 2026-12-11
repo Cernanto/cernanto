@@ -20,7 +20,7 @@ Yes. Every plane serves a web UI at its gateway's address: `cernanto dev` prints
 
 ## Is it an alternative to n8n, Zapier, Make or Power Automate?
 
-Yes, when you want to maintain the procedure as English in git and run it on your own machines. Cernanto compiles the English to code, tests it and provides durable execution. A visual tool may be the better fit when you prefer its editor, integration catalog or hosted service. [Comparing with n8n, Make, Zapier or Power Automate](COMPARISONS.md#comparing-with-n8n-make-zapier-or-power-automate) explains the tradeoffs.
+Yes, when you want to maintain the procedure as English and run it on your own machines. Cernanto compiles the English to code, tests it and provides durable execution. You work on it in a terminal, with git and your coding assistant, or in the plane's [web UI](UI.md), which writes and deploys a source and draws every agent and what it uses on one screen. It is installed from a terminal, and it has no canvas of steps, no catalog of ready-made connections and no hosted service, so a visual tool may be the better fit when you want those. It can also stand beside the tool you have, called from one HTTP step. [Comparing with n8n, Make, Zapier or Power Automate](COMPARISONS.md#comparing-with-n8n-make-zapier-or-power-automate) explains the tradeoffs.
 
 ## Is there a connector for my service?
 
@@ -80,11 +80,19 @@ Decisions can use a compatible local endpoint, including a configured Ollama. Th
 
 Only where the agent or a dependency asks for a judgment. The procedure is compiled code; model results are recorded and reused during replay. An agent that asks for no judgment and calls no dependency that does makes no model calls.
 
+## Can an agent act on its own?
+
+No. A compiled agent does the steps its source says and no others. Each step is a line of code that was compiled and tested before the first call, and a model is asked typed questions and is handed no step to take. Where the source says a person decides, the code asks that person and waits: the invoice approval example posts an invoice that doesn't match its order only after its approver's answer. [The security model](inside/SECURITY-MODEL.md#recorded-an-invoice-the-desk-could-not-approve-by-itself) has that recording and the one of a message written to take an agent over.
+
+## What happens when a model isn't sure?
+
+The code is told. A judgment the case doesn't settle fails as inconclusive, an error the code handles, usually by handing the case to a person. Every decision but a rank also takes a `certainty`: on an engine that answers in probabilities, such as Jev, a yes must reach it, 0.7 unless set, a no must fall to one minus it, and anything between is inconclusive. [Judgments](write/JUDGMENTS.md#how-a-judgment-runs) has the details.
+
 ## Does my data leave my machine?
 
 During a compile, the source, the contracts and the files it names go to your coding assistant. At run time, a judgment's context goes to the judgment model, your agents talk to the services you named, and a webhook delivery crosses the relay on its way to you. Nothing else, on a laptop or on servers.
 
-The plane's web UI adds two reads that your browser makes itself, with nothing of the plane in either: the public list of the Cernanto registry's packages, and npm's search for a package name typed into a source's grants.
+The plane's web UI adds four reads that your browser makes itself, each of a public list and with nothing of the plane in it: the Cernanto registry's packages, npm's search and the MCP Registry's with the words typed into a source's `Uses` field, and a directory of public OpenAPI documents, read whole. The plane looks up one thing by itself: the picture that stands for an npm package, an MCP server or an OpenAPI document that a source names or a search finds, asked for by the name of the package or of its site. [What the browser asks outside the plane](UI.md#what-the-browser-asks-outside-the-plane) names who is asked.
 
 ## How is a plane secured, and who can reach it?
 
@@ -101,6 +109,14 @@ Observability comes with the runtime, with nothing to add to an agent's source: 
 ## What does an install download, and from where?
 
 Two packages from npm, the cli (`cernanto`) and the runtime (`@cernanto/runtime`), which are the programs written by hand. The platform's agents are packages of the Cernanto registry, like any agent's: the runtime carries the list of them for its version, each named by its digest, each package pulled is held to that list, and a machine pulls the ones that fit it. A server's install also takes the release's own Node from nodejs.org, held to its checksums. A closed network names a mirror of each host. [Install the release](RUNNING-A-PLANE.md#install-the-release) has the commands.
+
+## What does the local plane take on a laptop?
+
+The local plane is the whole self-hosted platform on one machine: the gateway, the controller, the compiler and the rest, about fifteen resident agents, each a Node process. On a fresh plane of release 0.9.2 we measured those processes at 2.7 to 3.2 GB of memory summed as resident memory, and 1.9 to 2.4 GB with the pages they share counted once. A task of your own parks when idle and takes nothing at rest, while a service and a job keep their copies up. `cernanto ls` shows what each agent's copies use ([What each column says](run/WATCHING-AND-DEBUGGING.md#what-each-column-says)).
+
+## What do I keep if I stop using Cernanto?
+
+The package: your source, the TypeScript the compile wrote, its tests and its typed contract, in one plain tar file committed beside the source ([The package](inside/THE-PACKAGE.md)). The TypeScript and the tests are yours to take, and the tests are standard `node:test` files. To run the code elsewhere, you replace what the plane gives it: each call to another agent goes through a module the plane writes for the package (`./agents/*.js`), and so does each OpenAPI or MCP operation, while the journal and the replay belong to the runtime ([A call is a function call](inside/A-CALL-IS-A-FUNCTION-CALL.md)).
 
 ## Does it run on more than one server?
 

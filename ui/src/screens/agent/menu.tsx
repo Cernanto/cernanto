@@ -5,9 +5,10 @@ import { Ellipsis } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
+import { usePlace } from '../../app/place.js';
 import { PLANE_ADDRESS, plane, PlaneError, unwrap, wordsOf } from '../../api/plane.js';
 import { useStanding } from '../../app/standing.js';
-import { readPackageFile, useAskAgain } from '../../api/queries.js';
+import { readPackageFile, useAskAgain, useGitStatus } from '../../api/queries.js';
 import {
   Button,
   ErrorLine,
@@ -26,10 +27,11 @@ import { deleteAsked } from '../../model/plane-agents.js';
 import type { DeleteAsked, PlaneAgents, PlaneAgent } from '../../model/plane-agents.js';
 import { packageOf, SOURCE, useVersions } from '../../model/package.js';
 import { isPlayground, planeWhere } from '../../model/plane.js';
+import { duplicateAgent } from '../../state/copies.js';
 import { startCompile, useCompiles, useKeptCompile } from '../../state/compiles.js';
 import type { CompileKind, CompileSwitches } from '../../state/compiles.js';
 import { usePlane } from '../../state/plane.js';
-import { useFavorites } from '../../state/prefs.js';
+import { setPref, useFavorites } from '../../state/prefs.js';
 import { copyText, saveFile } from '../../state/save.js';
 import { cliCommand } from '../../state/namespace.js';
 import { gatherUploads } from '../../state/uploads.js';
@@ -41,7 +43,7 @@ import { DEPLOY_WAYS } from './source/ways.js';
  * thing's name wherever the reader has not said the plane is their own
  * to play with. A module's page removes the module started by itself
  * through the same dialog, and the reader stays on the module's page. */
-function DeleteDialog({
+export function DeleteDialog({
   agent,
   open,
   onOpenChange,
@@ -55,6 +57,7 @@ function DeleteDialog({
   stay?: boolean;
 }): ReactNode {
   const navigate = useNavigate();
+  const place = usePlace();
   const askAgain = useAskAgain();
   const [standing] = usePlane();
   const careful = !isPlayground(standing);
@@ -108,8 +111,11 @@ function DeleteDialog({
         // says it is gone once the list was asked.
         if (!still()) return;
         close();
-        // To the agents that are left, side by side.
-        if (!stay) void navigate({ to: '/overview' });
+        // To the agents that are left, side by side; on the Map, to the
+        // picture with nothing chosen.
+        if (stay) return;
+        if (place.host === 'map') place.leave();
+        else void navigate({ to: '/overview' });
       })
       .catch((error: unknown) => {
         // An answer to a dialog the reader left writes nothing into one
@@ -203,12 +209,14 @@ export function AgentMenu({
   planeAgents,
 }: {
   agent: PlaneAgent;
-  planeAgents: Pick<PlaneAgents, 'agents'>;
+  planeAgents: Pick<PlaneAgents, 'agents' | 'occupied'>;
 }): ReactNode {
   const navigate = useNavigate();
+  const place = usePlace();
   const askAgain = useAskAgain();
   const versions = useVersions(agent.id);
   const [favorites, toggleFavorite] = useFavorites();
+  const git = useGitStatus();
   const [deleting, setDeleting] = useState(false);
   const [said, setSaid] = useState<{ ok: boolean; words: string } | undefined>(undefined);
   const digest = packageOf(agent, versions);
@@ -245,6 +253,12 @@ export function AgentMenu({
     act(async () => {
       if (digest === undefined) return undefined;
       const text = await readPackageFile(digest, SOURCE);
+      // One question for every Deploy: a source that says nothing is
+      // not sent to be compiled, whichever button asks. It is asked of
+      // the page's reading of Markdown, loaded when it is first needed.
+      const { saysWhatItDoes } = await import('../../model/markdown.js');
+      if (!saysWhatItDoes(text))
+        throw new Error('The source does not say what the agent does: there is nothing to deploy.');
       startCompile({
         agentId: agent.id,
         text,
@@ -254,7 +268,7 @@ export function AgentMenu({
         // The files the source names go up with it, read back from the package that carries them.
         uploads: () => gatherUploads({ agentId: agent.id, text, waiting: [], base: digest }),
       });
-      void navigate({ to: '/agents/$', params: { _splat: agent.id }, search: { tab: 'source' } });
+      place.open(agent.id, { tab: 'source' });
       return undefined;
     });
   };
@@ -340,6 +354,40 @@ export function AgentMenu({
         >
           Ask the coding assistant
         </MenuItem>
+        {/* Where the namespace has a repository: this agent's commits,
+            which the Git screen lists. */}
+        {git.data?.connected === true && (
+          <MenuItem
+            onSelect={() => {
+              setPref('git.history.agent', agent.id);
+              setPref('git.view', 'history');
+              void navigate({ to: '/git' });
+            }}
+          >
+            History
+          </MenuItem>
+        )}
+        {/* A new agent like this one: the same source, and the files it
+            names, under the first free id of its name. */}
+        {!alone && !agent.pair && (
+          <MenuItem
+            hint="A new draft with the same source and its files"
+            disabled={digest === undefined}
+            onSelect={() => {
+              act(async () => {
+                const id = await duplicateAgent({
+                  agentId: agent.id,
+                  digest,
+                  occupied: planeAgents.occupied,
+                });
+                place.open(id, { tab: 'source' });
+                return undefined;
+              });
+            }}
+          >
+            Duplicate
+          </MenuItem>
+        )}
         <MenuLine />
         <MenuItem
           hint={

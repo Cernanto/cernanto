@@ -1,15 +1,18 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
-import { useSyncExternalStore } from 'react';
+import { useCallback, useSyncExternalStore } from 'react';
 
 import { plane, unwrap, wordsOf } from '../api/plane.js';
-import { keys, queryClient } from '../api/queries.js';
+import { keys, queryClient, readPackageFile } from '../api/queries.js';
 import * as gateway from '../gateway/sdk.gen.js';
 import type {
   CompileRequest,
   CompileStepRecord,
   PlaneCompileResponse,
 } from '../gateway/types.gen.js';
+import { holdsWhatWasSent } from '../model/files.js';
+import type { PackageRecord } from '../model/files.js';
+import { MANIFEST, SOURCE } from '../model/package.js';
 import { settleDraft } from './drafts.js';
 import { getPref, onPrefs, prefKept, prefKeys, setPref, usePrefs } from './prefs.js';
 
@@ -53,6 +56,22 @@ export interface CompileRun {
   /** The keys of the files chosen in the browser that went up with it:
    * they wait no more once it ships. */
   sent?: string[];
+  /** What the agent's package is to carry of what went up: each file's
+   * name in the package to its hash. One of several agents is known to
+   * have shipped by it, where the deploy's own answer does not say so. */
+  carries?: Record<string, string>;
+  /** The folders of the agent's package that went up whole, each by its
+   * name in the package: the package is to carry nothing more in them. */
+  folders?: string[];
+  /** The package the agent ran when the compile was sent; none for a new agent. */
+  base?: string;
+  /** The agents one deploy compiles together, this one among them:
+   * several drafts sent as the one workspace they make. */
+  members?: string[];
+  /** Whether the agent shipped, once the compile ended. One of several
+   * may ship while a later one of the same deploy fails, so it is read
+   * from the plane, agent by agent, and never from the deploy's last word. */
+  landed?: boolean;
   startedAt: string;
   status: 'starting' | 'waiting' | 'running' | 'done' | 'failed';
   steps: CompileStepRecord[];
@@ -94,21 +113,92 @@ export interface KeptCompile {
   text: string;
   /** The keys of the files chosen in the browser that went up with it. */
   sent?: string[];
+  /** What the agent's package is to carry of what went up. */
+  carries?: Record<string, string>;
+  /** The folders of the agent's package that went up whole. */
+  folders?: string[];
+  /** The package the agent ran when the compile was sent. */
+  base?: string;
+  /** The other agents the same deploy compiles, each with what was
+   * sent of it: a window that takes the compile up follows every one. */
+  beside?: KeptMember[];
   startedAt: string;
+}
+
+/** One more agent of a deploy of several, as the browser keeps it. */
+export interface KeptMember {
+  agentId: string;
+  text: string;
+  sent?: string[];
+  carries?: Record<string, string>;
+  folders?: string[];
+  base?: string;
+}
+
+/** The texts a kept value lists; none for what lists none. */
+function keptTexts(held: unknown): string[] {
+  return Array.isArray(held)
+    ? (held as unknown[]).filter((one): one is string => typeof one === 'string')
+    : [];
+}
+
+/** What a kept value says a package is to carry; nothing for what says none. */
+function keptCarries(held: unknown): Record<string, string> | undefined {
+  if (typeof held !== 'object' || held === null) return undefined;
+  const carries: Record<string, string> = {};
+  for (const [name, hash] of Object.entries(held)) {
+    if (typeof hash === 'string') carries[name] = hash;
+  }
+  return Object.keys(carries).length === 0 ? undefined : carries;
+}
+
+/** The other agents a kept compile names; none for what names none. */
+function keptMembers(held: unknown): KeptMember[] {
+  if (!Array.isArray(held)) return [];
+  return (held as unknown[]).flatMap((entry): KeptMember[] => {
+    if (typeof entry !== 'object' || entry === null) return [];
+    const { agentId, text, sent, carries, folders, base } = entry as Partial<
+      Record<keyof KeptMember, unknown>
+    >;
+    if (typeof agentId !== 'string' || typeof text !== 'string') return [];
+    const keys = keptTexts(sent);
+    const carried = keptCarries(carries);
+    const whole = keptTexts(folders);
+    return [
+      {
+        agentId,
+        text,
+        ...(keys.length === 0 ? {} : { sent: keys }),
+        ...(carried === undefined ? {} : { carries: carried }),
+        ...(whole.length === 0 ? {} : { folders: whole }),
+        ...(typeof base === 'string' ? { base } : {}),
+      },
+    ];
+  });
 }
 
 /** The compile a kept value names; undefined for what is no compile. */
 export function keptCompile(held: unknown): KeptCompile | undefined {
   if (typeof held !== 'object' || held === null) return undefined;
-  const { compileId, callId, agentId, kind, text, sent, startedAt } = held as Partial<
-    Record<keyof KeptCompile, unknown>
-  >;
+  const {
+    compileId,
+    callId,
+    agentId,
+    kind,
+    text,
+    sent,
+    carries,
+    folders,
+    startedAt,
+    base,
+    beside,
+  } = held as Partial<Record<keyof KeptCompile, unknown>>;
   if (typeof compileId !== 'string' || typeof callId !== 'string') return undefined;
   if (typeof agentId !== 'string') return undefined;
   if (kind !== 'plan' && kind !== 'deploy' && kind !== 'compile') return undefined;
-  const keys = Array.isArray(sent)
-    ? (sent as unknown[]).filter((key): key is string => typeof key === 'string')
-    : [];
+  const keys = keptTexts(sent);
+  const carried = keptCarries(carries);
+  const whole = keptTexts(folders);
   return {
     compileId,
     callId,
@@ -116,8 +206,47 @@ export function keptCompile(held: unknown): KeptCompile | undefined {
     kind,
     text: typeof text === 'string' ? text : '',
     ...(keys.length === 0 ? {} : { sent: keys }),
+    ...(carried === undefined ? {} : { carries: carried }),
+    ...(whole.length === 0 ? {} : { folders: whole }),
+    ...(typeof base === 'string' ? { base } : {}),
+    ...(keptMembers(beside).length === 0 ? {} : { beside: keptMembers(beside) }),
     startedAt: typeof startedAt === 'string' ? startedAt : new Date().toISOString(),
   };
+}
+
+/**
+ * Every agent a kept compile compiles, each as a compile of its own to
+ * follow: the one it is kept under, and the ones beside it. WHAT IS THE
+ * COMPILE'S IS EVERY MEMBER'S, its ids, its kind and its start; WHAT WAS
+ * SENT OF AN AGENT IS THAT AGENT'S ALONE, its source, the files that
+ * went up for it and the package it ran. A member is made from its own
+ * record and from nothing of another's: an agent that shipped lets go
+ * of the files that went up for it, and given another agent's it would
+ * let go of the files of a draft that failed.
+ */
+function membersOf(entry: KeptCompile): KeptCompile[] {
+  const beside = entry.beside ?? [];
+  if (beside.length === 0) return [entry];
+  const { compileId, callId, kind, startedAt } = entry;
+  /** What was sent of one agent, and nothing of the compile it went with. */
+  const sentOf = (one: KeptMember): KeptMember => ({
+    agentId: one.agentId,
+    text: one.text,
+    ...(one.sent === undefined ? {} : { sent: one.sent }),
+    ...(one.carries === undefined ? {} : { carries: one.carries }),
+    ...(one.folders === undefined ? {} : { folders: one.folders }),
+    ...(one.base === undefined ? {} : { base: one.base }),
+  });
+  const all = [sentOf(entry), ...beside.map(sentOf)];
+  // Each member reads as the compile kept under it would: its own record, the others beside it.
+  return all.map((one) => ({
+    compileId,
+    callId,
+    kind,
+    ...one,
+    beside: all.filter((other) => other.agentId !== one.agentId),
+    startedAt,
+  }));
 }
 
 /**
@@ -144,7 +273,8 @@ export function toTakeUp(
   held: ReadonlyMap<string, Pick<CompileRun, 'compileId' | 'endedAt'>>,
 ): KeptCompile[] {
   const taken = new Set<string>();
-  return kept.filter((entry) => {
+  // A deploy of several agents is taken up for each of them.
+  return kept.flatMap(membersOf).filter((entry) => {
     if (taken.has(entry.agentId)) return false;
     const run = held.get(entry.agentId);
     if (run !== undefined && (run.endedAt === undefined || run.compileId === entry.compileId)) {
@@ -170,6 +300,23 @@ function change(agentId: string, compileId: string, patch: Partial<CompileRun>):
   if (run === undefined || run.compileId !== compileId) return;
   runs.set(agentId, { ...run, ...patch });
   tell();
+}
+
+/** The agents a compile still stands at: one, or the several one deploy compiles together. */
+function standingAt(compileId: string): string[] {
+  return [...runs.values()].filter((run) => run.compileId === compileId).map((run) => run.agentId);
+}
+
+/** Changes a compile at every agent it stands at. */
+function changeAll(compileId: string, patch: Partial<CompileRun>): void {
+  let changed = false;
+  for (const agentId of standingAt(compileId)) {
+    const run = runs.get(agentId);
+    if (run === undefined) continue;
+    runs.set(agentId, { ...run, ...patch });
+    changed = true;
+  }
+  if (changed) tell();
 }
 
 /** The compiles under way that the browser keeps, every window's, the first started first. */
@@ -242,6 +389,69 @@ function shippedPackage(run: CompileRun): string | undefined {
 }
 
 /**
+ * The package one agent of a deploy of several runs, where the plane
+ * runs what the deploy sent of it. A deploy verifies each agent in its
+ * turn, and an agent that passed its tests is live from then on, so one
+ * may be deployed while a later one of the same deploy fails: the plane
+ * is read for each, and the deploy's last word is not gone by.
+ *
+ * THAT ANOTHER PACKAGE RUNS, WITH THE SAME SOURCE, DOES NOT SAY THIS
+ * DEPLOY SHIPPED IT: another deploy may have, with other files, and a
+ * draft that changed a file and no word of its source would then be
+ * let go with the file it never sent. What says it is the package
+ * itself: its source is the one sent, it carries every file that went
+ * up for the agent, by its bytes, and nothing more in a folder that
+ * went up whole. Whoever shipped such a package, the plane runs what
+ * the draft holds. And where files went up of which nothing was kept
+ * to tell them by, the package says nothing, and the draft stays.
+ */
+async function landedAs(run: CompileRun): Promise<string | undefined> {
+  const listed = unwrap(await gateway.agents({ client: plane }), 'the agents').agents;
+  const entry = listed.find((one) => one.agentId === run.agentId);
+  if (entry === undefined || entry.digest === run.base) return undefined;
+  const source = await readPackageFile(entry.digest, SOURCE);
+  if (source !== run.text) return undefined;
+  const sent = {
+    text: run.text,
+    carries: run.carries,
+    folders: run.folders,
+    chosen: run.sent?.length ?? 0,
+  };
+  // The package's record is asked only where a file went up.
+  const files = sent.chosen > 0 || sent.carries !== undefined || sent.folders !== undefined;
+  const record = files
+    ? (JSON.parse(await readPackageFile(entry.digest, MANIFEST)) as { record?: PackageRecord })
+        .record
+    : undefined;
+  return holdsWhatWasSent(sent, { source, record }) ? entry.digest : undefined;
+}
+
+/** Settles each agent of a compile that ended: the draft of one that
+ * shipped is done, and every other stays a draft. */
+async function settle(compileId: string): Promise<void> {
+  for (const agentId of standingAt(compileId)) {
+    const ended = runs.get(agentId);
+    if (ended === undefined || ended.kind !== 'deploy') continue;
+    if (ended.members === undefined) {
+      // One agent's deploy goes by the plane's answer to it.
+      if (shipped(ended)) settleDraft(agentId, ended.text, shippedPackage(ended), ended.sent);
+      continue;
+    }
+    let digest: string | undefined;
+    try {
+      digest = shipped(ended)
+        ? (shippedPackage(ended) ?? (await landedAs(ended)))
+        : await landedAs(ended);
+    } catch {
+      digest = undefined;
+    }
+    const landed = digest !== undefined || shipped(ended);
+    change(agentId, compileId, { landed });
+    if (landed) settleDraft(agentId, ended.text, digest, ended.sent);
+  }
+}
+
+/**
  * Whether what a read of a compile's progress came to says the compile
  * is over for every window that follows it, or for the window that
  * asked alone. The plane's own word that it holds no such compile is
@@ -255,12 +465,31 @@ export function endsForAll(error: unknown, compileId: string): boolean {
   return error instanceof Error && error.message.includes(`no compile "${compileId}"`);
 }
 
-/** Reads a compile's narration until it ends. */
-async function follow(agentId: string, compileId: string, callId: string): Promise<void> {
+/** The compiles this window reads now, by their ids. */
+const reading = new Set<string>();
+
+/**
+ * Reads a compile's narration until it ends, for every agent it stands
+ * at. ONE READER A COMPILE, HOWEVER MANY AGENTS IT STANDS AT: a compile
+ * that is read is asked for by nobody else, and whether one is read is
+ * known from the readers themselves. A record of the compile at an
+ * agent's place says nothing of it: it stands there after its reader
+ * gave up, too.
+ */
+async function follow(compileId: string, callId: string): Promise<void> {
+  if (reading.has(compileId)) return;
+  reading.add(compileId);
+  try {
+    await readToItsEnd(compileId, callId);
+  } finally {
+    reading.delete(compileId);
+  }
+}
+
+async function readToItsEnd(compileId: string, callId: string): Promise<void> {
   let troubleSince: number | undefined;
   for (;;) {
-    const run = runs.get(agentId);
-    if (run === undefined || run.compileId !== compileId) return;
+    if (standingAt(compileId).length === 0) return;
     try {
       const progress = unwrap(
         await gateway.compileProgress({
@@ -272,7 +501,7 @@ async function follow(agentId: string, compileId: string, callId: string): Promi
       );
       troubleSince = undefined;
       if (progress.status === 'done' || progress.status === 'failed') {
-        change(agentId, compileId, {
+        changeAll(compileId, {
           status: progress.status,
           steps: progress.steps,
           ...(progress.answer === undefined ? {} : { answer: progress.answer }),
@@ -292,14 +521,11 @@ async function follow(agentId: string, compileId: string, callId: string): Promi
             }),
           )
           .catch(() => undefined);
-        const ended = runs.get(agentId);
-        if (ended !== undefined && ended.compileId === compileId && shipped(ended)) {
-          settleDraft(agentId, ended.text, shippedPackage(ended), ended.sent);
-        }
+        await settle(compileId);
         askAfter();
         return;
       }
-      change(agentId, compileId, { status: progress.status, steps: progress.steps });
+      changeAll(compileId, { status: progress.status, steps: progress.steps });
     } catch (error) {
       // A compile the browser keeps no more was read to its end in
       // another window, and its progress was removed from the plane
@@ -307,17 +533,16 @@ async function follow(agentId: string, compileId: string, callId: string): Promi
       // seldom): it leaves this window too, and what it did shows on
       // the agent.
       if (!isKept(compileId)) {
-        if (runs.get(agentId)?.compileId === compileId) {
-          runs.delete(agentId);
-          tell();
-        }
+        const stood = standingAt(compileId);
+        for (const agentId of stood) runs.delete(agentId);
+        if (stood.length > 0) tell();
         askAfter();
         return;
       }
       troubleSince ??= Date.now();
       if (Date.now() - troubleSince > PATIENCE_MS) {
         const over = endsForAll(error, compileId);
-        change(agentId, compileId, {
+        changeAll(compileId, {
           status: 'failed',
           ...(over ? {} : { unread: true }),
           error: over
@@ -402,7 +627,7 @@ export function startCompile(options: {
         status: 'waiting',
         ...(prefKept(KEPT + compileId) ? {} : { unkept: true }),
       });
-      await follow(agentId, compileId, started.callId);
+      await follow(compileId, started.callId);
     } catch (error) {
       change(agentId, compileId, {
         status: 'failed',
@@ -411,6 +636,128 @@ export function startCompile(options: {
       });
     }
   })();
+}
+
+/** One draft of a deploy of several. */
+export interface CompileMember {
+  agentId: string;
+  /** The source as it is sent. */
+  text: string;
+  /** The package the agent runs, which the compile amends; none for a new agent. */
+  base: string | undefined;
+}
+
+/** The files of a deploy of several: one set of places; for each agent
+ * the keys of the files chosen in the browser that went up for it; for
+ * each agent what its package is to carry, each file's name in the
+ * package to its hash; and for each agent the folders of its package
+ * that went up whole. */
+export interface WorkspaceUploads {
+  files: Record<string, string>;
+  sentBy: Record<string, string[]>;
+  carriesBy: Record<string, Record<string, string>>;
+  foldersBy: Record<string, string[]>;
+}
+
+/**
+ * Starts ONE DEPLOY OF SEVERAL DRAFTS, as the one workspace they make:
+ * one request that names every one of them, with each source and the
+ * one set of files, so the plane compiles them together and a new agent
+ * is there for the agent that uses it. Each agent then has the compile
+ * at its place, as a deploy of one has.
+ *
+ * @param members - The drafts that go; none of them has a compile under way.
+ * @param uploads - Gathers the files the sources name, each place once.
+ * @returns Whether the deploy was begun.
+ */
+export function startCompiles(
+  members: readonly CompileMember[],
+  uploads: () => Promise<WorkspaceUploads>,
+): boolean {
+  const held = kept();
+  if (members.length === 0 || members.some((member) => keptFor(held, member.agentId))) {
+    return false;
+  }
+  const compileId = drawId();
+  const startedAt = new Date().toISOString();
+  const ids = members.map((member) => member.agentId);
+  for (const member of members) {
+    runs.set(member.agentId, {
+      compileId,
+      agentId: member.agentId,
+      kind: 'deploy',
+      text: member.text,
+      ...(member.base === undefined ? {} : { base: member.base }),
+      members: ids,
+      startedAt,
+      status: 'starting',
+      steps: [],
+    });
+  }
+  tell();
+  void (async () => {
+    try {
+      const carried = await uploads();
+      /** What went up for one agent: the chosen files that wait no more once it ships, and what its package is to carry. */
+      const wentFor = (agentId: string): Pick<KeptMember, 'sent' | 'carries' | 'folders'> => {
+        const sent = carried.sentBy[agentId] ?? [];
+        const carries = carried.carriesBy[agentId] ?? {};
+        const folders = carried.foldersBy[agentId] ?? [];
+        return {
+          ...(sent.length === 0 ? {} : { sent }),
+          ...(Object.keys(carries).length === 0 ? {} : { carries }),
+          ...(folders.length === 0 ? {} : { folders }),
+        };
+      };
+      for (const member of members) change(member.agentId, compileId, wentFor(member.agentId));
+      const files: Record<string, string> = { ...carried.files };
+      const packages: Record<string, string> = {};
+      // The sources last: no file a source names takes a source's own place.
+      for (const member of members) {
+        files[`${member.agentId}.cern.md`] = base64(member.text);
+        if (member.base !== undefined) packages[member.agentId] = member.base;
+      }
+      const request: CompileRequest = {
+        protocol: 0,
+        op: 'compile.run',
+        compileId,
+        targets: ids,
+        files,
+        ...(Object.keys(packages).length === 0 ? {} : { packages }),
+        verify: true,
+      };
+      const started = unwrap(await gateway.deploy({ client: plane, body: request }), 'the compile');
+      const [first, ...rest] = members;
+      if (first === undefined) return;
+      const keptOf = (member: CompileMember): KeptMember => ({
+        agentId: member.agentId,
+        text: member.text,
+        ...wentFor(member.agentId),
+        ...(member.base === undefined ? {} : { base: member.base }),
+      });
+      keep({
+        compileId,
+        callId: started.callId,
+        kind: 'deploy',
+        ...keptOf(first),
+        ...(rest.length === 0 ? {} : { beside: rest.map(keptOf) }),
+        startedAt,
+      });
+      changeAll(compileId, {
+        callId: started.callId,
+        status: 'waiting',
+        ...(prefKept(KEPT + compileId) ? {} : { unkept: true }),
+      });
+      await follow(compileId, started.callId);
+    } catch (error) {
+      changeAll(compileId, {
+        status: 'failed',
+        error: wordsOf(error),
+        endedAt: new Date().toISOString(),
+      });
+    }
+  })();
+  return true;
 }
 
 /** Ends a compile's call, as the cli's `cancel` does. */
@@ -428,20 +775,30 @@ export function dismissCompile(agentId: string): void {
   tell();
 }
 
-/** Takes up again, in this window, a compile it stopped reading while
- * the browser still keeps it. */
+/**
+ * Takes up again, in this window, a compile it stopped reading while
+ * the browser still keeps it. A deploy of several is one compile: it is
+ * taken up at every agent it stands at, by its one reader, whichever
+ * agent's line was pressed.
+ */
 export function followAgain(agentId: string): void {
   const run = runs.get(agentId);
   if (run?.unread !== true) return;
-  runs.delete(agentId);
+  for (const id of standingAt(run.compileId)) {
+    if (runs.get(id)?.unread === true) runs.delete(id);
+  }
   tell();
   takeUp();
 }
 
-/** Whether a compile of an agent is among what the browser keeps. */
+/** Whether a compile of an agent is among what the browser keeps: a
+ * compile of it alone, or a deploy of several that names it. */
 export function keptFor(kept: Iterable<unknown>, agentId: string): boolean {
   for (const held of kept) {
-    if (keptCompile(held)?.agentId === agentId) return true;
+    const run = keptCompile(held);
+    if (run === undefined) continue;
+    if (run.agentId === agentId) return true;
+    if (run.beside?.some((one) => one.agentId === agentId) === true) return true;
   }
   return false;
 }
@@ -457,15 +814,32 @@ export function useKeptCompile(agentId: string): boolean {
   return keptFor(Object.values(usePrefs<unknown>(KEPT)), agentId);
 }
 
+/** Whether the browser keeps a compile of any one agent, asked by its id. */
+export function useKeptCompiles(): (agentId: string) => boolean {
+  const held = usePrefs<unknown>(KEPT);
+  return useCallback((agentId: string) => keptFor(Object.values(held), agentId), [held]);
+}
+
 /** Takes up the compiles the browser keeps and this window does not
  * follow yet: what a reloaded window left under way, and what another
  * window of this browser started. */
 function takeUp(): void {
   const fresh = toTakeUp(kept(), runs);
   if (fresh.length === 0) return;
-  for (const entry of fresh) runs.set(entry.agentId, { ...entry, status: 'waiting', steps: [] });
+  for (const entry of fresh) {
+    const { beside, ...own } = entry;
+    runs.set(entry.agentId, {
+      ...own,
+      ...(beside === undefined
+        ? {}
+        : { members: [entry.agentId, ...beside.map((one) => one.agentId)].sort() }),
+      status: 'waiting',
+      steps: [],
+    });
+  }
   tell();
-  for (const entry of fresh) void follow(entry.agentId, entry.compileId, entry.callId);
+  // A compile that has its reader gets no second one: the reader says so itself.
+  for (const entry of fresh) void follow(entry.compileId, entry.callId);
 }
 
 /**
@@ -489,6 +863,11 @@ if (typeof window !== 'undefined') {
   carryOver();
   takeUp();
   onPrefs(KEPT, takeUp);
+}
+
+/** The compiles as they stand in this window, by agent id, for whoever is no part of a screen. */
+export function currentCompiles(): ReadonlyMap<string, CompileRun> {
+  return snapshot;
 }
 
 /** The compiles this browser started, by agent id. */

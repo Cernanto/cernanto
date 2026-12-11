@@ -526,6 +526,96 @@ export function withEntry(text: string, scope: Scope, name: LabelName, entry: st
   return held.includes(entry) ? text : setLabel(text, scope, name, [...held, entry]);
 }
 
+/**
+ * A text with an entry laid at a place among a label's entries, every
+ * other line as it was; the text itself where the label already holds
+ * the entry. An entry that was taken off and is put back stands where
+ * it stood, so the source is the one it was, byte for byte: laid last,
+ * a source whose entries stand in another order would be another text.
+ *
+ * @param place - Its place among the label's entries, from zero; past the last, it is laid last.
+ */
+export function withEntryAt(
+  text: string,
+  scope: Scope,
+  name: LabelName,
+  entry: string,
+  place: number,
+): string {
+  const held = labelEntries(text, scope, name);
+  if (held.includes(entry)) return text;
+  const at = Math.max(0, Math.min(place, held.length));
+  return setLabel(text, scope, name, [...held.slice(0, at), entry, ...held.slice(at)]);
+}
+
+/** The agent an entry names, by its id: an entry may ask for a version
+ * of it after an `@`. Nothing for an entry that names no agent. */
+export function agentOfEntry(entry: string): string | undefined {
+  if (/^(npm|mcp|openapi|file):/.test(entry)) return undefined;
+  return parsePackageRef(entry)?.name ?? entry;
+}
+
+/** The labels an agent's id may stand on, each with the part of a source it is in. */
+export const AGENT_LABELS: readonly { scope: Scope; label: LabelName }[] = [
+  { scope: 'source', label: 'Uses' },
+  { scope: 'source', label: 'Implements' },
+  { scope: 'tests', label: 'Uses' },
+  { scope: 'tests', label: 'Mocks' },
+];
+
+/** An entry of a source that names an agent, with where it stands. */
+export interface NamingEntry {
+  scope: Scope;
+  label: LabelName;
+  /** The entry as the source writes it. */
+  entry: string;
+  /** Its place among its label's entries, from zero. */
+  place: number;
+}
+
+/** The entries of a source that name an agent, in the source's order. */
+export function entriesNaming(text: string, agentId: string): NamingEntry[] {
+  const found: NamingEntry[] = [];
+  for (const { scope, label } of AGENT_LABELS) {
+    labelEntries(text, scope, label).forEach((entry, place) => {
+      if (agentOfEntry(entry) === agentId) found.push({ scope, label, entry, place });
+    });
+  }
+  return found;
+}
+
+/**
+ * A source in which every entry that names one agent names another.
+ * Each entry is written again with the new id in the old one's place,
+ * and whatever else it carries, a version asked for, stays on it.
+ *
+ * @example renamedIn('Uses: acme/check@^2.0.0', 'acme/check', 'acme/verify'); // 'Uses: acme/verify@^2.0.0'
+ */
+export function renamedIn(text: string, from: string, to: string): string {
+  let next = text;
+  for (const { scope, label } of AGENT_LABELS) {
+    const held = labelEntries(next, scope, label);
+    if (!held.some((entry) => agentOfEntry(entry) === from)) continue;
+    const written = held.map((entry) =>
+      agentOfEntry(entry) === from ? `${to}${entry.slice(from.length)}` : entry,
+    );
+    // An entry that would stand twice stands once.
+    next = setLabel(next, scope, label, [...new Set(written)]);
+  }
+  return next;
+}
+
+/** A source without the entries that name an agent. */
+export function withoutAgent(text: string, agentId: string): string {
+  let next = text;
+  for (const { scope, label } of AGENT_LABELS) {
+    const held = labelEntries(next, scope, label);
+    const left = held.filter((entry) => agentOfEntry(entry) !== agentId);
+    if (left.length !== held.length) next = setLabel(next, scope, label, left);
+  }
+  return next;
+}
+
 /** Where an entry of a label leads: an agent's own page, or a page of the web. */
 export type EntryLead = { agent: string } | { href: string };
 

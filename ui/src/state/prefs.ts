@@ -15,8 +15,9 @@ const PREFIX = 'cernanto.';
 // agents of the same ids, so what the browser keeps of an agent, or of
 // the work on one, is kept under the namespace the page stands in: a
 // draft and its lock, a favorite, a compile's progress, the
-// conversation with the coding assistant, the agent opened last, what
-// was sent, and the kind the reader gave the namespace. What is the
+// conversation with the coding assistant, the agent opened last, the
+// screen left last, what was sent, and the kind the reader gave the
+// namespace. What is the
 // reader's own, the clock, the widths, what is folded, is kept once.
 // In `default` every key is the one it always was.
 const OF_THE_NAMESPACE = [
@@ -27,9 +28,12 @@ const OF_THE_NAMESPACE = [
   'compiles',
   'vibe.conversation',
   'list.last',
+  'screen.last',
   'sent',
   'send.last.',
   'namespace.kind',
+  'map.form',
+  'map.prefix',
 ];
 
 /** How a key kept for a namespace other than `default` begins. */
@@ -119,6 +123,24 @@ export function getPref<T>(key: string, fallback: T): T {
   }
   cache.set(key, { raw, value });
   return value as T;
+}
+
+/**
+ * What the browser keeps under a key FOR ANOTHER NAMESPACE than the
+ * page's own, or the fallback: read where the page leads to that
+ * namespace and opens it as its reader left it. Nothing of another
+ * namespace is ever written from here.
+ *
+ * @param namespace - The namespace the value is kept for.
+ * @param key - The key as the page names it; one that is kept per namespace.
+ */
+export function getPrefIn<T>(namespace: string, key: string, fallback: T): T {
+  try {
+    const raw = window.localStorage.getItem(PREFIX + keptIn(key, namespace));
+    return raw === null ? fallback : (JSON.parse(raw) as T);
+  } catch {
+    return fallback;
+  }
 }
 
 /**

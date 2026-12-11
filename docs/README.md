@@ -2,30 +2,66 @@
 
 [Project README](../README.md) · [Website](https://cernanto.com) · [Discussions](https://github.com/cernanto/cernanto/discussions)
 
+Cernanto is a new programming language whose sources are plain English. The guides are grouped below: start here, write agents, how it works inside, and run a plane.
+
 ## Start here
 
 - [Quickstart](../README.md#quickstart): install Cernanto and ask the included helpdesk a question.
-- [Writing agents](WRITING-AGENTS.md): the language, dependencies, tests and development loop.
-- [The web UI](UI.md): the plane's own screen, where you install an example, call it and watch its calls.
-- [One file of your own](RUNTIME-AND-GUARANTEES.md#one-file-of-your-own): create a workspace, compile your first agent, and install the coding-assistant skill.
-- [Examples](../agents/README.md): choose a workflow or follow the basics tour.
-- [FAQ](FAQ.md): fit, costs, model access, local models and data.
-
-## Understand the system
-
 - [How it works](HOW-IT-WORKS.md): English to TypeScript, contracts, typed model calls, tests and integrations.
 - [Why Cernanto](WHY-CERNANTO.md): the maintained source, compiled procedures and design rationale.
 - [Comparisons](COMPARISONS.md): LangGraph, CrewAI, Mastra, n8n, Temporal, other tools and existing Python or TypeScript code.
-- [Decision models: Jev and LLMs](HOW-IT-WORKS.md#decision-models-jev-and-llms): model roles, typed decisions and provider configuration.
+- [The web UI](UI.md): the plane's own screen, where you write and deploy an agent, watch each call as a conversation, and see every agent and what it uses on the Map.
+- [FAQ](FAQ.md): fit, costs, model access, local models and data.
+- [Examples](../agents/README.md): choose a workflow or follow the basics tour.
+
+## Write agents
+
+- [Writing agents](WRITING-AGENTS.md): the language, dependencies, tests and development loop.
+- [The skill your coding assistant reads](../cli/skills/cernanto/SKILL.md): the loop and the rules a coding assistant follows when it writes, deploys and changes an agent.
+- [Choosing an agent type](write/AGENT-TYPES.md): the six kinds, what each one's journal keeps, and what a crash or a deploy does to its calls.
+- [Interfaces](write/INTERFACES.md): a contract alone, the agents that implement it, and the one setting that picks the provider.
+- [Judgments](write/JUDGMENTS.md): typed questions to a model or a decision engine, and when a rule in code fits better.
+- [What a model sees](write/WHAT-A-MODEL-SEES.md): the context the code hands each question, and why a judgment answers from it alone.
+- [OpenAPI and MCP](write/OPENAPI-AND-MCP.md): an API document or an MCP server as typed functions, checked at the compile and tested live.
+- [Serving an API](write/SERVING-AN-API.md): an agent that implements an OpenAPI document, on a port every server answers.
+- [Accounts and sign-ins](write/ACCOUNTS-AND-SIGN-INS.md): keys, browser sign-ins and several accounts, asked for by the call that needs them.
+- [Settings and files](write/SETTINGS-AND-FILES.md): what goes in the source, in a granted file and in a setting, and what a change of each takes.
+- [Waiting for people, events and time](write/WAITING.md): an approval, an event or a timer written as a sentence and kept across a crash.
+- [The webhook relay](write/WEBHOOK-RELAY.md): a provider's webhooks with one grant, and no public address, certificate or open port.
+- [Testing](write/TESTING.md): tests a second session writes from the source, run live against the real services, and when a source says more.
+- [The Map](write/THE-MAP.md): every agent and what it uses on one screen, drawn from the sources that run, where a system is made, watched and read.
+- [Search and the registry](write/SEARCH-AND-REGISTRY.md): find what an agent can use in npm, the MCP Registry, OpenAPI directories and the registry, and publish your own.
+- [Examples on real services](../agents/examples/connections/README.md): each way to reach a service, through OpenAPI, MCP or npm, with a key or a sign-in.
+- [The email and chat interfaces](../agents/README.md#the-two-interfaces): the two contracts a workflow reaches people through, whichever provider serves them.
+
+## How it works inside
+
+- [Inside a compile](inside/INSIDE-A-COMPILE.md): the two sessions, the gates, the live tests and the triage, step by step.
+- [Contracts](inside/CONTRACTS.md): a contract derived from the code, kept across an amend, and the change that recompiles its callers.
+- [The package](inside/THE-PACKAGE.md): the one file that holds an agent's source, code, tests, contract and pins.
+- [A call is a function call](inside/A-CALL-IS-A-FUNCTION-CALL.md): an `await` in the compiled code becomes a call between processes, recorded on both sides.
+- [The journal and snapshots](inside/JOURNAL-AND-SNAPSHOTS.md): what each kind records, how a call answers after a crash, and what a snapshot adds.
+- [Versions side by side](inside/VERSIONS-SIDE-BY-SIDE.md): a new version takes new calls while the old one finishes its own.
+- [The store](inside/THE-STORE.md): files and SQLite on a laptop, DynamoDB and S3 on servers, and no line of the source for either.
+- [The security model](inside/SECURITY-MODEL.md): the steps fixed at the compile, the accounts kept apart, and what a judgment can decide.
+- [The platform in its own language](inside/PLATFORM-IN-ITS-OWN-LANGUAGE.md): the compiler, the controller and the gateway as sources you can read.
 - [Platform source](../cernanto/): the compiler and the controller, written in Cernanto.
 
-## Run and connect agents
+## Run a plane
 
 - [Runtime, setup and guarantees](RUNTIME-AND-GUARANTEES.md): local setup, recovery, state across versions, data flow and licensing.
 - [Running a plane on servers](RUNNING-A-PLANE.md): install and operate on your own Linux servers.
+- [Several servers](run/SEVERAL-SERVERS.md): where copies run, and how a dead server's agents come back on the others.
+- [From your laptop to your servers](run/FROM-LAPTOP-TO-SERVERS.md): contexts, tokens, and the package that passed its tests landing with nothing compiled.
+- [How a release is installed](run/HOW-A-RELEASE-IS-INSTALLED.md): the two npm packages, the platform from the registry, and how each piece is checked.
 - [Namespaces](NAMESPACES.md): staging beside production on one plane, or a copy for each engineer or team, under the same agent ids.
-- [Examples on real services](../agents/examples/connections/README.md): each way to reach a service, through OpenAPI, MCP or npm, with a key or a sign-in.
-- [The email and chat interfaces](../agents/README.md#the-two-interfaces): the two contracts a workflow reaches people through, whichever provider serves them.
+- [Git](run/GIT.md): a namespace kept in a git repository, deployed by a pull or following its branch by itself.
+- [Watching and debugging](run/WATCHING-AND-DEBUGGING.md): what an agent costs, its calls, and a call read step by step, in the cli and the web UI.
+- [Traces](run/TRACES.md): the three settings, what the runtime records by itself, and the debug lines the compile wrote.
+- [The cli's commands](run/CLI.md): every command, argument and option, generated from the cli.
+
+## Tutorials
+
 - [Helpdesk tutorial](../agents/examples/workflows/helpdesk/README.md): use your handbook, add a chat bot and change its policy.
 - [Support follow-up tutorial](../agents/examples/workflows/support-follow-up/README.md): route a ticket, wait, interrupt, recover and connect Slack or Jira.
 

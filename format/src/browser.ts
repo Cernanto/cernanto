@@ -26,6 +26,7 @@ export {
   searchSummary,
 } from './registry.js';
 export type { PackageIndex, PackagesSummary, SearchedAgent, SummaryEntry } from './registry.js';
+export { describeSource } from './describe.js';
 export { parseSourceLabels } from './source-labels.js';
 export type {
   SourceLabelIssue,

@@ -2,7 +2,7 @@
 
 The command line of [Cernanto](https://cernanto.com), a programming language for AI agents and workflows: written in plain English, compiled to verified TypeScript, run durably on your own machines.
 
-An agent is one Markdown file. The compiler drives the coding assistant you already have, Claude Code or Codex, to write the TypeScript from your source, then gates and tests it. You never write or see the code. This package is the one install: it starts the local plane your agents run on, and it compiles, deploys, calls and traces them.
+An agent is one Markdown file. The compiler drives the coding assistant you already have, Claude Code or Codex, to write the TypeScript from your source, then gates and tests it. You never write the code, and `cernanto compiled <agent>` prints all of it. Every step of an agent is code, tested before its first call, so an agent cannot act on its own and no model chooses what it does next: [why a compiled agent is safe](https://cernanto.com/safety). This package is the one install: it starts the local plane your agents run on, and it compiles, deploys, calls and traces them. The plane serves a web UI too, where the same source is written, deployed and watched.
 
 ## What you need
 
@@ -70,7 +70,9 @@ opening the plane's UI in your browser: http://127.0.0.1:7434/
 
 The counter is a service: it keeps its count across calls and across a crash. `cernanto ls` lists your agents, and `cernanto contract examples/basics/counter` says what an agent does and how to call it.
 
-The plane serves its own web UI, and `cernanto ui` opens it in your browser. Select `examples/basics/counter` in the list of agents: the calls you just made are there, read as conversations.
+The plane serves its own web UI, and `cernanto ui` opens it in your browser. Select `examples/basics/counter` in the list of agents: the calls you just made are there, read as conversations. Press **Map**, and every agent on the plane is a block, with a line to each agent it uses and the calls painted on the lines as they run. The Map of a small namespace, the helpdesk example with its chat bot:
+
+![The Map of a namespace with five agents: the helpdesk's bot, the helpdesk, the chat interface and its two implementors, with the call the bot holds painted on its lines](https://raw.githubusercontent.com/cernanto/cernanto/main/docs/pictures/cernanto-ui-map-light.webp)
 
 Without git, the same examples come from the Cernanto registry as source, each source file beside its package, into a folder of your own:
 
@@ -113,6 +115,7 @@ The first `cernanto dev` installs the local runtime, [`@cernanto/runtime`](https
 - [The repository](https://github.com/cernanto/cernanto): what Cernanto is, the walkthrough, the guarantees and the limits.
 - [Writing agents](https://github.com/cernanto/cernanto/blob/main/docs/WRITING-AGENTS.md): the author's guide, the whole language in one document.
 - [The web UI](https://github.com/cernanto/cernanto/blob/main/docs/UI.md): the plane's own screen, tab by tab beside the command that does the same.
+- [The Map](https://github.com/cernanto/cernanto/blob/main/docs/write/THE-MAP.md): every agent and what it uses on one screen, drawn from the sources that run.
 - [The examples](https://github.com/cernanto/cernanto/blob/main/agents/README.md): the basics tour, the desks and the examples on real services.
 - [Running a plane on servers](https://github.com/cernanto/cernanto/blob/main/docs/RUNNING-A-PLANE.md): the operator's guide.
 - [Discussions](https://github.com/cernanto/cernanto/discussions): the fastest way to reach the people making Cernanto.

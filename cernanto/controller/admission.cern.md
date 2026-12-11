@@ -2,6 +2,8 @@
 
 Type: module
 
+Uses: cernanto/naming
+
 Decide what fits on the plane. Given the entries a ship carries, say
 whether they may land on the plane. Given the packages a landing
 brings, say whether they may land over the agents already deployed.
@@ -18,16 +20,9 @@ owner?, testerDigest?}`, every other field carried along. An entry is runnable
 when its type is neither `module` nor `interface`.
 
 HOW THESE SENTENCES NAME AN AGENT. Every id handed in is an agent's
-WHOLE ID: an id that begins `cernanto/` is a platform agent's and its
-namespace is `cernanto`; any other whole id begins with its namespace,
-its first segment. A sentence names an agent by its whole id, written
-without the leading `default/` when its namespace is `default`
-(`default/desk/router` reads `desk/router`), so a plane whose agents
-all stand in `default` reads as its people write. A command names an
-agent by THE COMMAND'S WORDS: `-n <namespace> <the whole id without its
-first segment and the slash after it>` (`-n staging desk/router`), and
-the id alone, with no `-n`, when the namespace is `default`
-(`desk/router`) or the id begins `cernanto/` (`cernanto/llm`). Wherever
+WHOLE ID. A sentence names an agent as a sentence names one, and a
+command names it by THE COMMAND'S WORDS, as a command of the cli names
+one. Wherever
 a command below names an agent, as `<agentId>` or `<id>`, it carries
 the command's words in that place: `cernanto deploy -n staging
 desk/router`, `cernanto delete desk/router`.

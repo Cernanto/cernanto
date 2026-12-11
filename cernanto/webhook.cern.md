@@ -2,7 +2,7 @@
 
 Type: job
 
-Uses: cernanto/auth, npm:ws
+Uses: cernanto/auth, cernanto/naming, npm:ws
 
 The plane's webhook agent. Hold the plane's standing channel to the
 cloud relay, hand every provider delivery that arrives on it to the
@@ -14,26 +14,6 @@ yet, each kept thirty seconds. The surface is three exported
 functions, `sourceUrl`, `waitForEvent` and `ackEvent`.
 
 ## Whose deliveries
-
-AN AGENT IS TWO VALUES, its namespace and its id as that namespace
-writes it. A platform agent's namespace is `cernanto` and its id begins
-`cernanto/`; whoever names an agent by an id that begins `cernanto/`
-names that platform agent, whatever namespace stands beside the id. A
-namespace left out is `default`. A NAMESPACE IS A NAME OF ONE SEGMENT: lowercase letters
-and digits with single hyphens inside, 63 characters at most
-(`^(?=.{1,63}$)[a-z0-9]+(?:-[a-z0-9]+)*$`). A function handed a
-`namespace` that is not such a name, the empty text and a text with a
-slash among them, refuses it before it reads or makes anything from it,
-with exactly `"<namespace>" is no namespace's name: lowercase letters
-and digits, with single hyphens inside, 63 characters at most`: a name
-of several segments would name another namespace's agent.
-AN AGENT'S WHOLE ID is the one text
-the plane keeps it under: its id when the id begins `cernanto/`, and
-`<its namespace>/<its id>` otherwise. THE NAMESPACE `cernanto` HOLDS THE PLATFORM'S AGENTS ALONE: an id
-handed with it that does not begin `cernanto/` is refused before
-anything is read or made from it, exactly `the namespace cernanto
-holds the platform's agents alone: "<the id>" is none of them`,
-since its whole id would be a platform agent's.
 
 An agent that grants this one receives deliveries under its own id:
 its url is this agent's answer for that agent, and what providers post
@@ -51,7 +31,11 @@ AN AGENT OF A NAMESPACE NAMES NO AGENT: a caller of any namespace but
 own id among it, with exactly `leave agent out: an agent is answered
 for itself and names no agent`. An agent named by the operator or by a
 caller of the namespace `cernanto` is named by its two values, `agent`
-and `namespace`, each function's last parameter.
+and `namespace`, each function's last parameter. A `namespace` handed
+in that is no namespace's name is refused first, before anything else
+is read or decided, whether or not an `agent` stands beside it; and an
+`agent` that is not the platform's, handed with the namespace
+`cernanto`, is refused where its whole id is made.
 
 ## The public url
 

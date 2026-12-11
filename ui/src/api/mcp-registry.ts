@@ -3,7 +3,8 @@
 import { mcpOffers, mcpSearchAddress, searchesOf } from '@cernanto/package-format/browser';
 import type { McpOffer } from '@cernanto/package-format/browser';
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+
+import { useRested } from '../state/rested.js';
 
 // The MCP Registry's read side, searched by the browser itself: what
 // stands in a field while it searches servers goes to the registry, as
@@ -43,15 +44,7 @@ export function useMcpSearch(
   enabled: boolean,
 ): { offers: McpOffer[]; searching: boolean } {
   const typed = text.trim();
-  const [rested, setRested] = useState(typed);
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      setRested(typed);
-    }, REST);
-    return () => {
-      window.clearTimeout(timer);
-    };
-  }, [typed]);
+  const rested = useRested(typed, REST);
   const searched = enabled && searchesOf(typed).length > 0;
   // A text is searched only while it is the one in the field: one that
   // was there a moment before, and has not rested yet, is never sent.

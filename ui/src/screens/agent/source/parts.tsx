@@ -35,11 +35,16 @@ export function Row({
   children: ReactNode;
 }): ReactNode {
   return (
-    <div className="grid grid-cols-1 items-start gap-x-4 gap-y-1 sm:grid-cols-[104px_minmax(0,1fr)]">
-      <div className="pt-1.5 text-[13px] text-ink">{name}</div>
-      <div className="min-w-0">
-        {children}
-        {hint !== undefined && <p className="mt-1 text-xs text-ink-muted">{hint}</p>}
+    // A row goes by its own width, whatever the window's: its name
+    // stands beside what it holds where the row has room for both, in
+    // a column beside a picture as on a page.
+    <div className="measured">
+      <div className="grid grid-cols-1 items-start gap-x-4 gap-y-1 @xs:grid-cols-[104px_minmax(0,1fr)]">
+        <div className="pt-1.5 text-[13px] text-ink">{name}</div>
+        <div className="min-w-0">
+          {children}
+          {hint !== undefined && <p className="mt-1 text-xs text-ink-muted">{hint}</p>}
+        </div>
       </div>
     </div>
   );
@@ -68,11 +73,14 @@ function Entries({
   planeAgents,
   standingOf,
   onOpen,
+  digest,
 }: {
   entries: string[];
   planeAgents: PlaneAgents;
   standingOf: (entry: string) => FileStanding | undefined;
   onOpen: (entry: string) => void;
+  /** The package the source was read from: a thing's picture is asked with it. */
+  digest: string | undefined;
 }): ReactNode {
   return (
     <div className="flex min-h-8 flex-wrap items-center gap-1.5">
@@ -80,6 +88,7 @@ function Entries({
         <Chip
           key={entry}
           entry={entry}
+          digest={digest}
           lead={entryLead(entry, (id) => planeAgents.byId.has(id))}
           onOpen={
             standingOf(entry) === undefined
@@ -143,6 +152,7 @@ export function SourceParts({
         {labels.head.uses.length > 0 && (
           <Row name="Uses">
             <Entries
+              digest={digest}
               entries={labels.head.uses}
               planeAgents={planeAgents}
               {...entriesFor('source')}
@@ -152,6 +162,7 @@ export function SourceParts({
         {labels.head.implements.length > 0 && (
           <Row name="Implements">
             <Entries
+              digest={digest}
               entries={labels.head.implements}
               planeAgents={planeAgents}
               {...entriesFor('source')}
@@ -168,12 +179,22 @@ export function SourceParts({
             <PartHead word="Tests" />
             {testsUses.length > 0 && (
               <Row name="Uses">
-                <Entries entries={testsUses} planeAgents={planeAgents} {...entriesFor('tests')} />
+                <Entries
+                  entries={testsUses}
+                  planeAgents={planeAgents}
+                  digest={digest}
+                  {...entriesFor('tests')}
+                />
               </Row>
             )}
             {testsMocks.length > 0 && (
               <Row name="Mocks">
-                <Entries entries={testsMocks} planeAgents={planeAgents} {...entriesFor('tests')} />
+                <Entries
+                  entries={testsMocks}
+                  planeAgents={planeAgents}
+                  digest={digest}
+                  {...entriesFor('tests')}
+                />
               </Row>
             )}
             {tests.trim() !== '' && (

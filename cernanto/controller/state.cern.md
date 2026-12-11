@@ -68,7 +68,8 @@ of module agent ids to their lives, pinned with the composition)}`.
 number), digest (text), status ('pending'|'active'|'draining'),
 config? (text, a sha256 hex), worker? (a boolean), started? (a
 boolean), runHandle? (text, a started worker's run handle), run? (a
-number), finished? (a boolean, a worker whose run is over),
+number), finished? (a boolean, a worker whose run is over), failed?
+(a boolean, a finished worker whose run ended in failure),
 composition? (a map of module agent ids to package digests), life?
 (text, the life it runs under), lives? (a map of module agent ids to
 their lives), release? (text), slots? (a number),

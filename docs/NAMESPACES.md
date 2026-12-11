@@ -20,6 +20,8 @@ cernanto ls -A
 
 Nothing in a source says `staging`: `payments/reconcile` names `payments/ledger` by its id, and in `staging` that id leads to staging's own `payments/ledger`. When the change is ready for production, run `cernanto deploy -n default payments/`. Naming `default` sends the deploy there even if your context is set to `staging`.
 
+A team that keeps its agents in git can let the plane take that last step. Connect each namespace to the repository, commit what runs in staging, and have production follow a branch: it then deploys every commit of that branch whole, with nothing compiled. [Keep a namespace in git](run/GIT.md) has that road.
+
 ## Where an agent id leads
 
 `cernanto` holds the platform's agents. Every namespace shares them under `cernanto/`, and `cernanto ls -n cernanto` lists them. A `Uses:` line or a call can reach only agents in the same namespace or those shared agents. An interface's implementor comes from the same two places.
@@ -47,7 +49,7 @@ A namespace name is one segment of at most 63 characters. Use lowercase letters 
 no namespace "stagin" on this plane: cernanto namespace create stagin
 ```
 
-When you're finished with the staging copy, `cernanto namespace delete staging` removes everything in it. The cli prints a line for each item as it removes the agents and their settings and logins. It removes the namespace name last.
+When you're finished with the staging copy, `cernanto namespace delete staging` removes everything in it. The cli prints a line for each item as it removes the agents and their settings and logins. It removes the namespace name last. If the namespace is connected to a git repository, disconnect it first with `cernanto git remote remove -n staging`.
 
 ## Namespaces in the web UI
 

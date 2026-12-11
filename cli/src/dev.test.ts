@@ -595,13 +595,16 @@ test("the host this command recorded, still there after cernanto-agent's stop, i
     // after it, so `cernanto-agent`'s stop is asked once more after its end:
     // copies are stopped by their records only once their host is dead.
     const down = recordedHostPlane(host.pid ?? 0, 'same', undefined);
-    await stopNativeDev({ say: () => undefined, dataDir: down.data });
+    const stopped: string[] = [];
+    await stopNativeDev({ say: (line) => stopped.push(line), dataDir: down.data });
     assert.deepEqual(down.said(), [
       ['--stop'],
       ['--measure'],
       ['--end', pid, 'the-start', 'boot-1'],
       ['--stop'],
     ]);
+    // A stop that keeps the data is the one that says so.
+    assert.equal(stopped.at(-1), 'the local plane is stopped; its data is retained');
     rmSync(join(down.data, '..'), { recursive: true, force: true });
 
     // A reset has no grace: the end is asked at once, and the data leaves.
@@ -614,6 +617,10 @@ test("the host this command recorded, still there after cernanto-agent's stop, i
       ['--end', '--at-once', pid, 'the-start', 'boot-1'],
       ['--stop', '--grace', '0'],
     ]);
+    // The reset's stop says that the plane is stopped and nothing of
+    // its data, which the reset then says was removed.
+    assert.ok(words.includes('the local plane is stopped'), words.join('\n'));
+    assert.ok(!words.some((line) => /retained/.test(line)), words.join('\n'));
     assert.ok(words.includes('the local plane data was removed'));
     rmSync(join(reset.data, '..'), { recursive: true, force: true });
 
@@ -735,6 +742,14 @@ test('a plane another version of cernanto made is said as one and pointed at the
   await resetNativeDev({ say: (line) => reset.push(line), dataDir: data }, false);
   assert.match(reset[0] ?? '', fact);
   assert.ok(!reset.some((line) => /run cernanto dev reset/.test(line)), reset.join('\n'));
+  // What becomes of the data is said once, by the reset that removes it.
+  assert.ok(
+    reset.includes(
+      'what of that plane still runs is not known to this version and is left as it is',
+    ),
+    reset.join('\n'),
+  );
+  assert.ok(!reset.some((line) => /retained/.test(line)), reset.join('\n'));
   assert.ok(reset.includes('the local plane data was removed'));
   assert.equal(existsSync(data), false);
 

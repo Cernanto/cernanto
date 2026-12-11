@@ -900,7 +900,9 @@ async function sayStop(root: string, saved: DevRecord, graceMs: number | undefin
  *   the host's last resort; the host's own, forty seconds, when absent.
  *   A stop with none ends every copy at once: the wipe that follows
  *   keeps nothing a drain would finish. `removes`: the stop is the
- *   reset's, which removes the data after it.
+ *   reset's, which removes the data after it, so the stop says
+ *   nothing of what becomes of the data: that is said by whoever
+ *   decides it, once, the stop that keeps it or the reset.
  * @example await stopNativeDev({say: console.log});
  */
 export async function stopNativeDev(
@@ -908,6 +910,7 @@ export async function stopNativeDev(
   options: { graceMs?: number; removes?: boolean } = {},
 ): Promise<void> {
   const root = rootOf(io);
+  const keeps = options.removes !== true;
   let saved: DevRecord | undefined;
   try {
     saved = savedPlane(root);
@@ -917,9 +920,9 @@ export async function stopNativeDev(
     // cli knows none of its processes: nothing of it is ended, and its
     // data is left as it is for the reset that removes it. The reset
     // itself hears what stands there, without being pointed at itself.
-    io.say(options.removes === true ? error.fact : error.message);
+    io.say(keeps ? error.message : error.fact);
     io.say(
-      'what of that plane still runs is not known to this version and is left as it is; its data is retained',
+      `what of that plane still runs is not known to this version and is left as it is${keeps ? '; its data is retained' : ''}`,
     );
     return;
   }
@@ -977,11 +980,8 @@ export async function stopNativeDev(
   } finally {
     clearInterval(notice);
   }
-  io.say(
-    read
-      ? 'the local plane is stopped; its data is retained'
-      : "the local plane's data is retained",
-  );
+  if (read) io.say(`the local plane is stopped${keeps ? '; its data is retained' : ''}`);
+  else if (keeps) io.say("the local plane's data is retained");
 }
 
 /** Removes a stopped local plane's data, optionally starting a fresh plane.

@@ -76,12 +76,14 @@ export function unansweredWords(cause: string): string {
 // namespace of its own. A page that shows every namespace at once asks
 // its listings for all of them.
 
-/** The operations that act in a namespace, by their paths. */
+/** The operations that act in a namespace, by their paths. The stream
+ * of a namespace's calls is one of them: it is followed in the
+ * namespace the calls are read in. */
 const IN_A_NAMESPACE =
-  /^\/v1\/(?:(?:ls|agents|history|calls|land|compile|deploy|config)$|agents\/|auth\/(?:accounts$|asks\/)|config\/(?:get|set)$)/;
+  /^\/v1\/(?:(?:ls|agents|history|calls|calls\/stream|land|compile|deploy|config)$|agents\/|auth\/(?:accounts$|asks\/)|config\/(?:get|set)$|git\/)/;
 
 /** The operations that list, which take every namespace at once. */
-const LISTS = /^\/v1\/(?:ls|agents|history|calls|auth\/accounts|config)$/;
+const LISTS = /^\/v1\/(?:ls|agents|history|calls|auth\/accounts|config|git\/status)$/;
 
 /**
  * The address a request of the page is made at: its own, with the

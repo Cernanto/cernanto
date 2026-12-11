@@ -2,11 +2,14 @@
 // SPDX-License-Identifier: BUSL-1.1
 import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router';
 import {
+  ArrowDown,
   Check,
   ChevronDown,
+  GitBranch,
   LayoutGrid,
   Minus,
   Moon,
+  Network,
   PanelRight,
   Plus,
   RefreshCw,
@@ -33,6 +36,8 @@ import {
   removeNamespace,
   useAskAgain,
   useAuth,
+  useGitStatus,
+  useGitStatuses,
   useLs,
   useNamespaces,
   usePlaneReach,
@@ -55,20 +60,24 @@ import {
   Tip,
 } from '../components/ui.js';
 import { isPlatform } from '../model/agent.js';
+import { barLine, railCount } from '../model/git.js';
 import {
   chooserNamespaces,
   deletableNamespace,
   deleteQuestion,
   noNamespaceOf,
+  screenPlace,
 } from '../model/namespaces.js';
 import type { NoNamespace } from '../model/namespaces.js';
 import { ownMachine, planeLabel } from '../model/plane.js';
 import { usePlaneAgents } from '../model/plane-agents.js';
+import { asLeft } from '../model/map/prefix.js';
+import { screenToKeep } from '../model/screens.js';
 import { readTurn, turnNeedsReader } from '../model/vibe.js';
 import { VibePane } from '../screens/vibe/pane.js';
 import { ACTS_IN, ALL_NAMESPACES, goToNamespace, HERE, NAMESPACE } from '../state/namespace.js';
 import { usePlane } from '../state/plane.js';
-import { useClock, usePref } from '../state/prefs.js';
+import { getPrefIn, setPref, useClock, usePref } from '../state/prefs.js';
 import { useLook } from '../state/theme.js';
 import {
   openVibe,
@@ -79,6 +88,9 @@ import {
   useVibeOpenings,
   vibeWorking,
 } from '../state/vibe.js';
+import { chosenOf, mapPlace } from './map-place.js';
+import { PlaceProvider } from './place.js';
+import { mapSearch } from './search.js';
 import { SearchField } from './search-field.js';
 
 /** What the reader says of this plane, under the bar: its kind, one of
@@ -200,11 +212,14 @@ function WhereTheReaderIs(): ReactNode {
  * the one the page stands in checked. */
 function NamespaceLine({
   name,
+  on,
   count,
   here,
   onChoose,
 }: {
   name: string;
+  /** The branch, the tag or the commit its repository has it at, with what waits to be pulled. */
+  on?: { on: string; toPull: number } | undefined;
   count?: number | undefined;
   here: boolean;
   onChoose: () => void;
@@ -218,6 +233,17 @@ function NamespaceLine({
     >
       <span className="flex w-4 shrink-0 justify-center">{here && <Check size={14} />}</span>
       <span className="min-w-0 flex-1 truncate">{name}</span>
+      {on !== undefined && (
+        <span className="mono flex max-w-[110px] shrink-0 items-center gap-1 truncate text-[11px] text-ink-muted">
+          <span className="truncate">{on.on}</span>
+          {on.toPull > 0 && (
+            <span className="flex shrink-0 items-center">
+              <ArrowDown size={10} />
+              {on.toPull}
+            </span>
+          )}
+        </span>
+      )}
       {count !== undefined && <span className="text-xs text-ink-muted">{count}</span>}
     </button>
   );
@@ -243,6 +269,22 @@ const STANDS_IN: string | undefined =
 function NamespaceChooser(): ReactNode {
   const namespaces = useNamespaces();
   const [open, setOpen] = useState(false);
+  // Another namespace opens on the screen the reader is on. ITS MAP IS
+  // OPENED AS IT WAS LEFT THERE: the address the page is led to says the
+  // prefixes that namespace's Map was narrowed to, which the browser
+  // keeps for it, since an address that names none is the whole Map.
+  const place = screenPlace(useRouterState({ select: (state) => state.location.pathname }));
+  const placeIn = (namespace: string): string =>
+    place === '#/map'
+      ? mapPlace(asLeft(getPrefIn<unknown>(namespace, 'map.prefix', undefined)))
+      : place;
+  // Where the page's namespace is in its repository stands under its
+  // name; the list says it for every namespace, read when it opens.
+  const git = useGitStatus(STANDS_IN !== undefined);
+  const everywhere = useGitStatuses(open);
+  const line = barLine(git.data);
+  const lineOf = (name: string): { on: string; toPull: number } | undefined =>
+    barLine((everywhere.data ?? []).find((status) => status.namespace === name));
   const [filter, setFilter] = useState('');
   const [naming, setNaming] = useState(false);
   const [typed, setTyped] = useState('');
@@ -268,7 +310,7 @@ function NamespaceChooser(): ReactNode {
     setRefused('');
     makeNamespace(name).then(
       () => {
-        goToNamespace(name);
+        goToNamespace(name, placeIn(name));
       },
       (error: unknown) => {
         setMaking(false);
@@ -324,9 +366,22 @@ function NamespaceChooser(): ReactNode {
                 : 'No namespace. Choose one'
           }
         >
-          <span className="max-w-[150px] truncate text-[13px] text-ink">
-            {STANDS_IN ??
-              (ALL_NAMESPACES && HERE.refused === undefined ? 'All namespaces' : 'No namespace')}
+          <span className="flex max-w-[150px] flex-col justify-center leading-tight">
+            <span className="truncate text-[13px] text-ink">
+              {STANDS_IN ??
+                (ALL_NAMESPACES && HERE.refused === undefined ? 'All namespaces' : 'No namespace')}
+            </span>
+            {line !== undefined && (
+              <span className="mono flex items-center gap-1 text-[10px] text-ink-muted">
+                <span className="truncate">{line.on}</span>
+                {line.toPull > 0 && (
+                  <span className="flex shrink-0 items-center">
+                    <ArrowDown size={9} />
+                    {line.toPull}
+                  </span>
+                )}
+              </span>
+            )}
           </span>
           <ChevronDown size={13} className="shrink-0 text-ink-muted" />
         </button>
@@ -352,10 +407,11 @@ function NamespaceChooser(): ReactNode {
                 <NamespaceLine
                   key={one.name}
                   name={one.name}
+                  on={lineOf(one.name)}
                   count={one.agents}
                   here={one.name === STANDS_IN}
                   onChoose={() => {
-                    goToNamespace(one.name);
+                    goToNamespace(one.name, placeIn(one.name));
                   }}
                 />
               ))}
@@ -366,14 +422,15 @@ function NamespaceChooser(): ReactNode {
               count={platform?.agents}
               here={STANDS_IN === PLATFORM_NAMESPACE}
               onChoose={() => {
-                goToNamespace(PLATFORM_NAMESPACE);
+                goToNamespace(PLATFORM_NAMESPACE, placeIn(PLATFORM_NAMESPACE));
               }}
             />
             <NamespaceLine
               name="All namespaces"
               here={ALL_NAMESPACES && HERE.refused === undefined}
               onChoose={() => {
-                goToNamespace({ all: true });
+                // The page of every namespace has no Map: it opens on its agents.
+                goToNamespace({ all: true }, place === '#/map' ? '#/agents' : place);
               }}
             />
             <div className="my-1 h-px bg-line" />
@@ -648,12 +705,35 @@ function useAgentShown(): boolean {
   return planeAgents.byId.has(decodeURIComponent(path.slice('/agents/'.length)));
 }
 
-/** The button of the open agent's info: there while an agent is open. */
-function InfoButton(): ReactNode {
+/**
+ * What the Map has for the right column, in the column's own name for
+ * it: what is chosen on the picture, and the namespace itself while
+ * nothing is. The Map always has something for the column, so its
+ * button stands in the bar for as long as the reader is on the Map;
+ * nothing on every other screen.
+ */
+function useMapColumn(): string | undefined {
+  const onTheMap = useRouterState({ select: (state) => state.location.pathname === '/map' });
+  const said = useRouterState({ select: (state) => state.location.search });
+  if (!onTheMap) return undefined;
+  const chosen = chosenOf(mapSearch(said));
+  if (chosen === undefined) return 'Namespace';
+  return chosen.kind === 'agent'
+    ? 'Agent'
+    : chosen.kind === 'line'
+      ? 'Connection'
+      : chosen.kind === 'tests'
+        ? 'Tests'
+        : 'Call';
+}
+
+/** The button of the column's first content: the open agent's info, and
+ * on the Map what is chosen there. It is there while there is one. */
+function InfoButton({ label = 'Agent info' }: { label?: string }): ReactNode {
   const [shown, show] = useAgentPanel();
   return (
     <ColumnButton
-      label="Agent info"
+      label={label}
       pressed={shown}
       onPress={() => {
         show(!shown);
@@ -721,6 +801,7 @@ function TopBar({ pane }: { pane: boolean }): ReactNode {
   const [searching, setSearching] = useState(false);
   const agentOpen = useAgentOpen();
   const agentShown = useAgentShown();
+  const mapColumn = useMapColumn();
   return (
     <header
       className={cx(
@@ -763,6 +844,7 @@ function TopBar({ pane }: { pane: boolean }): ReactNode {
         {/* The buttons of the right column, side by side and alike; then
             what is the reader's own, at the bar's end. */}
         {agentShown && <InfoButton />}
+        {mapColumn !== undefined && <InfoButton label={mapColumn} />}
         {/* A page with no pane to open has no button for one. */}
         {pane && <VibeButton />}
         <span className="mx-1 h-5 w-px shrink-0 bg-line-strong" aria-hidden="true" />
@@ -777,6 +859,7 @@ function TopBar({ pane }: { pane: boolean }): ReactNode {
 /** One button of the rail: an icon with its word under it. */
 function RailButton({
   to,
+  search,
   label,
   active,
   stay = false,
@@ -784,7 +867,9 @@ function RailButton({
   countLabel,
   children,
 }: {
-  to: '/agents' | '/overview' | '/settings';
+  to: '/agents' | '/map' | '/overview' | '/git' | '/settings';
+  /** What the screen is opened on, where the button says more than the screen. */
+  search?: { prefix?: string };
   label: string;
   active: boolean;
   /** The reader stands where the button leads: a press of it goes nowhere. */
@@ -796,6 +881,7 @@ function RailButton({
   return (
     <Link
       to={to}
+      {...(search === undefined ? {} : { search })}
       {...(stay ? STAY : {})}
       aria-current={active ? 'page' : undefined}
       className={cx(
@@ -817,13 +903,19 @@ function RailButton({
   );
 }
 
-/** The rail at the far left: the agents first, where the work is, then
- * the whole plane on one screen, with the count of what needs a person. */
+/** The rail at the far left, the whole before its parts: the namespace
+ * as one picture, then its agents, where the work is, then the whole on
+ * one screen, with the count of what needs a person. */
 function Rail(): ReactNode {
   const path = useRouterState({ select: (state) => state.location.pathname });
   const agentOpen = useAgentOpen();
   const auth = useAuth();
   const ls = useLs();
+  // The Git button is always there: with no repository its screen is
+  // where one is connected.
+  const git = useGitStatus();
+  // The prefixes the Map was left with, as the browser keeps them for the namespace.
+  const [mapLeft] = usePref<unknown>('map.prefix', undefined);
   const waiting = auth.data?.asks.length ?? 0;
   const failed =
     ls.data?.agents.filter((line) => line.status === 'Failed' && !isPlatform(line.agentId))
@@ -833,6 +925,20 @@ function Rail(): ReactNode {
       aria-label="Screens"
       className="flex w-14 shrink-0 flex-col items-center border-r bg-sunken pt-1 pb-2"
     >
+      {/* The page of every namespace has no Map: no id reaches another
+          namespace, so it would be several maps side by side. */}
+      {!ALL_NAMESPACES && (
+        <RailButton
+          to="/map"
+          // The Map is opened as it was left: on the prefixes it was narrowed to.
+          search={asLeft(mapLeft)}
+          label="Map"
+          active={path.startsWith('/map')}
+          stay={path.startsWith('/map')}
+        >
+          <Network size={20} strokeWidth={1.75} />
+        </RailButton>
+      )}
       <RailButton to="/agents" label="Agents" active={path.startsWith('/agents')} stay={agentOpen}>
         <Users size={20} strokeWidth={1.75} />
       </RailButton>
@@ -844,6 +950,15 @@ function Rail(): ReactNode {
         countLabel="Needs a person"
       >
         <LayoutGrid size={20} strokeWidth={1.75} />
+      </RailButton>
+      <RailButton
+        to="/git"
+        label="Git"
+        active={path.startsWith('/git')}
+        count={railCount(git.data)}
+        countLabel="Not committed"
+      >
+        <GitBranch size={20} strokeWidth={1.75} />
       </RailButton>
       <span className="flex-1" />
       <RailButton to="/settings" label="Settings" active={path.startsWith('/settings')}>
@@ -941,6 +1056,12 @@ export function Shell(): ReactNode {
   const pane = ACTS_IN !== undefined && !refused && none === undefined;
   // Each opening of the pane puts the cursor in its box.
   const openings = useVibeOpenings();
+  // The screen its reader stands on is kept, for the next opening of a
+  // page whose address names none.
+  const screen = useRouterState({ select: (state) => screenToKeep(state.location.pathname) });
+  useEffect(() => {
+    if (screen !== undefined) setPref('screen.last', screen);
+  }, [screen]);
   // One key opens the pane from anywhere, with the cursor in its box.
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
@@ -955,22 +1076,25 @@ export function Shell(): ReactNode {
   }, []);
   return (
     <Tooltip.Provider delayDuration={350} skipDelayDuration={200}>
-      <div className="flex h-full flex-col">
-        <TopBar pane={pane} />
-        <div className="relative flex min-h-0 flex-1">
-          <Rail />
-          <main className="flex min-w-0 flex-1">
-            {refused ? (
-              <Refused />
-            ) : none !== undefined ? (
-              <NoNamespaceHere none={none} />
-            ) : (
-              <Outlet />
-            )}
-          </main>
-          {vibe && pane && <VibePane focus={openings} />}
+      {/* Everything the window shows of an agent is handed where it stands. */}
+      <PlaceProvider>
+        <div className="flex h-full flex-col">
+          <TopBar pane={pane} />
+          <div className="relative flex min-h-0 flex-1">
+            <Rail />
+            <main className="flex min-w-0 flex-1">
+              {refused ? (
+                <Refused />
+              ) : none !== undefined ? (
+                <NoNamespaceHere none={none} />
+              ) : (
+                <Outlet />
+              )}
+            </main>
+            {vibe && pane && <VibePane focus={openings} />}
+          </div>
         </div>
-      </div>
+      </PlaceProvider>
     </Tooltip.Provider>
   );
 }

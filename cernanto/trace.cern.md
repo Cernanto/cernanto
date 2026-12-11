@@ -1,6 +1,6 @@
 # cernanto/trace
 
-Uses: cernanto/trace/reader, cernanto/trace/view, cernanto/documents, cernanto/config
+Uses: cernanto/trace/reader, cernanto/trace/view, cernanto/documents, cernanto/config, cernanto/naming
 
 Answer what the plane's agents did: an agent's recent calls, the
 records of one call with the calls it made, and each agent's running
@@ -10,29 +10,12 @@ cernanto/trace/reader, whether the agent still runs or not.
 
 ## Where an agent's traces are
 
-AN AGENT IS TWO VALUES, its namespace and its id as that namespace
-writes it. A platform agent's namespace is `cernanto` and its id begins
-`cernanto/`; whoever names an agent by an id that begins `cernanto/`
-names that platform agent, whatever namespace stands beside the id. A
-namespace left out is `default`. A NAMESPACE IS A NAME OF ONE SEGMENT: lowercase letters
-and digits with single hyphens inside, 63 characters at most
-(`^(?=.{1,63}$)[a-z0-9]+(?:-[a-z0-9]+)*$`). A function handed a
-`namespace` that is not such a name, the empty text and a text with a
-slash among them, refuses it before it reads or makes anything from it,
-with exactly `"<namespace>" is no namespace's name: lowercase letters
-and digits, with single hyphens inside, 63 characters at most`: a name
-of several segments would name another namespace's agent.
-AN AGENT'S WHOLE ID is the one text
-the plane's records name it by: its id when the id begins `cernanto/`,
-and `<its namespace>/<its id>` otherwise. Read back, a whole id that
-begins `cernanto/` is a platform agent's, its namespace `cernanto` and
-its id the whole id; any other whole id's first segment is its agent's
-namespace and the rest the agent's id. The traces the agents'
-processes store name every agent by its whole id. THE NAMESPACE `cernanto` HOLDS THE PLATFORM'S AGENTS ALONE: an id
-handed with it that does not begin `cernanto/` is refused before
-anything is read or made from it, exactly `the namespace cernanto
-holds the platform's agents alone: "<the id>" is none of them`,
-since its whole id would be a platform agent's.
+The traces the agents' processes store name every agent by its whole
+id. A `namespace` that a function reads is held to a namespace's name
+before any other refusal, whether or not an agent stands beside it; an
+agent handed with it is made whole in it next, one that is not the
+platform's being refused there when the namespace is `cernanto`; and
+nothing is read before both.
 
 An agent's traces are kept under its life, one span of its deployment
 from its first run to its delete. The plane's document

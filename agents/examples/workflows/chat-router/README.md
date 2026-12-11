@@ -7,8 +7,10 @@ answered at once through the order-status handler; a refund, a return
 or an exchange goes to the refund desk and the thread follows it
 from then on; a question the handbook answers goes to the helpdesk;
 anything else goes to a person on the triage channel. One judgment
-per conversation, and none once a conversation follows a desk. The
-source is `../chat-router.cern.md`, the worker `desk.cern.md` beside
+per conversation, and none once a conversation follows a desk. A
+teammate who steps into a thread ends the router's part there: it
+posts nothing more and answers that the conversation is done, which
+one of its tests proves. The source is `../chat-router.cern.md`, the worker `desk.cern.md` beside
 this file.
 
 At launch this is the internal team's router: it follows Slack when

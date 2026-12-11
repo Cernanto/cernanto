@@ -84,21 +84,12 @@ absent), and the run and ask budgets with their timeout words
 THE COMPILE'S NAMESPACE RIDES ON EVERY REACH INTO THE PLANE. Every
 function of the verify module this module calls that takes a namespace
 is handed the round's, or the candidate's: the plane's state, the ship,
-the wait for the pair, the tester's run and the pair's removal. The ids
-this module is handed, makes and answers are the workspace's, an
-agent's id as its package carries it. AN AGENT IS TWO VALUES, its
-namespace and that id, and whoever this module reaches is handed the
-two: THE VERIFY MODULE SPEAKS THE WORKSPACE'S
-IDS BOTH WAYS, what it is handed and what
-it answers, the plane's state among it, whose `newest`, `digests` and
-`compositions` are keyed by an agent's id as the workspace writes it.
-THE TRACE AGENT IS ASKED BY THE TWO VALUES AND ANSWERS BY THEM:
-every ask of it that names an agent, the tester or the test form,
-names that agent's id with the compile's namespace beside it, and every
-id a summary or a record it answers carries is the id as its agent's
-namespace writes it, the workspace's own for an agent of the compile's
-namespace and a platform agent's as it is, so an id of a trace is held
-against an id of the workspace as it stands.
+the wait for the pair, the tester's run and the pair's removal; and
+every ask of the trace agent that names an agent, the tester or the
+test form, names that agent's id with the compile's namespace beside
+it. The ids this module is handed, makes and answers are the
+workspace's, an agent's id as its package carries it, and an id of a
+trace is held against an id of the workspace as it stands.
 
 THE DEPLOY: the round's start is the ISO moment; record `round start`;
 a checkpoint; record `deploy begin`; the package of the round written

@@ -448,7 +448,31 @@ the candidate under verify), the act itself the sweep's that follows:
 `start {port, copy}` says the controller placed a copy here (the sweep
 starts it as THE COPIES TO START below say); `stop {port, copy, why?}`
 says the copy is to leave, and the sweep stops it with THE STOP
-below, `why` its words; `park {port, copy}` and `drain {port, copy}` say
+below, `why` its words, A STOP THAT WAS ASKED BEING OF ONE PROCESS
+ATTEMPT AND STANDING UNTIL NO COPY OF THAT ATTEMPT IS HELD. A COPY IS
+ONE LAUNCH'S OR ONE RESTORE'S PROCESS, KNOWN BY ITS ATTEMPT, the one
+its record's `process` names, which a launch says in its line and a
+restore reserves on the record. A COPY IS HELD ONCE: whoever comes to
+hold it, a sweep that finds its process on the record or the end of
+the launch or the restore that brought it, holds that one copy, and
+what is known of it (a stop under way, what was said of it) stays with
+it across both, completed by what the launch said and never begun
+anew. WHICH ATTEMPT THE WORDS ARE OF IS SETTLED AS THE CALL ARRIVES,
+BEFORE ANYTHING IS READ OR AWAITED: the attempt of the copy this agent
+holds at that moment; or, when it holds none while a launch or a
+restore of the slot is under way at that moment, the attempt that one
+brings where it brings a copy at the epoch it was asked for, which the
+words wait for until it has ended, and they are let go where it
+brought none, or one at another epoch (the slot given to this host
+anew meanwhile); and when neither, the words stop nothing. Every sweep
+that finds a copy of that attempt held with no stop of it under way
+stops it by the words, so a stop that failed where it began (its stop
+word could not be written) is begun again as one that ended with the
+process still there is, its order and its record standing or not. THE
+WORDS GO WITH THEIR ATTEMPT: they are let go once no copy of it is
+held any more, and a copy of another attempt, the same slot started
+again or given to this host anew, is never stopped by them, whatever a
+read made after the call arrived shows of the slot; `park {port, copy}` and `drain {port, copy}` say
 the controller wrote that word on the copy's record, and the sweep posts
 it to the copy; `drainHost {}` and `upgrade {release}` say the
 controller wrote the host's word (THE HOST'S WORDS below), which the
@@ -526,7 +550,16 @@ moment of the launch. A sweep judges a held copy by the record as that
 sweep read it, so a copy whose launch ended after the sweep read the
 records is judged by the next sweep, which reads the record that launch
 wrote: the record the earlier sweep holds still names the process before
-the launch. For each held copy, in every sweep: when its
+the launch. WHAT A LAUNCH STARTED IS KNOWN FROM THE LAUNCH, NEVER FROM
+THE RECORD ALONE: the process a launch said is the held copy's process
+from that moment on, and it stays so until a sweep reads a record of
+the copy's own tenure that names a process, which then stands for it.
+A record that is gone by then, or that names another host or epoch,
+takes nothing from what is known of the process: a copy whose record
+was removed in the moment of its launch (its version retired, its
+agent deleted) is stopped like any other, its process judged alive and
+ended at the last resort by what its launch said, never judged gone
+for a record that names none. For each held copy, in every sweep: when its
 version's order is gone or retired, stop it with the stop word,
 saying `the order of <name> is gone; the copy <n> retires`; when its
 record is gone under a standing order (its slot scaled away), stop it as
@@ -549,19 +582,32 @@ stops; one that still holds a call is looked at again a minute later. A
 copy HOLDS A CALL while its idle file (the one THE HEARTBEAT reads the
 copy's own counts from) says `inFlight` above zero; a file absent or
 unreadable says it holds none. A copy stopped is `stopping` until its
-process is gone; then it is held no more. A HELD COPY FOUND GONE that
-this agent was not stopping (a crash, a kill from outside) is held no
+process is gone; then it is held no more. A STOP THAT ENDED WITH THE
+PROCESS STILL THERE IS BEGUN AGAIN: no second stop of a copy is begun
+while one is under way, and once a stop has ended and the process is
+still alive (the last resort could not end it, or `cernanto-agent`
+could not tell whether it is the record's), the next sweep judges the
+copy as a held copy that no stop is under way for and stops it again,
+and the host's own stop does the same; what this agent says of the
+copy at such a stop it said already, and says no second time. A HELD
+COPY FOUND GONE that this agent never stopped (a crash, a kill from
+outside) is held no
 more, and this agent tells the controller at once, a call of
 `cernanto/controller` by its id on its `copyExited` with the copy's
 agent by its two values, as `copyReady` names it, its port, its number,
 this host and `why` `the process of the copy is gone`, not awaited by the sweep, a failure said (`the controller
 could not be told that <key> is gone: <why>`). THE FOLDERS LEAVE WITH
-THE VERSION: when a version's order is retired and no record of it
-names this host with a live process, its folder under
-`<root>/versions` and its copies' own folders under `<home>/copies`
-are removed (the file system module's removal, recursive and forced,
-which removes a link itself and leaves its target), once per version;
-a removal that fails is said once and tried again at the next sweep.
+THE VERSION, AFTER EVERYTHING OF IT HERE: when a version's order is
+retired, no record of it names this host with a live process, this
+agent holds no copy of it, and no launch and no restore of a copy of
+it is under way, whoever asked for the restore (a launch lays the
+version's folder out and a restore prepares it, so one that ends after
+the removal would leave the folder for good), its folder
+under `<root>/versions` and its copies' own folders under
+`<home>/copies` are removed (the file system module's removal,
+recursive and forced, which removes a link itself and leaves its
+target), once per version; a removal that fails is said once and tried
+again at the next sweep.
 
 THE COPIES TO START: every slot record naming this host that this agent
 does not hold, unless this host drains or stops, the last heartbeat
@@ -602,8 +648,21 @@ way until it ends. A record's copy is started by `cernanto-agent`, `<node>
 `<release>` the releases folder's `<the record's release>` when the
 record's release is another release among the releases installed here
 and this release otherwise; the command exits 0 once the copy's process
-is started and its pid written on the record, and the copy is held from
-then on, this agent saying `holds <agentId> <port>/<n> at epoch <epoch>`.
+is started and its pid written on the record, AND SAYS WHAT IT STARTED:
+the last line of its standard output is one JSON object, `{attempt,
+pid, started?, boot?, epoch}`, the process as the record's `process`
+names it, and the `epoch` of the tenure it was started under, the
+record's own when the launcher reserved its attempt on it. The copy is
+held from then on WITH THAT PROCESS, AT THAT EPOCH, this agent saying
+`holds <agentId> <port>/<n> at epoch <epoch>` with it. THE TENURE IS
+THE LAUNCH'S TO SAY: the launcher reads the record when it runs, later
+than the sweep that asked for the launch, so a slot given to this host
+anew meanwhile is started under its new tenure and is held under that
+one, never under the epoch the sweep read, which the next sweep would
+take for a fence and stop the valid copy by. A launch whose output
+ends in no such object (the `cernanto-agent` of an earlier release)
+holds the copy with the record as the sweep read it, at that record's
+epoch.
 A launch that fails is a failed start with the command's words,
 `cernanto-agent failed to start the copy` when it said none. THE LAUNCH'S
 PATIENCE: a record whose `process` names an attempt this host's launch
@@ -616,9 +675,16 @@ and a copy ended during its materialize leaves a folder that reads as
 current and boots nothing).
 
 THE STOP of a copy is THE STOP WORD on its record, `stop: {attempt: the
-record's process's attempt, at: the moment}`, written against the
-record's revision (a record that moved is read again) and then posted to
-the copy as the word `stop`; its runtime leaves on it, marking its entry
+stopped copy's attempt, at: the moment}`, THE ATTEMPT BEING THE ONE THIS
+AGENT HOLDS THE COPY BY, AT EVERY TRY OF THE WRITE AND NEVER ONE READ
+OFF THE RECORD: the word is written against the record's revision, and
+a record that moved is read again and written only where its `process`
+still names that attempt at this host and epoch; where it names another
+attempt (the slot started again meanwhile), another host or another
+epoch, or is gone, no word is written on it, since it is that copy's
+record no more and a word on it would be read by another copy as its
+own, and the stop goes on by the posted word and the grace. The word is
+then posted to the copy as the word `stop`; its runtime leaves on it, marking its entry
 stopped; this agent waits THE GRACE, 40000 milliseconds (0 for a copy
 stopped under a stale heartbeat), for the process to be gone, a moment
 this agent sets; a copy that still holds a call at the grace's end (above)
@@ -706,7 +772,9 @@ remember THE READY WORD for that key and epoch in this process,
 `{workingFolder: the version's folder, folder: the copy's own folder
 (made with mode 700), epoch: the record's, at: the moment}`, and run THE
 RESTORE below for the copy; a restore refused is said and made again a
-minute later, the copy down meanwhile.
+minute later, the copy down meanwhile. THE PREPARATION IS MADE WHOEVER
+WAITS FOR ITS WORD: a restore asked through `restore` that waits for
+the ready word (below) waits for this, and keeps the sweep from nothing.
 
 A PAUSED COPY: a held copy whose version's control folder holds its
 own word `prepared` (THE COPY'S WORDS below: suffixed by the copy's
@@ -746,7 +814,19 @@ which `cernanto dev down` and the unit's stop run) or this agent's own at
 its upgrade, answered `{asked: true}` at once with the stop carried out
 after it (`{asked: false}` when no `serve` runs here). This agent says
 `the host stops: every copy here leaves within its grace`, holds every
-launch from then on, and stops every other copy here IN ORDER, each by
+new launch and every new restore from then on, NOTHING BEING BEGUN
+ONCE THE STOP IS ASKED (a launch and a restore are begun only where,
+at the moment each is begun, this host neither stops nor drains, so a
+sweep that was reading when the stop came begins none after it; a
+restore asked through `restore` from then on is refused, `the host
+stops: no restore is begun`), WAITS FOR THE LAUNCHES AND THE RESTORES
+UNDER WAY, EVERY RESTORE THIS AGENT MAKES AMONG THEM, the sweep's own
+and one asked through `restore` (one that was asked before the stop
+goes on to its end, and the copy it brought is held, a launch's with
+what the launch said, and stopped with the copies of the first step,
+at once under a grace of 0: a launch or a restore that ended after
+this process had left would leave a copy that nothing holds and, where
+its record is gone, that no record names), and stops every other copy here IN ORDER, each by
 THE STOP above (the word on its record, posted to the copy): first every
 copy that is not of the bring-up set, then the bring-up set's in the
 reverse of its order, the gateway's, the controller's, the trace
@@ -765,8 +845,9 @@ is being looked at again a minute later): from the host's stop on, such
 a copy is looked at again no more, and its process is ended by the
 host's grace like every other, at the host's grace's end when its own
 grace would run past it, and at once under a grace of 0.
-`serve` answers `stopped` as soon as no other copy here runs any more,
-the last resort's included.
+`serve` answers `stopped` as soon as no launch and no restore is under
+way, whoever asked for it, and no other copy here runs any more, the
+last resort's included.
 
 ## The record check
 
@@ -882,7 +963,18 @@ TO START above), and `restore`, which takes the agent id, the port, the
 copy and the version's `name` and answers `{restored, pid?, snapshot?,
 snapshotNumber?}`, runs the same act when called. The record check first,
 then refuse when not privileged. A restore asked while another of the
-same copy runs waits for it and answers its own. THE READY WORD: this
+same copy runs waits for it and answers its own. A RESTORE ASKED
+THROUGH `restore` IS REFUSED WHILE THIS HOST STOPS OR DRAINS (`the host
+stops: no restore is begun`, `the host drains: no restore is begun`):
+where it is asked then, and where the stop or the drain comes while it
+still waits for the ready word, having begun nothing. THE WAIT FOR THE
+READY WORD IS NO RESTORE UNDER WAY: a restore is under way, for the
+host's stop, for the folders of its version and for the sweep, which
+starts no other launch or restore of the copy beside it, from the
+moment its act begins on a prepared folder until it has ended; before
+that it holds nothing back and takes no turn among the copy's
+restores, so the sweep prepares the copy and makes its own restore of
+it as THE COPIES TO START say. THE READY WORD: this
 agent prepares the version's working folder for the copy and remembers
 the word for the copy's key and epoch (a copy other than this agent's
 own); wait up to five minutes for it, refusing `the copy's folder <the

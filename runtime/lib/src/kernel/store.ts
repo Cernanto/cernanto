@@ -350,8 +350,9 @@ export const KERNEL_RECORD_PREFIXES: readonly string[] = ['agents/', 'lives/', C
 
 /** The shape of what the plane keeps: the records' keys, the logs'
  * names and what each log holds, the traces' tables and the lives they
- * are kept under. A plane written by another shape is not read: it is
- * reset. Kept under `PLANE_FORMAT_KEY`, written at a plane's first
- * boot. */
-export const PLANE_FORMAT = 6;
+ * are kept under, and the names of the files a store of files keeps
+ * them in, the bound of a name made from an agent's id among it. A
+ * plane written by another shape is not read: it is reset. Kept under
+ * `PLANE_FORMAT_KEY`, written at a plane's first boot. */
+export const PLANE_FORMAT = 7;
 export const PLANE_FORMAT_KEY = 'plane/format';

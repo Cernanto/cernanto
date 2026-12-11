@@ -54,6 +54,24 @@ Each is an agent of its own, so a caller's call to it is journaled and
 never asked again on a replay. `examples/basics/notice` lists the
 board under `Mocks:`, so a verify never posts to it.
 
+Ask Frankfurter for a Saturday, and it answers with Friday's rate and
+Friday's date, as its source says ("a weekend or a holiday answers the
+last rate before it"):
+
+```sh
+cernanto call examples/connections/frankfurter euroRate currency=USD date=2024-01-06 --output json
+```
+
+```json
+{
+  "rate": 0.91567,
+  "date": "2024-01-05T00:00:00.000Z"
+}
+```
+
+That is 0.91567 euros for one US dollar, the rate the bank published
+on Friday 5 January 2024.
+
 ## Accounts
 
 Every operation takes an optional account name: without one it acts as

@@ -1,6 +1,6 @@
 # cernanto/controller
 
-Uses: cernanto/controller/reconcile, cernanto/controller/install, cernanto/controller/status, cernanto/controller/streams, cernanto/controller/execution
+Uses: cernanto/controller/reconcile, cernanto/controller/install, cernanto/controller/status, cernanto/controller/streams, cernanto/controller/execution, cernanto/controller/waits
 
 The plane's controller. Ship entries into the agents record, land packages, start
 and remove agents, set what their traces stand at, list, make and
@@ -76,7 +76,12 @@ execution module is asked to look at the agent's copies, once per
 agent named since the last pass, so a copy away on a host whose host
 job no longer takes a call is found and moved by the pass. `copyReady
 {agentId, port, copy, host, namespace?}` is a copy's own word, said by its runtime
-once its record says it serves: the pass activates its version.
+once its record says it serves: the pass activates its version. Once
+the pass was asked, the word is handed on as it came to whoever
+waits for a copy's start, by an awaited call that does not wait for
+the answer (`wait: false`), so the handing on is on its way before
+the word is answered; a handing on that fails is one debug line and
+is let go, and the word is answered as ever.
 `copyExited {agentId, port, copy, host, why?, namespace?}` is a copy's word at its
 clean end, its runtime's, and a host job's for a copy it found gone: the
 pass reads what the copy's record and its host's heartbeat say now

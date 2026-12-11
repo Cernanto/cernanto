@@ -60,7 +60,8 @@ function put<K extends string, V>(key: K, value: V | undefined): Partial<Record<
 }
 
 /** Reads the list's part of an address, leaving out what it does not know. */
-export function agentsSearch(search: Record<string, unknown>): AgentsSearch {
+export function agentsSearch(said: object): AgentsSearch {
+  const search = said as Record<string, unknown>;
   return {
     ...put('filter', oneOf(search['filter'], LIST_FILTERS)),
     ...put('q', text(search['q'])),
@@ -76,7 +77,8 @@ export function agentsSearch(search: Record<string, unknown>): AgentsSearch {
  * them: `reading=functions` opens the Contract tab, and `reading=tests`
  * the first file of the tests.
  */
-export function agentSearch(search: Record<string, unknown>): AgentSearch {
+export function agentSearch(said: object): AgentSearch {
+  const search = said as Record<string, unknown>;
   const version = Number(search['version']);
   const line = Number(search['line']);
   const reading = oneOf(search['reading'], ['tests', 'functions'] as const);
@@ -89,6 +91,57 @@ export function agentSearch(search: Record<string, unknown>): AgentSearch {
     ...put('line', Number.isInteger(line) && line > 0 ? line : undefined),
     ...put('version', Number.isInteger(version) && version > 0 ? version : undefined),
     ...put('find', text(search['find'])),
+  };
+}
+
+/**
+ * What the Map shows: what is chosen on it. An agent is chosen by its
+ * id; with `uses` beside it, the connection to what it uses; with
+ * `servedBy`, an interface's line to an agent that implements it; with
+ * `implements`, the document it implements; with `part`, its tests, and
+ * beside that part `uses` names what its tests use, an agent or a small
+ * thing. A call that is open is the call that is chosen, over what it
+ * was opened from. The Map holds no tab of
+ * an agent's own page: an agent is written in the Map's column, and
+ * everything else of it is its page. `prefix` names the prefixes the
+ * Map is narrowed to, joined by commas: it stands whatever is chosen,
+ * as the filter does.
+ */
+export interface MapSearch {
+  filter?: ListFilter;
+  prefix?: string;
+  call?: string;
+  agent?: string;
+  uses?: string;
+  servedBy?: string;
+  implements?: string;
+  part?: 'tests';
+}
+
+/** Reads the Map's part of an address, leaving out what it does not know. */
+export function mapSearch(said: object): MapSearch {
+  const search = said as Record<string, unknown>;
+  const agent = text(search['agent']);
+  // The filter that is pressed stands whatever is chosen; a call may be
+  // chosen by itself.
+  const always = {
+    ...put('filter', oneOf(search['filter'], LIST_FILTERS)),
+    ...put('prefix', text(search['prefix'])),
+    ...put('call', text(search['call'])),
+  };
+  if (agent === undefined) return always;
+  const uses = text(search['uses']);
+  if (oneOf(search['part'], ['tests'] as const) !== undefined) {
+    return { ...always, agent, part: 'tests', ...put('uses', uses) };
+  }
+  const servedBy = uses === undefined ? text(search['servedBy']) : undefined;
+  const whole = uses === undefined && servedBy === undefined;
+  return {
+    ...always,
+    agent,
+    ...put('uses', uses),
+    ...put('servedBy', servedBy),
+    ...put('implements', whole ? text(search['implements']) : undefined),
   };
 }
 

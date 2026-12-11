@@ -1,12 +1,11 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
 import { useQuery } from '@tanstack/react-query';
-import { getRouteApi, Link, useNavigate } from '@tanstack/react-router';
 import { ArrowLeft, ChevronDown, ChevronUp, GanttChart, MessagesSquare } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 
-import { patched } from '../../../app/search.js';
+import { PlaceLink, usePlace } from '../../../app/place.js';
 import type { AgentSearch, Patch } from '../../../app/search.js';
 import { plane, unwrap, wordsOf } from '../../../api/plane.js';
 import { useCalls } from '../../../api/queries.js';
@@ -15,10 +14,10 @@ import { Chip, cx, ErrorLine, IconButton, Moment, Quiet } from '../../../compone
 import * as gateway from '../../../gateway/sdk.gen.js';
 import type { CallSummary, Traces } from '../../../gateway/types.gen.js';
 import { spoken } from '../../../model/agent.js';
-import { callMark, PLANE, withItsEnd } from '../../../model/conversation.js';
+import { callMark, PLANE } from '../../../model/conversation.js';
 import { humanMs } from '../../../model/figures.js';
 import { dayKey, dayLabel } from '../../../model/time.js';
-import { useCallConversation } from '../../../state/live.js';
+import { useCallConversation, useCallStanding } from '../../../state/live.js';
 import { useClock } from '../../../state/prefs.js';
 import { useOwnCalls } from '../../../state/sent.js';
 import { AskVibe } from '../../vibe/ask.js';
@@ -29,13 +28,8 @@ import { Running } from '../trace/message.js';
 import { CallStoryCells } from './story.js';
 import { Timeline } from './timeline.js';
 
-const route = getRouteApi('/agents/$');
-
 /** How many of an agent's newest calls the tab lists. */
 const LISTED = 200;
-
-/** How long after a call's stream closed the plane is asked again for the call. */
-const ASK_AFTER_END_MS = 1500;
 
 /** How a call stands, as the plane's facts of it say. */
 function statusWord(call: CallSummary): ReactNode {
@@ -102,7 +96,7 @@ function OpenCall({
   onFind: ((text: string | undefined) => void) | undefined;
 }): ReactNode {
   const [clock] = useClock();
-  const navigate = useNavigate();
+  const place = usePlace();
   const [ownCalls] = useOwnCalls();
   const followed = useCallConversation(callId, { utc: clock === 'utc', debug });
   const tree = useQuery({
@@ -115,31 +109,21 @@ function OpenCall({
   const at = listed.findIndex((entry) => entry.callId === callId);
   const newer = at > 0 ? listed[at - 1] : undefined;
   const older = at >= 0 ? listed[at + 1] : undefined;
-  // How the call stands. While its stream tells it: as the stream said
-  // when it opened, with the end its own last record brought, so a call
-  // that ended under the reader's eyes is said to have ended and its
-  // cancel leaves with its run. Once the stream closed, the plane's own
-  // word of the call stands over what the stream opened with: it is
-  // asked for again a moment after, when the plane has kept the end, and
-  // with it come the calls this one caused.
-  const closed = followed.state === 'ended';
-  const told =
-    (closed ? tree.data?.call : undefined) ??
-    followed.call ??
-    tree.data?.call ??
-    (at >= 0 ? listed[at] : undefined);
-  const call =
-    told === undefined ? undefined : withItsEnd(told, followed.conversation.calls.get(told.callId));
+  // How the call stands, while its stream tells it and after: the one
+  // rule of whoever shows a call. Once the stream closed the plane is
+  // asked again for the call, and with it come the calls this one caused.
   const { refetch } = tree;
-  useEffect(() => {
-    if (!closed) return undefined;
-    const timer = window.setTimeout(() => void refetch(), ASK_AFTER_END_MS);
-    return () => {
-      window.clearTimeout(timer);
-    };
-  }, [closed, refetch]);
+  const again = useCallback(() => {
+    void refetch();
+  }, [refetch]);
+  const call = useCallStanding(
+    callId,
+    followed,
+    { call: tree.data?.call, again },
+    at >= 0 ? listed[at] : undefined,
+  );
   const go = (search: Patch<AgentSearch>): void => {
-    void navigate({ to: '.', search: (previous) => patched(previous, search) });
+    place.patch(search);
   };
 
   if (followed.state === 'failed' && tree.isError) {
@@ -195,14 +179,13 @@ function OpenCall({
               {call.callerAgentId !== undefined &&
               partyKind(call.callerAgentId) === 'agent' &&
               call.parentCallId !== undefined ? (
-                <Link
-                  to="/agents/$"
-                  params={{ _splat: call.callerAgentId }}
-                  search={{ tab: 'calls', call: call.parentCallId }}
+                <PlaceLink
+                  agent={call.callerAgentId}
+                  open={{ tab: 'calls', call: call.parentCallId }}
                   className="text-ink-secondary hover:underline"
                 >
                   {call.callerAgentId}
-                </Link>
+                </PlaceLink>
               ) : (
                 partyWord(call.callerAgentId ?? PLANE, ownCalls.has(call.callId))
               )}
@@ -290,10 +273,9 @@ function OpenCall({
             <ul className="flex flex-col">
               {children.map((child) => (
                 <li key={child.callId}>
-                  <Link
-                    to="/agents/$"
-                    params={{ _splat: child.agentId }}
-                    search={{ tab: 'calls', call: child.callId }}
+                  <PlaceLink
+                    agent={child.agentId}
+                    open={{ tab: 'calls', call: child.callId }}
                     className="flex h-8 items-center gap-2.5 rounded-md px-2 text-[13px] hover:bg-hover"
                   >
                     <PartyPicture id={child.agentId} size={20} ground="var(--surface)" />
@@ -306,7 +288,7 @@ function OpenCall({
                     <span className="figures text-xs text-ink-muted">
                       {humanMs(child.durationMs)}
                     </span>
-                  </Link>
+                  </PlaceLink>
                 </li>
               ))}
             </ul>
@@ -337,8 +319,8 @@ export function CallsTab({
   find?: string | undefined;
   onFind?: (text: string | undefined) => void;
 }): ReactNode {
-  const search = route.useSearch();
-  const navigate = useNavigate();
+  const place = usePlace();
+  const search = place.search;
   const [clock] = useClock();
   const [ownCalls] = useOwnCalls();
   const calls = useCalls(agentId, LISTED);
@@ -385,11 +367,7 @@ export function CallsTab({
   }
 
   const setFilter = (next: AgentSearch['calls']): void => {
-    void navigate({
-      to: '.',
-      search: (previous) => patched(previous, { calls: next }),
-      replace: true,
-    });
+    place.patch({ calls: next }, { replace: true });
   };
   const count = (status: CallSummary['status']): number =>
     listed.filter((call) => call.status === status).length;
@@ -488,9 +466,8 @@ export function CallsTab({
                 {/* A call takes two lines, as a list of mail does: what was called and by
                     whom, with when and how long; under it, what was sent and what came back. */}
                 <div className="group/head flex min-h-[52px] items-center hover:bg-hover">
-                  <Link
-                    to="."
-                    search={(previous) => patched(previous, { call: call.callId })}
+                  <PlaceLink
+                    patch={{ call: call.callId }}
                     className="flex min-w-0 flex-1 items-start gap-3 py-2 pr-2 pl-5 text-[13px]"
                   >
                     <span className="mt-1.5 flex w-3 shrink-0 justify-center">
@@ -514,7 +491,7 @@ export function CallsTab({
                         <CallStoryCells call={call} />
                       </span>
                     </span>
-                  </Link>
+                  </PlaceLink>
                   <span className="flex w-9 shrink-0 justify-center">
                     <CallMenu call={call} debug={traces === 'debug'} />
                   </span>

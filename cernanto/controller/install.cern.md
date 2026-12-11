@@ -2,7 +2,7 @@
 
 Type: module
 
-Uses: cernanto/config, cernanto/packages, cernanto/controller/admission, cernanto/controller/state, cernanto/controller/streams, cernanto/controller/execution, cernanto/controller/rollout
+Uses: cernanto/config, cernanto/packages, cernanto/controller/admission, cernanto/controller/state, cernanto/controller/streams, cernanto/controller/execution, cernanto/controller/rollout, cernanto/naming
 
 Install agents on the plane. `ship` takes certified entries, admits them
 and merges them into the agents record. `land` takes a package the plane
@@ -19,45 +19,31 @@ module.
 
 ## The namespaces
 
-A NAMESPACE is a name agents stand under: one segment of an id,
-lowercase letters and digits with single hyphens inside
-(`^[a-z0-9]+(?:-[a-z0-9]+)*$`), 63 characters at most: a folder and a
-file are named after it. THE PLANE'S NAMESPACES are `default` and
+THE PLANE'S NAMESPACES are `default` and
 `cernanto`, which stand on every plane by rule and in no record, and
 the names the agents record lists under `namespaces`, the ones a person
-made. Every entry of the agents record carries its agent's WHOLE ID, which
-names its namespace: an id that begins `cernanto/` is a platform
-agent's, whole as it is, and its namespace is `cernanto`; any other
-whole id is `<namespace>/<the id the agent's package carries>`, and its
-namespace is its first segment. MADE WHOLE in a namespace, an id that
-begins `cernanto/` stays as it is and any other id becomes `<the
-namespace>/<the id>`. THE NAMESPACE `cernanto` HOLDS THE PLATFORM'S AGENTS ALONE: an id
-handed with it that does not begin `cernanto/` is refused before
-anything is read or made from it, exactly `the namespace cernanto
-holds the platform's agents alone: "<the id>" is none of them`,
-since its whole id would be a platform agent's. AN AGENT IS TWO VALUES, its namespace and its id
-as that namespace writes it, and every function here that takes an
-agent takes the two: `ship` and `land` below, which are handed ids as
+made. Every entry of the agents record carries its agent's WHOLE ID, and
+every function here that takes an
+agent takes its two values: `ship` and `land` below, which are handed ids as
 packages carry them, and an operator's write. An id is made whole
 once, where it comes in, and a whole id is this module's own, for the
 agents record: no function here takes one or answers one.
 
 AN OPERATOR'S WRITE SPEAKS AS ITS ASKER WRITES. `agentStart`,
 `agentStartAlone`, `agentTraces` and `agentDelete` take the agent's
-`agentId` and an optional `namespace`, `default` when it is absent. A
-namespace that is not of a namespace's shape, the empty text and a text
-with a slash among them, is refused first, in the words `ship` refuses
-one in; one that is not one of THE PLANE'S NAMESPACES is refused
-before anything is read or written: `no namespace "<namespace>" on
-this plane: cernanto namespace create <namespace>`. The `agentId` is an
-id as the namespace writes it, made whole in
-it before anything is read, and every agent's id the answer carries is
+`agentId` and an optional `namespace`, `default` when it is absent.
+THEIR REFUSALS COME IN THIS ORDER, all before the agents record is read:
+a namespace that is no namespace's name; then the `agentId`, an id as
+the namespace writes it, made whole in it, an id that is not the
+platform's being refused there when the namespace is `cernanto`. Only
+then is the agents record read, and a namespace that is not one of THE
+PLANE'S NAMESPACES refused by it before anything is written: `no
+namespace "<namespace>" on this plane: cernanto namespace create
+<namespace>`. Every agent's id the answer carries is
 WRITTEN FOR THE NAMESPACE OF THE AGENT THE WRITE NAMED, which the
 answer names as its `namespace`: the namespace of its whole id, so
 `cernanto` for an agent whose id begins `cernanto/` whatever namespace
-the write was asked in, and that namespace for any other. A whole id
-that begins `<that namespace>/` loses that beginning, unless the
-namespace is `cernanto`, and any other whole id stays as it is. Those
+the write was asked in, and that namespace for any other. Those
 ids are the `agentId` of `agentStart` and of `agentStartAlone`; the
 `agentId` of `agentTraces`
 and each `agentId` of its `starts`; the `removed` and each of the
@@ -68,14 +54,9 @@ answer is written for the namespace last, as it leaves. The sentences
 name an agent as below, whoever asked.
 
 HOW THESE WORDS NAME AN AGENT, in every sentence this module answers
-or notes. A SENTENCE names an agent by its whole id, written without
-the leading `default/` when its namespace is `default`
-(`default/desk/router` reads `desk/router`), so a plane whose agents
-all stand in `default` reads as its people write. A COMMAND names an
-agent by THE COMMAND'S WORDS: `-n <namespace> <the whole id without its
-first segment and the slash after it>` (`-n staging desk/router`), and
-the id alone, with no `-n`, when the namespace is `default`
-(`desk/router`) or the id begins `cernanto/` (`cernanto/llm`). Wherever
+or notes. A SENTENCE names an agent as a sentence names one, and A
+COMMAND names it by THE COMMAND'S WORDS, as a command of the cli names
+one. Wherever
 a command below names an agent, as `<agentId>` or `<the standalone
 id>`, it carries the command's words in that place: `cernanto delete
 -n staging desk/router`.
@@ -89,9 +70,8 @@ agent.
 
 `namespaceCreate {name}` adds the name to the record's `namespaces`
 list in one mutation of the agents record and answers `{name, created:
-true}`; it writes the list and nothing else. Refuse a name that is not
-of the shape above: `"<name>" is no namespace's name: lowercase letters
-and digits, with single hyphens inside, 63 characters at most`. Inside
+true}`; it writes the list and nothing else. Refuse first a name that
+is no namespace's name. Inside
 each attempt, on the
 agents record that attempt read, refuse a name that is one of THE PLANE'S
 NAMESPACES there: `the namespace "<name>" is on this plane already`.
@@ -125,9 +105,8 @@ them: each entry's `agentId`, each id of its `uses`, each key of its
 `usesContracts`, each `id` of its `implements` that does not begin
 `openapi:`, its `testOf` and its `target`. Everything below, the
 admission among it, reads the entries so made. Refuse, before anything
-is read or written: a namespace that is not of a namespace's shape:
-`"<namespace>" is no namespace's name: lowercase letters and digits,
-with single hyphens inside, 63 characters at most`; an entry whose id
+is read or written and before any id is made whole, the first of these
+that holds: a namespace that is no namespace's name; an entry whose id
 does not begin
 `cernanto/` shipped into the namespace `cernanto`: `"<the entry's id as
 shipped>" is not the platform's: the namespace cernanto holds the
@@ -230,7 +209,10 @@ manifest's `name`. Refuse the landing's namespace before any package
 is read or resolved, in the two refusals' words `ship` gives one: a
 namespace that is no namespace's name, and, by the agents record read
 once at the landing's start, a namespace that is not one of THE PLANE'S
-NAMESPACES. THE TARGETS are `targets`, a list of one or more, else the one
+NAMESPACES. A package that is not the platform's, one whose name does
+not begin `cernanto/`, landing in the namespace `cernanto`, is refused
+where the landing first meets it, before its id is made whole, in the
+words `ship` refuses such an entry in. THE TARGETS are `targets`, a list of one or more, else the one
 `target`; refuse a call that names neither or both: `land names its
 targets as one target or a list of targets`. Several targets land as one
 landing: one closure over all of them, one admission, one ship. Refuse a

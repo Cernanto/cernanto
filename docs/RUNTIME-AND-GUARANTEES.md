@@ -6,7 +6,7 @@ Cernanto's local runtime is called a plane. This guide covers setup, execution b
 
 ## Local setup
 
-Use Node.js 26 or later on macOS, Linux or Windows. Linux also needs `bubblewrap` and `socat`.
+Use Node.js 26 or later on macOS, Linux or Windows. Linux also needs `bubblewrap` and `socat`. Run it as an ordinary user: `cernanto dev` runs the local plane as the user who starts it, and it refuses root, since an agent never runs as root ("start it as a user of your own, any user but root"). Where your shell is root, as on a fresh cloud machine, make a user first.
 
 ```bash
 npm install -g cernanto
@@ -119,7 +119,7 @@ cernanto ops/reminder.cern.md
 
 The first compile usually takes a few minutes. Cernanto writes and runs the agent's tests, deploys it, and prints the command that calls it. The agent's id is `ops/reminder`. Its package is written to `ops/.cern/reminder.cern`, containing the generated code, tests, contract and compile pins.
 
-Keep both `ops/reminder.cern.md` and `ops/.cern/reminder.cern` in version control. Mark `*.cern binary` in `.gitattributes`; the package is part of the source you keep, not a disposable output. Change the English and deploy again, and the compile edits its code.
+Keep both `ops/reminder.cern.md` and `ops/.cern/reminder.cern` in version control. Mark `*.cern binary` in `.gitattributes`, and add `* -text` so that git on Windows leaves line endings alone: a package is held to its source and its files by their bytes. The package is part of the source you keep, not a disposable output. Change the English and deploy again, and the compile edits its code.
 
 Without a `cernanto.json` marker, the folder where you run the command is the workspace root. For a larger project, add `cernanto.json` with `{"version": 1}` so commands can find that root from its subfolders. [Your project](WRITING-AGENTS.md#your-project) covers files, dependencies and agent ids.
 
@@ -176,6 +176,8 @@ The global form uses `~/.claude/skills/cernanto/` and `~/.agents/skills/cernanto
 - **Two models, kept apart.** The package names the model that wrote the code, the version of the compiler's instructions it was given and when the tests passed; changing the coding model changes nothing until you recompile. A judgment uses the judgment model the runtime is configured with, and recovery reuses its recorded result.
 - **What leaves your machine:** during a compile, the source, the contracts and the files it names go to your coding assistant, which may also read a library's public documentation; at run time, a judgment's context goes to the judgment model; your agents talk to the services you named; a webhook delivery crosses the relay on its way to you. Nothing else, on a laptop or on servers. The plane's [web UI](UI.md) adds two reads that your browser makes itself, with nothing of the plane in either: the public list of the Cernanto registry's packages, and npm's search for a package name typed into a source's grants.
 
+[The journal and snapshots](inside/JOURNAL-AND-SNAPSHOTS.md) follows a call through a killed process and tells what each kind of agent records, and [The security model](inside/SECURITY-MODEL.md) what a judgment can and cannot change.
+
 ## Deploying over running work
 
 A deploy does not stop your system, and you write nothing for what follows: versioning is the runtime's work. What it does to the calls in progress, the calls in flight, depends on the kind of agent:
@@ -191,7 +193,7 @@ A deploy does not stop your system, and you write nothing for what follows: vers
 
 **A call whose caller does not wait.** A call made without waiting for its answer is journaled and delivered like any other, and it has no caller left to ask again. So it has two edges a waited call has not. A sender that never heard its call was taken, and stays away for more than a minute, may deliver it once more after the receiver's journal was cut at a snapshot, and the call then runs a second time. And a service that holds such a call while it only waits in memory, at the moment the service is replaced or its copy is lost, may not finish it: nothing asks for it again. Waiting for the answer is what keeps a call from being lost, and it is no promise of a single run: a waited call starts again from its first line when its service is replaced, and a step a crash cut short runs again, so what a call does outside the plane is written to be safe to repeat.
 
-The basics tour [changes an agent while one of its calls waits](../agents/examples/basics/README.md#triage-a-judgment-and-a-wait-route-a-support-request), and shows the two versions answering side by side. The platform's own release is rolled the same way, one server at a time: [Upgrading](RUNNING-A-PLANE.md#upgrading).
+The basics tour [changes an agent while one of its calls waits](../agents/examples/basics/README.md#triage-a-judgment-and-a-wait-route-a-support-request), and shows the two versions answering side by side. The platform's own release is rolled the same way, one server at a time: [Upgrading](RUNNING-A-PLANE.md#upgrading). [Versions side by side](inside/VERSIONS-SIDE-BY-SIDE.md) follows one deploy over a waiting call, and [A call is a function call](inside/A-CALL-IS-A-FUNCTION-CALL.md) one call from the caller's line to the copy that answers it.
 
 ## Watching the plane
 
@@ -213,7 +215,7 @@ examples/basics/triage          task       ready     1m   389Mi  -         4Ki  
 
 What is stored of an agent's calls is the agent's own setting, `cernanto traces <agent> on|debug|off`: `on` stores each call with its details and the lines it printed, `debug` adds the debug lines the compiled code writes at each operation, and `off` stores nothing. The totals and the active calls above are counted under all three. A change starts the agent again as a new version, so a service's memory starts over, and it is in effect once that version serves. Your agents start at `on`. The platform's agents, the ones a release installs, stand at `off` unless you set them, which keeps their traces off your disk and your store's bill, and a trace of your agent then ends at the call it made of them. The compiler, the language-model agent and the decision agents (`cernanto/compile`, `cernanto/llm` and the ones under `cernanto/decision/`) start at `on`, since the plane reads their records back.
 
-The plane's [web UI](UI.md) shows the same in a browser: its Overview is this table, sorted by any column, and an agent's Calls and Trace tabs are its recent calls and each call as a conversation.
+The plane's [web UI](UI.md) shows the same in a browser: its Overview is this table, sorted by any column, and an agent's Calls and Trace tabs are its recent calls and each call as a conversation. [Watching and debugging](run/WATCHING-AND-DEBUGGING.md) follows a wrong answer back to the step that gave it, and [Traces](run/TRACES.md) tells what each setting stores and who writes each line.
 
 ## Where it runs
 
@@ -246,6 +248,8 @@ The runtime on your laptop is the same platform on one machine, converged the sa
 The platform is one way to package, deploy, connect, observe and recover agents, and it does four things for them together: it compiles them, verifies them, journals their calls and judgments, and replays them. On servers: one plain server first and more by capacity, the same host job on each over one store the servers share, the hosts taking the copies of each agent version and bringing a dead server's agents back elsewhere from their journals and snapshots; a controller that converges the plane on every change and reads the hosts' heartbeats. An enterprise moves a process onto it in rungs with the same sources at every rung: assist, approve with a sentence in the source, run with the traces as evidence; the traces justify each promotion.
 
 Coding sessions run in a sandbox where the system provides one, with the runtime's ports unreachable from it. Generated code reaches only what the source names: every dependency is a declaration file the compiler hands the session, and an import of anything else fails the gate. Credentials are never in sources.
+
+[Several servers](run/SEVERAL-SERVERS.md) follows a server's death and where its agents come back, and [From your laptop to your servers](run/FROM-LAPTOP-TO-SERVERS.md) the road of one package from a laptop's tests to production.
 
 ## License
 

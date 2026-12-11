@@ -85,8 +85,10 @@ import { AGENT_BIN, materializerIdentity, releaseOfProgram } from '../release-la
 import {
   asRoot,
   commandLineOf,
+  endStarted,
   freshAttempt,
-  identityOf,
+  identityHeld,
+  launchedLine,
   machineRule,
   ownIdentity,
   placeHostJob,
@@ -96,6 +98,7 @@ import {
   spawnDetached,
   issueGrant,
 } from './launch.js';
+import type { ProcessIdentity } from './launch.js';
 import { errorFileOf, versionFolder, machineFacts, wordFileOf } from './place.js';
 import { postWord, stopCopies, stopHostJob } from './stop.js';
 import type { MachineFacts } from './place.js';
@@ -925,7 +928,8 @@ export async function detach(words: string[]): Promise<void> {
       undefined,
       launch,
     );
-    const pid = await spawnDetached({
+    const epoch = placement.holder.epoch;
+    const started = await spawnDetached({
       release,
       machine,
       facts,
@@ -933,17 +937,56 @@ export async function detach(words: string[]): Promise<void> {
       folder,
       words: [String(version), String(copy), attempt],
     });
-    // The pid first, by itself: the start identity is read off the
-    // system's table, which takes seconds where a tool is asked for it
-    // and many copies start together, and a record that named this
-    // attempt with no pid meanwhile would be launched again beside the
-    // copy that runs.
-    await recordProcess(machine.store, version, copy, attempt, { pid });
-    const identity = await identityOf(pid);
-    await recordProcess(machine.store, version, copy, attempt, { pid, ...identity });
+    const { pid } = started;
+    let identity: ProcessIdentity;
+    /** The identity as far as it was read, for the launch's own end. */
+    let told: ProcessIdentity | undefined;
+    try {
+      // The pid first, by itself: the start identity is read off the
+      // system's table, which takes seconds where a tool is asked for
+      // it and many copies start together, and a record that named this
+      // attempt with no pid meanwhile would be launched again beside
+      // the copy that runs.
+      await recordProcess(machine.store, version, copy, attempt, { pid });
+      // The start is the process's own only while it is there: read
+      // while the launcher holds it, and written as its identity only
+      // where it still held it once the read was over.
+      identity = await identityHeld(started);
+      told = identity;
+      await recordProcess(machine.store, version, copy, attempt, { pid, ...identity });
+    } catch (error) {
+      // A LAUNCH HANDS ITS PROCESS ON OR LEAVES NOTHING. The process is
+      // started and nobody was told of it: a launch that fails here
+      // ends it and what it left, since whoever asked hears a failure
+      // and no process, and a record that is gone by now names it no
+      // more.
+      const failed = error instanceof Error ? error.message : String(error);
+      // The process as the system tells its start, read now where the
+      // failure came before that read, and under the same rule: a
+      // start read once the process has left may be another's, and
+      // names nothing here.
+      told ??= await identityHeld(started).catch(() => undefined);
+      // The stop ends the process by its handle whatever the machine's
+      // read tells, and fails where it could not vouch that nothing of
+      // the launch is left: said as it is, never as an end that is
+      // proven.
+      await endStarted(started, `${LAUNCH_WORD}=${attempt}`, told).catch((unproven: unknown) => {
+        throw new Error(
+          `${failed}; the process ${String(pid)} this launch started was sent its end, which is not proven: ${unproven instanceof Error ? unproven.message : String(unproven)}`,
+        );
+      });
+      throw new Error(`${failed}; the process ${String(pid)} this launch started was ended`);
+    }
     say(
       `started ${facts.agentId} ${String(version)}/${String(copy)} as pid ${String(pid)} under the attempt ${attempt}`,
     );
+    // THE LAUNCH SAYS WHAT IT STARTED AND UNDER WHICH TENURE, to whoever
+    // asked for it: the record may be gone or another's by the time
+    // anybody reads it (a version retired in the moment of its launch),
+    // and the process started here is then named by nothing else; and
+    // the record was read here, later than by whoever asked, so the
+    // epoch the copy runs under is this launch's to say.
+    process.stdout.write(`${launchedLine({ attempt, pid, ...identity, epoch })}\n`);
     return;
   }
   hostJobAlone(first);
@@ -951,7 +994,7 @@ export async function detach(words: string[]): Promise<void> {
   const folder = folderOf(machine, release, facts);
   // The host job started places itself (`runHostJob`): a record of its
   // own at the lowest free index.
-  const pid = await spawnDetached({ release, machine, facts, folder, words: [facts.agentId] });
+  const { pid } = await spawnDetached({ release, machine, facts, folder, words: [facts.agentId] });
   say(`started ${facts.agentId} as pid ${String(pid)}`);
 }
 

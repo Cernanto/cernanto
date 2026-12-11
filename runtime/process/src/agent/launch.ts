@@ -47,8 +47,14 @@ import {
   serviceNameOf,
   updateRecord,
 } from '@cernanto/runtime-lib/serve';
-import { childEnvironment, identityOf as lookedUp } from '@cernanto/runtime-lib/machine';
-import type { Identity } from '@cernanto/runtime-lib/machine';
+import {
+  childEnvironment,
+  identityOf as lookedUp,
+  MACHINE,
+  Ownership,
+  stopOwned,
+} from '@cernanto/runtime-lib/machine';
+import type { Identity, StopMachine } from '@cernanto/runtime-lib/machine';
 import type { Holding } from '@cernanto/runtime-lib/serve';
 
 import { agentUserOf, rootsAloneFolder } from '../agent-user.js';
@@ -371,7 +377,7 @@ export function openErrorFile(path: string): number {
  * agents' folders, and the copy's home is the agents' root, never the
  * launcher's own. The privileged copy's folder is in the host job's
  * home, checked root's alone before anything is made there. */
-export async function spawnDetached(ask: DetachAsk): Promise<number> {
+export async function spawnDetached(ask: DetachAsk): Promise<Started> {
   const rule = machineRule(ask.machine.root);
   const form = formOf(ask.facts, ask.release, rule);
   const copy = ask.slot?.copy ?? 0;
@@ -411,7 +417,90 @@ export async function spawnDetached(ask: DetachAsk): Promise<number> {
   child.unref();
   const pid = child.pid;
   if (pid === undefined) throw new Error(`the copy of ${ask.facts.agentId} did not start`);
-  return pid;
+  const started = child;
+  return {
+    pid,
+    runs: () => started.exitCode === null && started.signalCode === null,
+    signal: (name) => {
+      started.kill(name);
+    },
+  };
+}
+
+/** A process the launcher started and still holds by its handle: its
+ * pid, whether it still runs, and a signal through the handle itself,
+ * which reaches that process and no other. */
+export interface Started {
+  pid: number;
+  runs: () => boolean;
+  signal: (name: NodeJS.Signals) => void;
+}
+
+/** A LAUNCH HANDS ITS PROCESS ON OR LEAVES NOTHING. Ends, at once, a
+ * process the launcher started and could not hand on, and what that
+ * launch left: one whose record could not be written or whose identity
+ * could not be read, which nobody else was told of. The stop is the
+ * machine's one stop, and WHAT IT IS ASKED WITH IS WHAT THE LAUNCHER
+ * CAN PROVE IS THE LAUNCH'S, never a number alone, since a pid and the
+ * group named after it are another process's the moment their own has
+ * left: the process while its handle says it runs, with what runs
+ * under it and the group it leads, each taken off a read that shows
+ * it; whatever carries the launch's word, which the copy lays into the
+ * environment of every command it runs; and what descends from the
+ * process as the system told its start while the launcher held it
+ * (`identityHeld`), where a child goes on naming a parent that ended.
+ * So a process that left before this was asked leaves nothing that
+ * can be found, and nothing else is touched in its place.
+ *
+ * WHAT COULD NOT BE LOOKED FOR IS SAID, BY WHAT THE STOP ITSELF SAW. A
+ * process is looked under where a read showed it while its handle said
+ * it ran, which is where the stop signalled it, or where its start was
+ * read while it was held. One that left with neither, before the stop
+ * began or during the stop's first read, on a machine whose read shows
+ * no environment, leaves no way to find what it started: the end fails
+ * in those words, never as an end that is whole. What the stop itself
+ * could not vouch for or end it says too, and the launch fails with
+ * those words beside its own. */
+export async function endStarted(
+  started: Started,
+  word: string,
+  identity?: ProcessIdentity,
+  machine: StopMachine = MACHINE,
+): Promise<void> {
+  const stopped = await stopOwned(
+    new Ownership({
+      roots: () => (started.runs() ? [started.pid] : []),
+      words: [word],
+      under: { pid: started.pid, ...identity },
+      spare: [process.pid, process.ppid],
+    }),
+    {
+      graceMs: 0,
+      atOnce: true,
+      also: (name) => {
+        if (started.runs()) started.signal(name);
+      },
+    },
+    machine,
+  );
+  if (stopped.signalled.includes(started.pid) || identity?.started !== undefined) return;
+  if (!(await machine.read(true)).facts.environments)
+    throw new Error(
+      `the process ${String(started.pid)} had left before a read showed it and before its start was read, and a read of this machine shows no environment: what it had started could not be looked for`,
+    );
+}
+
+/** The identity of a process the launcher started, READ WHILE THE
+ * LAUNCHER HOLDS IT. The start a read tells for a pid is that
+ * process's only while the process is there: once it has left, the
+ * system may give its pid to another, and a start read then is the
+ * other's, by which the copy's record would name a process that is
+ * none of this plane's. So the start counts only where the handle
+ * still says the process runs once the read is over; the boot is the
+ * machine's own and stands either way. */
+export async function identityHeld(started: Started): Promise<ProcessIdentity> {
+  const told = await identityOf(started.pid);
+  return started.runs() ? told : { boot: told.boot };
 }
 
 /** The identity of a process as a record carries it: this boot's, and
@@ -495,6 +584,32 @@ export async function reserveAttempt(
   if (moved !== undefined) throw new Error(moved);
   if (written === undefined)
     throw new Error(`no slot record stands for ${key}: this copy has no place on the plane`);
+}
+
+/** The process a detached start started for a copy, as the copy's
+ * record names it: the attempt it was reserved under, its pid, and its
+ * identity where the system told one; and the tenure it was started
+ * under, the epoch the record named when the launcher reserved its
+ * attempt on it. */
+export type Launched = { attempt: string; pid: number; epoch: number } & Partial<ProcessIdentity>;
+
+/** WHAT A DETACHED START OF A COPY ANSWERS, the last line of its
+ * output: the process it started and the tenure it started it under,
+ * one JSON object. Whoever asked for the launch holds the copy by this
+ * process and at this epoch from the launch's end on, whatever became
+ * of the record meanwhile: the launcher reads the record when it runs,
+ * later than whoever asked, so the tenure is the launcher's to say.
+ * @example launchedLine({ attempt: '1a2b3c4d', pid: 4242, boot: 'b-1', epoch: 3 }); // '{"attempt":"1a2b3c4d","pid":4242,"boot":"b-1","epoch":3}'
+ */
+export function launchedLine(launched: Launched): string {
+  const { attempt, pid, started, boot, epoch } = launched;
+  return JSON.stringify({
+    attempt,
+    pid,
+    ...(started === undefined ? {} : { started }),
+    ...(boot === undefined ? {} : { boot }),
+    epoch,
+  });
 }
 
 /** Writes the pid of the process started under the attempt, with its

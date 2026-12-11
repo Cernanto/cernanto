@@ -1,6 +1,10 @@
 /* Copyright (c) 2026 Cernanto. All rights reserved. */
 /* SPDX-License-Identifier: BUSL-1.1 */
 
+/* The canvas package's own rules stand under the utilities, so a part
+   of the Map is styled as every other part is. */
+@layer theme, base, xyflow, components, utilities;
+
 @import 'tailwindcss';
 @import './tokens.css';
 
@@ -23,6 +27,7 @@
   --color-chosen: var(--ui-chosen);
   --color-good: var(--ui-green);
   --color-bad: var(--ui-red);
+  --color-changed: var(--ui-name-2);
   --radius-sm: 2px;
   --radius-md: 4px;
   --radius-lg: 6px;

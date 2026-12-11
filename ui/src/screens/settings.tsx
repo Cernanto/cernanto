@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
+import { PLATFORM_NAMESPACE } from '@cernanto/package-format/browser';
 
 import { PLANE_ADDRESS, PLANE_ORIGIN, plane, unwrap, wordsOf } from '../api/plane.js';
 import { useStanding } from '../app/standing.js';
@@ -36,13 +37,14 @@ import { usePlaneAgents } from '../model/plane-agents.js';
 import { packageOf, SOURCE } from '../model/package.js';
 import { isPlayground, ownMachine, planeLabel, planeWhere } from '../model/plane.js';
 import { factMoment, tableMoment } from '../model/time.js';
-import { ALL_NAMESPACES } from '../state/namespace.js';
+import { ACTS_IN, ALL_NAMESPACES } from '../state/namespace.js';
 import { usePlane } from '../state/plane.js';
 import { useClock, usePref } from '../state/prefs.js';
 import { saveFile } from '../state/save.js';
 import { useLook } from '../state/theme.js';
 import { writeTar } from '../state/tar.js';
 import { CopyButton } from './agent/trace/body.js';
+import { Repository } from './git/repository.js';
 
 // The two parts that gather what every agent holds go by the names the
 // cli's verbs and an agent's Settings tab give those things, Config and
@@ -54,11 +56,16 @@ const PARTS = [
   ['tokens', 'Operator tokens'],
   ['settings', 'All config'],
   ['accounts', 'All auth'],
+  ['repository', 'Repository'],
   ['export', 'Export'],
   ['planes', 'Other planes'],
   ['about', 'About'],
 ] as const;
 type PartName = (typeof PARTS)[number][0];
+
+/** Whether the page's namespace may have a repository: a namespace a
+ * request can act in, and never the platform's own. */
+const HAS_REPOSITORY = ACTS_IN !== undefined && ACTS_IN !== PLATFORM_NAMESPACE;
 
 /** A part's heading and its words. */
 function Part({
@@ -820,7 +827,7 @@ export function Settings(): ReactNode {
         <h1 className="px-2 pt-1 pb-3 text-[17px] font-bold tracking-tight text-ink max-md:hidden">
           Settings
         </h1>
-        {PARTS.map(([name, word]) => (
+        {PARTS.filter(([name]) => name !== 'repository' || HAS_REPOSITORY).map(([name, word]) => (
           <button
             key={name}
             type="button"
@@ -851,6 +858,7 @@ export function Settings(): ReactNode {
         {part === 'tokens' && <Tokens />}
         {part === 'settings' && <AllSettings />}
         {part === 'accounts' && <AllAccounts />}
+        {part === 'repository' && HAS_REPOSITORY && <Repository />}
         {part === 'export' && <ExportAll />}
         {part === 'planes' && <OtherPlanes />}
         {part === 'about' && <About />}

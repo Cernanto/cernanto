@@ -1,11 +1,10 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
-import { getRouteApi, useNavigate } from '@tanstack/react-router';
 import { Terminal } from 'lucide-react';
 import { useMemo } from 'react';
 import type { ReactNode } from 'react';
 
-import { patched } from '../../../app/search.js';
+import { usePlace } from '../../../app/place.js';
 import { wordsOf } from '../../../api/plane.js';
 import { usePackageFile } from '../../../api/queries.js';
 import { Code } from '../../../components/code.js';
@@ -26,8 +25,6 @@ import { copyText } from '../../../state/save.js';
 import { FileBar } from '../code/file-bar.js';
 import { VersionChoice, VersionGone } from '../code/version.js';
 import { CopyButton } from '../trace/body.js';
-
-const route = getRouteApi('/agents/$');
 
 /** The fields a function takes or answers, a line each. */
 function FieldList({ fields, depth = 0 }: { fields: PlainField[]; depth?: number }): ReactNode {
@@ -64,7 +61,13 @@ function FieldList({ fields, depth = 0 }: { fields: PlainField[]; depth?: number
 
 /** One function in plain words: what it does, what it takes and what
  * it answers, and the line that calls it. */
-function FunctionReading({ card, agentId }: { card: FunctionCard; agentId: string }): ReactNode {
+export function FunctionReading({
+  card,
+  agentId,
+}: {
+  card: FunctionCard;
+  agentId: string;
+}): ReactNode {
   const answers =
     card.answers.kind === 'fields'
       ? card.answers.fields
@@ -73,7 +76,9 @@ function FunctionReading({ card, agentId }: { card: FunctionCard; agentId: strin
         : undefined;
   const line = cliCommand('call', `${agentId} ${card.name}`, agentId);
   return (
-    <section className="border-b py-5 last:border-b-0">
+    // What it takes stands beside what it answers where the card has
+    // room for both, by its own width.
+    <section className="measured border-b py-5 last:border-b-0">
       <h3 className="text-[15px] font-semibold text-ink">
         {card.spoken}{' '}
         <span className="mono ml-1 text-xs font-normal text-ink-muted">{card.name}</span>
@@ -83,7 +88,7 @@ function FunctionReading({ card, agentId }: { card: FunctionCard; agentId: strin
           {card.description.join('\n')}
         </p>
       )}
-      <div className="mt-3 grid grid-cols-1 gap-x-8 gap-y-3 md:grid-cols-2">
+      <div className="mt-3 grid grid-cols-1 gap-x-8 gap-y-3 @2xl:grid-cols-2">
         <div>
           <div className="mb-1 text-[11px] font-semibold tracking-wider text-ink-muted uppercase">
             Takes
@@ -109,7 +114,7 @@ function FunctionReading({ card, agentId }: { card: FunctionCard; agentId: strin
         </div>
       </div>
       <div className="mt-3 flex items-center gap-1">
-        <code className="mono rounded-md bg-sunken px-2 py-1 text-xs text-ink-secondary">
+        <code className="mono min-w-0 rounded-md bg-sunken px-2 py-1 text-xs break-words text-ink-secondary">
           {line}
           {card.fields.length > 0 && ` ${card.fields.map((field) => `${field.name}=…`).join(' ')}`}
         </code>
@@ -127,8 +132,8 @@ function FunctionReading({ card, agentId }: { card: FunctionCard; agentId: strin
  * types and the examples of their comments, to copy or to save. A
  * switch the browser remembers chooses, as on the Source tab. */
 export function ContractTab({ agent }: { agent: PlaneAgent }): ReactNode {
-  const search = route.useSearch();
-  const navigate = useNavigate();
+  const place = usePlace();
+  const search = place.search;
   const [view, setView] = useFileView('contract.view');
   const versions = useVersions(agent.id);
   const gone = useVersionGone(agent.id, search.version);
@@ -150,11 +155,7 @@ export function ContractTab({ agent }: { agent: PlaneAgent }): ReactNode {
       <VersionGone
         version={search.version}
         onCurrent={() => {
-          void navigate({
-            to: '.',
-            search: (previous) => patched(previous, { version: undefined }),
-            replace: true,
-          });
+          place.patch({ version: undefined }, { replace: true });
         }}
       />
     );
@@ -186,11 +187,7 @@ export function ContractTab({ agent }: { agent: PlaneAgent }): ReactNode {
             chosen={version?.version}
             label="The version whose contract is shown"
             onChoose={(version) => {
-              void navigate({
-                to: '.',
-                search: (previous) => patched(previous, { version }),
-                replace: true,
-              });
+              place.patch({ version }, { replace: true });
             }}
           />
           <IconButton

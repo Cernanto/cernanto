@@ -89,6 +89,26 @@ export function directoryDocuments(body: unknown): DirectoryDocument[] {
   return documents;
 }
 
+/**
+ * The site of the provider a document of the directory is filed under.
+ * The directory keeps each document in its provider's folder, which is
+ * usually the provider's domain: so the entry says whose API it is,
+ * where the host of its address says only who keeps the directory.
+ *
+ * @param entry - A source's entry.
+ * @returns The provider's site, or nothing where the entry is no document of the directory or its provider's folder reads as no domain.
+ * @example
+ * directoryProviderSite('openapi:https://raw.githubusercontent.com/jentic/jentic-public-apis/refs/heads/main/apis/openapi/stripe.com/main/2024-06-20/openapi.json');
+ * // 'https://stripe.com/'
+ */
+export function directoryProviderSite(entry: string): string | undefined {
+  if (!entry.startsWith('openapi:')) return undefined;
+  const found = parts(entry.slice('openapi:'.length));
+  if (found === undefined) return undefined;
+  const provider = found[0].toLowerCase();
+  return /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(provider) ? `https://${provider}/` : undefined;
+}
+
 /** How close a document is to a searched word: its provider named by the
  * word, its provider holding the word, or the word elsewhere. */
 function closeness(document: DirectoryDocument, word: string): number {

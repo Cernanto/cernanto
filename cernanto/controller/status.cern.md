@@ -2,7 +2,7 @@
 
 Type: module
 
-Uses: cernanto/config, cernanto/trace, cernanto/controller/state, cernanto/controller/streams, cernanto/controller/execution, cernanto/controller/rollout
+Uses: cernanto/config, cernanto/trace, cernanto/controller/state, cernanto/controller/streams, cernanto/controller/execution, cernanto/controller/rollout, cernanto/naming
 
 Answer the operator's views of the plane, reading it alone: `agents`,
 `describe` and `history` show the agents' entries and the plane's versions, `ls`
@@ -85,7 +85,8 @@ when the ready copies reach the desired; `Degraded` when some are
 ready; `Failed` when none is and an unready copy carries a
 reason; `Starting` otherwise. A WORKER reads its active
 version (its last one when none is active): `Waiting` with no
-version; `Finished` when the version is marked finished;
+version; `Failed` when the version is marked finished and failed;
+`Finished` when it is marked finished;
 `Waiting` when it carries no `runHandle`; else by the end of its run,
 asked of the streams module by the handle's three parts (its service,
 its version and its call id): `Running` while it has not ended,
@@ -149,41 +150,21 @@ in its words.
 
 ## A namespace's reader
 
-AN AGENT IS TWO VALUES, its namespace and its id as that namespace
-writes it, and `agents`, `describe`, `history` and `ls` take an agent
-by the two and answer every agent by the two, whoever asks: a person,
-or one of the plane's own agents. A platform agent's namespace is
-`cernanto` and its id begins `cernanto/`; whoever names an agent by an
-id that begins `cernanto/` names that platform agent, whatever
-namespace stands beside the id.
+`agents`, `describe`, `history` and `ls` take an agent by its two
+values and answer every agent by the two, whoever asks: a person, or
+one of the plane's own agents.
 
 THE TWO FORMS OF AN ID. The agents record names every agent by its
-WHOLE ID: an id that begins `cernanto/` is a platform agent's, whole
-as it is, and its namespace is `cernanto`; any other whole id is
-`<its namespace>/<its id as that namespace writes it>`, and its
-namespace is its first segment. MADE WHOLE in a namespace, an id that
-begins `cernanto/` stays as it is and any other becomes `<the
-namespace>/<the id>`. THE NAMESPACE `cernanto` HOLDS THE PLATFORM'S AGENTS ALONE: an id
-handed with it that does not begin `cernanto/` is refused before
-anything is read or made from it, exactly `the namespace cernanto
-holds the platform's agents alone: "<the id>" is none of them`,
-since its whole id would be a platform agent's. WRITTEN FOR a namespace, a whole id that begins
-`<the namespace>/` loses that beginning, unless the namespace is
-`cernanto`; any other whole id stays as it is. A whole id is this
-module's own to make and to read, where it looks an agent up among the
-plane's records, and no view takes one or answers one.
+WHOLE ID. A whole id is this module's own to make and to read, where
+it looks an agent up among the plane's records, and no view takes one
+or answers one.
 
 AN `agent` THAT IS THE EMPTY TEXT IS NO AGENT, however a view is
 asked: the view answers as it does with none.
 
-A VIEW ACTS IN A NAMESPACE ONLY WHILE THE PLANE HAS IT. A NAMESPACE IS
-A NAME OF ONE SEGMENT, lowercase letters and digits with single hyphens
-inside, 63 characters at most
-(`^(?=.{1,63}$)[a-z0-9]+(?:-[a-z0-9]+)*$`), and a view asked with a
-`namespace` that is not such a name, the empty text and a text with a
-slash among them, is refused first, with exactly `"<namespace>" is no
-namespace's name: lowercase letters and digits, with single hyphens
-inside, 63 characters at most`. THE PLANE'S
+A VIEW ACTS IN A NAMESPACE ONLY WHILE THE PLANE HAS IT. A view asked
+with a `namespace` that is no namespace's name is refused first, before
+any other refusal. THE PLANE'S
 NAMESPACES are `default` and `cernanto`, which stand on every plane,
 and the names the agents record lists under `namespaces`. A view asked
 with a `namespace` that is none of them is refused before anything is

@@ -461,6 +461,16 @@ function answeredKey(request: string): string {
   return `${request}#answered`;
 }
 
+/** The key a command that waits stands under: a body's answer under
+ * its lane's own, every other command under its lane and its place.
+ * Whoever takes a waiting command up later (the line, once the history
+ * ended) finds it under the key it was asked under. */
+function keyOfPending(pending: Pending): string {
+  return pending.command.kind === 'answered'
+    ? answeredKey(mainLaneOf(pending.lane))
+    : laneKey(pending.lane, pending.ordinal);
+}
+
 /** The scope of a replay: the lanes replayed together under one
  * attempt, with one pump releasing their records in the recorded
  * order. A service's program is one scope over every lane; a task's or
@@ -489,7 +499,22 @@ class Scope {
   private openCreations = new Map<string, Entry>();
   private closedRequests = new Map<string, ClosedRequest>();
   private readonly mainLive = new Set<string>();
+  /** The lanes whose bodies this attempt has in hand: the body's take
+   * was placed, in the history the attempt began with or as it landed
+   * here, and the body's answer is not asked for yet. A record of any
+   * other lane is nobody's on this attempt: its body is over (its
+   * answer was asked for, so its code asks for nothing more, whatever
+   * its lane counted), or the attempt never had it (a program that
+   * began anew past a lost snapshot ended it in words; its take left at
+   * a cut). */
+  private readonly bodies = new Set<string>();
+  /** The record of a body's answer at which the line had the body
+   * ended: the program is asked once for a record. */
+  private endedAt: Entry | undefined;
   private readonly deferred: Pending[] = [];
+  /** The lanes that run again on this attempt: let go for good, their
+   * commands counted from the first again. */
+  private readonly again = new Set<string>();
   /** The recorded completions each lane that runs again is answered
    * from, in their order, and the lanes being handed theirs now. */
   private readonly relived = new Map<string, Entry[]>();
@@ -622,6 +647,9 @@ class Scope {
     const first = this.journal.entries.find((entry) => this.owns(entry));
     this.clockBase = this.startedAt ?? (first === undefined ? undefined : momentOf(first));
     this.mainLive.clear();
+    this.bodies.clear();
+    this.endedAt = undefined;
+    this.again.clear();
     this.relived.clear();
     const count = { takes: 0 };
     for (const entry of this.journal.entries) {
@@ -629,6 +657,7 @@ class Scope {
       if (!this.owns(entry)) continue;
       const placed = this.place(entry, count);
       if (placed === undefined) continue;
+      if (entry.type === 'request ack') this.bodies.add(entry.data.request);
       this.note(placed, entry, true);
     }
     this.takes = count.takes;
@@ -693,13 +722,16 @@ class Scope {
    * process's own writes (noted, nothing to release: the command that
    * wrote it settles from it), or the desk's record of a response (the
    * completion of a call in flight here, or of a command the code has
-   * not created yet on this attempt: released in order). */
+   * not created yet on this attempt: released in order; of a command
+   * that is over, the line passes it by; of a lane that runs again,
+   * kept for that lane's own line). */
   noticed(entry: Entry, imported = false): void {
     if (!this.owns(entry)) return;
     const count = { takes: this.takes };
     const placed = this.place(entry, count);
     this.takes = count.takes;
     if (placed === undefined) return;
+    if (entry.type === 'request ack') this.bodies.add(entry.data.request);
     const waiting = this.pending.get(placed.key);
     const held = this.byOrdinal.get(placed.key)?.request;
     const completion = this.note(placed, entry, false);
@@ -743,7 +775,37 @@ class Scope {
       if (!imported) return;
       pending.own.abort();
     }
+    // A LANE THAT RUNS AGAIN IS ANSWERED BY ITS OWN LINE. The answer of
+    // a call its earlier run asked, landing before the run under way
+    // came to the call, is that lane's alone: the run may ask its
+    // calls in another order than the earlier one did, or never ask
+    // this one, so the record is kept for the lane's own line, which
+    // hands it when its command is asked, and it holds no other lane.
+    if (
+      pending === undefined &&
+      (entry.type === 'response ack' || entry.type === 'observed') &&
+      this.again.has(placed.lane)
+    ) {
+      this.keepFor(placed.lane, entry);
+      return;
+    }
     this.release(placed, entry);
+  }
+
+  /** Keeps a recorded completion for the line of a lane that runs
+   * again, in the order of the log. */
+  private keepFor(lane: string, entry: Entry): void {
+    const recorded = this.relived.get(lane);
+    if (recorded === undefined) {
+      this.relived.set(lane, [entry]);
+      return;
+    }
+    // An answer that lands, and one a line comes to, is nearly always
+    // the latest of its lane and goes to the end; an earlier one goes
+    // to its place.
+    let at = recorded.length;
+    while (at > 0 && (recorded[at - 1]?.seq ?? entry.seq) > entry.seq) at -= 1;
+    recorded.splice(at, 0, entry);
   }
 
   /** Queues a recorded completion for the pump, which hands it to its
@@ -828,6 +890,7 @@ class Scope {
       if (ended.has(mainLaneOf(lane))) this.counters.delete(lane);
     for (const lane of ended) {
       this.mainLive.delete(lane);
+      this.again.delete(lane);
       this.relived.delete(lane);
     }
   }
@@ -879,18 +942,25 @@ class Scope {
     for (const counted of [...this.counters.keys()]) {
       if (mainLaneOf(counted) === lane) this.counters.delete(counted);
     }
+    this.again.add(lane);
     this.runsAgain(lane);
+    // What the program's line holds at its head may be this lane's: it
+    // waits for the lane no longer.
+    this.pump();
   }
 
   /** A LANE THAT RUNS AGAIN MEETS WHAT IT COMPLETED BEFORE. A body of a
    * program that failed in a way that says again runs again in its
    * lane, in the same process: its commands are counted from the first
    * again, and the ones it completed before stand in the log under
-   * those numbers. They are handed to it as a replay hands them, in
-   * their recorded order and one a turn, by a line of the lane's own,
-   * so every other lane goes on live meanwhile. A completion the
-   * program's own replay still holds for release stays that replay's
-   * to hand. */
+   * those numbers. They are handed to it by a line of the lane's own,
+   * one a turn, so every other lane goes on live meanwhile; the answers
+   * of its earlier run's calls that land from here on join that line
+   * as they land. A completion the program's own replay still holds
+   * for release stays in that replay's line until the line comes to
+   * it, where it is handed to its command if that waits and kept for
+   * the lane's own line if not: the program's line never waits for a
+   * lane that runs again. */
   private runsAgain(lane: string): void {
     const ahead = new Set(this.releases.slice(this.releaseIndex));
     const recorded: Entry[] = [];
@@ -905,24 +975,39 @@ class Scope {
     else this.relived.set(lane, recorded);
   }
 
-  /** Hands a lane that runs again its recorded completions, each once
-   * its command exists, one per turn of the event loop. */
+  /** Hands a lane that runs again its recorded completions, one per
+   * turn of the event loop: of the commands that wait, the one whose
+   * record is the earliest. THE LANE'S LINE HANDS A RECORD WHEN ITS
+   * COMMAND IS ASKED: the run is in the memory its earlier run wrote
+   * into, so it may ask its commands in another order than that run
+   * did, and a record whose command it has not asked holds the others
+   * for one turn alone, in which the code may still ask it. Commands
+   * asked together are so answered in the recorded order, and a run
+   * that asks one after the other is answered as it asks. */
   private relive(lane: string): void {
     if (this.reliving.has(lane)) return;
     this.reliving.add(lane);
+    const waits = (entry: Entry): boolean => this.pending.has(keyOfRelease(entry));
     void (async () => {
       try {
         for (;;) {
-          const recorded = this.relived.get(lane);
-          const next = recorded?.[0];
-          if (recorded === undefined || next === undefined) {
+          const first = this.relived.get(lane)?.[0];
+          if (first === undefined) {
             this.relived.delete(lane);
             break;
           }
+          if (!waits(first)) {
+            if (this.relived.get(lane)?.some(waits) !== true) break;
+            await nextTurn();
+          }
+          const recorded = this.relived.get(lane);
+          const at = recorded?.findIndex(waits) ?? -1;
+          const next = recorded?.[at];
+          if (recorded === undefined || next === undefined) break;
           const key = keyOfRelease(next);
           const pending = this.pending.get(key);
           if (pending === undefined) break;
-          recorded.shift();
+          recorded.splice(at, 1);
           this.pending.delete(key);
           pending.letGo = true;
           try {
@@ -939,8 +1024,7 @@ class Scope {
       } finally {
         this.reliving.delete(lane);
       }
-      const waiting = this.relived.get(lane)?.[0];
-      if (waiting !== undefined && this.pending.has(keyOfRelease(waiting))) this.relive(lane);
+      if (this.relived.get(lane)?.some(waits) === true) this.relive(lane);
     })();
   }
 
@@ -1004,6 +1088,16 @@ class Scope {
     this.created += 1;
     const created = this.created;
     const key = asked.kind === 'answered' ? answeredKey(mainLane) : laneKey(lane, ordinal);
+    // The body's answer is asked for: its code is done, and the body is
+    // in hand no more. What a line still holds for a command of its
+    // lane that does not wait is nobody's from here on: the program's
+    // line passes it by before the answer's turn, and the lane's own
+    // line is let go.
+    if (asked.kind === 'answered') {
+      this.bodies.delete(mainLane);
+      this.again.delete(mainLane);
+      this.relived.delete(mainLane);
+    }
     const slot = this.byOrdinal.get(key);
     // A request of this place that the road closed is a record of the
     // command asked here, as one that stands open is: another command
@@ -1098,8 +1192,8 @@ class Scope {
   }
 
   /** Releases the next recorded completion once its command exists,
-   * one per turn of the event loop, and activates what waited for the
-   * history to end. */
+   * one per turn of the event loop, passes by the one whose command is
+   * over, and activates what waited for the history to end. */
   private pump(): void {
     if (this.pumping) return;
     this.pumping = true;
@@ -1113,22 +1207,71 @@ class Scope {
             this.releaseIndex += 1;
             continue;
           }
+          // ONE LANE, ONE LINE. A lane that runs again is answered by
+          // its own line alone: an answer of it that this line comes
+          // to is passed on to that line, whether its command waits or
+          // not, and handed there. Handed here, it could go to a
+          // command that waits while an earlier answer of the same
+          // lane, kept for the lane's line, has not been handed yet:
+          // two lines would hand one lane's answers in an order that
+          // was never theirs. So this line never waits for such a lane
+          // either, whose run asks in its own order: a command that
+          // comes only after one behind it here would be handed by
+          // nothing.
+          if (
+            (next.type === 'response ack' || next.type === 'observed') &&
+            this.again.has(laneOfRelease(next))
+          ) {
+            const lane = laneOfRelease(next);
+            debug('%s: passing %s on to its lane, which runs again', this.journal.log, key);
+            this.keepFor(lane, next);
+            this.releaseIndex += 1;
+            this.mainReleasesLeft -= 1;
+            this.relive(lane);
+            continue;
+          }
           const pending = this.pending.get(key);
           if (pending === undefined) {
-            // A body's answer the history holds, whose body still runs
-            // on this attempt (it was cut short live, by a cancel or a
-            // death, at this very record): the body is ended here as it
-            // was then, and its record stands as its answer.
-            if (
-              next.type === 'response sent' &&
-              this.journal.onAnsweredInHistory?.(next, this.name) === true
-            ) {
+            // THE LINE WAITS ONLY FOR A COMMAND THAT CAN STILL COME, and
+            // two things say that one cannot. No body of this attempt
+            // is in hand for the record's lane: the body's answer was
+            // asked for, so its code asks for nothing more, whatever
+            // its lane counted (a body that ran again may answer
+            // without coming to a place its earlier run asked at), or
+            // the attempt never had the body (a program that began
+            // anew past a lost snapshot ended it in words). Or the
+            // code asked the command already, and it waits here no
+            // more: it ended without this record (its body's attempt
+            // ended while the answer was still out), or it settled by
+            // itself from the record as it landed; its place is
+            // counted, so nothing is asked there a second time on this
+            // run of its lane. Such a record is nobody's to take: it
+            // is passed by, and what stands behind it in the line, and
+            // every command that waits for the history's end, goes on.
+            if (!this.bodyInHand(next) || this.askedAlready(next)) {
+              debug(
+                '%s: passing by %s (%s): its command is over',
+                this.journal.log,
+                key,
+                next.type,
+              );
               this.releaseIndex += 1;
-              this.resumeAt(next);
               this.mainReleasesLeft -= 1;
-              await nextTurn();
               continue;
             }
+            // A body's answer the history holds, whose body still runs
+            // on this attempt, where the answer came from outside the
+            // body (it was cut short live, by a cancel or a drain, at
+            // this very record): the program ends the body here as it
+            // was ended then, once, and the record waits where it is
+            // for the answer that the ended body's end asks for, which
+            // settles from it as every replayed body's answer does.
+            if (
+              next.type === 'response sent' &&
+              this.endedAt !== next &&
+              this.journal.onAnsweredInHistory?.(next, this.name) === true
+            )
+              this.endedAt = next;
             debug('%s: waiting for the command of %s (%s)', this.journal.log, key, next.type);
             break;
           }
@@ -1151,8 +1294,7 @@ class Scope {
         }
         if (!this.isReplaying()) {
           const waiting = this.deferred.splice(0).sort((a, b) => a.created - b.created);
-          for (const pending of waiting)
-            void this.activate(pending, laneKey(pending.lane, pending.ordinal));
+          for (const pending of waiting) void this.activate(pending, keyOfPending(pending));
         }
       } finally {
         this.pumping = false;
@@ -1160,6 +1302,29 @@ class Scope {
       const waitingFor = this.releases[this.releaseIndex];
       if (waitingFor !== undefined && this.pending.has(keyOfRelease(waitingFor))) this.pump();
     })();
+  }
+
+  /** Whether the code asked the command of a recorded completion
+   * already, on this run of its lane: the lane's count of commands has
+   * reached the record's place. A lane that runs again counts from the
+   * first, so a place it has not come to again is still to be asked,
+   * and its record waits for it. A body's answer has no place in a
+   * count, and is never told so. */
+  private askedAlready(completion: Entry): boolean {
+    const place = placeOfRelease(completion);
+    if (place === undefined) return false;
+    return (this.counters.get(laneOfRelease(completion)) ?? 0) >= place;
+  }
+
+  /** Whether this attempt has a body in hand for the lane of a recorded
+   * completion: one that can still ask for the record. The program's
+   * own lane is the program's, in hand for as long as the attempt
+   * runs; a body's own scope is that body's, and so is everything it
+   * owns. */
+  private bodyInHand(completion: Entry): boolean {
+    if (this.name !== ROOT_LANE) return true;
+    const lane = mainLaneOf(laneOfRelease(completion));
+    return lane === ROOT_LANE || this.bodies.has(lane);
   }
 
   private movedPast(record: Entry): boolean {
@@ -1510,6 +1675,22 @@ function keyOfRelease(entry: Entry): string {
       return answeredKey(entry.data.request);
     default:
       return '';
+  }
+}
+
+/** The place of a release record in its lane's count of commands: the
+ * ordinal the command was asked under. None for a body's answer, which
+ * its lane counts nowhere. */
+function placeOfRelease(entry: Entry): number | undefined {
+  switch (entry.type) {
+    case 'request sent':
+    case 'response ack':
+    case 'observed':
+      return entry.data.ordinal;
+    case 'request ack':
+      return takeOrdinals.get(entry);
+    default:
+      return undefined;
   }
 }
 

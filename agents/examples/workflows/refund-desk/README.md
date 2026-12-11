@@ -154,8 +154,8 @@ $ psql "$DATABASE_URL" -f examples/workflows/refund-desk/orders.sql
 
 **The refund.** The desk refunds the order's payment through Stripe
 with the order id as the key, so the same order is refunded once
-however often the storefront asks, and records the refund on the
-order. The source changes its grants, the database and its schema where
+however often the storefront asks within the day Stripe keeps the key,
+and records the refund on the order. The source changes its grants, the database and its schema where
 the sandbox shop was and Stripe beside them:
 
 ```diff

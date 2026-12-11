@@ -20,10 +20,10 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
-import { patched } from '../../app/search.js';
+import { LIST_FILTERS, patched } from '../../app/search.js';
 import type { AgentsSearch, ListFilter, Patch } from '../../app/search.js';
 import { wordsOf } from '../../api/plane.js';
-import { useAskAgain } from '../../api/queries.js';
+import { useAskAgain, useGitStatus } from '../../api/queries.js';
 import { TypeWord } from '../../components/agent-type.js';
 import {
   AgentName,
@@ -42,6 +42,7 @@ import {
 } from '../../components/ui.js';
 import { dotOf, idParts } from '../../model/agent.js';
 import { activeWord, costWord } from '../../model/figures.js';
+import { notCommitted } from '../../model/git.js';
 import { isActive } from '../../model/plane-agents.js';
 import type { PlaneAgents, PlaneAgent } from '../../model/plane-agents.js';
 import { composing } from '../../model/keys.js';
@@ -97,12 +98,23 @@ function compileWords(run: CompileRun | undefined): ReactNode {
   );
 }
 
-/** The line under an agent's name, in the listing's own figures. */
-function EntryLine({ agent, run }: { agent: PlaneAgent; run: CompileRun | undefined }): ReactNode {
+/** The line under an agent's name, in the listing's own figures, and
+ * the one word of git: an agent that the namespace's repository does
+ * not hold as it runs is not committed. */
+function EntryLine({
+  agent,
+  run,
+  uncommitted,
+}: {
+  agent: PlaneAgent;
+  run: CompileRun | undefined;
+  uncommitted: boolean;
+}): ReactNode {
   const line = agent.ls;
   const parts: ReactNode[] = [<TypeWord key="type" type={line.type} />];
   const compile = compileWords(run);
   if (compile !== undefined) parts.push(<span key="compile">{compile}</span>);
+  if (uncommitted) parts.push(<span key="git">not committed</span>);
   if (line.status !== 'Ready') {
     parts.push(
       <span key="status" className={cx(line.status === 'Failed' && 'font-semibold text-bad')}>
@@ -168,6 +180,7 @@ function Entry({
   short,
   draft,
   run,
+  uncommitted,
 }: {
   agent: PlaneAgent;
   chosen: boolean;
@@ -182,6 +195,8 @@ function Entry({
   draft: boolean;
   /** A compile of the agent this browser started. */
   run: CompileRun | undefined;
+  /** The namespace's repository does not hold the agent as it runs. */
+  uncommitted: boolean;
 }): ReactNode {
   const [clock] = useClock();
   const ground = chosen ? 'var(--ui-chosen)' : 'var(--surface)';
@@ -244,7 +259,7 @@ function Entry({
           )}
           <span className="flex items-center gap-2">
             <span className="min-w-0 flex-1">
-              <EntryLine agent={agent} run={run} />
+              <EntryLine agent={agent} run={run} uncommitted={uncommitted} />
             </span>
             {draft && <Tag title="An edit kept in this browser, not deployed">Draft</Tag>}
             <Count value={waiting} label={`${String(waiting)} waiting for a person`} />
@@ -489,6 +504,10 @@ export function AgentList({
 
   const { drafts } = useDrafts();
   const compiles = useCompiles();
+  // Where the page's namespace has a repository, an agent says in one
+  // word that it is not committed. The page of every namespace reads
+  // no one namespace's status.
+  const git = useGitStatus(!ALL_NAMESPACES);
   // The list is three things laid over each other by id: what the plane
   // says, the compiles this browser started, and this browser's drafts.
   // A draft is of the namespace its page stands in, so the page of
@@ -592,7 +611,7 @@ export function AgentList({
                 setOrder('folder');
               }}
             >
-              By folder
+              By prefix
             </MenuItem>
           </Menu>
         )}
@@ -651,9 +670,8 @@ export function AgentList({
       )}
 
       <div className="flex shrink-0 flex-wrap items-center gap-1.5 px-4 pb-2.5">
-        {(['active', 'failed', 'waiting', 'drafts'] as const)
-          .filter((filter) => filter !== 'drafts' || counts.drafts > 0)
-          .map((filter) => (
+        {LIST_FILTERS.filter((filter) => filter !== 'drafts' || counts[filter] > 0).map(
+          (filter) => (
             <Chip
               key={filter}
               active={search.filter === filter}
@@ -670,7 +688,8 @@ export function AgentList({
                     ? 'Waiting'
                     : 'Drafts'}
             </Chip>
-          ))}
+          ),
+        )}
       </div>
 
       {planeAgents.error !== null && planeAgents.error !== undefined && (
@@ -755,6 +774,7 @@ export function AgentList({
                     short={order === 'folder'}
                     draft={drafts[agent.id] !== undefined}
                     run={compiles.get(agent.id)}
+                    uncommitted={notCommitted(git.data, agent.id)}
                     favorite={favorites.includes(agent.id)}
                     onFavorite={() => {
                       toggleFavorite(agent.id);

@@ -152,6 +152,7 @@ export default function ProseEditor({
   label,
   rows = 4,
   bar,
+  write,
 }: {
   text: string;
   onChange: (text: string) => void;
@@ -161,6 +162,8 @@ export default function ProseEditor({
   label: string;
   rows?: number;
   bar: HTMLElement | null;
+  /** Asks for the keyboard, with the caret after the text: a count that moves at each asking. */
+  write?: number | undefined;
 }): ReactNode {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | undefined>(undefined);
@@ -243,6 +246,14 @@ export default function ProseEditor({
       annotations: [laidIn.of(true), Transaction.addToHistory.of(false)],
     });
   }, [text]);
+
+  // The caret is put after the text where that was asked: once for each asking.
+  useEffect(() => {
+    const made = view.current;
+    if (made === undefined || write === undefined) return;
+    made.dispatch({ selection: { anchor: made.state.doc.length }, scrollIntoView: true });
+    made.focus();
+  }, [write]);
 
   const act = (press: (state: EditorState) => TransactionSpec): void => {
     const made = view.current;

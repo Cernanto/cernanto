@@ -83,6 +83,9 @@ too, with snapshots off because their CRIU is 3.17), x86_64 or arm64, with:
   must be on every server; the compile starts it too, to read its tools. A
   server run by `npx` needs nothing more; one run by `uvx` needs `uv` on the
   path; one that reads a repository needs `git`.
+- `git` 2.31 or later on every server, where a namespace is kept in a git
+  repository ([Git](#git), below), and `ssh` where the repository is reached
+  with a key.
 
 ## The folders and the user
 
@@ -400,6 +403,37 @@ or a write, it is refused, so no setting is ever written into a
 namespace the command did not name. A setting written by its key, as
 the engines' keys below are, is found whatever namespace the command
 acts in, since a platform agent's id is the platform's from every one.
+
+## Git
+
+A namespace can be kept in a git repository, so that production runs what
+a branch holds: [Keep a namespace in git](run/GIT.md) has the commands. What an
+operator needs to know of it:
+
+- **Git runs on the servers.** The plane runs the `git` program as the
+  agents' user, on whichever server the work was placed, so every server
+  has `git` 2.31 or later, and `ssh` where a repository is reached with a
+  key. It reads no git setting of the machine: not the system's file, not a
+  user's, and no helper that keeps passwords.
+- **The servers reach the repository themselves**, over https or ssh, so the
+  repository's host is open to them.
+- **What it keeps on disk** is the folder `git` under the plane's root: a
+  clone of each connected repository, which a server makes again from the
+  repository whenever it has none. Nothing there needs a backup.
+- **A login with nobody at the terminal.** `cernanto git clone` and
+  `cernanto git remote login` take `--from <file>`, a JSON file of the
+  token's fields, or `-` for standard input, so a pipeline connects a
+  namespace with no prompt. The plane keeps the login sealed, for that
+  namespace at that host. With an ssh address the plane makes the key
+  itself and prints its public half, to be added at the repository's
+  server: the private half never leaves the plane.
+- **Production follows a branch.** Connect it with `--follow`, and keep it
+  in sync with `cernanto git remote set --sync-policy automated`. The plane
+  then looks at the branch every three minutes. `cernanto git remote`
+  prints a webhook address: add it at the repository's server, for pushes,
+  and a push is synced at once.
+- **Disconnect a repository before its namespace is deleted**, with
+  `cernanto git remote remove -n <name>`.
 
 ## What to expect
 

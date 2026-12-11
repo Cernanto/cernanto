@@ -2,7 +2,7 @@
 
 Type: module
 
-Uses: cernanto/config, cernanto/controller/rollout, cernanto/controller/autoscaler, cernanto/controller/admission, cernanto/controller/snapshots, cernanto/controller/state, cernanto/controller/streams, cernanto/controller/execution
+Uses: cernanto/config, cernanto/controller/rollout, cernanto/controller/autoscaler, cernanto/controller/admission, cernanto/controller/snapshots, cernanto/controller/state, cernanto/controller/streams, cernanto/controller/execution, cernanto/naming
 
 Make the running plane match the agents record. `convergeOnce {}` runs
 one pass: read the record and what the execution module runs; start the
@@ -133,8 +133,8 @@ version <version> on port <port> as <handle>`).
 
 THE SCALING. First, mark finished for life every active worker
 version marked finished or whose status carries an `exitCode`, and
-scale it to zero when its status reads it exists with copies above
-zero. Then read the status of every newest active version of an
+failed as well when that `exitCode` is not 0, and scale it to zero
+when its status reads it exists with copies above zero. Then read the status of every newest active version of an
 elastic agent, once per pass (a status refused or unavailable reads as
 not listening), noting `listener-kept` (`the version <version> of
 <agentId> listens on a fixed port and keeps one copy`) the first time
@@ -195,9 +195,7 @@ controller itself (`cernanto/controller`), when the agents record holds a newer
 version of its agent under the same life: ask
 the agent, BY ITS TWO VALUES, the language's call
 naming an agent by its id as its namespace writes it and, among the
-call's options, its `namespace` (for a whole id that begins
-`cernanto/`, the id itself and `cernanto`; for any other, the whole id
-without its first segment and the slash after it, and that segment), the runtime's function `#handOn` with
+call's options, its `namespace`, the two values of its whole id, the runtime's function `#handOn` with
 `{version}`, the retired version's port in decimal, awaited forty
 seconds at most. The agent's newest version takes over the calls the
 retired version's copies held when they died and answers
@@ -234,7 +232,7 @@ THE CLOSING MUTATION, when the agents record existed and the pass activated,
 started, finished, retired or ended anything, or the status
 changed. Decide it on the text the write lands on: turn each gated
 version active and its older non-draining versions draining, set
-the started flags and handles, set the finished marks, remove the
+the started flags and handles, set the finished and failed marks, remove the
 retired versions, drop the ended lives from `ending`, and rewrite
 the status when it differs: `agentCount` the
 agents, `activeAgents` the agents with an active version, and four

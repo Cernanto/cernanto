@@ -9,6 +9,7 @@ import type {
   LiveRecord,
   TraceRecord,
 } from '../gateway/types.gen.js';
+import { OPENING_MS, SILENCE_MS } from '../model/again.js';
 import { askPlane, PLANE_ORIGIN, PlaneError, refusalOf } from './plane.js';
 
 // The gateway's streams, read with `fetch` and a reader: the browser's
@@ -29,8 +30,15 @@ function zoneOf(utc: boolean): string | undefined {
   }
 }
 
+/** What a reader is told when the stream said nothing for too long. */
+const SILENT = Symbol('silent');
+
 /** Reads a response's server-sent events, one parsed `data:` frame at
- * a time, until the stream ends or the signal aborts. */
+ * a time, until the stream ends or the signal aborts. A STREAM THAT
+ * SAYS NOTHING IS A STREAM THAT ENDED: the plane writes a ping into
+ * every stream it holds open, so a silence of three pings is a
+ * connection that went with no word, and the read fails in words, as
+ * a stream that broke does. */
 async function readEvents(response: Response, onData: (data: unknown) => void): Promise<void> {
   const body = response.body;
   if (body === null) return;
@@ -38,7 +46,25 @@ async function readEvents(response: Response, onData: (data: unknown) => void): 
   const decoder = new TextDecoder();
   let buffer = '';
   for (;;) {
-    const { done, value } = await reader.read();
+    let watch: ReturnType<typeof setTimeout> | undefined;
+    const silence = new Promise<typeof SILENT>((resolve) => {
+      watch = setTimeout(() => {
+        resolve(SILENT);
+      }, SILENCE_MS);
+    });
+    let step: Awaited<ReturnType<typeof reader.read>> | typeof SILENT;
+    try {
+      step = await Promise.race([reader.read(), silence]);
+    } finally {
+      clearTimeout(watch);
+    }
+    if (step === SILENT) {
+      void reader.cancel().catch(() => undefined);
+      throw new PlaneError(
+        `The plane said nothing on this stream for ${String(SILENCE_MS / 1000)} seconds.`,
+      );
+    }
+    const { done, value } = step;
     if (done) return;
     buffer += decoder.decode(value, { stream: true });
     for (;;) {
@@ -48,6 +74,53 @@ async function readEvents(response: Response, onData: (data: unknown) => void): 
       buffer = buffer.slice(end + 2);
       if (frame.startsWith('data: ')) onData(JSON.parse(frame.slice(6)));
     }
+  }
+}
+
+/**
+ * Asks the plane for a stream it keeps open, and holds the opening to
+ * its deadline: a connection that answered nothing in time is ended, in
+ * words, as a stream that broke is, and its request is let go. The
+ * page's own stop lets the request and the stream go at any moment, and
+ * is told by nothing.
+ *
+ * @param address - The stream's address.
+ * @param stop - The page's own stop of the stream.
+ * @param what - The stream, in the words of a failure.
+ * @returns The plane's answer, its body the stream.
+ */
+async function openStream(address: string, stop: AbortSignal, what: string): Promise<Response> {
+  // The request's own signal: the page's stop and the deadline both end it.
+  const request = new AbortController();
+  if (stop.aborted) request.abort();
+  else {
+    stop.addEventListener(
+      'abort',
+      () => {
+        request.abort();
+      },
+      { once: true },
+    );
+  }
+  const opening = { late: false };
+  const deadline = setTimeout(() => {
+    opening.late = true;
+    request.abort();
+  }, OPENING_MS);
+  try {
+    return await askPlane(address, {
+      signal: request.signal,
+      headers: { accept: 'text/event-stream' },
+    });
+  } catch (error) {
+    if (opening.late && !stop.aborted) {
+      throw new PlaneError(
+        `The plane did not open ${what} within ${String(OPENING_MS / 1000)} seconds.`,
+      );
+    }
+    throw error;
+  } finally {
+    clearTimeout(deadline);
   }
 }
 
@@ -116,15 +189,57 @@ export function followAgent(
   viewQuery(query, 'live', options);
   const what = `the stream of ${agentId}`;
   void (async () => {
-    const response = await askPlane(
+    const response = await openStream(
       `${PLANE_ORIGIN}/v1/agents/${enc(agentId)}/calls/stream?${query.toString()}`,
-      { signal: controller.signal, headers: { accept: 'text/event-stream' } },
+      controller.signal,
+      what,
     );
     if (!response.ok) throw await refused(response, what);
     options.onOpen?.();
     await readEvents(response, (data) => {
       const event = data as LiveRecord;
       onRecord(event.record, event.lines);
+    });
+  })().then(
+    () => {
+      if (!controller.signal.aborted) options.onEnd?.();
+    },
+    (error: unknown) => {
+      if (!controller.signal.aborted) options.onEnd?.(error);
+    },
+  );
+  return {
+    stop: () => {
+      controller.abort();
+    },
+  };
+}
+
+/**
+ * Follows the calls of every agent of the page's namespace as they
+ * begin and end, over one connection: a browser keeps a handful of
+ * connections to one address, and a namespace holds more agents than
+ * that. Each event is a record of a call, cut to what says that it
+ * began or ended. The stream tells from the moment it opens, and it
+ * opens once the copies that run are followed: `onOpen` hears that
+ * moment, and what is read of the plane after it is no older than the
+ * stream.
+ */
+export function followNamespace(
+  options: {
+    onOpen?: () => void;
+    onEnd?: (error?: unknown) => void;
+  },
+  onRecord: (record: TraceRecord) => void,
+): StreamHandle {
+  const controller = new AbortController();
+  void (async () => {
+    const what = "the stream of the namespace's calls";
+    const response = await openStream(`${PLANE_ORIGIN}/v1/calls/stream`, controller.signal, what);
+    if (!response.ok) throw await refused(response, what);
+    options.onOpen?.();
+    await readEvents(response, (data) => {
+      onRecord(data as TraceRecord);
     });
   })().then(
     () => {
@@ -260,6 +375,41 @@ export async function sendAsk(
   ) as Promise<SendOutcome<AssistantAnswer>>;
 }
 
+/**
+ * Makes one act of the git agent by its own operation, and follows it
+ * as it runs, heard as a call sent with `sendCall` is: its call's id
+ * once a copy took the act, each record as the copy makes it, and how
+ * it ended, its answer the act's own. The act is made under a key drawn
+ * for it here, once, so a request the browser makes again is the same
+ * act. A disconnect is a delete, and names what it takes in its address.
+ */
+export async function sendGitAct<Result>(
+  operation: string,
+  body: Record<string, unknown>,
+  options: SendHearing & { method?: 'POST' | 'DELETE' } = {},
+): Promise<SendOutcome<Result>> {
+  const idempotencyKey = crypto.randomUUID();
+  if (options.method === 'DELETE') {
+    const query = new URLSearchParams();
+    for (const [name, value] of Object.entries({ ...body, idempotencyKey })) {
+      if (typeof value === 'string') query.set(name, value);
+    }
+    return postAndFollow(
+      `${PLANE_ORIGIN}/v1/git/${operation}?${query.toString()}`,
+      undefined,
+      `git ${operation}`,
+      options,
+      'DELETE',
+    ) as Promise<SendOutcome<Result>>;
+  }
+  return postAndFollow(
+    `${PLANE_ORIGIN}/v1/git/${operation}`,
+    { ...body, idempotencyKey },
+    `git ${operation}`,
+    options,
+  ) as Promise<SendOutcome<Result>>;
+}
+
 /** Posts a body to an operation that answers as the stream of a call,
  * and reads the stream to the call's end. */
 async function postAndFollow(
@@ -267,15 +417,19 @@ async function postAndFollow(
   body: unknown,
   what: string,
   options: SendHearing,
+  method: 'POST' | 'DELETE' = 'POST',
 ): Promise<SendOutcome> {
   let callId: string | undefined;
   const withCall = (): { callId?: string } => (callId === undefined ? {} : { callId });
   let response: Response;
   try {
     response = await askPlane(address, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', accept: 'text/event-stream' },
-      body: JSON.stringify(body),
+      method,
+      headers:
+        body === undefined
+          ? { accept: 'text/event-stream' }
+          : { 'content-type': 'application/json', accept: 'text/event-stream' },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       ...(options.signal === undefined ? {} : { signal: options.signal }),
     });
   } catch (error) {

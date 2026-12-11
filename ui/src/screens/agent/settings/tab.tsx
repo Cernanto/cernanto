@@ -1,9 +1,9 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
-import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 
+import { usePlace } from '../../../app/place.js';
 import { wordsOf } from '../../../api/plane.js';
 import { useAuth } from '../../../api/queries.js';
 import { FoldHead } from '../../../components/fold-head.js';
@@ -41,7 +41,7 @@ export function SettingsTab({
   agent: PlaneAgent;
   planeAgents: PlaneAgents;
 }): ReactNode {
-  const navigate = useNavigate();
+  const place = usePlace();
   const [folds, setFolds] = usePref<Folds>('agent.settings.folds', NO_FOLDS);
   const contract = agent.ls.type === 'interface';
   // An interface runs no code and keeps no traces, and a compile's own
@@ -66,15 +66,15 @@ export function SettingsTab({
   // part and moves the page as they like after it; the part is brought
   // into sight again once what stands above it was read and has its
   // height.
-  const mark = useRouterState({ select: (state) => state.location.hash });
+  const { mark, dropMark } = place;
   const led = PARTS.find((part) => part === mark);
   const [goal, setGoal] = useState<PartName | undefined>(undefined);
   useEffect(() => {
     if (led === undefined) return;
     setGoal(led);
     setFolds((previous) => ({ ...previous, [led]: false }));
-    void navigate({ to: '.', search: (previous) => previous, replace: true });
-  }, [led, navigate, setFolds]);
+    dropMark();
+  }, [led, dropMark, setFolds]);
   useEffect(() => {
     if (goal === undefined) return;
     document.getElementById(partId(goal))?.scrollIntoView({ block: 'start' });

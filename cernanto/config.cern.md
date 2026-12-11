@@ -1,6 +1,6 @@
 # cernanto/config
 
-Uses: cernanto/documents
+Uses: cernanto/documents, cernanto/naming
 
 Keep the plane's configuration: every setting under the place of the
 agent that reads it, written by the operator and read by that agent by
@@ -13,18 +13,8 @@ alike, so no trace at either end carries a key, a value or a listing.
 
 ## The key
 
-AN AGENT IS TWO VALUES, its namespace and its id as that namespace
-writes it. A platform agent's namespace is `cernanto` and its id begins
-`cernanto/`; whoever names an agent by an id that begins `cernanto/`
-names that platform agent, whatever namespace stands beside the id. A
-namespace left out is `default`. A NAMESPACE IS A NAME OF ONE SEGMENT: lowercase letters
-and digits with single hyphens inside, 63 characters at most
-(`^(?=.{1,63}$)[a-z0-9]+(?:-[a-z0-9]+)*$`). A function handed a
-`namespace` that is not such a name, the empty text and a text with a
-slash among them, refuses it before it reads or makes anything from it,
-with exactly `"<namespace>" is no namespace's name: lowercase letters
-and digits, with single hyphens inside, 63 characters at most`: a name
-of several segments would name another namespace's agent.
+A `namespace` that a function reads is held to a namespace's name
+before any record is read or written.
 
 A key is `<place>/<name>`: a place, then a slash, then the name of one
 setting. A place is an agent's id, a linked module's id, or an agent's
@@ -105,7 +95,10 @@ its own.
 
 THE STARTER'S SETTINGS. A plane started with a machine file of its own
 may name settings before any agent serves, and `cernanto-agent` lays them in
-every copy's mark. Before every ask is answered, read the mark, the
+every copy's mark. AN ASK IS REFUSED BEFORE THE DOCUMENTS ARE OPENED: its
+namespace, its key and the whole id of the agent its key or interface
+names are held first, so a refused ask reads and writes no record, the
+starter's settings below among them. Before every other ask is answered, read the mark, the
 file `materialized.json` in this copy's working folder, with the file
 system's own read, and take the `settings` entry of its `machine`
 object (`machine.settings`), a mapping from a key to its value. A mark
@@ -190,13 +183,12 @@ plain words naming the agent's road:
 
 THE NAMESPACE is `namespace`, and `default` when it is absent; a key
 whose agent's id begins `cernanto/` is the platform agent's whatever
-the namespace. THE NAMESPACE `cernanto` HOLDS THE PLATFORM'S AGENTS
-ALONE: in it, a key, a place or an interface whose agent's id does not
-begin `cernanto/` (`config/name`, `cernanto/name`) is refused before
-any record is read or written, exactly `the namespace cernanto holds
-the platform's agents alone: "<the agent's id>" is none of them`, since
-such a key would name the record where the platform agent
-`cernanto/<the agent's id>` keeps its settings. A key that is not of the key's shape is refused as it
+the namespace. THE NAMESPACE `cernanto`: in it, a key, a place or an
+interface whose agent's id does not begin `cernanto/` (`config/name`,
+`cernanto/name`) is refused where that agent's whole id is made,
+before any record is read or written, since such a key would name the
+record where the platform agent `cernanto/<the agent's id>` keeps its
+settings. A key that is not of the key's shape is refused as it
 was handed in. EVERY NAMESPACE AT ONCE NAMES NO ONE PLACE: `configList`
 asked with `allNamespaces` true beside a `place` that is not empty is
 refused: `every namespace at once names no agent: ask for "<place>"

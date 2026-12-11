@@ -1,12 +1,25 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
+import { waitingForALine } from '../model/files.js';
 import type { WaitingFile } from '../model/files.js';
-import { dropBytes, sweepBytes } from './files.js';
+import { entriesNaming, renamedIn, withEntryAt, withoutAgent } from '../model/source.js';
+import type { LabelName, Scope } from '../model/source.js';
+import {
+  dropBytes,
+  filesNamedBy,
+  giveBack,
+  releaseBytes,
+  sweepBytes,
+  withholdBytes,
+} from './files.js';
+import { useMemo, useSyncExternalStore } from 'react';
+
 import { keptIn } from './namespace.js';
 import {
   getPref,
   getPrefs,
   prefKept,
+  prefKeys,
   prefsOfEveryNamespace,
   prefStored,
   setPref,
@@ -43,6 +56,30 @@ export interface Draft {
    * chosen in the place of one the agent carries changes no line. */
   files?: WaitingFile[];
   updatedAt: string;
+  /** Set on a draft that was discarded and can still be put back: it is
+   * no draft to any screen but the one that offers to put it back, and
+   * it keeps its id and its files for as long as it is offered. */
+  discarded?: Discarded;
+}
+
+/** An entry a discard took out of another draft, with where it stood. */
+export interface TakenEntry {
+  /** The draft the entry was taken out of. */
+  from: string;
+  scope: Scope;
+  label: LabelName;
+  /** The entry as the source wrote it. */
+  entry: string;
+  /** Its place among its label's entries, from zero. */
+  place: number;
+}
+
+/** What a discarded draft keeps of its discard. */
+export interface Discarded {
+  /** When it was discarded. */
+  at: string;
+  /** The entries that named it in the other drafts, which left with it. */
+  took: TakenEntry[];
 }
 
 /** The word every draft's key begins with; its agent's id follows. */
@@ -60,9 +97,21 @@ export function currentDraft(agentId: string): Draft | undefined {
   return getPref<Draft | undefined>(FAMILY + agentId, undefined);
 }
 
-/** The drafts as they stand now, by agent id, outside a component. */
+/** Every draft the browser keeps as it stands now, by agent id, outside
+ * a component: the discarded ones that can still be put back among
+ * them, since each still stands under its id. */
 export function currentDrafts(): Record<string, Draft> {
   return getPrefs<Draft>(FAMILY);
+}
+
+/** The drafts a screen shows and counts: a discarded one is none, to
+ * every screen but the one that offers to put it back. */
+export function shownDrafts(drafts: Record<string, Draft>): Record<string, Draft> {
+  const marked = Object.values(drafts).some((draft) => draft.discarded !== undefined);
+  if (!marked) return drafts;
+  return Object.fromEntries(
+    Object.entries(drafts).filter(([, draft]) => draft.discarded === undefined),
+  );
 }
 
 /** Keeps a draft as it stands now, over what was kept under its id. */
@@ -79,6 +128,8 @@ export function dropDraft(agentId: string): void {
 /** Forgets a draft for good, the files that waited with it among it. */
 export function discardDraft(agentId: string): void {
   const draft = currentDraft(agentId);
+  // A draft this window offered to put back is offered no more.
+  unhold(agentId);
   dropDraft(agentId);
   const keys = (draft?.files ?? []).map((file) => file.key);
   if (keys.length > 0) void dropBytes(keys);
@@ -245,7 +296,395 @@ export async function createDraft(draft: Draft): Promise<boolean> {
  * the draft stands under both ids after.
  */
 export async function renameDraft(from: string, to: string): Promise<Moved> {
-  return (await claimed(to, (alone) => move(from, to, alone))) ?? 'taken';
+  const moved = (await claimed(to, (alone) => move(from, to, alone))) ?? 'taken';
+  // THE ENTRIES FOLLOW THE ID THE READER TYPED. Whoever named the draft
+  // by its old id names it by the new one, in the same act, and where
+  // the move was refused nothing is written.
+  if (moved === 'moved' || moved === 'copied') carryEntries(from, to);
+  return moved;
+}
+
+/**
+ * Writes a draft's new id into every other draft that names it: on
+ * `Uses`, `Implements` and `Mocks`, entry by entry, so whatever else an
+ * entry carries stays on it. What a discarded draft remembers of the
+ * entries it took follows too.
+ */
+function carryEntries(from: string, to: string): void {
+  for (const other of Object.values(currentDrafts())) {
+    if (other.id === to || other.id === from) continue;
+    const text = renamedIn(other.text, from, to);
+    const took = other.discarded?.took.map((taken) =>
+      taken.from === from ? { ...taken, from: to } : taken,
+    );
+    const moved = took?.some((taken, index) => taken !== other.discarded?.took[index]) === true;
+    if (text === other.text && !moved) continue;
+    saveDraft({
+      ...other,
+      text,
+      ...(other.discarded === undefined || took === undefined
+        ? {}
+        : { discarded: { ...other.discarded, took } }),
+    });
+  }
+}
+
+// A DISCARD THAT CAN BE PUT BACK. A draft that was never deployed and
+// is discarded on the Map stops being a draft at once: no screen shows
+// it, no count holds it, no deploy sends it, and the entries that name
+// it leave the other drafts. Its record is not removed. It is marked,
+// with the entries that left with it, so it still stands under its id,
+// where no window can place another draft, and still names its files,
+// which the browser therefore keeps. The window that offers to put it
+// back holds the browser's own lock on its id for as long as it does,
+// so a window that opens later tells a mark some window still offers
+// from one a closed window left behind.
+//
+// A MARKED DRAFT STILL STANDS, AND IS A DRAFT TO EVERY OTHER DISCARD
+// AND PUT BACK. A discard takes the entries that name its draft out of
+// every other draft, the marked ones among them, and a put back gives
+// them to every draft that still stands, marked or not. So two drafts
+// of which one names the other come back as they were in whatever
+// order they were discarded and put back, and a draft that is put back
+// alone names nobody who is still discarded.
+
+/** The marked drafts this window offers to put back, each with what lets its id's lock go. */
+const offered = new Map<string, () => void>();
+
+/** Holds the lock of a marked draft's id for as long as this window offers to put it back. */
+function hold(agentId: string): void {
+  const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
+  if (offered.has(agentId)) return;
+  if (locks === undefined) {
+    offered.set(agentId, () => undefined);
+    return;
+  }
+  let release: () => void = () => undefined;
+  const until = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  offered.set(agentId, release);
+  // The lock is waited for, never given up on: this window may hold it
+  // itself for a moment more, having just placed the draft under the id.
+  void locks.request(lockOf(agentId), {}, () => until).catch(() => undefined);
+}
+
+/** Lets go of a marked draft's id. */
+function unhold(agentId: string): void {
+  offered.get(agentId)?.();
+  offered.delete(agentId);
+}
+
+/**
+ * Discards a draft so that it can be put back: marks it, and takes the
+ * entries that name it out of the other drafts, remembering each with
+ * the draft, the label and the place it stood at. A draft that names
+ * nothing else than what its agent runs once the entry is gone is no
+ * draft any more, and leaves.
+ *
+ * @returns Whether a draft stood under the id.
+ */
+export function discardKept(agentId: string): boolean {
+  const draft = currentDraft(agentId);
+  if (draft === undefined) return false;
+  if (draft.discarded !== undefined) return true;
+  const took: TakenEntry[] = [];
+  for (const other of Object.values(currentDrafts())) {
+    if (other.id === agentId) continue;
+    const naming = entriesNaming(other.text, agentId);
+    if (naming.length === 0) continue;
+    for (const one of naming) took.push({ from: other.id, ...one });
+    const text = withoutAgent(other.text, agentId);
+    // A draft that says what its agent runs again is none; a marked one keeps its mark.
+    const unchanged =
+      other.discarded === undefined && text === other.baseText && (other.files ?? []).length === 0;
+    if (unchanged) dropDraft(other.id);
+    else saveDraft({ ...other, text, updatedAt: new Date().toISOString() });
+  }
+  saveDraft({ ...draft, discarded: { at: new Date().toISOString(), took } });
+  hold(agentId);
+  return true;
+}
+
+/**
+ * Puts a discarded draft back: takes its mark off, and puts each entry
+ * the discard took back into the draft it was taken from, at its own
+ * place, where that draft does not hold it. Whatever was typed into
+ * those drafts in between stays: no draft is set back to an earlier
+ * text. A draft that was itself discarded meanwhile takes its entry
+ * back under its mark, and has it when it is put back in its turn.
+ *
+ * @returns The entries whose draft stands no more, for whoever knows the source that agent runs to lay them over; nothing where the draft itself is gone.
+ */
+export function putBackDraft(agentId: string): TakenEntry[] | undefined {
+  const draft = currentDraft(agentId);
+  if (draft === undefined) return undefined;
+  if (draft.discarded === undefined) return [];
+  const left: TakenEntry[] = [];
+  for (const taken of draft.discarded.took) {
+    const other = currentDraft(taken.from);
+    if (other === undefined) {
+      left.push(taken);
+      continue;
+    }
+    const text = withEntryAt(other.text, taken.scope, taken.label, taken.entry, taken.place);
+    if (text !== other.text) saveDraft({ ...other, text, updatedAt: new Date().toISOString() });
+  }
+  const rest: Draft = { ...draft };
+  delete rest.discarded;
+  saveDraft(rest);
+  unhold(agentId);
+  return left;
+}
+
+/** The source an agent runs, with the package it is the source of. */
+export interface RanSource {
+  text: string;
+  digest: string;
+}
+
+/** How a putting back came out: done; the draft was let go meanwhile;
+ * or the source of an agent that is owed an entry could not be read,
+ * and nothing was put back. */
+export type PutBack =
+  { done: true; drafted: string[] } | { done: false; gone: true } | { done: false; unread: string };
+
+/**
+ * PUTS A DISCARDED DRAFT BACK WHOLE, OR NOT AT ALL. A discard takes the
+ * entries that name its draft out of the other drafts and remembers
+ * them. Putting the draft back gives each entry back: to the draft it
+ * was taken from, where one still stands, and otherwise over the source
+ * that agent runs, which has to be read. THAT READING COMES FIRST, and
+ * the mark with what the discard took is used up only once every such
+ * source was read: where one cannot be read nothing is changed, the
+ * draft stays discarded and offered, and the same press does all of it
+ * once the plane answers again. A draft that came back without the
+ * entry of an agent that used it could never get that entry again.
+ *
+ * @param agentId - The discarded draft.
+ * @param runs - Whether an agent of the plane stands under an id.
+ * @param ranOf - Reads the source an agent runs; nothing where it cannot be read.
+ * @returns How it came out; where it is done, the agents a draft was made for, the entry laid over the source each runs.
+ */
+export async function putBackWhole(
+  agentId: string,
+  runs: (agentId: string) => boolean,
+  ranOf: (agentId: string) => Promise<RanSource | undefined>,
+): Promise<PutBack> {
+  const read = new Map<string, RanSource | undefined>();
+  for (;;) {
+    const draft = currentDraft(agentId);
+    if (draft === undefined) return { done: false, gone: true };
+    const took = draft.discarded?.took ?? [];
+    // The agents an entry is owed to that no draft stands for: each needs the source it runs.
+    const owed = [
+      ...new Set(
+        took
+          .filter((taken) => currentDraft(taken.from) === undefined && runs(taken.from))
+          .map((taken) => taken.from),
+      ),
+    ];
+    const unasked = owed.filter((from) => !read.has(from));
+    if (unasked.length > 0) {
+      for (const from of unasked) read.set(from, await ranOf(from));
+      // The drafts are asked again once the sources came: more may have changed meanwhile.
+      continue;
+    }
+    const unread = owed.find((from) => read.get(from) === undefined);
+    if (unread !== undefined) return { done: false, unread };
+    // From here nothing waits: the mark is used up and every entry laid in one go.
+    const left = putBackDraft(agentId) ?? [];
+    const drafted = new Set<string>();
+    for (const taken of left) {
+      const ran = read.get(taken.from);
+      // A draft that was never deployed and is gone for good left nobody to give the entry back to.
+      if (ran === undefined) continue;
+      const stands = currentDraft(taken.from);
+      const before = stands?.text ?? ran.text;
+      const text = withEntryAt(before, taken.scope, taken.label, taken.entry, taken.place);
+      if (text === before) continue;
+      const updatedAt = new Date().toISOString();
+      saveDraft(
+        stands === undefined
+          ? { id: taken.from, text, base: ran.digest, baseText: ran.text, updatedAt }
+          : { ...stands, text, updatedAt },
+      );
+      drafted.add(taken.from);
+    }
+    return { done: true, drafted: [...drafted] };
+  }
+}
+
+/**
+ * Lets the discarded drafts this window offers to put back go for good,
+ * each with the files that waited with it: at a deploy from the Map,
+ * and when the Map is left. A draft another window offers is that
+ * window's to let go, and one a closed window left behind is swept.
+ *
+ * @param only - The drafts to let go; every one this window offers where none is named.
+ */
+export function forgetDiscarded(only?: readonly string[]): void {
+  for (const draft of Object.values(currentDrafts())) {
+    if (draft.discarded === undefined) continue;
+    if (only === undefined ? !offered.has(draft.id) : !only.includes(draft.id)) continue;
+    discardDraft(draft.id);
+  }
+}
+
+/** How long a discarded draft is left alone where the browser offers
+ * the page no lock: as long as a file no draft names. */
+const MARK_LEFT_ALONE_MS = 10 * 60 * 1000;
+/** How long a mark is left alone wherever it stands: the window that
+ * made it takes the lock of its id a moment after it wrote the mark. */
+const MARK_JUST_MADE_MS = 5000;
+
+/**
+ * Lets go of the discarded drafts no window offers to put back any
+ * more: the ones a window that closed left behind. A mark some window
+ * still offers is told by the lock on its id; where the browser offers
+ * the page no lock, by the mark's age.
+ */
+export function sweepDiscarded(now: number = Date.now()): Promise<void> {
+  const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
+  const waits: Promise<unknown>[] = [];
+  for (const draft of Object.values(currentDrafts())) {
+    const mark = draft.discarded;
+    if (mark === undefined || offered.has(draft.id)) continue;
+    if (now - Date.parse(mark.at) < MARK_JUST_MADE_MS) continue;
+    if (locks === undefined) {
+      if (now - Date.parse(mark.at) > MARK_LEFT_ALONE_MS) discardDraft(draft.id);
+      continue;
+    }
+    waits.push(
+      locks
+        .request(lockOf(draft.id), { ifAvailable: true }, (lock) => {
+          // The lock is free: no window offers this draft.
+          if (lock !== null && currentDraft(draft.id)?.discarded !== undefined) {
+            discardDraft(draft.id);
+          }
+        })
+        .catch(() => undefined),
+    );
+  }
+  return Promise.all(waits).then(() => undefined);
+}
+
+// A DISCARD OF CHANGES THAT CAN BE PUT BACK. The draft of an agent the
+// plane runs is no draft the moment it is discarded: its record is
+// removed, so every screen and every act reads the deployed source
+// again. The window that discarded it remembers it, with the files
+// that waited with it, for as long as its reader stays at that source
+// and leaves it as it stands: put back, it is the draft again, as it
+// was. It is let go for good, its files with it, where the reader
+// changes the source anew, leaves it, or the agent is deployed. It is
+// in this window's memory alone, never in the browser's storage: an id
+// the plane holds needs no mark to stay taken, and a record under it
+// that is no draft would be read as one by whoever asks for the
+// agent's draft. So a reload offers nothing back, and the files it
+// named are swept as any file no draft names. WHILE IT IS OFFERED,
+// ITS FILES ARE KEPT BY THIS WINDOW ITSELF, their bytes in its memory:
+// no draft names them, so any window that opens may let go of what the
+// browser keeps of them, and the draft that is put back gets them
+// written anew.
+
+/** The drafts this window discarded and offers to put back, by agent id. */
+const aside = new Map<string, Draft>();
+/** Who hears that one was set aside, put back or let go. */
+const asideHeard = new Set<() => void>();
+
+function tellAside(): void {
+  for (const heard of asideHeard) heard();
+}
+
+/**
+ * Discards the draft of an agent the plane runs so that it can be put
+ * back by this window. THE FILES ARE READ INTO THIS WINDOW BEFORE THE RECORD
+ * GOES: while the record stands they are a draft's, and no window lets
+ * them go; once this window has their bytes, nothing that happens to
+ * what the browser keeps can lose them.
+ *
+ * @returns Whether a draft stood under the id.
+ */
+export async function setAside(agentId: string): Promise<boolean> {
+  const taken = new Set<string>();
+  for (;;) {
+    const draft = currentDraft(agentId);
+    const stands = draft !== undefined && draft.discarded === undefined;
+    const keys = stands ? (draft.files ?? []).map((file) => file.key) : [];
+    if (keys.some((key) => !taken.has(key))) {
+      const fresh = keys.filter((key) => !taken.has(key));
+      for (const key of fresh) taken.add(key);
+      await withholdBytes(fresh);
+      // The draft is asked again once its files were read: more may
+      // have been chosen for it meanwhile.
+      continue;
+    }
+    // What was read on the way and the draft names no more is nobody's to offer.
+    releaseBytes([...taken].filter((key) => !keys.includes(key)));
+    // No draft stands, another press having taken it: its offer is that press's own.
+    if (!stands) return false;
+    // One that was set aside before it is let go: one is offered at a time.
+    forgetAside(agentId);
+    aside.set(agentId, draft);
+    dropDraft(agentId);
+    tellAside();
+    return true;
+  }
+}
+
+/**
+ * Puts back the draft this window set aside, as it was. Nothing is put
+ * back over a draft that stands under the id by now: what the reader
+ * wrote since is theirs, and the one set aside is let go.
+ *
+ * @returns Whether it was put back.
+ */
+export function putBackAside(agentId: string): boolean {
+  const draft = aside.get(agentId);
+  if (draft === undefined) return false;
+  if (currentDraft(agentId) !== undefined) {
+    forgetAside(agentId);
+    return false;
+  }
+  // It is offered no more before it stands again: whoever lets go of an
+  // offer where a draft stands finds none, and its files are its own.
+  aside.delete(agentId);
+  saveDraft(draft);
+  // The draft names its files again, and they are written anew from this window's memory.
+  void giveBack((draft.files ?? []).map((file) => file.key));
+  tellAside();
+  return true;
+}
+
+/** Lets the draft this window set aside go for good, with the files that waited with it. */
+export function forgetAside(agentId: string): void {
+  const draft = aside.get(agentId);
+  if (draft === undefined) return;
+  aside.delete(agentId);
+  const keys = (draft.files ?? []).map((file) => file.key);
+  releaseBytes(keys);
+  // A file that a draft names now, or that another offer of this window
+  // still holds, is theirs: the letting go asks, and leaves it.
+  if (keys.length > 0) void dropBytes(keys);
+  tellAside();
+}
+
+/** Whether this window offers to put back a draft of the agent. */
+export function asideHeld(agentId: string): boolean {
+  return aside.has(agentId);
+}
+
+/** Whether this window offers to put back a draft of the agent, heard as it changes. */
+export function useAside(agentId: string): boolean {
+  return useSyncExternalStore(
+    (heard) => {
+      asideHeard.add(heard);
+      return () => {
+        asideHeard.delete(heard);
+      };
+    },
+    () => aside.has(agentId),
+  );
 }
 
 /**
@@ -257,7 +696,12 @@ export async function renameDraft(from: string, to: string): Promise<Moved> {
  *
  * A file that went up with the deploy waits no more: it is in the
  * package the agent runs. One chosen after the press still waits, and
- * keeps the draft with it.
+ * keeps the draft with it. A FILE THAT NO LINE OF WHAT SHIPPED NAMES
+ * KEEPS NO DRAFT: a deploy sends a file for the line that names it, so
+ * such a file would wait for good, and the draft with it, each deploy
+ * leaving it as it found it. Where more was typed after the press the
+ * draft stays whole, such a file among it: a line that is half typed
+ * is no line yet.
  *
  * @param shippedDigest - The package the deploy shipped, where the plane named it.
  * @param sent - The keys of the files that went up with the deploy.
@@ -270,7 +714,9 @@ export function afterShip(
 ): Draft | undefined {
   const waited = draft.files ?? [];
   const left = waited.filter((file) => !sent.includes(file.key));
-  if (draft.text === shippedText && left.length === 0) return undefined;
+  if (draft.text === shippedText && waitingForALine(draft.text, draft.id, left).length === 0) {
+    return undefined;
+  }
   const rest = left.length === waited.length ? draft : withFiles(draft, left);
   if (shippedDigest === undefined) return rest;
   return { ...rest, base: shippedDigest, baseText: shippedText };
@@ -288,13 +734,20 @@ export function settleDraft(
   const draft = currentDraft(agentId);
   if (draft === undefined) return;
   const next = afterShip(draft, shippedText, shippedDigest, sent);
-  if (next === undefined) dropDraft(agentId);
-  else if (next !== draft) saveDraft(next);
+  if (next === undefined) {
+    dropDraft(agentId);
+    // What it still held waited for no line: it goes with the draft.
+    const rest = (draft.files ?? []).map((file) => file.key).filter((key) => !sent.includes(key));
+    if (rest.length > 0) void dropBytes(rest);
+  } else if (next !== draft) saveDraft(next);
 }
 
 /** This browser's drafts, by agent id, and the functions that keep and drop one. */
 export function useDrafts(): {
   drafts: Record<string, Draft>;
+  /** Every draft the browser keeps, the discarded ones that can be put
+   * back among them: who holds an id, and what the Map draws. */
+  every: Record<string, Draft>;
   save: (draft: Draft) => void;
   create: (draft: Draft) => Promise<boolean>;
   drop: (agentId: string) => void;
@@ -302,9 +755,11 @@ export function useDrafts(): {
   discard: (agentId: string) => void;
   rename: (from: string, to: string) => Promise<Moved>;
 } {
-  const drafts = usePrefs<Draft>(FAMILY);
+  const every = usePrefs<Draft>(FAMILY);
+  const drafts = useMemo(() => shownDrafts(every), [every]);
   return {
     drafts,
+    every,
     save: saveDraft,
     create: createDraft,
     drop: dropDraft,
@@ -354,17 +809,32 @@ export function carryOver(): void {
   if (kept) setPref(AS_ONE_RECORD, undefined);
 }
 
+/**
+ * The keys of the files the drafts of this browser name, as they stand
+ * when it is asked. The files are kept once for the browser and the
+ * drafts by namespace, so the drafts of every namespace are read: a
+ * page of one namespace never lets go of another's files.
+ */
+function namedFiles(): ReadonlySet<string> {
+  // Each record is read as the browser holds it at this moment, key by
+  // key, and never from what this window last gathered of the family:
+  // another window's write shows in the browser before this window
+  // hears of it. The drafts this window alone holds, the browser having
+  // kept none of them, are among the page's own.
+  const own = prefKeys(FAMILY).map((key) => getPref<Partial<Draft> | undefined>(key, undefined));
+  const every = prefsOfEveryNamespace<Partial<Draft>>(FAMILY);
+  return new Set(
+    [...own, ...every].flatMap((draft) => (draft?.files ?? []).map((file) => file.key)),
+  );
+}
+
+// Whoever lets a kept file go asks the drafts first, as they stand at that moment.
+filesNamedBy(namedFiles);
+
 if (typeof window !== 'undefined') {
   carryOver();
-  // The files no draft names any more are let go of. The files are kept
-  // once for the browser and the drafts by namespace, so the drafts of
-  // every namespace are read: a page of one namespace never lets go of
-  // another's files.
-  void sweepBytes(
-    new Set(
-      [...Object.values(currentDrafts()), ...prefsOfEveryNamespace<Partial<Draft>>(FAMILY)].flatMap(
-        (draft) => (draft.files ?? []).map((file) => file.key),
-      ),
-    ),
-  );
+  // A discarded draft that no window offers to put back is let go
+  // before the files are swept, so its files go with it; and the files
+  // no draft names any more are let go of.
+  void sweepDiscarded().then(() => sweepBytes());
 }

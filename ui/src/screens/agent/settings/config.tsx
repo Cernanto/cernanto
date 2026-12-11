@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { UseQueryResult } from '@tanstack/react-query';
+import { boundByThePlane } from '@cernanto/package-format/browser';
 import { Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
@@ -11,11 +12,13 @@ import { keys } from '../../../api/queries.js';
 import { Button, cx, ErrorLine, Field, IconButton } from '../../../components/ui.js';
 import * as gateway from '../../../gateway/sdk.gen.js';
 import {
+  BOUND_BY_THE_PLANE,
   defaultChoices,
   settingNameTrouble,
   settingValue,
   shownValue,
 } from '../../../model/config.js';
+import type { ReservedNames } from '../../../model/config.js';
 import {
   HEAD_WORDS,
   SETTING_ACTS,
@@ -35,20 +38,31 @@ import {
 /** What a place holds: each name with its value. */
 export type Settings = Record<string, unknown>;
 
-/** What a place holds, as the plane's listing answers it. */
-export function useSettings(place: string, asked = true): UseQueryResult<Settings> {
-  return useQuery({
+/** How what a place holds is asked for: one asking under one key, whoever reads it. */
+export function settingsQuery(place: string): {
+  queryKey: readonly unknown[];
+  queryFn: () => Promise<Settings>;
+  staleTime: number;
+} {
+  return {
     queryKey: keys.config(place),
     queryFn: async (): Promise<Settings> =>
       unwrap(await gateway.configList({ client: plane, query: { place } }), 'the config')
         .configuration,
     staleTime: 15_000,
-    enabled: asked,
-  });
+  };
+}
+
+/** What a place holds, as the plane's listing answers it. */
+export function useSettings(place: string, asked = true): UseQueryResult<Settings> {
+  return useQuery({ ...settingsQuery(place), enabled: asked });
 }
 
 /** No name of a place is shown elsewhere on the page. */
 const NONE: readonly string[] = [];
+
+/** A place that takes a value for every name. */
+const NOTHING_RESERVED: ReservedNames = {};
 
 /** An interface's default has a field of its own, above the rest. */
 const DEFAULT_ALONE: readonly string[] = ['default'];
@@ -65,11 +79,15 @@ function PlaceSettings({
   place,
   title,
   apart = NONE,
+  reserved = NOTHING_RESERVED,
 }: {
   place: string;
   title: string;
   /** The names the page shows by a field of their own. */
   apart?: readonly string[];
+  /** The names this place takes no value for: one that stands is shown
+   * and can be removed, and none is written or added. */
+  reserved?: ReservedNames;
 }): ReactNode {
   const client = useQueryClient();
   const settings = useSettings(place);
@@ -174,19 +192,22 @@ function PlaceSettings({
                 {shownValue(held[setting])}
               </span>
               <span className={SETTING_ACTS}>
-                <IconButton
-                  label="Write a new value"
-                  onClick={() => {
-                    const from = shownValue(held[setting]);
-                    setAdding(false);
-                    setName('');
-                    setTrouble(undefined);
-                    setEditing({ setting, from });
-                    setValue(from);
-                  }}
-                >
-                  <Pencil size={14} />
-                </IconButton>
+                {/* A name this place takes no value for is removed, never written. */}
+                {!Object.hasOwn(reserved, setting) && (
+                  <IconButton
+                    label="Write a new value"
+                    onClick={() => {
+                      const from = shownValue(held[setting]);
+                      setAdding(false);
+                      setName('');
+                      setTrouble(undefined);
+                      setEditing({ setting, from });
+                      setValue(from);
+                    }}
+                  >
+                    <Pencil size={14} />
+                  </IconButton>
+                )}
                 <IconButton
                   label={`Remove ${setting}`}
                   disabled={busy}
@@ -207,7 +228,7 @@ function PlaceSettings({
             className="flex flex-wrap items-end gap-2"
             onSubmit={(event) => {
               event.preventDefault();
-              const refused = settingNameTrouble(name);
+              const refused = settingNameTrouble(name, reserved);
               if (refused !== undefined) {
                 setTrouble(refused);
                 return;
@@ -265,8 +286,29 @@ function PlaceSettings({
 }
 
 /**
+ * An interface of the plane's own store: the plane binds its
+ * implementor by the store it runs on, so there is no default to
+ * choose, and the tab says who decides in the place of the choice.
+ */
+function BoundByThePlane(): ReactNode {
+  return (
+    <div>
+      <div className="mb-1 text-xs text-ink-muted">
+        Which implementor serves a call that names none
+      </div>
+      <div className="text-[13px] text-ink">
+        The plane decides, by the store it runs on. No default is chosen for this interface.
+      </div>
+    </div>
+  );
+}
+
+/**
  * An interface's default: which implementor serves a consumer that
- * names none, chosen among the agents that implement it.
+ * names none, chosen among the agents that implement it. WITH NO
+ * DEFAULT NONE SERVES, however many implement the interface: a call
+ * that names none is then served only where the caller's own code
+ * names an implementor to fall back to, and is refused otherwise.
  */
 function DefaultImplementor({
   agentId,
@@ -305,7 +347,7 @@ function DefaultImplementor({
         }}
         className="h-8 w-full max-w-[28rem] rounded-md border border-line-strong bg-sunken px-2 text-[13px] text-ink"
       >
-        <option value="">The one installed, when it is the only one</option>
+        <option value="">No default</option>
         {defaultChoices(implementors, value).map((id) => (
           <option key={id} value={id}>
             {id}
@@ -331,15 +373,28 @@ export function ConfigPart({
   contract: boolean;
   implementors: string[];
 }): ReactNode {
+  // An interface's default has its own field, but for the interfaces the
+  // plane binds by itself, where no default chooses anything: one that
+  // was set there all the same is shown among the settings, as what it
+  // is, so that it can be read and removed, and the name is reserved
+  // there, so that none is written or added.
+  const bound = contract && boundByThePlane(agentId);
+  const chosen = contract && !bound;
   return (
     // The grid's columns go by the width this part is given, whatever the window's.
     <div className="measured flex flex-col gap-5">
-      {contract && <DefaultImplementor agentId={agentId} implementors={implementors} />}
+      {contract &&
+        (chosen ? (
+          <DefaultImplementor agentId={agentId} implementors={implementors} />
+        ) : (
+          <BoundByThePlane />
+        ))}
       <ul className={SETTINGS_GRID}>
         <PlaceSettings
           place={agentId}
           title="For the agent"
-          {...(contract ? { apart: DEFAULT_ALONE } : {})}
+          {...(chosen ? { apart: DEFAULT_ALONE } : {})}
+          {...(bound ? { reserved: BOUND_BY_THE_PLANE } : {})}
         />
         {!contract && <PlaceSettings place={`${agentId}/tests`} title="For its tests" />}
       </ul>

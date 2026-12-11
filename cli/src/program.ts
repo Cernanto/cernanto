@@ -14,6 +14,7 @@ import { registerContract } from './contract.js';
 import { registerCompile } from './deploy/compile.js';
 import { registerBareFileForm, registerDeploy } from './deploy/deploy.js';
 import { registerDev } from './dev.js';
+import { registerGit } from './git/git.js';
 import { registerCall } from './call.js';
 import { registerLogin } from './login.js';
 import { inNamespace } from './namespace.js';
@@ -194,6 +195,7 @@ export function compileProgram(): Command {
   registerAuth(program);
   registerConfig(program);
   registerTraces(program);
+  registerGit(program);
   registerDev(program);
   registerUi(program);
   registerLogin(program);
