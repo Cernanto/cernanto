@@ -1,0 +1,7 @@
+reference,lease,site,year,currency,amountCents,asset,serialBefore,serialAfter,unitsInstalled,completionStatus
+WO-73,L-01,S-01,2025,USD,1200000,Roof,R101,R101,0,completed
+WO-74,L-01,S-01,2025,USD,1200000,Roof,R101,R205,1,completed
+WO-75,L-01,S-01,2025,USD,1200000,Roof,R101,R101,0,in progress
+WO-76,L-02,S-02,2025,USD,1200000,Roof,R305,R305,0,completed
+WO-77,L-01,S-01,2025,USD,760000,Roof,R101,R101,0,completed
+WO-78,L-01,S-01,2025,USD,1200000,Lift,L23,L23,0,completed

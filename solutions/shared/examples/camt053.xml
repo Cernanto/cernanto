@@ -1,0 +1,6 @@
+<?xml version="1.0"?>
+<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.08">
+<BkToCstmrStmt><Stmt><Id>ACME</Id><Acct><Id><Othr><Id>00123</Id></Othr></Id></Acct>
+<Ntry><Amt Ccy="EUR">1715.00</Amt><CdtDbtInd>DBIT</CdtDbtInd><Sts><Cd>BOOK</Cd></Sts>
+<AcctSvcrRef>TX-DEMO-A</AcctSvcrRef><NtryDtls><TxDtls><RmtInf><Ustrd>BILL A PRINCIPAL 1710.00 FEE 5.00</Ustrd></RmtInf></TxDtls></NtryDtls></Ntry>
+</Stmt></BkToCstmrStmt></Document>

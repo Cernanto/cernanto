@@ -1,0 +1,16 @@
+reference,loan,version,kind,lenderCents,corrects,daysAgo
+HIST-131,L-16,1,interest,1310000,,70
+HIST-132,L-17,1,principal,1320000,,69
+HIST-133,L-18,1,interest,1330000,,68
+HIST-134,L-19,1,principal,1340000,,67
+HIST-135,L-20,1,interest,1350000,,66
+HIST-136,L-21,1,principal,1360000,,65
+HIST-137,L-22,1,interest,1370000,,64
+HIST-138,L-23,1,principal,1380000,,63
+HIST-139,L-24,1,interest,1390000,,62
+HIST-140,L-25,1,principal,1400000,,61
+HIST-141,L-26,1,interest,1410000,,60
+HIST-142,L-27,1,principal,1420000,,59
+HIST-143,L-28,1,interest,1430000,,58
+HIST-144,L-29,1,principal,1440000,,57
+HIST-145,L-30,1,interest,1450000,,56
