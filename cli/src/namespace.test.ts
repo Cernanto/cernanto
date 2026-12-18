@@ -167,7 +167,15 @@ test("-n is each verb's own and never the program's: the registry's token keeps 
     find(...words).options.map((option) => option.flags);
   // No option of the whole program is the namespace's.
   assert.ok(!program.options.some((option) => /namespace/.test(option.flags)));
-  for (const verb of [['deploy'], ['call'], ['trace'], ['delete'], ['restart'], ['compile']]) {
+  for (const verb of [
+    ['deploy'],
+    ['call'],
+    ['trace'],
+    ['delete'],
+    ['restart'],
+    ['crash'],
+    ['compile'],
+  ]) {
     assert.ok(flags(...verb).includes('-n, --namespace <name>'), verb.join(' '));
     assert.ok(!flags(...verb).includes('-A, --all-namespaces'), verb.join(' '));
   }

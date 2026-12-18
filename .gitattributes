@@ -4,6 +4,7 @@
 # package stale there.
 * -text
 *.cern binary
+*.pdf binary
 *.cern diff=cern
 # A package is current for its source by the source's bytes: a source keeps
 # its line endings on every system.

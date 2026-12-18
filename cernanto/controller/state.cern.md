@@ -29,6 +29,21 @@ on every round, for about twenty rounds, then a retryable failure
 naming the key. A failure of the documents to answer is a retryable
 failure in its words.
 
+A focused read of one agent (`readAgent`) is a projection of the same
+`controller/agents` document in one read. Ask the bound documents
+module for matching rows of `agents` and `versions` by `agentId` equal to
+the given whole id. The `topLevel` fields are `version`, `namespaces`
+and `status`.
+Use the same failure handling as a read and return the projected
+JSON string, or null for absence.
+
+A namespace listing needs only the namespaces and agent ids.
+`readAgentIds()` reads the same document with the single array
+`agents`, by `agentId` without an equality filter, keeping only
+`namespaces` at the root. Both reads share one private function
+to call the bound documents module, log and handle a failure.
+Only the selection differs. Updates still read the whole record.
+
 ## The records
 
 Export the shape of each record as a type, spelled exactly; a field

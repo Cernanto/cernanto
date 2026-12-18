@@ -15,7 +15,7 @@ A procedure drawn on a visual canvas becomes plain English, as in the [support f
 
 - **A crash in the middle of a run.** The runtime journals agent calls, supported operations, timers and judgments. A restarted process recovers from that journal. External writes still need idempotency at the action/record boundary; [execution guarantees](RUNTIME-AND-GUARANTEES.md#guarantees-and-limits) describes the limits.
 - **Git and review.** The source lives in git and is reviewed as a diff, where an exported JSON was.
-- **Your coding assistant.** Claude Code or Codex writes and changes the source from a sentence, and code you already have rides as an npm package.
+- **Your coding assistant.** Claude Code, Codex, Antigravity or Grok Build writes and changes the source from a sentence, and code you already have rides as an npm package.
 - **Triggers.** A webhook the agent waits on, a worker that keeps its own time, or a call from your application over HTTP.
 - **Parallel steps.** Steps that do not depend on each other run at the same time.
 - **Retries.** How to retry is a sentence of the source, such as "on a rate_limited error, wait the Retry-After seconds and try again".
@@ -24,7 +24,9 @@ A procedure drawn on a visual canvas becomes plain English, as in the [support f
 - **Connections.** A service is connected by naming its OpenAPI document, an MCP server or an npm package, so no catalog decides what you can reach.
 - **Cost and custody.** It runs on your own machines under your own credentials, with no fee per task.
 
-Cernanto is installed from a terminal, once, and it compiles with a coding assistant, Claude Code or Codex. From there the work can stay in a browser: the plane's [web UI](UI.md) writes an agent's source in English and deploys it, shows each call as a conversation, and draws every agent and what it uses on one screen, [the Map](write/THE-MAP.md). A block of the Map is a whole agent and a line is a use. The steps are the sentences of an agent's source, so there is no canvas of steps to wire.
+After installation you can work entirely in the browser. On [the Map](write/THE-MAP.md#make-a-system-on-it), draw a line from the support desk to chat. That adds chat to the desk’s `Uses:` list. Open the desk to say when to send a reminder. The blocks are agents, the lines show dependencies and the sentences inside each agent decide what happens next.
+
+Run the [support notebook](../agents/examples/notebooks/support-follow-up.md) against the sandbox. Answer one ticket and leave another waiting. Compare the two conversations in [Trace](UI.md#an-agents-tabs). You can keep those calls in Git alongside the same source a colleague edits in an IDE.
 
 It can also stand beside the tool you have. An agent can [serve an HTTP API](write/SERVING-AN-API.md), so a workflow you keep in n8n or Make calls it from one HTTP step, for the part that needs a judgment and a policy that holds, and the rest of the workflow stays where it is.
 
@@ -46,7 +48,7 @@ The agent SDKs stand on the same side of this comparison: the OpenAI Agents SDK,
 
 ## Coming from spec-driven development: Spec Kit, Kiro or a coding assistant with a spec file
 
-These approaches use specifications to guide a coding assistant. Compare how each keeps the specification and implementation aligned, and what it supplies for testing, packaging and execution. Cernanto is a compiler and a runtime around that step: the English stays the source, the code may reach only what it names, gates and independent live tests decide whether it ships, and a change to a sentence edits the code it wrote. It drives the same assistants, Claude Code or Codex.
+These approaches use specifications to guide a coding assistant. Compare how each keeps the specification and implementation aligned, and what it supplies for testing, packaging and execution. Cernanto is a compiler and a runtime around that step: the English stays the source, the code may reach only what it names, gates and independent live tests decide whether it ships, and a change to a sentence edits the code it wrote. It drives the same assistants, Claude Code, Codex, Antigravity or Grok Build.
 
 ## Coming from Python or TypeScript
 
@@ -86,7 +88,7 @@ And the shape of what you write instead:
 | a package or a library                                                            | a module (`Type: module`): runs inside every agent that uses it                                                                                                   |
 | an interface, dependency injection                                                | an interface (`Type: interface`): a contract every provider implements, bound by name at run time                                                                 |
 | a cron job, a background process                                                  | a worker (`Type: worker`): a program that keeps its own time ("every weekday at 18:00")                                                                           |
-| a subprocess, a retry-from-scratch job                                            | a job (`Type: job`): one live operation, run again from the start on a failure                                                                                    |
+| a subprocess, a retry-from-scratch job                                            | a job (`Type: job`): one live operation, its failure its answer, never run twice                                                                                  |
 | import, requirements.txt, package.json                                            | a `Uses:` line that names it: an agent, an npm package, an MCP server, an OpenAPI document, a file                                                                |
 | a queue, a retry policy, a state machine in a database                            | the journal: calls, operations, timers and judgments recorded and resumed after a crash; unjournaled effects run again, and an external write needs idempotency   |
 | an LLM call with structured output, a classifier prompt                           | a judgment ("classify its message as billing, technical or account access"): a typed answer the code branches on, recorded once and never asked again on a replay |
@@ -115,7 +117,7 @@ The [comparison examples](../agents/examples/comparison/README.md) put a refund 
 
 Cernanto fits services, integrations, AI workflows, approval chains and other programs whose policy can be described and tested. Examples include document assistants, support desks, refund APIs and scheduled conversations.
 
-Consider another approach when you need a visual editor, want to own the implementation directly in another programming language, or need an open-ended agent to discover its own procedure. Kernels, games and numerical systems have different control and validation requirements.
+Consider another approach when you want to wire each step on a canvas, want to own the implementation directly in another programming language, or need an open-ended agent to discover its own procedure. Kernels, games and numerical systems have different control and validation requirements.
 
 [Examples](../agents/README.md) · [Verification and runtime limits](RUNTIME-AND-GUARANTEES.md)
 

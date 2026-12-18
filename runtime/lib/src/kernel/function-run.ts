@@ -5,11 +5,11 @@
 // job's or a worker's attempt, a service's call and a linked module's
 // turn all open a begin record, run the body under its execution and
 // close with the end record, an output or a failure. What differs stays
-// where it is: the service's replay, the task's retries, the job's
+// where it is: the service's replay, the task's recovery, the job's
 // whole-body lifetime and the linked module's ownership by its host.
 
 import { failureForRecord } from '../language/errors.js';
-import { wallElapsedMs, wallNowIso } from './clock.js';
+import { wallElapsedMs, wallNowIso, wallNowMs } from './clock.js';
 import type { Execution, TraceCounter } from './execution.js';
 import { nextTraceSequence, runWithExecution } from './execution.js';
 import type { CallLifetime } from './lifetime.js';
@@ -105,6 +105,10 @@ export function openFunctionRecords(
   const seq = nextTraceSequence(trace);
   const startedAt = wallElapsedMs();
   const story = run.story;
+  // The take survives restarts. Charge the time preceding this run once,
+  // then use monotonic elapsed time for the rest of it.
+  const began = story === undefined ? NaN : Date.parse(story.began);
+  const prior = Number.isFinite(began) ? Math.max(0, wallNowMs() - began) : 0;
   const identity = {
     agentId: run.agentId,
     callId: story?.id ?? run.callId,
@@ -148,7 +152,7 @@ export function openFunctionRecords(
     seq,
     startedAt,
     ended(output, durationMs) {
-      const spent = durationMs ?? wallElapsedMs() - startedAt;
+      const spent = prior + (durationMs ?? wallElapsedMs() - startedAt);
       emitTrace({
         ...identity,
         ...stamped(),
@@ -160,7 +164,7 @@ export function openFunctionRecords(
       state('ended', { status: 'ok', durationMs: Math.round(spent) });
     },
     failed(error) {
-      const spent = wallElapsedMs() - startedAt;
+      const spent = prior + wallElapsedMs() - startedAt;
       const failure = failureForRecord(error);
       emitTrace({
         ...identity,
@@ -173,6 +177,20 @@ export function openFunctionRecords(
       state('ended', { status: 'error', durationMs: Math.round(spent), error: failure.error });
     },
   };
+}
+
+// A normal wire call can observe a refusal to open a stream, but only
+// the listener consumes it. Never encode an iterator as a JSON result.
+export async function wireResult(value: unknown): Promise<unknown> {
+  if (value === null || typeof value !== 'object' || !(Symbol.asyncIterator in value)) return value;
+  const stream = value as AsyncIterable<unknown> & {
+    return?: () => Promise<unknown>;
+    [Symbol.asyncDispose]?: () => Promise<void>;
+  };
+  if (typeof stream[Symbol.asyncIterator] !== 'function') return value;
+  if (typeof stream.return === 'function') await stream.return();
+  else await stream[Symbol.asyncDispose]?.();
+  return undefined;
 }
 
 /** Runs a body under its execution. With an owner, the owner's end
@@ -188,12 +206,13 @@ export function runUnderExecution<T>(
 ): Promise<T> {
   if (owner === undefined) return runWithExecution(execution, body);
   return untilAborted(
-    runWithExecution(execution, () =>
-      Promise.resolve().then(() => {
+    runWithExecution(execution, () => {
+      owner.bindAbort();
+      return Promise.resolve().then(() => {
         owner.assertActive();
         return body();
-      }),
-    ),
+      });
+    }),
     owner.signal,
   );
 }

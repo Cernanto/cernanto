@@ -206,6 +206,8 @@ export interface DrawnThing {
   id: string;
   box: Box;
   thing: MapThing;
+  /** The default implementor outside the selected prefixes. */
+  serving: boolean;
   chosen: boolean;
   faded: boolean;
   /** Where it stands in its agent's own row, beside its agent's block: the
@@ -249,7 +251,7 @@ export interface DrawnLine {
   /** `tests`: a use of an agent's tests; `thing`: the line to a small
    * thing; `tie`: the short line that joins an agent's tests to it. */
   kind: 'uses' | 'serves' | 'tests' | 'thing' | 'tie';
-  /** The line of the picture it stands for; none for a thing's and for the tie. */
+  /** The original connection, including one now drawn to a filtered agent's circle. */
   line: MapLine | undefined;
   /** Whether the tests of the agent that uses replace the agent used with a mock. */
   mock: Mock | undefined;
@@ -327,6 +329,8 @@ export function drawMap(input: DrawInput): Drawn {
   const inFull = shownInFull(chosen, picture);
   const picked = (thing: MapThing): boolean =>
     chosen?.kind === 'line' && chosen.id === choiceOf(thing);
+  const isDefault = (line: MapLine | undefined): boolean =>
+    line?.kind === 'serves' && input.defaults.get(line.from) === line.to;
   // A small thing in its agent's row is joined to what stands before
   // it by a short line of its own: from the edge of its circle, over
   // the gap, to the edge of the circle before it, of the tests or of
@@ -351,7 +355,7 @@ export function drawMap(input: DrawInput): Drawn {
       from,
       to: thing.id,
       kind: 'thing',
-      line: undefined,
+      line: thing.connection,
       mock: undefined,
       corners,
       state: thing.fresh
@@ -359,7 +363,7 @@ export function drawMap(input: DrawInput): Drawn {
         : moving
           ? 'now'
           : lineState(calls?.lines.get(stood), input.sampledAt),
-      serving: false,
+      serving: isDefault(thing.connection),
       live: moving,
       chosen: chosenHere,
       faded,
@@ -403,7 +407,7 @@ export function drawMap(input: DrawInput): Drawn {
       mock: line.mock,
       corners,
       state,
-      serving: line.kind === 'serves' && input.defaults.get(line.from) === line.to,
+      serving: isDefault(line),
       live: moving,
       chosen: chosen?.kind === 'line' && chosen.id === line.id,
       faded: fadedOf(line.id),
@@ -507,6 +511,7 @@ export function drawMap(input: DrawInput): Drawn {
             id: thing.id,
             box: beadBoxOf(box, nth),
             thing,
+            serving: false,
             chosen: chosenHere,
             faded: dim,
             joined: { ...afterTests, length: nth === 0 ? gap + between / 2 : between },
@@ -520,6 +525,7 @@ export function drawMap(input: DrawInput): Drawn {
           id: thing.id,
           box: thingBox,
           thing,
+          serving: false,
           chosen: chosenHere,
           faded: dim,
           joined: undefined,
@@ -539,6 +545,7 @@ export function drawMap(input: DrawInput): Drawn {
           id: thing.id,
           box: otherBoxOf(box, nth),
           thing,
+          serving: isDefault(thing.connection),
           chosen: chosenHere,
           faded,
           joined: { ...atOtherSide, length: nth === 0 ? gap + between / 2 : between },
@@ -552,6 +559,7 @@ export function drawMap(input: DrawInput): Drawn {
         id: thing.id,
         box: thingBox,
         thing,
+        serving: isDefault(thing.connection),
         chosen: chosenHere,
         faded,
         joined: undefined,
@@ -597,7 +605,7 @@ export function drawMap(input: DrawInput): Drawn {
       .map((line) => ({
         line: line.id,
         dx: (line.corners[0]?.x ?? middle) - middle,
-        serves: line.kind === 'serves',
+        serves: line.line?.kind === 'serves',
         filled: line.serving,
         tone: toneOf(line),
         faded: line.faded,

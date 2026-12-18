@@ -30,7 +30,9 @@ const POLICY = [
   "script-src 'self'",
   "style-src 'self' 'unsafe-inline'",
   "font-src 'self' data:",
-  "img-src 'self' data:",
+  "img-src 'self' data: blob:",
+  "frame-src 'self'",
+  "worker-src 'self'",
   `connect-src 'self' https://registry.npmjs.org ${REGISTRY_INDEX_DEFAULT} ${MCP_REGISTRY} ${OPENAPI_DIRECTORY}`,
   "base-uri 'none'",
   "form-action 'none'",
@@ -262,6 +264,11 @@ function thirdPartyNotices(): Plugin {
 // ride as one more script.
 export default defineConfig({
   base: '/ui/',
+  // The gateway serves every script, including the PDF worker, from /ui/js/.
+  worker: {
+    format: 'es',
+    rollupOptions: { output: { entryFileNames: 'js/[name]-[hash].js' } },
+  },
   plugins: [react(), tailwindcss(), tabIcon(), contentPolicy(), thirdPartyNotices()],
   build: {
     outDir: 'dist',

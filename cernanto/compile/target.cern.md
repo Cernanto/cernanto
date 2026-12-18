@@ -184,6 +184,27 @@ the previous tester (its root text alone, from the target's
 verification time, else the epoch) is read and handed to the change
 judgment and the amend prompt.
 
+An implementor's verification covers its own and its interfaces'
+Tests together. Before choosing the code origin for a stamped
+implementor that takes tests, compare the saved tester's
+`testsSectionHash` to the SHA256 of the effective `testsSection`
+that `describeTester` produces, including absence on either side.
+Use the same description again in the test phase. Take each interface
+in source order, its current workspace source authoritative even when
+it no longer has Tests. Only an interface outside the workspace takes
+the membership's family tests. A missing tester or a changed section
+means the previous verification no longer holds. Present both the
+entry and the held package to the code origin choice without their
+verification stamp in that case. Take either shortcut (current or
+refreshed) only when the verification holds. Guard these two early
+returns directly. Otherwise continue through the ordinary amend and
+test phases, even on a wording-only edit. Keep the returned choice
+and origin intact. Keep their code, saved tests and
+contracts for the ordinary amend and test phases. Do not mutate the
+membership or copy a stale stamp onto a failed or unverified compile.
+An unchanged suite remains eligible for reuse. An OpenAPI document
+is not an interface with Tests.
+
 Prepare's ordinary input refusal fails this target before a session
 with its detail as the target's; the partial pins it answers fold into
 the compile's pins. Then handle the request and disposition in this
@@ -196,18 +217,10 @@ order, before considering the selected origin:
   and under which no new contract is asked; its gates failing is that
   failure); any other target fails with zero attempts, `<id>: no
   coding assistant: on a laptop, cernanto dev signs in with this
-  machine's Claude or ChatGPT login; on a server, cernanto config
+  machine's login of a coding assistant; on a server, cernanto config
   cernanto/assistant default=<the coding assistant's agent id> and its key with
   cernanto config`.
-- A plan-only request (the request's `planOnly`, WHATEVER THE
-  CODE-ORIGIN CHOICE ANSWERED: a target it would compile afresh, amend
-  or recompile is planned and no session opens) or a planned
-  disposition reports `compiled` with `code: 'planned'`, the
-  choice's detail (else the plan's analysis, else `planned`), the
-  preparation usage, zero code attempts and no digest or entry
-  (progress `agent` end ok, result `compiled`). This includes a fresh
-  target, recompile, supplied origin or resumed origin. THE RECOMPILE
-  FLAG is the request's for an agent among the request's targets
+- THE RECOMPILE FLAG is the request's for an agent among the request's targets
   alone: a dependency in the scope takes the ladder as any compile's
   dependency does, current when its package is current, whatever the
   flag.
@@ -225,10 +238,7 @@ order, before considering the selected origin:
   as the agent's. A target current on the plane keeps its deployed entry
   as it stands: its result carries no entry and nothing of it ships,
   since the plane runs it already (an entry read back off the agents record is
-  the verify module's projection, never a ship's entry). A PLAN-ONLY
-  REQUEST SHIPS NOTHING: its target current from the tree is reported
-  current as the tree holds it, with no entry shipped and nothing
-  started on the plane. In every other compile, a target
+  the verify module's projection, never a ship's entry). A target
   current from the tree, in a compile that
   verifies live, ships before it is reported current: its entry as THE
   ENTRY OF A REPORT composes it (the package module's entry for the held
@@ -251,7 +261,8 @@ order, before considering the selected origin:
   module's respin and stored, and
   its entry the package module's entry for the respun package with the
   stamp it had (the deployed entry's when it carries one and the entry's
-  digest is the package refreshed, the very bytes the plane runs;
+  digest is the package refreshed, using the one whole deployed
+  stamp rule below;
   else the held package's own stamp with its mocks, none when it
   carries none, so code the plane never ran keeps no stamp of another
   package's verification), THAT STAMP ALSO WRITTEN INTO THE RESPUN PACKAGE as its
@@ -387,8 +398,8 @@ agent that this one uses'}`, no line and no hint, which the cli prints
 last with the other diagnostics as THE WARNING LINE (the author's file
 by its path from the agents root, `: warning: ` and the message). A
 refreshed target, whose code is the code files of the package it is
-refreshed from, is counted the same; a current target, an interface and
-a plan-only compile are not. The count rides in no package: it is the
+refreshed from, is counted the same; a current target and an interface
+are not. The count rides in no package: it is the
 code's, and a split of the source is what answers it.
 
 ## The tests
@@ -678,8 +689,19 @@ target's folder>/interface` (a failure: `the interface ship failed:
    handed back alike; nothing is stored a second time at the
    hand-back, and a compile with no live verification hands back the
    very package the plane runs.
-   A CURRENT REPORT HANDS ITS PACKAGE BACK TOO, VERIFIED AS ITS ENTRY IS
-   AND DESCRIBED AS ITS SOURCE IS:
+   A CURRENT REPORT HANDS ITS PACKAGE BACK TOO. A verified tree package
+   that is current from the tree comes back under its own digest,
+   byte for byte, without a respin. Its own stamp is complete, even
+   when an older or different deployment of the same agent exists.
+   Never copy a deployed stamp onto another package. This also holds
+   for a served entry with matching tree content and a newer tree
+   stamp. In both cases use the held package only if its source hash
+   matches the current text and either its digest is the chosen
+   digest or `onPlane` confirms the same content. A different or
+   stale tree package cannot stand in for a served entry. Preserve
+   the ordinary shipping of a current tree package.
+   When recovering the running package without such a tree package,
+   keep its verification and description as follows.
    the running package, fetched back from the packages agent by the report's
    `digest` (the digest its currency named) into `<work>/packages/<id
    dashed>.cern`, is written again through the package module's respin,
@@ -694,12 +716,13 @@ target's folder>/interface` (a failure: `the interface ship failed:
    tree already holds when nothing moved); so the file beside the
    source is written on every deploy that names the agent, a lost one
    recovered from the entry. THE DEPLOYED ENTRY'S STAMP IS WRITTEN BACK
-   WHOLE, BY ONE RULE: its moment as `at`, and as `mocks` the list that
-   the held package's own stamp carries, where the compile holds a
-   package of the agent whose stamp is of that same moment (the
-   entry's stamp is told to this module as its moment alone, and the
-   held package, the tree's own, carries the stamp whole); with no
-   such package the stamp is the moment alone. A SERVED ENTRY'S PACKAGE
+   WHOLE, BY ONE RULE: its `verified` time as `at` and the same
+   entry's `verifiedMocks` as `mocks`, including an empty list. For
+   older entries missing that list, only a held stamp of that exact
+   moment may supply the mocks. Without a verification time there
+   is no stamp. Use the one wholeDeployedStamp rule on served,
+   reused and refreshed write-backs, including a missing held package.
+   Keep the original tree bytes when already current. A SERVED ENTRY'S PACKAGE
    IS HANDED BACK BY THAT SAME RULE AS A CURRENT REPORT'S, so a package
    whose tests mock comes back with its list whichever of the two
    hands it back, and a deploy that only serves an agent leaves its
@@ -776,8 +799,7 @@ A run handed a compile whose request fails its contract (an empty
 agent id, a target folder that is not absolute) is refused in words
 before any phase. The phases, the package's assembly (its
 description, its lane hosts and its compatibility stamps), the
-repairs, the rounds and the plan-only answer (no session, no
-digest, no entry) are proven by the compile agent's own compiles.
+repairs and the rounds are proven by the compile agent's own compiles.
 
 ## License
 

@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 import { processFacts, setProcessFacts } from './kernel/facts.js';
 import type { ProcessFacts } from './kernel/facts.js';
+import { installCommandOwnership } from './kernel/commands.js';
 import { closeStore } from './kernel/connection.js';
 import { currentExecution, nextTraceSequence } from './kernel/execution.js';
 import { encodeJson } from './kernel/json.js';
@@ -265,6 +266,10 @@ function lineReader(onLine: (line: string) => void): {
  */
 export async function runSuiteChild(directory: URL | string, facts: ProcessFacts): Promise<never> {
   setProcessFacts(facts);
+  // The commands the tests start, through the code they call, end as a
+  // served copy's do: an end through a command's handle takes what it
+  // started with it.
+  installCommandOwnership();
   // What the tests' calls record rides the pipe to the parent, one line
   // per record, and the parent files it under the run. A record is
   // bounded here as the sink bounds it, so the pipe carries lines of a

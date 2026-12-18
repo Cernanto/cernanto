@@ -9,19 +9,18 @@
 // not hold. The program's memory is rebuilt at every boot by running
 // every take's body in the one order the records have, each answered
 // from its pairs: the bodies share the memory, so one scope replays
-// them all. A call that fails retryably runs again in its lane after a
-// backoff, under new requests for its commands; a call cancelled ends
-// with the cancelled answer, and a replay ends it at the same record.
+// them all. A failed function has already changed shared memory. Its
+// failure ends that request. Cancellation has a distinct record,
+// and a replay ends it at the same record.
 // At the drain, a call that waits on this version's memory is answered
 // that the version is replaced, so its caller asks the newer one.
 
 import { holdDrain, holdInFlight, isDraining } from './admission.js';
 import { CernantoError, failureForRecord, markSecretFailure } from '../language/errors.js';
 import { ofOtherShape, runUnrecorded, traceCounter } from './execution.js';
-import { processFacts } from './facts.js';
-import { openFunctionRecords, runUnderExecution } from './function-run.js';
+import { openFunctionRecords, runUnderExecution, wireResult } from './function-run.js';
 import { isSecretFunction } from '../language/core.js';
-import { callHandle, repeatsAttempt } from './connection.js';
+import { callHandle } from './connection.js';
 import { CallLifetime, retireProcess, sleepMs, untilAborted } from './lifetime.js';
 import { PROGRAM_FUNCTION } from '../language/program.js';
 import { durableBackend } from './durable-backend.js';
@@ -31,6 +30,7 @@ import { readingOf } from './json.js';
 import { closeListeners } from './listeners.js';
 import {
   callIdOfRequest,
+  cancelledOutcome,
   destinationOfLog,
   logNameOf,
   lostSnapshotWords,
@@ -41,34 +41,30 @@ import {
 } from './log.js';
 import { countTotals } from '../traces/trace.js';
 import { stateOver, storyOfRun } from './stories.js';
-import type { Entry, Outcome, RecordedError, RequestAck, ResponseSent } from './log.js';
-import {
-  chooseDestination,
-  considerResend,
-  endOfPost,
-  pauseAfter,
-  postOwedNow,
-  postRequest,
-  postResponse,
-} from './transport.js';
+import type { Entry, Outcome, RequestAck, ResponseSent } from './log.js';
+import { considerResend, postOwedNow, postResponse } from './transport.js';
 import type { CallMessage } from './call-server.js';
-import { requestIdFor } from './log.js';
-import type { RequestSent } from './log.js';
-import { ownEntryKey } from './copy-entry.js';
 import { recordedSnapshot } from './snapshot.js';
-import { sleepMs as pauseMs } from './lifetime.js';
 import { callerAgentOf, parentCallOf } from './envelope.js';
 import type { CallEnvelope } from './envelope.js';
-import { ackFrom, ackOf, answerInPlace, refusalOf, shapeOfTake, takeOrForward } from './serve.js';
+import {
+  ackFrom,
+  ackOf,
+  answerInPlace,
+  forwardOnReplacement,
+  refusalOf,
+  shapeOfTake,
+  takeOrForward,
+} from './serve.js';
 import {
   failureRecord,
   processLeaves,
-  backoffMs,
   ServedUnit,
   callParentField,
   writableOutcome,
 } from './units.js';
 import type { PostedCall } from './units.js';
+import { checkReplayShape } from './execution.js';
 import type { CallContext } from './execution.js';
 import type { AgentFunction } from '../language/function-types.js';
 import { kernelSay } from '../traces/observe.js';
@@ -146,23 +142,29 @@ export class ProgramUnit {
     this.functions = functions;
   }
 
-  /** Ends a call this program holds, asked from outside by the call's
-   * id: the call's lifetime ends with the cancellation's words, its
-   * caller is answered that it was cancelled, and the record says so,
-   * so a replay ends the call at the same place. Answers whether a call
-   * whose body still runs was reached. */
-  cancel(callId: string): boolean {
-    // Every body of the call: a call asked under one id rides as many
-    // requests as its caller's attempts, and the cancellation ends them
-    // all.
-    let reached = false;
-    for (const [request, serving] of [...this.inHand]) {
-      if (callIdOfRequest(request) !== callId || !serving.running()) continue;
-      this.unit.cancelled.add(request);
-      serving.end(cancelledError(request, this.unit.service, serving.ack.function));
-      reached = true;
+  /** Incoming cancellation is an input to the service, just like a take.
+   * The control endpoint acknowledges it only after the record is durable. */
+  cancel(callId: string, confirmed?: (done: boolean) => void): boolean {
+    const journal = this.journal;
+    if (journal === undefined) {
+      confirmed?.(false);
+      return false;
     }
-    return reached;
+    const writes: Promise<boolean>[] = [];
+    for (const [request, serving] of this.inHand) {
+      if (callIdOfRequest(request) !== callId || !serving.running()) continue;
+      writes.push(journal.cancel(request));
+    }
+    void Promise.all(writes).then(
+      (results) => {
+        confirmed?.(results.some(Boolean));
+      },
+      (error: unknown) => {
+        kernelSay('could not record cancellation: ' + failureForRecord(error).error + '\n');
+        confirmed?.(false);
+      },
+    );
+    return writes.length > 0;
   }
 
   /** How many requests wait in the queue for the program to take them,
@@ -235,6 +237,14 @@ export class ProgramUnit {
       posted.confirm(ackFrom(standing));
       return;
     }
+    const check =
+      envelope.function === PROGRAM_FUNCTION
+        ? {
+            kind: 'contract-violation',
+            message: `agent "${this.unit.agentId}" has no function "${envelope.function}"`,
+          }
+        : refusalOf(this.unit.agentId, this.functions, envelope);
+    const refusal = check instanceof Promise ? await check : check;
     // The logs resolved, the own log is read again: an acceptance that
     // landed meanwhile (a body of this request already running or
     // answered) is answered from it, never queued beside.
@@ -251,12 +261,8 @@ export class ProgramUnit {
     // New work alone is held to the contract this version serves: a
     // request a log knows is answered from it whatever the function is
     // here now.
-    const words =
-      envelope.function === PROGRAM_FUNCTION
-        ? `agent "${this.unit.agentId}" has no function "${envelope.function}"`
-        : refusalOf(this.unit.agentId, this.functions, envelope);
-    if (words !== undefined) {
-      posted.refuse({ kind: 'contract-violation', message: words });
+    if (refusal !== undefined) {
+      posted.refuse(refusal);
       return;
     }
     const ack = ackOf(envelope);
@@ -413,7 +419,15 @@ export class ProgramUnit {
       return false;
     }
     try {
-      await dead.take({ ...ackOf(envelope), takenBy: own.log });
+      const written = await dead.take({ ...ackOf(envelope), takenBy: own.log });
+      if (!written) {
+        const found = await this.answerFromDead(posted, envelope, dead);
+        if (found === 'answered') return false;
+        if (found === 'unknown' || found.takenBy !== own.log) {
+          posted.giveBack(500);
+          return false;
+        }
+      }
     } catch (error) {
       kernelSay(
         `${this.unit.service}: the log ${dead.log} could not be pointed at this copy's: ${failureForRecord(error).error}\n`,
@@ -436,6 +450,12 @@ export class ProgramUnit {
           }
           resolve({ handed: true });
           return true;
+        }
+        while (this.queue[0]) {
+          const request = this.queue[0].ack.request;
+          const existing = this.journal?.knows(request);
+          if (!existing || existing.as === 'pointer') break;
+          this.settleTaken(request);
         }
         const item = this.queue[0];
         if (item === undefined) return false;
@@ -473,6 +493,11 @@ export class ProgramUnit {
         return;
       }
       this.journal = journal;
+      journal.onCancellation = (request) => {
+        const serving = this.inHand.get(request);
+        if (serving?.running() !== true) return;
+        serving.end(cancelledError(request, this.unit.service, serving.ack.function));
+      };
       journal.onAnsweredInHistory = (entry) => this.answeredInHistory(entry);
       journal.onOpenCommandPastAnswer = (entry) => this.openCommandPastAnswer(entry);
       // A log whose newest mark names a snapshot the record no longer
@@ -511,10 +536,11 @@ export class ProgramUnit {
           kernelSay(
             `${this.unit.service}/${ack.function} ${callIdOfRequest(ack.request)}: ${lostSnapshotWords(this.unit.service, ack.function, ack.request)}\n`,
           );
-          await journal.answer(response);
-          stateOver(this.unit, journal.log, ack, response.outcome);
+          const written = await journal.answer(response);
+          if (written.type !== 'response sent') throw new Error('a response record was expected');
+          stateOver(this.unit, journal.log, ack, written.data.outcome);
           if (ack.replyTo !== undefined) {
-            const acked = await postResponse(response).catch(() => false);
+            const acked = await postResponse(written.data).catch(() => false);
             if (acked) journal.noteResponseAcked(ack.request);
             else considerResend();
           }
@@ -585,124 +611,119 @@ export class ProgramUnit {
     return true;
   }
 
-  /** The attempts over the loaded log: until the program stops, its
+  /** Serve over the loaded log until the program stops, its
    * replay diverges, or another process fences it. */
   private async serveJournal(journal: Journal): Promise<void> {
     const scope = journal.scope(ROOT_LANE);
-    for (let attempt = 1; ; attempt += 1) {
-      const owner = new CallLifetime();
-      await scope.nextAttempt(owner.signal, (error) => {
-        owner.abandon(error);
-      });
-      this.letAllGo();
-      try {
-        for (;;) {
-          // THE LOOP HEARS ITS ATTEMPT END WHEREVER IT WAITS. While the
-          // log replays, the next take is a command the engine has not
-          // started: it waits for the history to end, and the history
-          // waits for the commands of bodies that an ended attempt will
-          // never ask. So each wait of the loop ends with the attempt's
-          // own signal, which a body's fatal failure and a replay that
-          // diverged both end with their words.
-          await untilAborted(this.room(), owner.signal);
-          const settled = await untilAborted(
-            scope.command<TakeOutcome>(
-              {
-                kind: 'take',
-                // The wait ends with the signal the command hands it: the
-                // attempt's end, or a take of another life (the first
-                // life's after the freeze, taken in at the resume), which
-                // the command then settles from, the body run here.
-                run: (_creation, signal) => this.take(signal),
-                completion: (done) =>
-                  'handed' in done ? undefined : { type: 'request ack', data: done.ack },
-                settle: (entry) => {
-                  if (entry.type !== 'request ack') throw new Error('a request ack was expected');
-                  return { ack: entry.data, args: entry.data.args };
-                },
-                recorded: () => {
-                  this.settleTaken();
-                },
+    const owner = new CallLifetime();
+    await scope.nextAttempt(owner.signal, (error) => {
+      owner.abandon(error);
+    });
+    this.letAllGo();
+    try {
+      for (;;) {
+        // THE LOOP HEARS ITS ATTEMPT END WHEREVER IT WAITS. While the
+        // log replays, the next take is a command the engine has not
+        // started: it waits for the history to end, and the history
+        // waits for the commands of bodies that an ended attempt will
+        // never ask. So each wait of the loop ends with the attempt's
+        // own signal, which a body's fatal failure and a replay that
+        // diverged both end with their words.
+        await untilAborted(this.room(), owner.signal);
+        const settled = await untilAborted(
+          scope.command<TakeOutcome>(
+            {
+              kind: 'take',
+              // The wait ends with the signal the command hands it: the
+              // attempt's end, or a take of another life (the first
+              // life's after the freeze, taken in at the resume), which
+              // the command then settles from, the body run here.
+              run: (_creation, signal) => this.take(signal),
+              completion: (done) =>
+                'handed' in done ? undefined : { type: 'request ack', data: done.ack },
+              settle: (entry) => {
+                if (entry.type !== 'request ack') throw new Error('a request ack was expected');
+                this.settleTaken(entry.data.request);
+                return { ack: entry.data, args: entry.data.args };
               },
-              ROOT_LANE,
-            ),
-            owner.signal,
-          );
-          if ('handed' in settled.done) {
-            if (isDraining()) {
-              await this.settleInHand(scope);
-              await owner.close();
-              return;
-            }
-            continue;
-          }
-          const { ack, args } = settled.done;
-          void this.serve(scope, ack, args, owner.signal, settled.replayed).catch(
-            (error: unknown) => {
-              // What ended the attempt from inside one served call (a
-              // fence, a body no replay can run): the attempt ends with
-              // it, and the loop and every other call hear it there.
-              owner.abandon(error instanceof Error ? error : new Error(String(error)));
+              recorded: (entry) => {
+                if (entry.type === 'request ack') this.settleTaken(entry.data.request);
+              },
             },
-          );
+            ROOT_LANE,
+          ),
+          owner.signal,
+        );
+        if ('handed' in settled.done) {
+          if (isDraining()) {
+            await this.settleInHand(scope);
+            await owner.close();
+            return;
+          }
+          continue;
         }
-      } catch (error) {
-        await owner.close().catch(() => undefined);
-        if (processLeaves()) return;
-        // A replay that diverged cannot rebuild the program's memory in
-        // this heap, and a process that stayed up after it would serve
-        // nothing while it reads as alive. The process retires, and
-        // whoever runs it starts it again, its replay from the top in a
-        // fresh heap.
-        if (scope.diverged !== undefined) {
-          kernelSay(
-            `program ${this.unit.service} stopped: ${scope.diverged.message}; the process retires, and its replay starts afresh\n`,
-          );
-          retireProcess(`the program of ${this.unit.service} stopped: ${scope.diverged.message}`);
-          return;
-        }
-        const fenced = error instanceof CernantoError && error.details?.['fenced'] === true;
-        if (fenced) exitFenced(this.unit.service, error);
-        // A log that holds a body of another recording shape cannot
-        // rebuild the program's memory under this runtime, at this start
-        // or at the next: the process retires in the body's words, and
-        // the agent's next version starts on a log of its own.
-        if (ofOtherShape(error)) {
-          kernelSay(
-            `program ${this.unit.service} cannot replay its log: ${failureForRecord(error).error}; the process retires, and the agent comes back with its next version, on a log of its own\n`,
-          );
-          retireProcess(
-            `the program of ${this.unit.service} cannot replay its log: ${failureForRecord(error).error}`,
-          );
-          return;
-        }
-        // A program's attempt that failed cannot be run again in this
-        // heap: a replay rebuilds the memory from the log over a fresh
-        // instance, and the bodies already run here would run again over
-        // a populated one. The process retires, and whoever runs it
-        // starts it again, its replay from the top in a fresh heap.
+        const { ack, args } = settled.done;
+        void this.serve(scope, ack, args, owner.signal, settled.replayed).catch(
+          (error: unknown) => {
+            // What ended the attempt from inside one served call (a
+            // fence, a body no replay can run): the attempt ends with
+            // it, and the loop and every other call hear it there.
+            owner.abandon(error instanceof Error ? error : new Error(String(error)));
+          },
+        );
+      }
+    } catch (error) {
+      await owner.close().catch(() => undefined);
+      if (processLeaves()) return;
+      // A replay that diverged cannot rebuild the program's memory in
+      // this heap, and a process that stayed up after it would serve
+      // nothing while it reads as alive. The process retires, and
+      // whoever runs it starts it again, its replay from the top in a
+      // fresh heap.
+      if (scope.diverged !== undefined) {
         kernelSay(
-          `program ${this.unit.service} attempt ${String(attempt)} failed: ${failureForRecord(error).error}; the process retires, and its replay starts afresh\n`,
+          `program ${this.unit.service} stopped: ${scope.diverged.message}; the process retires, and its replay starts afresh\n`,
+        );
+        retireProcess(`the program of ${this.unit.service} stopped: ${scope.diverged.message}`);
+        return;
+      }
+      const fenced = error instanceof CernantoError && error.details?.['fenced'] === true;
+      if (fenced) exitFenced(this.unit.service, error);
+      // A log that holds a body of another recording shape cannot
+      // rebuild the program's memory under this runtime, at this start
+      // or at the next: the process retires in the body's words, and
+      // the agent's next version starts on a log of its own.
+      if (ofOtherShape(error)) {
+        kernelSay(
+          `program ${this.unit.service} cannot replay its log: ${failureForRecord(error).error}; the process retires, and the agent comes back with its next version, on a log of its own\n`,
         );
         retireProcess(
-          `the program of ${this.unit.service} failed: ${failureForRecord(error).error}`,
+          `the program of ${this.unit.service} cannot replay its log: ${failureForRecord(error).error}`,
         );
         return;
       }
+      // A program's attempt that failed cannot be run again in this
+      // heap: a replay rebuilds the memory from the log over a fresh
+      // instance, and the bodies already run here would run again over
+      // a populated one. The process retires, and whoever runs it
+      // starts it again, its replay from the top in a fresh heap.
+      kernelSay(
+        `program ${this.unit.service} failed: ${failureForRecord(error).error}; the process retires, and its replay starts afresh\n`,
+      );
+      retireProcess(`the program of ${this.unit.service} failed: ${failureForRecord(error).error}`);
+      return;
     }
   }
 
-  /** The queued request the take under way settled with: its post is
-   * acked once the ack is recorded. */
-  private taking: Queued | undefined;
-
-  private settleTaken(): void {
-    const queued = this.taking;
-    this.taking = undefined;
-    if (queued === undefined) return;
-    const index = this.queue.indexOf(queued);
-    if (index !== -1) this.queue.splice(index, 1);
-    queued.posted.confirm();
+  /** A restored take can belong to a different post from the one
+   * waiting at the write gate. Only consume the post named by the WAL. */
+  private settleTaken(request: string): void {
+    const index = this.queue.findIndex((item) => item.ack.request === request);
+    if (index < 0) return;
+    const [queued] = this.queue.splice(index, 1);
+    if (!queued) return;
+    const known = this.journal?.knows(request);
+    queued.posted.confirm(known && ackFrom(known));
     // A call in is counted the moment it is first taken.
     countTotals({ callsIn: 1 });
     queued.taken();
@@ -770,7 +791,6 @@ export class ProgramUnit {
       for (const [request, entry] of [...this.inHand]) {
         if (scope.outstanding(request) > 0 || !entry.running()) continue;
         ended.push(entry.done);
-        if (entry.ack.replyTo === undefined) await this.handOn(entry.ack, entry.args);
         // The ending is the call's answer here, retryable for the
         // caller, never an attempt this version runs again: the body
         // ends on its own signal, and the catch reads the mark.
@@ -796,52 +816,16 @@ export class ProgramUnit {
     }
   }
 
-  /** Posts a request nobody waits for to another copy of the service,
-   * of this copy's own life, as a new request of the same call, until a
-   * copy acks it. */
-  private async handOn(ack: RequestAck, args: unknown): Promise<void> {
-    const callId = callIdOfRequest(ack.request);
-    try {
-      const to = await chooseDestination(this.unit.agentId, {
-        except: ownEntryKey(),
-        life: processFacts().life,
-      });
-      const sent: RequestSent = {
-        request: requestIdFor(callId),
-        parent: 'handed',
-        ordinal: 0,
-        to,
-        function: ack.function,
-        args,
-        ...(ack.caller === undefined ? {} : { caller: ack.caller }),
-        at: Date.now(),
-      };
-      for (let round = 1; round <= 60; round += 1) {
-        const posted = await postRequest(sent);
-        // Taken by a copy, or refused for good: either ends the hand-on.
-        if (endOfPost(posted, sent, false) !== undefined) return;
-        await pauseMs(Math.min(pauseAfter(posted), 2000));
-      }
-      // Given up in words: the call leaves with this copy.
-      throw new Error('no copy took it in sixty asks, and it leaves with this copy');
-    } catch (error) {
-      kernelSay(
-        `${this.unit.service}/${ack.function} ${callId}: the call nobody waits for could not be handed on: ${failureForRecord(error).error}\n`,
-      );
-    }
-  }
-
   /** The next request to take: the queue's first, its ack. */
   private async take(signal: AbortSignal): Promise<TakeOutcome> {
     this.setServing(true);
     const item = await this.next(signal);
     if ('handed' in item) return item;
-    this.taking = item;
     return { ack: item.ack, args: item.args };
   }
 
   /** One request served inside the program, in its lane: its body run
-   * with its attempts, its answer recorded and posted. */
+   * once, its answer recorded and posted. */
   private async serve(
     scope: ReturnType<Journal['scope']>,
     ack: RequestAck,
@@ -860,7 +844,7 @@ export class ProgramUnit {
     }
   }
 
-  /** The body of `serve`: the attempts, then the answer's record. */
+  /** The body of `serve`: the function, then the answer's record. */
   private async serveUntilRecorded(
     scope: ReturnType<Journal['scope']>,
     ack: RequestAck,
@@ -876,6 +860,10 @@ export class ProgramUnit {
     const fn = this.functions[ack.function];
     const secret = isSecretFunction(fn);
     let outcome: Outcome | undefined;
+    // Whether the outcome is the body's own end, its function's result
+    // or a failure of its code: such an answer says where the body's
+    // path ends.
+    let own = false;
     if (fn === undefined) {
       outcome = {
         error: {
@@ -883,11 +871,8 @@ export class ProgramUnit {
           message: `agent "${this.unit.agentId}" has no function "${ack.function}"`,
         },
       };
-    }
-    // The story the request is in the traces, each attempt a run of it.
-    const storyId = storyOfLog(journal.log, request);
-    for (let attempt = 1; outcome === undefined; attempt += 1) {
-      const attemptNumber = scope.attemptUnderWay;
+    } else {
+      const storyId = storyOfLog(journal.log, request);
       const lifetime = new CallLifetime(signal);
       const run = { storyId, runOf: journal.nextRun() };
       let running = true;
@@ -908,14 +893,13 @@ export class ProgramUnit {
         // calls it makes inside carry its secrets, so they leave no
         // record either.
         const body = !isSecretFunction(fn)
-          ? this.runTask(lane, fn as AgentFunction, ack, args, lifetime, replayedTake, run)
-          : runUnrecorded(() =>
-              this.runTask(lane, fn as AgentFunction, ack, args, lifetime, replayedTake, run),
-            );
+          ? this.runTask(lane, fn, ack, args, lifetime, replayedTake, run)
+          : runUnrecorded(() => this.runTask(lane, fn, ack, args, lifetime, replayedTake, run));
         const output = await body.finally(() => {
           running = false;
         });
         outcome = { result: output };
+        own = true;
       } catch (thrown) {
         running = false;
         const error = secret ? markSecretFailure(thrown) : thrown;
@@ -929,8 +913,7 @@ export class ProgramUnit {
         if (recorded !== undefined) {
           this.endedByHistory.delete(request);
           outcome = recorded;
-        } else if (this.unit.cancelled.has(request)) {
-          this.unit.cancelled.delete(request);
+        } else if (journal.takenOf(request)?.ack?.cancelled) {
           outcome = { error: cancelledOutcome(request, this.unit.service, ack.function) };
         } else if (this.replaced.has(request)) {
           // The drain ended the call: answered so, and the caller asks
@@ -942,26 +925,22 @@ export class ProgramUnit {
           // brings the call back from the log.
           this.out(request, serving);
           return;
-        } else if (repeatsAttempt(error)) {
-          // A transient failure is asked again after a backoff, in the
-          // same lane: the lane's commands start anew, each under a new
-          // request, and the caller keeps waiting on its reply.
-          const wait = backoffMs(attempt);
-          kernelSay(
-            `${this.unit.service}/${ack.function} ${callIdOfRequest(request)} attempt ${String(attempt)} failed: ${failureForRecord(error).error}; asking again in ${String(wait)}ms\n`,
-          );
-          this.out(request, serving);
-          await sleepMs(wait, signal).catch(() => undefined);
-          if (aborted(signal)) return;
-          scope.letGo(request, attemptNumber, true);
-          continue;
         } else {
           outcome = { error: failureRecord(error) };
+          // A failure the kernel ended the body with (its lifetime's
+          // own reason) is no end of the body's own.
+          own = lifetime.signal.reason !== thrown;
         }
       } finally {
         this.out(request, serving);
       }
     }
+    // The body's code is done: its end is held to its log, as each of
+    // its commands was, and a body off its log's path ends the
+    // program's attempt in the scope's words.
+    const asked = own ? scope.pathEnd(lane.lane).asked : undefined;
+    const off = own ? scope.endsOffPath(lane.lane) : undefined;
+    if (off !== undefined) throw off;
     // The answer's record is the call's end: the process's drain and
     // the program's settling wait for it as they wait for the body.
     const recording = holdInFlight();
@@ -972,6 +951,7 @@ export class ProgramUnit {
         lane,
         ack,
         writableOutcome(outcome, `${this.unit.service}/${ack.function}`),
+        asked,
       );
     } finally {
       this.answering -= 1;
@@ -981,23 +961,26 @@ export class ProgramUnit {
 
   /** The answer of a served call: the `response sent` record in the
    * call's lane, then the post; a replay that finds the record posts
-   * nothing. */
+   * nothing. The body's own answer says where the body's path ended:
+   * how many commands it asked. */
   private async recordAnswer(
     scope: ReturnType<Journal['scope']>,
     lane: CommandJournal,
     ack: RequestAck,
     outcome: Outcome,
+    asked: number | undefined,
   ): Promise<void> {
     await scope.command<ResponseSent>(
       {
         kind: 'answered',
-        run: () =>
-          Promise.resolve({
-            request: ack.request,
-            outcome,
-            ...(ack.replyTo === undefined ? {} : { replyTo: ack.replyTo }),
-            at: Date.now(),
-          }),
+        run: async () => ({
+          ...(await forwardOnReplacement(this.unit, scope.journal, ack, outcome)),
+          request: ack.request,
+          outcome,
+          ...(asked === undefined ? {} : { asked }),
+          ...(ack.replyTo === undefined ? {} : { replyTo: ack.replyTo }),
+          at: Date.now(),
+        }),
         completion: (done) => ({ type: 'response sent', data: done }),
         settle: (entry) => {
           if (entry.type !== 'response sent') throw new Error('a response record was expected');
@@ -1007,6 +990,7 @@ export class ProgramUnit {
           if (entry.type !== 'response sent' || this.journal === undefined) return;
           const journal = this.journal;
           stateOver(this.unit, journal.log, ack, entry.data.outcome);
+          if (entry.data.replyTo === undefined) return;
           void postResponse(entry.data).then(
             (acked) => {
               if (acked) journal.noteResponseAcked(entry.data.request);
@@ -1082,19 +1066,23 @@ export class ProgramUnit {
     let failure: unknown;
     let failed = false;
     try {
+      checkReplayShape(shapeOfTake(ack));
       // Each run of the body is handed the arguments as a reading of
       // its own: what one run's code did to them, the next never meets,
       // and neither does a call handed on at the drain.
       output = await runUnderExecution(
         { backend, context, kind: 'service', owner, trace },
         owner,
-        () => fn(readingOf(args)),
+        async () => wireResult(await fn(readingOf(args))),
       );
+      await journal.requireSent();
+      owner.assertActive();
     } catch (error) {
+      owner.abort();
       failure = error;
       failed = true;
     } finally {
-      await owner.close();
+      await owner.close().catch(() => undefined);
     }
     if (!journal.isReplaying() && !secret) {
       if (failed) records.failed(failure);
@@ -1105,25 +1093,10 @@ export class ProgramUnit {
   }
 }
 
-/** Whether a signal ended, read after an await the checker cannot see
- * past. */
-function aborted(signal: AbortSignal): boolean {
-  return signal.aborted;
-}
-
 /** The error a cancelled call ends with. */
 function cancelledError(request: string, service: string, functionName: string): CernantoError {
   return new CernantoError({
     kind: 'terminal',
-    message: `the call ${callIdOfRequest(request)} of ${service}/${functionName} was cancelled`,
+    message: cancelledOutcome(request, service, functionName).message,
   });
-}
-
-/** The cancelled outcome as the record carries it. */
-function cancelledOutcome(request: string, service: string, functionName: string): RecordedError {
-  return {
-    kind: 'terminal',
-    message: `the call ${callIdOfRequest(request)} of ${service}/${functionName} was cancelled`,
-    cancelled: true,
-  };
 }

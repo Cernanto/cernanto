@@ -41,14 +41,19 @@ function header(options: {
   size: number;
   typeflag: string;
   linkname?: string;
+  blankZeros: boolean;
 }): Buffer {
   const block = Buffer.alloc(BLOCK);
   block.write(options.name, 0, 100, 'utf8');
   octal(options.mode, 8).copy(block, 100);
-  octal(0, 8).copy(block, 108);
-  octal(0, 8).copy(block, 116);
+  // The platform compiler leaves uid, gid and mtime as NULs. The
+  // kit spells them as octal zero. The archive digest sees both.
+  if (!options.blankZeros) {
+    octal(0, 8).copy(block, 108);
+    octal(0, 8).copy(block, 116);
+    octal(0, 12).copy(block, 136);
+  }
   octal(options.size, 12).copy(block, 124);
-  octal(0, 12).copy(block, 136);
   block.fill(' ', 148, 156);
   block.write(options.typeflag, 156, 1, 'ascii');
   if (options.linkname !== undefined) block.write(options.linkname, 157, 100, 'utf8');
@@ -77,7 +82,7 @@ function fits(value: string): boolean {
   return Buffer.byteLength(value, 'utf8') <= 100;
 }
 
-function entryBlocks(entry: TarEntry): Buffer[] {
+function entryBlocks(entry: TarEntry, blankZeros: boolean): Buffer[] {
   const blocks: Buffer[] = [];
   const isDir = entry.kind === 'dir';
   const name = isDir && !entry.path.endsWith('/') ? `${entry.path}/` : entry.path;
@@ -96,6 +101,7 @@ function entryBlocks(entry: TarEntry): Buffer[] {
     const content = Buffer.from(pax, 'utf8');
     blocks.push(
       header({
+        blankZeros,
         name: `PaxHeaders/${name.slice(0, 88)}`,
         mode: 0o644,
         size: content.length,
@@ -109,6 +115,7 @@ function entryBlocks(entry: TarEntry): Buffer[] {
   const content = entry.kind === 'file' ? (entry.content ?? Buffer.alloc(0)) : Buffer.alloc(0);
   blocks.push(
     header({
+      blankZeros,
       name: shortName,
       mode: isDir || entry.executable === true ? 0o755 : entry.kind === 'symlink' ? 0o777 : 0o644,
       size: content.length,
@@ -121,9 +128,9 @@ function entryBlocks(entry: TarEntry): Buffer[] {
 }
 
 /** Serializes the entries, in the order given, into one tar buffer. */
-export function writeTar(entries: readonly TarEntry[]): Buffer {
+export function writeTar(entries: readonly TarEntry[], blankZeros = false): Buffer {
   const blocks: Buffer[] = [];
-  for (const entry of entries) blocks.push(...entryBlocks(entry));
+  for (const entry of entries) blocks.push(...entryBlocks(entry, blankZeros));
   blocks.push(Buffer.alloc(BLOCK * 2));
   return Buffer.concat(blocks);
 }

@@ -8,59 +8,51 @@ That wait is a sentence of the source in Cernanto, a new programming language wr
 
 ## The sentence and the code it became
 
-Among the basic examples is an approval service. Here's its source without its license lines ([`approval.cern.md`](../../agents/examples/basics/approval.cern.md)):
+The [Approval service](../../agents/examples/basics/approval.cern.md) keeps a queue of requests for each name. Here is the part of its source that decides which request gets the answer.
 
-```md
-# Approval
+> A decision for a name no request is waiting under is ignored, and a decision settles the earliest waiting request of its name
 
-Type: service
+Run the [Approval notebook](../../agents/examples/notebooks/approval.md) to see how the order of two commands changes the outcome.
 
-Accept an approval request with a name and a time limit in
-minutes, wait for a person to approve or reject it by name, then
-answer their decision. If the time limit passes first, answer that no one decided
-in time. A decision for a name no request is waiting under is ignored,
-and a decision settles the earliest waiting request of its name; another request
-under the same name waits for a decision of its own.
-```
+- Request first, then approve while it waits. The oldest waiting request of that name gets the decision.
+- Approve first, when nothing is waiting under that name. The service ignores the decision. A later request needs a decision of its own.
 
-The lab's request would be one call of it, with the account's name and three days as 4,320 minutes. The code the compile wrote has the same shape as the lab's first version: a map in memory and a plain `setTimeout`. These lines are from `code/index.ts` in its package, `agents/examples/basics/.cern/approval.cern`. Each `...` marks a cut, and the cuts include the argument parsing, the debug lines and an expired waiter's cleanup:
+The lab would give its request the account’s name and a limit of 4,320 minutes for three days. The service keeps the queues in memory. Here is the decision from `code/index.ts` in [its package](../../agents/examples/basics/.cern/approval.cern), with the debug line omitted.
 
 ```ts
-/** Waiting requests per name, earliest first. */
 const waiting = new Map<string, Waiter[]>();
-...
-export async function requestApproval(name: string, timeLimitMinutes: number): Promise<ApprovalOutcome> {
-  ...
-  return new Promise<ApprovalOutcome>((resolve) => {
-    const timer = setTimeout(() => {
-      ...
-      resolve('expired');
-    }, minutes * 60_000);
-    const waiter: Waiter = {
-      settle: (outcome) => {
-        clearTimeout(timer);
-        resolve(outcome);
-      },
-    };
-    const queue = waiting.get(approvalName) ?? [];
-    queue.push(waiter);
-    waiting.set(approvalName, queue);
-  });
+
+function decide(name: string, decision: Decision): void {
+  const queue = waiting.get(name);
+  const waiter = queue?.shift();
+  if (queue !== undefined && queue.length === 0) waiting.delete(name);
+  if (waiter !== undefined) waiter.settle(decision);
 }
 ```
 
-In the same file, `approve` and `reject` hand their decision to the earliest waiter of that name, and the waiter's `settle` clears the timer before it answers. That line makes a decision final. The expiry never runs for a request someone decided, and the journal records the timer as cleared, so the trace shows no `slept` line for it ([`globals.ts`](../../runtime/lib/src/kernel/globals.ts)).
+Both `approve` and `reject` call `decide`. The `shift()` takes the first waiter. With no waiter there is nothing to settle and the function saves no decision for later.
 
-A copy is one process running a version of an agent, and each copy keeps a journal. The runtime records the timer there, armed with its due moment and then fired or cleared. If the copy's process dies, the next process of the same version waits only what's left of the timer. The map comes back from the same journal: the new process replays the calls the copy took, in the order of their records, starting from a snapshot where there is one ([Snapshots keep the replay short](../inside/JOURNAL-AND-SNAPSHOTS.md#snapshots-keep-the-replay-short)). That replay releases the records in the order they were written, so a decision that beat the deadline beats it again ([`journal.ts`](../../runtime/lib/src/kernel/journal.ts)). I'd rather read a map and a timer than keep five parts in step.
+Each request has its own deadline. Here are two excerpts from `requestApproval`.
 
-The coding assistant wrote those lines once, at the compile, in one attempt. The package's `provenance` names its model, `claude-sonnet-5-5` at medium effort. The doctrine its session read says "a promise-wrapped `setTimeout` sleep is the right wait for an hour or a month, it costs nothing while parked, and nothing busy-waits" ([`language.md`](../../cernanto/compile/sessions/doctrine/language.md)). A second session, which never saw the code, wrote four tests from the source:
+```ts
+const deadlineMs = Math.max(0, Math.floor(minutes * 60_000));
+const deadline = AbortSignal.timeout(deadlineMs);
+```
 
-- a request that's approved
-- a request that's rejected
-- a decision for a name no request was waiting under, which is ignored, then a request under that name that expires
-- two requests under one name, settled earliest first
+```ts
+const waiter: Waiter = {
+  settle: (outcome) => {
+    deadline.removeEventListener('abort', onSignal);
+    resolve(outcome);
+  },
+};
+```
 
-The tester, a temporary agent on the plane where your agents run, ran them before the package shipped, and the package records that they passed on 2026-11-11. Had one failed, the failure would have gone back to the side at fault for another round ([Testing](TESTING.md#where-the-tests-come-from-and-where-they-run)). The package keeps what passed, and a later compile changes only what moved ([What passed is kept](TESTING.md#what-passed-is-kept)).
+A decision removes the listener before answering the call. If the signal comes first, `onSignal` removes that exact waiter from the queue. A timeout answers `expired`. A cancellation ends the call with an error. Either way, a later decision can still reach the next request under the same name.
+
+The runtime records the deadline in the service’s journal. After a crash, a new process of the same version replays the calls in journal order and restores the queues. A request that was waiting has only the time left until its original deadline. A decision that beat the deadline still wins on replay. [The journal and snapshots](../inside/JOURNAL-AND-SNAPSHOTS.md#what-the-journal-holds-and-nothing-else) explains which operations are recorded.
+
+The package carries seven tests, including the early decision, the order of two requests under one name and the expiry of one while another keeps waiting. The [tester](TESTING.md#where-the-tests-come-from-and-where-they-run) ran them against the service on the plane.
 
 So the wait was decided at the compile, and while a request waits, none of its code runs and nothing asks a model. When the time limit passes first, the code answers `'expired'`, so silence can't become approval on a model's next turn. In the comparison example's hand-written loop, the model chooses tools turn by turn, and after a crash "the state file is reloaded, the model asked again" ([the comparison](../../agents/examples/comparison/README.md)). The approval doesn't ask a model anything when it runs. Some code does ask for a judgment: the support follow-up asks which kind of request a ticket is. There the answer is a model's, typed and kept to the branches the code wrote. A fresh judgment can differ from one run to the next, and a replay hands back the recorded one ([The model decided once](JUDGMENTS.md#the-model-decided-once)).
 
@@ -184,25 +176,23 @@ The idle report also carries `nextDue`, the earliest moment one of the copy's jo
 
 ## Try it
 
-With `cernanto dev` running ([Quickstart](../../README.md#quickstart)), work from the `agents/` folder of a clone. The approval service deploys from its package with no compile and no model sign-in. Each command passes `-n default`, the namespace the kill below looks in, so the steps work even if your context keeps another namespace. In one terminal, deploy the service and ask for the postdoc's account with a two-minute limit:
+With `cernanto dev` running ([Quickstart](../../README.md#quickstart)), work from the `agents/` folder of a clone. The approval service deploys from its package with no compile and no model sign-in. Each command uses the same namespace, `default`. In one terminal, deploy the service and ask for the postdoc's account with a two-minute limit.
 
 ```sh
 cernanto deploy -n default examples/basics/approval
 cernanto call -n default examples/basics/approval requestApproval name="sequencing-account" timeLimitMinutes:=2
 ```
 
-In a second terminal, while that call waits, find the service's process on macOS or Linux and kill it. Then approve the request, and look for the process again:
+While that call waits, use a second terminal to crash the service. When the new process is ready, approve the request.
 
 ```sh
-pid=$(lsof -c node 2>/dev/null | awk '$4 == "cwd" && /default-examples-basics-approval-s/ {print $2}')
-echo "before: $pid"; kill -9 $pid
+cernanto crash -n default examples/basics/approval
 cernanto call -n default examples/basics/approval approve name="sequencing-account"
-lsof -c node 2>/dev/null | awk '$4 == "cwd" && /default-examples-basics-approval-s/ {print "after: " $2}'
 ```
 
-The pid after should differ from the one before. The first terminal should end with `approved`, answered by a new process whose map came back from its journal. Then ask again, kill the process the same way and decide nothing. The call should answer `expired` once the two minutes have passed, counting the time the copy was down. On Windows, [Check recovery with the counter](../RUNTIME-AND-GUARANTEES.md#check-recovery-with-the-counter) gives the PowerShell form; use `default-examples-basics-approval-s` in place of `basics-counter-s`.
+The first terminal should end with `approved`. A new process recovered the waiting request from the journal. Then ask again, crash the process the same way and decide nothing. The call should answer `expired` once the two minutes have passed, counting the time the copy was down. The [Approval notebook](../../agents/examples/notebooks/approval.md) runs the same exercise in one window.
 
-You don't need a plane to read the service's code and tests: `cernanto compiled examples/basics/.cern/approval.cern` prints the code, and `cernanto tests examples/basics/.cern/approval.cern` prints the four tests. Find the `clearTimeout` in the code, and in the tests find the one that sends a decision before its request exists.
+From the `agents/` folder of a checkout, `cernanto compiled examples/basics/.cern/approval.cern` and `cernanto tests examples/basics/.cern/approval.cern` work without a plane. Find `queue?.shift()` in the code and the test that approves before a request exists.
 
 To try the same thing without Cernanto, kill the process behind a reminder you run today, start it again, and see whether the reminder still comes on time.
 

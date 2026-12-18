@@ -22,9 +22,11 @@ beside the tests.
 The tests for the agent "{{agentId}}" already exist in src/\*.test.ts:
 they are the deployed agent's tests, written for an earlier version of
 its specification and contract. Update them, do not rewrite them: keep
-every test that still holds as it is, change what the change below
-requires, add tests for what is new, and remove only what the change
-removed. They import the agent's functions from {{module}} and run
+each test whose requirement still holds. Compare the requirements
+before and now, including changed details within an existing case.
+Update assertions for changed requirements, add new cases and remove
+checks for removed requirements. A passing old test alone does not
+show that it checks the current requirement. They import the agent's functions from {{module}} and run
 against the deployed agent, with real dependencies and the real
 decision and language agents; there is nothing to fake, except the agents a Mocks
 section below names, whose mocks you write beside the tests.
@@ -43,8 +45,8 @@ Now:
 
 ## no-section-before
 
-(the specification had no Tests section; the tests were derived from
-its description)
+(no previous Tests text is available; compare the existing tests
+with the current requirements)
 
 ## no-section-now
 

@@ -136,6 +136,58 @@ async function refused(response: Response, what: string): Promise<PlaneError> {
   return refusalOf(response.status, body, what);
 }
 
+/** The statuses the gateway's document gives a refusal under. */
+const REFUSAL_STATUSES: ReadonlySet<number> = new Set([
+  400, 401, 403, 404, 409, 413, 422, 500, 503,
+]);
+
+/**
+ * The gateway's own refusal of a request that acts, or nothing where
+ * the failed answer is none of the gateway's. A REFUSAL SAYS THAT
+ * NOTHING WAS STARTED, so it is told from the answer itself: one in the
+ * document's form, under a status the document gives. Any other failed
+ * answer came from something between the page and the plane, a proxy's
+ * page among them, behind which the request may have been taken.
+ *
+ * @param status - The status of the answer.
+ * @param text - The answer's body, as text.
+ * @param what - The request, in the words of a failure.
+ * @returns The refusal, or undefined for an answer that is no refusal of the gateway's.
+ * @example gatewayRefusal(404, '{"error":{"message":"no agent"}}', 'the call')?.message; // 'no agent'
+ * @example gatewayRefusal(502, '<html>Bad Gateway</html>', 'the call'); // undefined
+ */
+export function gatewayRefusal(status: number, text: string, what: string): PlaneError | undefined {
+  let body: unknown;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  return refusalOfAnswer(status, body, what);
+}
+
+/**
+ * The gateway's own refusal that an answer's status and its body, read
+ * already, say; nothing for an answer that is none of the gateway's.
+ *
+ * @param status - The status of the answer.
+ * @param body - The answer's body, read as JSON.
+ * @param what - The request, in the words of a failure.
+ * @example refusalOfAnswer(400, { error: { message: 'no such package' } }, 'the landing')?.message; // 'no such package'
+ */
+export function refusalOfAnswer(
+  status: number,
+  body: unknown,
+  what: string,
+): PlaneError | undefined {
+  if (!REFUSAL_STATUSES.has(status)) return undefined;
+  if (typeof body !== 'object' || body === null) return undefined;
+  const error = (body as { error?: unknown }).error;
+  if (typeof error !== 'object' || error === null) return undefined;
+  if (typeof (error as { message?: unknown }).message !== 'string') return undefined;
+  return refusalOf(status, body, what);
+}
+
 /** How a stream is followed. */
 export interface StreamHandle {
   /** Stops the read. */
@@ -323,10 +375,13 @@ interface SendHearing {
  * Calls one function and follows the call as it runs: `onAccepted`
  * hears the call's id once a copy took it, `onRecord` each record as
  * the copy makes it, and the answer says how the call ended. A refusal
- * before any copy took the call is `refused`, in the plane's words; a
- * stream that broke before the call's end is `lost`, and the call may
- * still run. It is the Trace tab's: a person who calls a function by
- * hand. What the page offers otherwise goes by an operation of its own.
+ * of the gateway's own before any copy took the call is `refused`, in
+ * the plane's words; a failed answer that is none of the gateway's, and
+ * a stream that broke before the call's end, are `lost`, and the call
+ * may have been made or may still run. It is a person's tool, who calls
+ * a function by hand: the Trace tab's send box, and a notebook's call
+ * cell, which is the same command a terminal takes. What the page
+ * offers otherwise goes by an operation of its own.
  */
 export async function sendCall(
   agentId: string,
@@ -382,15 +437,21 @@ export async function sendAsk(
  * it ended, its answer the act's own. The act is made under a key drawn
  * for it here, once, so a request the browser makes again is the same
  * act. A disconnect is a delete, and names what it takes in its address.
+ * AN ACT IS OF THE PAGE'S NAMESPACE unless it names another: a clone
+ * that a notebook's cell makes may bring a repository into a namespace
+ * the page does not stand in, and says so with `namespace`.
  */
 export async function sendGitAct<Result>(
   operation: string,
   body: Record<string, unknown>,
-  options: SendHearing & { method?: 'POST' | 'DELETE' } = {},
+  options: SendHearing & { method?: 'POST' | 'DELETE'; namespace?: string } = {},
 ): Promise<SendOutcome<Result>> {
   const idempotencyKey = crypto.randomUUID();
+  const named =
+    options.namespace === undefined ? '' : `?namespace=${encodeURIComponent(options.namespace)}`;
   if (options.method === 'DELETE') {
     const query = new URLSearchParams();
+    if (options.namespace !== undefined) query.set('namespace', options.namespace);
     for (const [name, value] of Object.entries({ ...body, idempotencyKey })) {
       if (typeof value === 'string') query.set(name, value);
     }
@@ -403,7 +464,7 @@ export async function sendGitAct<Result>(
     ) as Promise<SendOutcome<Result>>;
   }
   return postAndFollow(
-    `${PLANE_ORIGIN}/v1/git/${operation}`,
+    `${PLANE_ORIGIN}/v1/git/${operation}${named}`,
     { ...body, idempotencyKey },
     `git ${operation}`,
     options,
@@ -435,7 +496,18 @@ async function postAndFollow(
   } catch (error) {
     return { state: 'lost', error };
   }
-  if (!response.ok) return { state: 'refused', error: await refused(response, what) };
+  if (!response.ok) {
+    const text = await response.text().catch(() => '');
+    const own = gatewayRefusal(response.status, text, what);
+    if (own !== undefined) return { state: 'refused', error: own };
+    return {
+      state: 'lost',
+      error: new PlaneError(
+        `What came back for ${what} is no answer of the plane's gateway (${String(response.status)}): the request may have been taken.`,
+        { status: response.status },
+      ),
+    };
+  }
   let outcome: SendOutcome | undefined;
   try {
     await readEvents(response, (data) => {

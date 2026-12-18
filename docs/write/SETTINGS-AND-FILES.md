@@ -225,6 +225,8 @@ A setting is kept under its namespace's name. One left under that name after the
 
 ## Try it
 
+The [Support follow-up notebook](../../agents/examples/notebooks/support-follow-up.md) lets you inspect a stored reply, read the response window and override it for one ticket.
+
 With no plane at all, from the `agents/` folder of a clone, with the cli installed:
 
 ```sh
@@ -232,7 +234,7 @@ cernanto contract examples/workflows/.cern/support-follow-up.cern
 cernanto compiled examples/workflows/.cern/support-follow-up.cern
 ```
 
-The first prints the follow-up's card, whose `files` line names `teams.json`, the file its package carries; in the second, find `teamsJson` and `setting(`. With `cernanto dev` running and Claude Code or Codex signed in for the call's one judgment ([Quickstart](../../README.md#quickstart)), set the window to a minute and call a seeded ticket, giving no window:
+The first prints the follow-up's card, whose `files` line names `teams.json`, the file its package carries; in the second, find `teamsJson` and `setting(`. With `cernanto dev` running and Claude Code, Codex, Antigravity or Grok Build signed in for the call's one judgment ([Quickstart](../../README.md#quickstart)), set the window to a minute and call a seeded ticket, giving no window:
 
 ```sh
 cernanto deploy examples/workflows/support-follow-up

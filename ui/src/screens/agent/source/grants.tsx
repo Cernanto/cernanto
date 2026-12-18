@@ -794,8 +794,7 @@ export function GrantField({
           )}
           {active === 'registry' && (
             <div className="px-2 pt-2 text-xs text-ink-muted">
-              An agent granted from here is installed from the registry when the source is deployed,
-              or at a dry run of its deploy.
+              An agent granted from here is installed from the registry when the source is deployed.
             </div>
           )}
           {active === 'mcp' && mcp.searching && (

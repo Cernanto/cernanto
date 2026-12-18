@@ -10,7 +10,7 @@ import { plane, unwrap } from '../../api/plane.js';
 import { useAskAgain, useAssistant } from '../../api/queries.js';
 import { AGENT_TABS } from '../../app/search.js';
 import type { AgentTab } from '../../app/search.js';
-import { IconButton, Menu, MenuItem, Quiet } from '../../components/ui.js';
+import { Button, IconButton, Menu, MenuItem, Quiet } from '../../components/ui.js';
 import { VibeMark } from '../../components/vibe-mark.js';
 import * as gateway from '../../gateway/sdk.gen.js';
 import { useNamedAgents, usePlaneAgents } from '../../model/plane-agents.js';
@@ -18,8 +18,10 @@ import { VIBE_AGENT } from '../../model/vibe.js';
 import type { About } from '../../model/vibe.js';
 import { useClock, usePref } from '../../state/prefs.js';
 import {
+  letOfferBe,
   newConversation,
   sendTurn,
+  takeOffer,
   unpinVibe,
   useRowChoice,
   useVibeConversation,
@@ -29,6 +31,7 @@ import {
   useVibeWide,
   vibeWorking,
 } from '../../state/vibe.js';
+import type { Offer } from '../../state/vibe.js';
 import { Column } from '../column.js';
 import { Box } from './box.js';
 import { Turn } from './turn.js';
@@ -69,6 +72,47 @@ function useScreenAbout(): About | undefined {
   }, [location.pathname, location.search]);
 }
 
+/**
+ * A result of an earlier turn that this browser began to take and did
+ * not keep whole: the reader takes it again, having seen what stands
+ * now, or lets it be, the result staying on the plane.
+ */
+function OfferLine({ offer }: { offer: Offer }): ReactNode {
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="mx-3 mt-3 flex flex-wrap items-center gap-2 rounded-md border px-3 py-2 text-[13px] text-ink-secondary">
+      <span className="min-w-0 flex-1">
+        The changes of message {offer.number} were not all kept by this browser.
+        {offer.trouble !== undefined && (
+          <span className="mt-0.5 block text-xs text-bad">{offer.trouble}</span>
+        )}
+      </span>
+      <Button
+        small
+        disabled={busy}
+        onClick={() => {
+          setBusy(true);
+          void takeOffer(offer).finally(() => {
+            setBusy(false);
+          });
+        }}
+      >
+        Take them again
+      </Button>
+      <Button
+        small
+        look="quiet"
+        disabled={busy}
+        onClick={() => {
+          letOfferBe(offer);
+        }}
+      >
+        Let them be
+      </Button>
+    </div>
+  );
+}
+
 /** The most of a selected text that rides a request. */
 const SELECTED_MOST = 4000;
 
@@ -105,12 +149,12 @@ export function VibePane({ focus }: { focus: number }): ReactNode {
   const [, setOpen] = useVibeOpen();
   const [wide, setWide] = useVibeWide();
   const [allSteps, setAllSteps] = usePref<boolean>('vibe.steps', false);
-  const [choice, setChoice] = useRowChoice();
+  const assistant = useAssistant();
+  const [choice, setChoice] = useRowChoice(assistant.data?.assistant);
   const [clock] = useClock();
   const utc = clock === 'utc';
   const conversation = useVibeConversation();
   const working = vibeWorking(conversation);
-  const assistant = useAssistant();
   const planeAgents = usePlaneAgents();
   const agent = planeAgents.byId.get(VIBE_AGENT);
   const offers = useVibeOffers(agent !== undefined, assistant.data?.assistant);
@@ -197,7 +241,11 @@ export function VibePane({ focus }: { focus: number }): ReactNode {
       }}
       actions={
         <>
-          <IconButton label="New conversation" disabled={working} onClick={newConversation}>
+          <IconButton
+            label="New conversation"
+            disabled={working && !conversation.left}
+            onClick={newConversation}
+          >
             <SquarePen size={15} />
           </IconButton>
           <IconButton
@@ -281,6 +329,9 @@ export function VibePane({ focus }: { focus: number }): ReactNode {
             whole={allSteps}
             utc={utc}
           />
+        ))}
+        {conversation.offers.map((one) => (
+          <OfferLine key={one.turn} offer={one} />
         ))}
       </div>
       <Box

@@ -6,6 +6,7 @@ Uses:
 - cernanto/compile/progress
 - cernanto/compile/membership
 - cernanto/compile/target
+- cernanto/compile/test-phase
 - cernanto/compile/plan
 - cernanto/compile/sessions
 - cernanto/compile/verify
@@ -52,10 +53,9 @@ compile works under, made absolute against the working folder; when
 unset, the folder `compiles` under the plane's root, THE MARK'S
 `machine.root`), `doctrine` (a doctrine folder overriding the sessions
 module's own), `session-turn-timeout-ms` (a positive number, otherwise
-the sessions module's default), `model` and `effort` (the plane's
-coding model and effort over the coding assistant's defaults, each taken when it
-is a non-empty text and left aside otherwise; unset means the
-defaults). These are the compile's whole configuration: a workspace
+the sessions module's default). The model and the effort a compile's
+sessions run on are its coding assistant's own settings, never the
+compile's. These are the compile's whole configuration: a workspace
 carries no configuration file, the request carries no configuration,
 and an agent's retention, recording and effect limits are the
 runtime's own rules by kind and namespace.
@@ -96,12 +96,13 @@ module with every agent.
 ## compileProgress
 
 `compileProgress` answers a compile's narration and its outcome as
-the progress module reads it: `{compileId, callId, status, steps,
+the progress module reads it: `{compileId, callId, attemptId?, status, steps,
 answer, error}`, the document as it stands, `waiting` for a compile id
 no document holds when the request names the call its start answered
 (`callId`), the refusal `no compile "<compileId>"` for one asked with
-no call, and the document removed as it is answered under `take`,
-whatever its status says: THE DOCUMENT IS THE WHOLE ANSWER, and this
+no call. Pass the reader's `callId` and `attemptId` unchanged
+to the progress module with `take`. Only the exact ended attempt
+the reader saw may be removed. THE DOCUMENT IS THE WHOLE ANSWER, and this
 agent keeps no memory of the compiles it runs. A PORT CALL IS
 RECOGNIZED BEFORE THE REQUEST IS HELD TO A READER'S SHAPE: a call
 whose `context` the progress module recognizes as THE PROGRESS PORT
@@ -115,10 +116,12 @@ reader's request would.
 
 ## The compile
 
-The whole compile is one job run: a retryable failure runs the body
-again from the beginning, and the entries, the caches and the completed
-resume seeds recover the completed work; a process that dies
-mid-compile ends the compile as the runtime answers its call, failed.
+The whole compile is one job run: a failure ends it, and so does a
+process that dies mid-compile, as the runtime answers its call,
+failed; nothing runs it again, and a compile asked again is a new
+call.
+Reject a request carrying the retired field `planOnly` before doing
+any work. An old client's preview must never run a compile or deploy.
 THE REQUEST carries the workspace (`files`, `targets`, `packages`,
 `seeds`), the `namespace` the compile is for (`default` when absent)
 and the switches `verify` (the live tester runs after the
@@ -131,7 +134,7 @@ session writes the contract from the source; the previous
 contract is still read for the change class, so the cascade recompiles
 the consumers whose pinned contract breaks in the same run),
 `contracts` (a given previous contract per agent id, as a declaration
-file's text), `recompile`, `planOnly`, `maxLiveCycles`, `cascade`,
+file's text), `recompile`, `maxLiveCycles`, `cascade`,
 `assistant` and `runtimeAssistant`. THE ANSWER is the report `{protocol: 0,
 namespace, status, issues, agents, entries}`, its `namespace` the
 compile's, and, under `deploy`, `shipped`.
@@ -160,17 +163,17 @@ not fit its contract.
    compile reads them there. The progress module keeps the document
    (`doc:compile/progress/<compileId>`: the call and attempt ids, the
    status, the seeds, the steps, the rounds, the answer or the error)
-   and its claim: a document that names this call (a re-run of the
-   same call) keeps its seeds, steps and rounds, and any other starts
-   empty; every later write goes under this attempt's claim, and a
+   and its claim. Claim the document once. A new call starts fresh,
+   even if it uses an earlier compile id. Every later write goes
+   under this attempt's claim, and a
    write under a lost claim is refused with `this attempt no longer
    owns the compile progress`. The claim is read at every checkpoint
    and before every narrated step. The final status write checks
    ownership alone, and where the attempt could not write it (its
    calls refused once cancelled, its process gone) the document stays
    as the attempt left it, `running`, for whoever started the compile
-   to read beside the call's fate. A terminal failure ends the call; a
-   retryable failure is rethrown with its classification.
+   to read beside the call's fate. A failure ends the call, rethrown
+   with its classification.
 2. THE NARRATION: every event of the compile (this agent's own and the
    phase modules' through the port) is appended by the progress module
    under the claim, one sequence for the whole compile, each with the
@@ -190,56 +193,64 @@ not fit its contract.
    `<work>/compiles`. Resume seeds are immutable once published: write
    them below `<dataFolder>/seeds/<the call id sanitized>/<the attempt
    token sanitized>/<a random id>` and publish the completed root by
-   compare-and-set through the progress module; a re-run reads the
-   roots from the progress document.
+   compare-and-set through the progress module. These roots are
+   private to this call.
 4. THE CODING ASSISTANT: the compile's coding assistant is resolved once, in this order:
-   the request's `assistant` (a coding assistant's name, `claude-code` or `codex`, the
-   implementor `cernanto/assistant/<assistant>`), else the coding assistants' interface's default as the configuration agent
+   the request's `assistant` (a coding assistant's name, a name of one
+   segment, the implementor `cernanto/assistant/<assistant>`), else the
+   coding assistants' interface's default as the configuration agent
    answers it, `cernanto/assistant/default` (what `cernanto dev` writes on
    a laptop after its login discovery and the operator on a server), read
-   fresh for every compile, when it names
-   `cernanto/assistant/claude-code`, `cernanto/assistant/codex` or
-   `cernanto/assistant/fake` (the rehearsal coding assistant a test plane compiles
-   on, its scripts where its configuration says); the id so resolved is
+   fresh for every compile. A CODING ASSISTANT IS TOLD BY ITS TYPE, never
+   by a list of names: the agent so named is the compile's coding
+   assistant when it is among the plane's deployed implementors of
+   `cernanto/assistant`, as the membership module reads them from the
+   entries' `implements` stamps (THE DEPLOYED ENTRIES below); the rehearsal
+   coding assistant a test plane compiles on, `cernanto/assistant/fake`,
+   is one of them like any other. WHEN NO ENTRIES COULD BE READ (every
+   read of a plane holds the platform's own agents, so a read with none
+   is the plane's view missing, a controller mid-change), the type cannot
+   be told and the binding stands by the name it gives, its agent the
+   compile's coding assistant, so a plane mid-change still compiles on
+   the coding assistant it binds; a request's name stands the same way. The id so resolved is
    the one bound, by name, through the coding assistants' interface for every
    session the compile opens and resumes, so a binding changed
-   mid-compile moves no session. With none of them, THE COMPILE HAS NO
+   mid-compile moves no session. With none, THE COMPILE HAS NO
    CODING ASSISTANT AND GOES ON: a plane with no coding assistant connected still answers
    what opens no session (a current target, a refreshed one). A compile
    with no coding assistant opens no session and asks no judgment: a target that
    would need a session fails with zero attempts, like any failed
    target, as `<id>: no coding assistant: on a laptop, cernanto dev signs in
-   with this machine's Claude or ChatGPT login; on a server, cernanto
+   with this machine's login of a coding assistant; on a server, cernanto
    config cernanto/assistant default=<the coding assistant's agent id> and
-   its key with cernanto config`, and the missing coding assistant is a failure of that target alone, and the
-   compile as a whole goes on. The model and effort belong to a
-   compile with a coding assistant. The compile's model and effort per agent:
-   the coding assistant's coding defaults (`claude-code`: model
-   `claude-sonnet-5-5`, effort `medium`; `codex`: model `gpt-6.2-sol`,
-   effort `medium`; the `fake` coding assistant: none, the plane's settings alone
-   applying to it and no name foreign to it) overridden by the plane's
-   configuration (`model` and `effort`, read fresh for
-   every compile). A configured model name that belongs to another
-   coding assistant stays with its coding assistant: a name starting with `gpt-` names a
-   codex model and any other name (`opus`, `sonnet`, `haiku`, a
-   `claude-` name) a claude-code model; a configured model foreign to
-   the compile's coding assistant is left aside, noted (`prepare`, the agent its
-   subject, by the target module) as `cernanto/compile/model <name> is not a
-   <assistant> model; compiling with <the coding assistant's default model>`, and
-   the coding assistant's default model applies. THE COMPILE'S MODEL AND EFFORT
-   ARE ITS ONE SETTING: every session this compile opens, the code session,
-   the tester's, the fix sessions, and every judgment it asks (the
-   change plan, the contract fit, triage, an api's onboarding) runs on them, handed by this agent to the
-   membership and target modules as THE JUDGE SETTINGS (the coding assistant,
-   the sessions road `{dataDir: <dataFolder>/sessions,
-   turnTimeoutMs?}`, the model and the effort) and by them to the
-   phases and the judge module with each ask; no judgment picks a
-   model of its own. With no coding assistant the phases are handed the `fake`
+   its key with cernanto config`, and the missing coding assistant is a
+   failure of that target alone, and the compile as a whole goes on. A
+   name the request gives that is no deployed implementor of
+   `cernanto/assistant` is noted once, at the plan, as `<the name> is no
+   coding assistant on this plane: cernanto config cernanto/assistant
+   default=<the agent id of an implementor of cernanto/assistant>`, and
+   the compile then has no coding assistant. THE COMPILE NAMES NO MODEL AND NO EFFORT:
+   every session this compile opens, the code session, the tester's, the
+   fix sessions, and every judgment it asks (the change plan, the
+   contract fit, triage, an api's onboarding) runs on its coding
+   assistant's own model and effort for a session, which the coding
+   assistant reads from its own settings and its own coding default, so
+   a switch of coding assistant never carries another's model. The
+   coding assistant and the sessions road are handed by this agent to the
+   membership and target modules as THE JUDGE SETTINGS (the coding
+   assistant, the sessions road `{dataDir: <dataFolder>/sessions,
+   turnTimeoutMs?}`, and no model or effort) and by them to the phases
+   and the judge module with each ask; no judgment picks a model of its
+   own. With no coding assistant the phases are handed the `fake`
    one with the sessions road and no model or effort, and nothing
    is chosen or narrated.
 5. THE DEPLOYED ENTRIES: the membership module's, read with the request,
    the settings, the work folders and the judge settings handed to it,
-   a failed read reading as no entries; the deployed agents are their ids
+   read before the coding assistant is resolved: a read that fails for a
+   passing reason reads as no entries, as that module says, and a
+   refusal in the plane's own words (a failure of the kind `terminal`,
+   a namespace the plane does not have among them) is the compile's
+   failure itself, thrown in those words before anything is planned; the deployed agents are their ids
    with their `uses`. The prelude timings (the coding assistant's read, the entries'
    read, in milliseconds) ride into the plan line's account. THE TREE
    PACKAGES the request names are the membership module's too, held
@@ -271,9 +282,17 @@ not fit its contract.
    seed set aside) and off for an agent in the scope as a dependency
    alone, which takes the ladder as any compile's dependency does,
    taken as it is when its package is current, so a recompile of one agent
-   leaves its dependencies as they are; the plan-only flag, the
-   coding assistant the plane runs (`request.runtimeAssistant`, else the compile's
-   coding assistant, else `claude-code`), the doctrine's version and the release's, the live verify
+   leaves its dependencies as they are; the
+   coding assistant the plane runs (`request.runtimeAssistant` when
+   supplied, otherwise the configured `cernanto/assistant/default`,
+   independently of any assistant selected for compilation). A search
+   grant needs a runtime binding. Pass `unconfigured` to the source
+   gates when none is bound, or the unrecognized runtime name for a
+   known non-implementor. A bound implementor passes as before. Reuse
+   the default lookup when it was already made. When the compile
+   assistant is explicit, look up the default only for a workspace
+   granting search that has no explicit runtime assistant. Preserve
+   the existing fallback when the entries cannot be read. Then the doctrine's version and the release's, the live verify
    (`verify` under `deploy`, `maxLiveCycles` as the cycle cap), the
    compile's checkpoint, THE AUTH CONTRACT (the `cernanto/auth`
    contract, read before each target through the membership module's
@@ -300,9 +319,8 @@ not fit its contract.
    and absent otherwise. A package that could not be handed back
    leaves `package` absent and the agent's entry out, the agent's status
    as it was. The done record: progress `done` end with `compile
-   complete` (ok) when the status is ok and no agent is waiting; `plan
-   only: nothing compiled` (ok) for a plan-only request that did not
-   fail; `compile incomplete: verification is waiting for you` (not
+   complete` (ok) when the status is ok and no agent is waiting;
+   `compile incomplete: verification is waiting for you` (not
    ok) when an agent's verification is waiting; `compile failed: the
    sources did not pass the gates` for a source-gate failure; `compile
    failed` otherwise (not ok). THE HELD SHIP goes after it: a final
@@ -322,18 +340,14 @@ not fit its contract.
    shipped in the document, a failure a `ship` note on the target (not
    ok), `the final ship failed: <message>`, the done record standing
    as written. Return the issues, agent reports and entries through the
-   compile contract; a plan-only request answers no entries. The report
+   compile contract. The report
    (`{status, issues, agents}`) is written as `report.json`, two-space
    JSON and a newline, under the compile root before the done record.
-9. A failure that escapes the loop (a transient the plane should
-   retry, or a terminal one) is recorded first, as a `retry` note (not
-   ok): `the compile failed: <reason>` when terminal (any error that is
-   not retryable or target-unavailable), else `the attempt failed; the
-   plane will retry: <reason>`; then it is rethrown as it is. A
-   terminal failure ends the document `failed` with the failure's kind
+9. A failure that escapes the loop is recorded first, as a `retry`
+   note (not ok), `the compile failed: <reason>`; then it is rethrown
+   as it is. It ends the document `failed` with the failure's kind
    (`terminal` when it has none) and words as the document's error,
-   ownership checked first; a retryable failure leaves the document
-   `running` for the retry; a recording or ending the claim refuses is
+   ownership checked first; a recording or ending the claim refuses is
    left at that. The attempt removes its own work folder in finally,
    and an aborted or superseded attempt changes nothing of the
    application progress. A compile that ends with a report ends its
@@ -395,7 +409,26 @@ exactly those words is reported with them and nothing more.
    sources did not pass the gates` (not ok). Then THE TREE PACKAGES of
    the scope are read by the membership module (the targets first, the
    modules linked into them transitively).
-6. THE PLAN: the plan module's compile plan for the targets, handed
+6. THE PLAN: with the cascade on, check for changed inherited Tests.
+   Keep this one small local block immediately before planCompile.
+   Start the plan ids with a Set of the original targets. Visit once
+   the deployed implementors of the explicitly targeted interfaces in
+   scope. Skip already named ids, workers and sources no longer
+   implementing that target. Protect drafts: the implementor and
+   each of its other untargeted workspace interfaces must match
+   their deployed source hashes. Compare the SHA256 of the uploaded
+   `<id>.cern.md` bytes in the request with the entry's sourceHash.
+   Ask the membership's existing savedTester for each such member.
+   It reads the held tester or the deployed one when no package was
+   uploaded. The savedTesters cache alone can be empty at this point.
+   Missing evidence never adds an id. For its previousTests compare the
+   testsSectionHash (or hash its testsSection) with the SHA256 of
+   describeTester's testsSection, absence equal on both sides.
+   Supply the family in source order, workspace Tests authoritative
+   even when absent, otherwise the installed family Tests. Only a
+   difference adds the id. Use the existing maps and grants directly,
+   using the same tester lookup as the target. Keep the request targets
+   and contract cascade unchanged. The plan over these ids is handed
    THE DEPLOYED IMPLEMENTORS; a cycle answers the report `{status:
    'source-gate-failure', issues: [{code: 'CE140', severity: 'error',
    agentId: <the cycle's first id, or ''>, message: 'the Uses graph
@@ -455,20 +488,15 @@ to compile resolves against the contracts this compile wrote.
 
 ## The end of the compile
 
-The completed resume seeds of an interrupted compile stay reachable
-through its progress document: a fresh attempt of the same call takes
-a completed gate-passed seed before the code it was given, unless a
-recompile was asked; a different call starts with no seeds, whatever
-compile id it reuses; an attempt clears its own seed directory alone.
-THE SEEDS OF A RETRIED ATTEMPT are the completed ones the progress
-module answers at the claim, a published seed root per agent, handed
-to the target module as the resume seed roots (`resumeSeedRoots`, by
-agent id) for every agent the request names no given code for and no
-recompile, and never as the request's given code: a resumed seed is
-read by the package module's reader, gated, tested and verified as a
-fresh origin's code would be, so a process that died after an agent's
-code passed its gates writes that code no second time and ships
-nothing unverified.
+The job has a single attempt. Neither a failure nor process death
+starts another. Ignore seed roots returned when claiming progress
+and pass an empty `resumeSeedRoots` to the target module. Only the
+request's explicit input seeds supply given code. Keep publishing the
+completed roots for the current call. In finally remove this call's
+own seed and work directories on both success and failure. A process
+that dies before cleanup can leave scratch behind. A new compile
+does not depend on it.
+
 THE SHIP AFTER THE COMPILE: under `deploy`, once every agent ended and
 the compile's status is `ok`, the report's entries that carry a digest
 ship through the verify module's ship into the agents record (this compile's
@@ -529,9 +557,7 @@ one entry whose `agentId` is the target and whose `contract` names the
 function, and no issues. A second compile of the same workspace with a
 new compile id compiles the agent again (the compiler keeps no cache of
 its own: an agent answers `current on the plane` only once a compile
-shipped it), while a plan-only request of the same workspace on a
-plane that never saw it reports the agent `compiled` with `code:
-'planned'` and no entry. Every compiled report
+shipped it). Every compiled report
 names a `package` digest the packages agent answers, a `.cern` the package
 module's reader accepts, naming the agent; a third compile naming that
 package for the target on a plane that never saw the agent, with the
@@ -541,11 +567,11 @@ with an entry carrying that package's digest. A PACKAGE WITH NOTHING TO
 WRITE FOR COMES BACK AS IT WAS, proven by that third compile: its
 report's `package` is the first compile's `package`, the digest the
 request named, digest for digest.
-A plan-only request of a workspace of two sources,
+A compile of a workspace of two sources,
 `proof/hello.cern.md` and `proof/caller.cern.md` (a task that
 answers the greeting proof/hello gives it, `proof/hello` on its
 `Uses:` line and no `Type:` line), targeting `proof/caller`, is
-planned: its status is `ok`, and `compileProgress` of that compile
+successful with status `ok`, and `compileProgress` of that compile
 holds `plan` notes whose subject is `proof/caller` and whose details
 are `reads a task` and `reads Uses: proof/hello`, `plan` notes whose subject is
 `proof/hello` and whose details are `reads a service, from the Type:
@@ -554,6 +580,7 @@ label`, and the `plan` step's end names `proof/hello` before
 `compileProgress` of the first compile answers `done`, steps
 whose first is the `plan` step and whose last is the `done` step
 reading `compile complete`, and the compile's own answer; asked with `take`
+and the call and attempt ids of that answer
 it answers once more, and a further ask is refused with `no compile
 "<compileId>"`. A cancel uses the platform's ordinary cancellation
 operation and stops the compile's commands: the test starts a compile
@@ -563,7 +590,8 @@ the compile's progress until it says `running`, cancels the compile by the
 it reached the compile (`true`), and reads its progress once more: it
 still says `running` with the steps it reached, since the compiler
 keeps no memory and writes no end it did not reach, and the call's own
-end is the plane's word to whoever started it; asked with `take`, the
+end is the plane's word to whoever started it. Asked with `take` and
+that answer's call and attempt ids once the call is over, the
 document is answered once more and a further ask is refused with `no
 compile "<compileId>"`. While that compile still runs, before its
 cancellation, `compileProgress` of a fresh compile id no document

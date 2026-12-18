@@ -37,6 +37,9 @@ export interface Send {
   id: string;
   card: FunctionCard;
   args: unknown;
+  /** The arguments as the message shows them: a file the box held by
+   * its name and size, never its bytes. */
+  shown?: unknown;
   at: string;
   /** What the tab saw, never what is likely. */
   state: 'sending' | 'accepted' | 'completed' | 'failed' | 'refused' | 'unknown';
@@ -115,7 +118,11 @@ function RequestBubble({ send }: { send: Send }): ReactNode {
           <div className="flex items-end gap-3">
             <div className="min-w-0 flex-1">
               <div className="font-semibold text-ink">{send.card.spoken}</div>
-              <Body lines={previewLines(send.args)} whole={whole} onWhole={setWhole} />
+              <Body
+                lines={previewLines(send.shown ?? send.args)}
+                whole={whole}
+                onWhole={setWhole}
+              />
               {send.error !== undefined && (
                 <div className="mt-1 break-words whitespace-pre-wrap text-bad">{send.error}</div>
               )}
@@ -277,7 +284,12 @@ export function useSends(
    * against, by the sha256 hex of its text, as the box kept it with
    * them: the plane refuses arguments typed against a contract the
    * agent has no more. */
-  send: (card: FunctionCard, args: unknown, contractHash: string | undefined) => void;
+  send: (
+    card: FunctionCard,
+    args: unknown,
+    contractHash: string | undefined,
+    shown?: unknown,
+  ) => void;
   extras: Extra[];
   /** The ends the reader's own requests heard and the conversation's
    * records do not say, by call. */
@@ -289,7 +301,7 @@ export function useSends(
   latest.current = options;
 
   const send = useCallback(
-    (card: FunctionCard, args: unknown, contractHash: string | undefined) => {
+    (card: FunctionCard, args: unknown, contractHash: string | undefined, shown?: unknown) => {
       const id = drawKey();
       const change = (patch: Partial<Send>): void => {
         setSends((previous) =>
@@ -316,6 +328,7 @@ export function useSends(
           id,
           card,
           args,
+          ...(shown === undefined ? {} : { shown }),
           at: new Date().toISOString(),
           state: 'sending',
           ...(inside === undefined ? {} : { inside }),

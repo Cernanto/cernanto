@@ -98,7 +98,7 @@ test('the words name the root, one line per directory, and what to do next after
   assert.match(said, /\n {2}\.claude\/skills\/cernanto {2}installed {2}Claude Code\n/);
   assert.match(
     said,
-    /\n {2}\.agents\/skills\/cernanto {2}installed {2}Codex, Cursor, Gemini CLI and Copilot\n/,
+    /\n {2}\.agents\/skills\/cernanto {2}installed {2}Codex, Cursor, Antigravity, Grok Build, Gemini CLI and Copilot\n/,
   );
   assert.match(
     said,

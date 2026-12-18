@@ -1,5 +1,9 @@
 # Invoice approval
 
+The [Invoice approval notebook](../../notebooks/invoice-approval.md)
+lets you deliver the same PDF twice, check the ledger and answer a
+price mismatch as Lior.
+
 The accounts payable clerk's three-way match and approval chasing. An
 invoice arrives by mail with a PDF attached; the desk reads it out of
 the document's text in code (a vendor's invoice states its number, its
@@ -42,8 +46,7 @@ matches purchase order PO-1042, the sender named as the vendor:
 ```
 $ cernanto call examples/workflows/invoice-approval handleNextInvoice
                                                         # parks until an invoice arrives
-$ PDF=$(base64 -i examples/sandbox/purchasing/data/invoices/NP-2026-0417.pdf | tr -d '\n')
-$ cernanto call examples/sandbox/inbox deliverMail --args "{\"address\":\"billing@acmeledgers.example\",\"mail\":{\"from\":{\"address\":\"invoices@nordwind-paper.example\",\"name\":\"Nordwind Paper GmbH\"},\"subject\":\"Invoice NP-2026-0417\",\"text\":\"Please find attached our invoice NP-2026-0417.\",\"attachments\":[{\"name\":\"NP-2026-0417.pdf\",\"contentType\":\"application/pdf\",\"contentBase64\":\"$PDF\"}]}}"
+$ cernanto call examples/sandbox/inbox deliverMail --args '{"address":"billing@acmeledgers.example","mail":{"from":{"address":"invoices@nordwind-paper.example","name":"Nordwind Paper GmbH"},"subject":"Invoice NP-2026-0417","text":"Please find attached our invoice NP-2026-0417."}}' --file mail.attachments.0=examples/sandbox/purchasing/data/invoices/NP-2026-0417.pdf
 "<5308637a-3519-46bb-8e04-a25be1d3da3a@nordwind-paper.example>"
 $                                                       # the first terminal answers:
 {"outcome":"matched","invoice":{"vendor":"Nordwind Paper GmbH","vendorId":"V-100","invoiceNumber":"NP-2026-0417","purchaseOrder":"PO-1042","currency":"EUR","total":6000,"totalEur":6000,"invoiceDate":"2026-09-15T00:00:00.000Z","dueDate":"2026-10-15T00:00:00.000Z","lines":[{"description":"A4 copy paper, 80 g, box of 2500","quantity":200,"unitPrice":24.5,"amount":4900},{"description":"Toner cartridge TN-2420","quantity":12,"unitPrice":89,"amount":1068},{"description":"Delivery","quantity":1,"unitPrice":32,"amount":32}]},"ledgerEntry":{"entryId":"AP-3005","vendorId":"V-100","invoiceNumber":"NP-2026-0417","poId":"PO-1042","amount":6000,"currency":"EUR","postedAt":"2026-09-28","status":"open"}}
@@ -141,8 +144,7 @@ up to five thousand euros, in his conversation:
 ```
 $ cernanto call examples/workflows/invoice-approval handleNextInvoice approvalWindowMinutes:=1
                                                         # parks until an invoice arrives
-$ PDF=$(base64 -i examples/sandbox/purchasing/data/invoices/HK-77812.pdf | tr -d '\n')
-$ cernanto call examples/sandbox/inbox deliverMail --args "{\"address\":\"billing@acmeledgers.example\",\"mail\":{\"from\":{\"address\":\"buchhaltung@hafenkaffee.example\",\"name\":\"Hafen Kaffee Roesterei\"},\"subject\":\"Invoice HK-77812\",\"text\":\"Please find attached our invoice HK-77812.\",\"attachments\":[{\"name\":\"HK-77812.pdf\",\"contentType\":\"application/pdf\",\"contentBase64\":\"$PDF\"}]}}"
+$ cernanto call examples/sandbox/inbox deliverMail --args '{"address":"billing@acmeledgers.example","mail":{"from":{"address":"buchhaltung@hafenkaffee.example","name":"Hafen Kaffee Roesterei"},"subject":"Invoice HK-77812","text":"Please find attached our invoice HK-77812."}}' --file mail.attachments.0=examples/sandbox/purchasing/data/invoices/HK-77812.pdf
 $ sleep 45; cernanto call examples/sandbox/chat read chat="@lior"
 [... {"from":{"id":"@acme"},"text":"Lior Katz, an invoice needs your approval. Invoice HK-77812 from Hafen Kaffee Roesterei for 1860 EUR (1860.00 EUR), purchase order PO-1043, due 2026-10-02.\n\nInvoice HK-77812 from Hafen Kaffee Roesterei (V-101) bills 60 kg of espresso beans at 31.00 EUR per kg, for a total of 1,860.00 EUR, while purchase order PO-1043 authorised the same 60 kg at 28.50 EUR per kg, for a total of 1,710.00 EUR. ...\n\nThe invoice's lines describe the same goods as the order's.\nReply in this thread to approve or reject it."}]
 ```
@@ -168,8 +170,7 @@ desk answers on its own. Back to the quarter-minute window first:
 ```
 $ cernanto call examples/workflows/invoice-approval handleNextInvoice approvalWindowMinutes:=0.25
                                                         # parks until an invoice arrives
-$ PDF=$(base64 -i examples/sandbox/purchasing/data/invoices/TL-5590.pdf | tr -d '\n')
-$ cernanto call examples/sandbox/inbox deliverMail --args "{\"address\":\"billing@acmeledgers.example\",\"mail\":{\"from\":{\"address\":\"accounts@thameslighting.example\",\"name\":\"Thames Lighting Ltd\"},\"subject\":\"Invoice TL-5590\",\"text\":\"Please find attached our invoice TL-5590.\",\"attachments\":[{\"name\":\"TL-5590.pdf\",\"contentType\":\"application/pdf\",\"contentBase64\":\"$PDF\"}]}}"
+$ cernanto call examples/sandbox/inbox deliverMail --args '{"address":"billing@acmeledgers.example","mail":{"from":{"address":"accounts@thameslighting.example","name":"Thames Lighting Ltd"},"subject":"Invoice TL-5590","text":"Please find attached our invoice TL-5590."}}' --file mail.attachments.0=examples/sandbox/purchasing/data/invoices/TL-5590.pdf
 $                                                       # the first terminal answers after the two windows:
 {"outcome":"escalated","invoice":{"vendor":"Thames Lighting Ltd","vendorId":"V-102","invoiceNumber":"TL-5590","purchaseOrder":"PO-9999","currency":"GBP","total":820,"totalEur":954.81,"invoiceDate":"2026-09-20T00:00:00.000Z","dueDate":"2026-10-20T00:00:00.000Z","lines":[{"description":"Desk lamp, LED, dimmable","quantity":15,"unitPrice":54,"amount":810},{"description":"Shipping","quantity":1,"unitPrice":10,"amount":10}]},"explanation":"Invoice TL-5590 from Thames Lighting Ltd (V-102), totaling GBP 820.00 (about EUR 954.81), cites purchase order PO-9999, but no such purchase order exists in the system, so there is nothing to compare its lines, prices, or quantities against. There are also no goods receipts on file, so there is no confirmation that the 15 LED dimmable desk lamps (at 54.00 each, 810.00) or the 10.00 shipping charge were ever delivered. The invoice cannot be matched or verified on either count. Because the EUR total is under 1,000, it falls in Rami Ben-Ari's approval band (@rami), but the missing PO and receipts should be resolved before approving. Whether the PO number was mistyped or the order was never raised is not something the available information settles."}
 $ cernanto call examples/sandbox/chat read chat="@rami"
@@ -235,8 +236,7 @@ $ cernanto deploy examples/workflows/invoice-approval
 
 ```
 $ cernanto call examples/workflows/invoice-approval handleNextInvoice approvalWindowMinutes:=0.25
-$ PDF=$(base64 -i examples/sandbox/purchasing/data/invoices/TL-5590.pdf | tr -d '\n')
-$ cernanto call examples/sandbox/inbox deliverMail --args "{\"address\":\"billing@acmeledgers.example\",\"mail\":{\"from\":{\"address\":\"accounts@thameslighting.example\",\"name\":\"Thames Lighting Ltd\"},\"subject\":\"Invoice TL-5590\",\"text\":\"Please find attached our invoice TL-5590.\",\"attachments\":[{\"name\":\"TL-5590.pdf\",\"contentType\":\"application/pdf\",\"contentBase64\":\"$PDF\"}]}}"
+$ cernanto call examples/sandbox/inbox deliverMail --args '{"address":"billing@acmeledgers.example","mail":{"from":{"address":"accounts@thameslighting.example","name":"Thames Lighting Ltd"},"subject":"Invoice TL-5590","text":"Please find attached our invoice TL-5590."}}' --file mail.attachments.0=examples/sandbox/purchasing/data/invoices/TL-5590.pdf
 $                                                       # the first terminal answers after one window:
 {"outcome":"escalated","invoice":{"number":"TL-5590","purchaseOrder":"PO-9999",...},"explanation":"The purchase order PO-9999 is not in the purchasing store..."}
 ```

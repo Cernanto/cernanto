@@ -9,8 +9,10 @@ the call until that account is connected.
 
 Send a mail to a list of addresses, with optional cc and bcc lists, a
 subject, a text body, an optional html body and optional attachments,
-each a name, a content type and its bytes as base64, ten megabytes in
-all at most (refuse more in words). Answer whether it was delivered
+each with its name, contentType and bytes as native bytes (Uint8Array).
+Allow multiple files up to 10 MiB in total, measured in original bytes.
+Refuse more with a reason before sending anything. Preserve empty files
+and binary data exactly. Answer whether it was delivered
 (the provider accepted it), the Message-ID it went out with, and the
 reason when it was not. A malformed or refused address is a normal answer,
 not delivered, with the reason; only a transport failure is an error.
@@ -49,12 +51,18 @@ A mail carries its Message-ID and the provider's own id, the sender's
 address and name, the to and cc lists, the subject (empty when it has
 none), the plain text (converted from the html when the mail has no
 text), the html when it has one, when it was received, its
-attachments, each with its name, content type and size, and its bytes
-as base64 when it is ten megabytes or smaller, and, when the account
-can tell, the agent the mail is for: the agent that sent the mail this
+attachments in order and, when the account can tell, the agent the
+mail is for: the agent that sent the mail this
 one replies to, or else the agent that last wrote to this sender from
 this account, both known from who asked the account to send; absent
 when neither is known.
+
+Each received attachment has name, contentType and original size in
+bytes. Return bytes as native bytes (Uint8Array) when available up to
+10 MiB per file. Otherwise keep the metadata, omit bytes and explain
+why in unavailableReason. An empty file has zero bytes present.
+Count metadata-only files when filtering. No public attachment field
+takes or returns base64 text.
 
 ## Tests
 
@@ -63,25 +71,23 @@ one, writing to itself: its own address is learned the way the
 implementor's own Tests section says, and every operation names no
 account (the named reading is the same road under a name).
 
-One scenario. The account sends a mail with an attachment to its own
+One scenario. The account sends a mail with two attachments to its own
 address; a wait, started before the send and asking for an attachment,
-answers it with the attachment's name, type, size and bytes and the
-account's own address as the sender, and names the agent that sent
-it, the account having written to itself. The account replies to it; a
+answers it with both attachments' names, types, sizes and exact bytes
+(including a zero and a non-UTF-8 byte), the account's own address
+as sender and the agent that sent it. The account replies with a
+different file and verifies its exact bytes and thread. A
 wait, started before the reply and naming the original as the mail
 replied to, answers the reply, whose In-Reply-To names the original
-and which names the agent that sent the original. The account sends a
-second mail without an attachment, replying to nothing, after the
-first wait ended; a wait with the position at the first mail answers
-the second, although it arrived before this wait began; a wait with no
-position started now answers null at a short timeout; a wait asking
-for an attachment from the same position answers null. A wait from a
-moment before the first mail was sent answers the first mail, although
-the wait began long after it; a batch wait from that moment with a
-limit of one answers the first mail and a position that, handed back,
-answers the second. A send to an invalid address answers not delivered
-and never throws; a reply to a Message-ID the account never received
-answers not delivered.
+and which names the agent that sent the original. The account sends
+an unrelated mail without attachments. A wait after the reply sees
+the unrelated mail even though it arrived before the wait began.
+A new wait with no position times out. A wait for attachments after
+the reply also times out. From a moment before the first send, a
+batch wait for attachments with limit one returns the original, then
+the reply on resuming, with their exact files. Verify a filter for
+mail without attachments as well. An invalid address and a reply to
+a Message-ID the account never received both answer not delivered.
 
 ## License
 

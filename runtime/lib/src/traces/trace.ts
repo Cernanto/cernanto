@@ -26,6 +26,8 @@ const traceBaseFields = {
   run: z.string().optional(),
   /** The record's place among the records its process made. */
   place: z.number().int().nonnegative().optional(),
+  /** Only the sink can tell a literal omission notice from a real cut. */
+  omittedPaths: z.array(z.array(z.union([z.string(), z.number().int().nonnegative()]))).optional(),
 };
 
 /** One function call: what came in, what went out. The parent

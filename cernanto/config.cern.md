@@ -67,7 +67,8 @@ whose id carries its namespace already, the record
 `config/setting/<the key>`
 (`config/setting/cernanto/trace/retention-minutes`,
 `config/setting/cernanto/assistant/codex/api-key`), its string the
-value's JSON text, written through this agent alone. A record that does
+value's JSON text. Initial provider selections can also be written
+on absence as described under THE DEFAULTS. A record that does
 not exist is a setting that does not stand; one whose string is not
 JSON fails the ask naming the record. Write a record by compare-and-set
 against exactly what was read, up to about twenty rounds, then fail
@@ -117,9 +118,10 @@ keys it names: an operator's write of one is put back at the next ask.
 An interface is an agent with one setting, `default`: the implementor a
 consumer gets when it names none. It is a setting like any other, its
 record the one of the key `<the interface id>/default`, a JSON string
-holding the implementor's id. Two write it: the host job seeds
-the platform's defaults at a fresh plane's bring-up, each by a write
-resting on absence, and the operator sets, changes and removes them
+holding the implementor's id. The host job seeds the platform's
+defaults at a fresh plane's bring-up. At the first installation of
+a workspace, cernanto/config-defaults seeds its local interface
+providers. Both write only on absence. The operator sets, changes and removes them
 (`cernanto config cernanto/decision default=cernanto/decision/jev`).
 `defaultOf` takes `interfaceId` and an optional `namespace`, the two
 values of the interface, and answers `value`, the default's id or null;

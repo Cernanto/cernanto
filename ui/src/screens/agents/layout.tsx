@@ -6,6 +6,7 @@ import type { ReactNode } from 'react';
 
 import { ofThisPage } from '../../model/namespaces.js';
 import { usePlaneAgents } from '../../model/plane-agents.js';
+import { RAIL_WIDTH } from '../../model/screens.js';
 import { ALL_NAMESPACES, NAMESPACE } from '../../state/namespace.js';
 import { usePref } from '../../state/prefs.js';
 import { useListBeside } from '../../state/vibe.js';
@@ -39,8 +40,8 @@ export function AgentsLayout(): ReactNode {
   const onMove = useCallback(
     (event: PointerEvent) => {
       if (!dragging.current) return;
-      // The rail stands at the list's left, 56 wide.
-      setWidth(Math.min(WIDTH.most, Math.max(WIDTH.least, event.clientX - 56)));
+      // The rail stands at the list's left.
+      setWidth(Math.min(WIDTH.most, Math.max(WIDTH.least, event.clientX - RAIL_WIDTH)));
     },
     [setWidth],
   );

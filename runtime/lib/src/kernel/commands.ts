@@ -10,7 +10,11 @@
 // (process-adapter.ts), the same rule on every system: the commands
 // that still run with what descends from them, the groups they lead,
 // and whatever carries the call's word where the system shows a
-// process's environment. This is process supervision, outside the
+// process's environment. A command ended in the middle of a call, by a
+// term or a kill through its own handle, is ended the same way, with
+// what descends from it, and so is a command a process whose keeper is
+// installed starts outside any call (a suite's own process, where tests
+// call a module directly). This is process supervision, outside the
 // journal. A synchronous command is refused in a serving process,
 // since it would block every call the process holds.
 
@@ -31,6 +35,7 @@ import {
   stopOwned,
 } from './process-adapter.js';
 import { reader } from './process-readers.js';
+import { kernelSay } from '../traces/observe.js';
 
 export { asRuntimeCommand } from './own-commands.js';
 
@@ -62,6 +67,58 @@ export interface StartedCommand {
 
 /** The commands of each owner that still run, each by its handle. */
 const commandsOf = new WeakMap<CallLifetime, Set<StartedCommand>>();
+
+/** The signal of each owned command's own handle, as Node made it: the
+ * keeper's stops send through it, never through the end below. */
+const handleSignal = new WeakMap<StartedCommand, (signal?: NodeJS.Signals) => boolean>();
+
+/** Ends one command with what descends from it, by the one stop, the
+ * same a call's end makes for all its commands: what the command owns
+ * is read while it runs and kept, then the term (the kill at once when
+ * the kill is asked), the grace, the kill, and a look until nothing is
+ * left; its handle is sent the same signals. A command ended in the
+ * middle of a call ends this way, so nothing it started outlives it on
+ * a system whose signal reaches one process alone. */
+export async function stopCommand(
+  command: StartedCommand,
+  signal: NodeJS.Signals = 'SIGTERM',
+): Promise<void> {
+  const send = handleSignal.get(command) ?? ((name?: NodeJS.Signals) => command.kill(name));
+  const ownership = new Ownership({
+    roots: () =>
+      stillRunning([command]).flatMap((running) =>
+        running.pid === undefined ? [] : [running.pid],
+      ),
+    sameUser: true,
+  });
+  await stopOwned(ownership, {
+    graceMs: CHILD_GRACE_MS,
+    atOnce: signal === 'SIGKILL',
+    also: (name) => {
+      if (stillRunning([command]).length > 0) send(name);
+    },
+  });
+}
+
+/** Takes the `kill` of an owned command: a term or a kill ends it by
+ * `stopCommand`, with what descends from it; any other signal reaches
+ * the command alone, as Node sends it. A stop that cannot vouch for an
+ * end says so in the process's own words, since `kill` answers before
+ * the stop is over. */
+function endThroughTheStop(command: StartedCommand): void {
+  const send = command.kill.bind(command);
+  handleSignal.set(command, send);
+  (command as { kill: (signal?: NodeJS.Signals) => boolean }).kill = (signal) => {
+    if (signal !== undefined && signal !== 'SIGTERM' && signal !== 'SIGKILL') return send(signal);
+    if (stillRunning([command]).length === 0) return false;
+    stopCommand(command, signal ?? 'SIGTERM').catch((error: unknown) => {
+      kernelSay(
+        `a command's end could not be vouched for: ${error instanceof Error ? error.message : String(error)}\n`,
+      );
+    });
+    return true;
+  };
+}
 
 /** Keeps a command among its owner's for as long as it runs, and no
  * longer: the system hands the pid of a process that ended to the next
@@ -104,7 +161,9 @@ async function stopCommands(owner: CallLifetime): Promise<void> {
     await stopOwned(ownership, {
       graceMs: CHILD_GRACE_MS,
       also: (name) => {
-        for (const command of stillRunning(commands)) command.kill(name);
+        for (const command of stillRunning(commands)) {
+          (handleSignal.get(command) ?? ((signal?: NodeJS.Signals) => command.kill(signal)))(name);
+        }
       },
     });
   } catch (error) {
@@ -152,7 +211,12 @@ export function installCommandOwnership(servingProcess = false): void {
           message:
             'a command must belong to a running agent or job call; start it inside a function of the agent',
         });
-      return spawn.call(this, options);
+      // Outside a call (a suite's own process), a command belongs to no
+      // call, and its end through its handle is the same end all the same.
+      const started = spawn.call(this, options);
+      const loose = this as unknown as StartedCommand;
+      if (typeof loose.pid === 'number') endThroughTheStop(loose);
+      return started;
     }
     if (execution.kind === 'service' || execution.kind === 'worker')
       throw new CernantoError({
@@ -189,6 +253,7 @@ export function installCommandOwnership(servingProcess = false): void {
       const commands = commandsOf.get(owner) ?? new Set<StartedCommand>();
       commandsOf.set(owner, commands);
       keepWhileItRuns(commands, command);
+      endThroughTheStop(command);
     }
     return result;
   };

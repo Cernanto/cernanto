@@ -307,6 +307,20 @@ export function namedOnPage(
   return named;
 }
 
+/**
+ * Whether a text of the page may name an agent of another namespace
+ * than its own and the platform's: on the platform's own page and on
+ * the page of every namespace. A page of one namespace names its own
+ * agents and the platform's, which it reads for its own lists, so it
+ * asks for the agents of no other namespace.
+ * @param page - The namespace the page stands in, and whether it shows every one.
+ * @returns Whether every agent of every namespace is read for the names.
+ * @example namesElsewhere({ namespace: 'staging', all: false }); // false
+ */
+export function namesElsewhere(page: { namespace: string; all: boolean }): boolean {
+  return page.all || page.namespace === PLATFORM_NAMESPACE;
+}
+
 /** The namespace the chooser offers to delete: the one the page stands
  * in, when a person made it. The plane marks the two that stand on
  * every plane, `default` and `cernanto`, and keeps them.
@@ -326,14 +340,37 @@ export function deletableNamespace(
 }
 
 /** What the chooser asks once before it deletes a namespace: its name
- * and what goes with it.
+ * and what goes with it, its agents and the notebooks of its own, which
+ * a person wrote and no other place keeps.
  * @param line - The namespace's line.
+ * @param notebooks - How many notebooks of its own the namespace holds.
+ * @param files - How many independent files the namespace holds.
  * @returns The question.
  */
-export function deleteQuestion(line: NamespaceLine): string {
-  return line.agents === 0
-    ? `Delete ${line.name}? It holds no agents.`
-    : `Delete ${line.name} and its ${String(line.agents)} ${line.agents === 1 ? 'agent' : 'agents'}?`;
+export function deleteQuestion(line: NamespaceLine, notebooks = 0, files = 0): string {
+  const held = [
+    ...(line.agents === 0
+      ? []
+      : [`its ${String(line.agents)} ${line.agents === 1 ? 'agent' : 'agents'}`]),
+    ...(notebooks === 0
+      ? []
+      : [`its ${String(notebooks)} ${notebooks === 1 ? 'notebook' : 'notebooks'}`]),
+  ];
+  if (files > 0) held.push(`its ${String(files)} workspace ${files === 1 ? 'file' : 'files'}`);
+  if (held.length === 0) return `Delete ${line.name}? It holds no agents.`;
+  return `Delete ${line.name} and ${held.join(' and ')}?`;
+}
+
+/**
+ * The place the page of every namespace opens at, from the screen the
+ * reader was on. It has no Map and no notebooks, each being of one
+ * namespace, so from those it opens on its agents.
+ * @param place - The screen's place, with its `#`.
+ * @returns The place to open.
+ * @example placeOfEveryNamespace('#/notebooks'); // '#/agents'
+ */
+export function placeOfEveryNamespace(place: string): string {
+  return place === '#/map' || place === '#/notebooks' ? '#/agents' : place;
 }
 
 /** The namespaces as the chooser lists them: the reader's own first,

@@ -226,7 +226,7 @@ cernanto compiled examples/connections/.cern/hubspot.cern
 cernanto tests examples/connections/.cern/hubspot.cern
 ```
 
-The OpenAPI half of the type-check works in a repository of yours too, since the types come from `@hey-api/openapi-ts`. For a service of yours, `cernanto search openapi <service>` or `cernanto search mcp <service>` prints the entry for `Uses:`; write a sentence of the work beside it, and with Claude Code or Codex signed in ([Coding assistants, model access and local services](../RUNTIME-AND-GUARANTEES.md#coding-assistants-model-access-and-local-services)), `cernanto deploy <your agent's id>` compiles it.
+The OpenAPI half of the type-check works in a repository of yours too, since the types come from `@hey-api/openapi-ts`. For a service of yours, `cernanto search openapi <service>` or `cernanto search mcp <service>` prints the entry for `Uses:`; write a sentence of the work beside it, and with Claude Code, Codex, Antigravity or Grok Build signed in ([Coding assistants, model access and local services](../RUNTIME-AND-GUARANTEES.md#coding-assistants-model-access-and-local-services)), `cernanto deploy <your agent's id>` compiles it.
 
 ## Where to go next
 

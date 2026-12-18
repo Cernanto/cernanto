@@ -9,6 +9,7 @@ import { callHandle, subjectToken } from '../kernel/connection.js';
 import type { SeamFunction } from '../kernel/seam.js';
 import { unwrapReply, wireRequest, wireStart } from '../kernel/transport.js';
 import type { AcceptedCall } from '../kernel/transport.js';
+import type { PreparedCall } from '../kernel/log.js';
 import { serviceNameOf } from './naming.js';
 
 // The outbound road for code running outside any call (a standing
@@ -63,9 +64,17 @@ export async function machineCall(
   agentId: string,
   functionName: string,
   args: unknown,
+  options: { readyOnly?: boolean; signal?: AbortSignal } = {},
 ): Promise<unknown> {
   const callId = `c-${freshUUID()}`;
-  const reply = await wireRequest({ agentId, function: functionName, args, callId });
+  const reply = await wireRequest({
+    agentId,
+    function: functionName,
+    args,
+    callId,
+    readyOnly: options.readyOnly,
+    signal: options.signal,
+  });
   return unwrapReply(reply);
 }
 
@@ -137,6 +146,7 @@ export async function regionCallNamed(
   args: unknown,
   options: {
     idempotencyKey?: string | undefined;
+    prepared?: PreparedCall | undefined;
     wait: boolean;
     /** The calling execution's identity, as for `regionWireCall`. */
     identity?: { agentId: string; callId: string } | undefined;
@@ -158,7 +168,7 @@ export async function regionCallNamed(
     ...(options.identity ?? plainIdentity(callId)),
     ...(options.credentials === undefined ? {} : { credentials: options.credentials }),
   };
-  const addressed = options.host === undefined ? {} : { host: options.host };
+  const addressed = { host: options.host, prepared: options.prepared };
   if (!options.wait) {
     await wireStart({ agentId, function: functionName, args, callId, identity, ...addressed });
     return { callId: callHandle(service, callId) };

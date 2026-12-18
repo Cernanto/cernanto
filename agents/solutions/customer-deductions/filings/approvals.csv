@@ -1,0 +1,3 @@
+buyer,reference,revision,disputedCents,address,approval,receipt
+W-1,SPRING-CLAIM,2,700000,claims@market-one.example,MANDATE-17,ACK-17
+W-4,CM-4,1,10000,review@retailer-four.example,MANDATE-04,

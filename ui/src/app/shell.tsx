@@ -10,6 +10,7 @@ import {
   Minus,
   Moon,
   Network,
+  NotebookPen,
   PanelRight,
   Plus,
   RefreshCw,
@@ -66,13 +67,15 @@ import {
   deletableNamespace,
   deleteQuestion,
   noNamespaceOf,
+  placeOfEveryNamespace,
   screenPlace,
 } from '../model/namespaces.js';
 import type { NoNamespace } from '../model/namespaces.js';
+import { useNotebooks, useWorkspaceFiles } from '../state/notebooks.js';
 import { ownMachine, planeLabel } from '../model/plane.js';
 import { usePlaneAgents } from '../model/plane-agents.js';
 import { asLeft } from '../model/map/prefix.js';
-import { screenToKeep } from '../model/screens.js';
+import { RAIL_WIDTH, screenToKeep } from '../model/screens.js';
 import { readTurn, turnNeedsReader } from '../model/vibe.js';
 import { VibePane } from '../screens/vibe/pane.js';
 import { ACTS_IN, ALL_NAMESPACES, goToNamespace, HERE, NAMESPACE } from '../state/namespace.js';
@@ -291,6 +294,13 @@ function NamespaceChooser(): ReactNode {
   const [making, setMaking] = useState(false);
   const [refused, setRefused] = useState('');
   const [asking, setAsking] = useState(false);
+  // The notebooks of the namespace's own go with it, so the question counts them: asked for at the press alone.
+  const books = useNotebooks(asking && STANDS_IN !== undefined);
+  const workspaceFiles = useWorkspaceFiles(asking && STANDS_IN !== undefined);
+  const readyToRemove =
+    books.isSuccess && workspaceFiles.isSuccess && !books.isFetching && !workspaceFiles.isFetching;
+  const ownFiles = (workspaceFiles.data ?? []).filter((f) => f.origin === 'namespace').length;
+  const ownBooks = (books.data ?? []).filter((one) => one.origin === 'namespace').length;
   const [removing, setRemoving] = useState(false);
   const [step, setStep] = useState('');
   const deletable = deletableNamespace(namespaces.data ?? [], STANDS_IN);
@@ -319,9 +329,9 @@ function NamespaceChooser(): ReactNode {
     );
   };
   // A delete asks once, on its own line: the namespace goes with its
-  // agents, their settings and their logins.
+  // agents, their settings and their logins, and its notebooks.
   const remove = (): void => {
-    if (deletable === undefined || removing) return;
+    if (deletable === undefined || removing || !readyToRemove) return;
     setRemoving(true);
     setRefused('');
     removeNamespace(deletable.name, (line) => {
@@ -429,8 +439,7 @@ function NamespaceChooser(): ReactNode {
               name="All namespaces"
               here={ALL_NAMESPACES && HERE.refused === undefined}
               onChoose={() => {
-                // The page of every namespace has no Map: it opens on its agents.
-                goToNamespace({ all: true }, place === '#/map' ? '#/agents' : place);
+                goToNamespace({ all: true }, placeOfEveryNamespace(place));
               }}
             />
             <div className="my-1 h-px bg-line" />
@@ -438,9 +447,20 @@ function NamespaceChooser(): ReactNode {
               (asking ? (
                 <div className="flex min-h-8 w-full items-center gap-2 py-1 pr-1 pl-2 text-[13px] text-ink">
                   <span className="min-w-0 flex-1 leading-snug">
-                    {removing && step !== '' ? step : deleteQuestion(deletable)}
+                    {removing && step !== ''
+                      ? step
+                      : readyToRemove
+                        ? deleteQuestion(deletable, ownBooks, ownFiles)
+                        : books.isError || workspaceFiles.isError
+                          ? 'Could not load the notebooks and files.'
+                          : 'Checking notebooks and files…'}
                   </span>
-                  <Button small look="danger" disabled={removing} onClick={remove}>
+                  <Button
+                    small
+                    look="danger"
+                    disabled={removing || !readyToRemove}
+                    onClick={remove}
+                  >
                     Delete
                   </Button>
                 </div>
@@ -449,6 +469,8 @@ function NamespaceChooser(): ReactNode {
                   type="button"
                   onClick={() => {
                     setAsking(true);
+                    void books.refetch();
+                    void workspaceFiles.refetch();
                     setNaming(false);
                     setRefused('');
                   }}
@@ -805,7 +827,8 @@ function TopBar({ pane }: { pane: boolean }): ReactNode {
   return (
     <header
       className={cx(
-        'relative flex h-12 shrink-0 items-center gap-2 border-b bg-sunken px-3',
+        // The mark stands over the middle of the rail under it.
+        'relative flex h-12 shrink-0 items-center gap-2 border-b bg-sunken pr-3 pl-[7px]',
         plane.kind === 'PRODUCTION' && 'border-b-2 border-b-ink',
       )}
     >
@@ -856,6 +879,11 @@ function TopBar({ pane }: { pane: boolean }): ReactNode {
   );
 }
 
+/** How large a picture of the rail is: half the rail's width, as an
+ * editor's own bar of pictures has them, so little room is left empty
+ * at its two sides. */
+const RAIL_ICON = RAIL_WIDTH / 2;
+
 /** One button of the rail: an icon with its word under it. */
 function RailButton({
   to,
@@ -867,7 +895,7 @@ function RailButton({
   countLabel,
   children,
 }: {
-  to: '/agents' | '/map' | '/overview' | '/git' | '/settings';
+  to: '/agents' | '/map' | '/notebooks' | '/overview' | '/git' | '/settings';
   /** What the screen is opened on, where the button says more than the screen. */
   search?: { prefix?: string };
   label: string;
@@ -885,11 +913,14 @@ function RailButton({
       {...(stay ? STAY : {})}
       aria-current={active ? 'page' : undefined}
       className={cx(
-        'relative flex h-[52px] w-full flex-col items-center justify-center gap-0.5 text-[10px] leading-none transition-colors duration-150',
+        'relative flex h-[50px] w-full flex-col items-center justify-center gap-[3px] text-[8.5px] leading-none transition-colors duration-150',
         active ? 'text-ink' : 'text-ink-muted hover:text-ink',
       )}
     >
-      {active && <span className="absolute top-2 bottom-2 left-0 w-[3px] rounded-r-sm bg-accent" />}
+      {/* The mark of the open screen stands beside its picture: the word under it has the rail's whole width. */}
+      {active && (
+        <span className="absolute top-[6px] left-0 h-[26px] w-[3px] rounded-r-sm bg-accent" />
+      )}
       <span className="relative">
         {children}
         {count !== undefined && count > 0 && (
@@ -898,7 +929,7 @@ function RailButton({
           </span>
         )}
       </span>
-      <span className={cx(active && 'font-semibold')}>{label}</span>
+      <span>{label}</span>
     </Link>
   );
 }
@@ -923,7 +954,8 @@ function Rail(): ReactNode {
   return (
     <nav
       aria-label="Screens"
-      className="flex w-14 shrink-0 flex-col items-center border-r bg-sunken pt-1 pb-2"
+      style={{ width: RAIL_WIDTH }}
+      className="flex shrink-0 flex-col items-center border-r bg-sunken pt-1 pb-2"
     >
       {/* The page of every namespace has no Map: no id reaches another
           namespace, so it would be several maps side by side. */}
@@ -936,12 +968,20 @@ function Rail(): ReactNode {
           active={path.startsWith('/map')}
           stay={path.startsWith('/map')}
         >
-          <Network size={20} strokeWidth={1.75} />
+          <Network size={RAIL_ICON} strokeWidth={1.75} />
         </RailButton>
       )}
       <RailButton to="/agents" label="Agents" active={path.startsWith('/agents')} stay={agentOpen}>
-        <Users size={20} strokeWidth={1.75} />
+        <Users size={RAIL_ICON} strokeWidth={1.75} />
       </RailButton>
+      {/* With no notebook yet, its screen is where one is loaded or begun.
+          The page of every namespace has none: a notebook is of one
+          namespace, and its cells act in it. */}
+      {!ALL_NAMESPACES && (
+        <RailButton to="/notebooks" label="Notebooks" active={path.startsWith('/notebooks')}>
+          <NotebookPen size={RAIL_ICON} strokeWidth={1.75} />
+        </RailButton>
+      )}
       <RailButton
         to="/overview"
         label="Overview"
@@ -949,7 +989,7 @@ function Rail(): ReactNode {
         count={waiting + failed}
         countLabel="Needs a person"
       >
-        <LayoutGrid size={20} strokeWidth={1.75} />
+        <LayoutGrid size={RAIL_ICON} strokeWidth={1.75} />
       </RailButton>
       <RailButton
         to="/git"
@@ -958,11 +998,11 @@ function Rail(): ReactNode {
         count={railCount(git.data)}
         countLabel="Not committed"
       >
-        <GitBranch size={20} strokeWidth={1.75} />
+        <GitBranch size={RAIL_ICON} strokeWidth={1.75} />
       </RailButton>
       <span className="flex-1" />
       <RailButton to="/settings" label="Settings" active={path.startsWith('/settings')}>
-        <SettingsIcon size={20} strokeWidth={1.75} />
+        <SettingsIcon size={RAIL_ICON} strokeWidth={1.75} />
       </RailButton>
     </nav>
   );

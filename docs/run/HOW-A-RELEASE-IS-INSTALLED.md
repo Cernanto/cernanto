@@ -13,18 +13,26 @@ Before anyone types them, you want to know what lands on that laptop, and how yo
 
 Cernanto is a new programming language whose sources are plain English. You write an agent as `<id>.cern.md`, a compile has a coding assistant write its TypeScript, and a plane runs it, either your laptop under `cernanto dev` or your servers. A release is one version on three things: two packages on npm, the cli `cernanto` and the runtime `@cernanto/runtime`, and the platform's packages in the Cernanto registry, each stamped with that version. The runtime carries the record of its platform, which names every package by its hash, but it carries none of the packages. What an install will pull should be readable before it pulls anything, and here that record is a file in a package npm serves. The cli holds every package it pulls to the record, and a package that doesn't match stops the install with none of the platform written.
 
-The cli's README gives these lines as what a first start prints, with your version in place of `<version>` and the count of packages in place of `<n>` ([First run](../../cli/README.md#first-run)). Each line is a step below, in the same order. The README's lines after the plane's address are left out here:
+The [first run](../../cli/README.md#first-run) shows progress as the runtime and its platform start. With Claude Code as the assistant, the checks look like this.
 
 ```text
 $ cernanto dev
-installing the local runtime @cernanto/runtime <version> into ~/.cernanto/runtime/<version>
-pulling the platform release <version>, <n> packages, from https://packages.cernanto.com
-the platform release <version> is installed
-starting the local plane
-landing the platform release <version>: <n> packages
-the platform release <version> is landed; the plane converges it
-the local plane is up: http://127.0.0.1:7434
+Starting Cernanto <version>
+
+✓ System requirements (Node.js 26.13.1)
+Installing the runtime and platform packages...
+✓ Runtime installed
+✓ Platform ready
+✓ Claude Code connected
+
+Checking model access (uses a small amount of provider quota)...
+
+✓ Model access verified
+
+Cernanto is ready!
 ```
+
+The CLI then lists the commands to compile, deploy and call an agent, open the web UI and stop the runtime. Later starts repeat the checks and show the version, gateway and verified assistant.
 
 ## The runtime carries the record
 
@@ -124,9 +132,9 @@ The hosts go one at a time. Each drains and ends, and its unit starts the launch
 
 ## Where it stops
 
-Most of a first start's wait is the install of both coding tools, Claude Code's and Codex's, whichever coding assistant your machine already has. Nothing on the screen tells you this is happening. The two tools come with the npm dependencies of `cernanto/assistant/claude-code` and `cernanto/assistant/codex`, the platform's two coding assistant agents, which the plane installs under `~/.cernanto` during that first start.
+During the first start the runtime installs the npm dependencies of the platform agents, including the Claude Code and Codex tools, under `~/.cernanto`. This can take time before `✓ Platform ready` appears. A failed model check leaves the runtime available for configuration. Follow the printed instructions and run `cernanto dev` again.
 
-A release that raises the store's format refuses a plane made before it. The refusal begins `the plane was written in another shape` and names the reset ([`connection.ts`](../../runtime/lib/src/kernel/connection.ts)). On a laptop, the cli may refuse first, in its own words: the plane "was made by another version of cernanto" and "cannot be carried over" ([`dev.ts`](../../cli/src/dev.ts)). On a laptop, `cernanto dev reset` removes the plane's folder, `~/.cernanto/dev`, and starts a fresh plane. Your deployed agents are removed along with their journals, settings, logins and traces. The sources and packages in your workspace stay, and `cernanto deploy` lands them again. On servers, recovery is manual. Stop every host, then empty the store (the table's items and the bucket's objects), which deletes every record, journal, package and snapshot the plane kept. Only then start the hosts again ([Installing again over a previous plane](../RUNNING-A-PLANE.md#installing-again-over-a-previous-plane)).
+A release that raises the store's format refuses a plane made before it. The refusal begins `the plane was written in another shape` and names the reset ([`connection.ts`](../../runtime/lib/src/kernel/connection.ts)). On a laptop, the cli may refuse first, in its own words: the plane "was made by another version of cernanto" and "cannot be carried over" ([`dev.ts`](../../cli/src/dev.ts)). On a laptop, `cernanto dev reset` removes the plane's folder, `~/.cernanto/dev`, and starts a fresh plane. Your deployed agents are removed along with their journals and traces. The plane's settings and logins are kept, and `cernanto dev reset --purge` removes them too. The sources and packages in your workspace stay, and `cernanto deploy` lands them again. On servers, recovery is manual. Stop every host, then empty the store (the table's items and the bucket's objects), which deletes every record, journal, package and snapshot the plane kept. Only then start the hosts again ([Installing again over a previous plane](../RUNNING-A-PLANE.md#installing-again-over-a-previous-plane)).
 
 Both npm packages ask for some of their third-party dependencies by range. Each asks for `zod` at `^4.6.6`, for example. So two servers installed at different times can resolve different versions of those dependencies under the same release. Also, a plane upgraded from one release keeps any package the next release dropped. The rest of the limits are in [Guarantees and limits](../RUNTIME-AND-GUARANTEES.md#guarantees-and-limits).
 

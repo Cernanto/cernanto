@@ -1,0 +1,39 @@
+{
+  "clients": [
+    {
+      "id": 1,
+      "externalId": "CERN-CLIENT-1",
+      "displayName": "Alder Example",
+      "status": "Active",
+      "accountNo": "000000001"
+    }
+  ],
+  "loans": [
+    {
+      "id": 1,
+      "clientId": 1,
+      "accountNo": "000000001",
+      "currency": "USD",
+      "principal": 1000,
+      "outstanding": 900,
+      "status": "Active",
+      "transactions": [
+        {
+          "id": 1,
+          "type": "Disbursement",
+          "amount": 1000,
+          "date": "2025-03-05",
+          "reversed": false
+        },
+        {
+          "id": 2,
+          "type": "Repayment",
+          "amount": 100,
+          "date": "2025-03-06",
+          "externalId": "CERN-REPAYMENT-1",
+          "reversed": false
+        }
+      ]
+    }
+  ]
+}

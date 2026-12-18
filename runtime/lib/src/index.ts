@@ -23,8 +23,10 @@ export {
 export type { AgentFunction, Definition, CallAnswer } from './language/core.js';
 export { reviveWire, wiredFunction } from './language/shapes.js';
 export type { WireShape } from './language/shapes.js';
-// The error vocabulary of the function language: a thrown error tagged
-// `kind: 'retryable'` keeps the store retry; a plain Error is
-// terminal.
+// A transient operation may retry. An exception that escapes a
+// function is the final answer to that call, whatever kind it carries.
 export { CernantoError, isCernantoError } from './language/errors.js';
 export type { ErrorKind, ErrorEnvelope } from './language/errors.js';
+
+export { operation } from './language/operation.js';
+export type { OperationValue } from './language/operation.js';

@@ -20,7 +20,8 @@ the request url filled in for your plane:
 2. Open "OAuth & Permissions", and under "Bot Token Scopes" add:
    channels:history, groups:history, im:history, mpim:history,
    channels:read, groups:read, im:read, mpim:read, chat:write,
-   app_mentions:read, users:read, reactions:write.
+   app_mentions:read, users:read, reactions:write, files:read, files:write.
+   Reinstall an existing app after adding file permissions.
 3. Open "Event Subscriptions", switch "Enable Events" on, and paste the
    url the ask prints as the Request URL (Slack shows it as Verified).
 4. Still under Event Subscriptions, open "Subscribe to bot events" and
@@ -75,6 +76,23 @@ The deploy runs the tests live: the first call asks for the account,
 and the scenario runs in the channel with the app posting to itself: a
 post, a mention, a reply under a thread, a wait from a position, a
 batch, a reaction. The login is kept for every later call; `cernanto auth list` shows it under `examples/connections/slack`.
+
+## Attach a file
+
+Use a test channel the app has joined in place of `CHANNEL_ID`. This
+shares a real file with the channel. Keep files within 10 MiB in total.
+The app needs both `files:write` for uploads and `files:read` for
+file metadata, delivery evidence and downloads.
+
+```sh
+cernanto call examples/connections/slack send chat=CHANNEL_ID text='Synthetic invoice' \
+  --file attachments.0=examples/sandbox/purchasing/data/invoices/HK-77812.pdf
+```
+
+Use `thread=POST_ID` to reply under a parent post. Use
+`hasAttachment:=true` when waiting for a message with a file.
+An unavailable file retains its metadata and a reason. For local
+testing use the [simulated providers](../../../interfaces/README.md#attach-a-file).
 
 ## Use it
 

@@ -22,6 +22,7 @@ import { kernelSay } from '../traces/observe.js';
 /** The entry as the record holds it, among the record's other fields. */
 export interface CopyEntry {
   agentId: string;
+  contractHash?: string;
   version: number;
   copy: number;
   attempt?: string | undefined;
@@ -63,10 +64,11 @@ export function ownEntryKey(): string | undefined {
 }
 
 function entryNow(): CopyEntry | undefined {
-  const { agentId, versionPort, copy, attempt, life } = processFacts();
+  const { agentId, versionPort, copy, attempt, life, contractHash } = processFacts();
   if (agentId === undefined || versionPort === undefined || copy === undefined) return undefined;
   return {
     agentId,
+    ...(contractHash === undefined ? {} : { contractHash }),
     version: versionPort,
     copy,
     ...(attempt === undefined ? {} : { attempt }),

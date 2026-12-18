@@ -14,14 +14,18 @@ import type { HistoryLocation, RouterHistory } from '@tanstack/react-router';
 import { lazy, Suspense, useEffect } from 'react';
 import type { ReactNode } from 'react';
 
+import { loadMarkdownView } from '../components/markdown.js';
 import { Quiet } from '../components/ui.js';
 import { asLeft } from '../model/map/prefix.js';
 import { agentOnPage, ofThisPage } from '../model/namespaces.js';
-import { screenToOpen } from '../model/screens.js';
+import { holdsWelcome, notebookOfPlace } from '../model/notebook.js';
+import { holdsOwnAgent, usePlaneAgents } from '../model/plane-agents.js';
+import { firstScreen, screenToOpen } from '../model/screens.js';
 import { AgentScreen } from '../screens/agent/screen.js';
 import { AgentsLayout } from '../screens/agents/layout.js';
 import { NoAgent } from '../screens/agents/start.js';
 import { GitScreen } from '../screens/git/screen.js';
+import { NoNotebook, NotebooksLayout, OpenNotebook } from '../screens/notebooks/screen.js';
 import { Overview } from '../screens/overview.js';
 import { Settings } from '../screens/settings.js';
 import {
@@ -31,9 +35,11 @@ import {
   NAMESPACE,
   restOfPlace,
 } from '../state/namespace.js';
+import { useDrafts } from '../state/drafts.js';
+import { askNotebooksEarly } from '../state/notebooks.js';
 import { getPref } from '../state/prefs.js';
 import { mapPlace, mapSearchIn } from './map-place.js';
-import { agentSearch, agentsSearch, mapSearch, patched } from './search.js';
+import { agentSearch, agentsSearch, mapSearch, notebookSearch, patched } from './search.js';
 import { Shell } from './shell.js';
 
 // The canvas and what places its blocks are a file of their own, asked
@@ -47,12 +53,33 @@ const MapScreen = lazy(() => import('../screens/map/screen.js'));
 
 const rootRoute = createRootRoute({ component: Shell });
 
+/** A FIRST VISIT OPENS BY WHAT THE NAMESPACE HOLDS, once the plane has
+ * said it: the notebooks, whose first leads to a first reply, where it
+ * holds no agent of the reader's, deployed or drafted; the agents where
+ * it holds some, and where the plane does not answer, so that it says so. */
+function FirstVisit(): ReactNode {
+  const planeAgents = usePlaneAgents();
+  const { drafts } = useDrafts();
+  if (planeAgents.loading) return <Quiet>Asking the plane…</Quiet>;
+  const answered = planeAgents.error === null || planeAgents.error === undefined;
+  const holdsOwn = !answered || holdsOwnAgent(planeAgents) || Object.keys(drafts).length > 0;
+  return (
+    <Navigate
+      to={`/${firstScreen({ all: ALL_NAMESPACES, holdsOwn, welcome: holdsWelcome(NAMESPACE) })}`}
+      replace
+    />
+  );
+}
+
 /** THE UI OPENS WHERE ITS READER LEFT IT: the address of nothing leads
- * to the screen that was left last, and to the agents on a first visit.
- * The Map is opened as it was left, on the prefixes it was narrowed to:
- * the address it is led to says them. */
+ * to the screen that was left last, and a first visit, with nothing
+ * kept, to the screen that fits what the namespace holds. The Map is
+ * opened as it was left, on the prefixes it was narrowed to: the
+ * address it is led to says them. */
 function Start(): ReactNode {
-  const screen = screenToOpen(getPref<string | null>('screen.last', null), { all: ALL_NAMESPACES });
+  const kept = getPref<string | null>('screen.last', null);
+  if (kept === null) return <FirstVisit />;
+  const screen = screenToOpen(kept, { all: ALL_NAMESPACES });
   if (screen === 'map') {
     return (
       <Navigate to="/map" search={asLeft(getPref<unknown>('map.prefix', undefined))} replace />
@@ -197,19 +224,81 @@ const gitRoute = createRoute({
   component: GitScreen,
 });
 
+/**
+ * The notebooks of the namespace the page stands in. A notebook is of
+ * one namespace, so the page of every namespace has no notebooks to
+ * show, as it has no Map: an address that names the screen there says
+ * where they are.
+ */
+function NotebooksOfTheNamespace(): ReactNode {
+  if (ALL_NAMESPACES) {
+    return (
+      <Quiet className="flex-1">
+        A notebook belongs to one namespace. Choose a namespace in the bar to see its notebooks.
+      </Quiet>
+    );
+  }
+  return <NotebooksLayout />;
+}
+
+// THE NOTEBOOKS SCREEN ASKS FOR ITS OWN FIRST. Each of its two places
+// says, as the address is read and before anything is drawn, what the
+// screen will show first: the namespace's notebooks, and the notebook
+// that opens. Those two reads leave before the reads every page makes
+// for its bar, and alone (`askNotebooksEarly`), and the code that draws
+// a notebook's text is asked for with them.
+
+const notebooksRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: 'notebooks',
+  component: NotebooksOfTheNamespace,
+});
+
+const noNotebookRoute = createRoute({
+  getParentRoute: () => notebooksRoute,
+  path: '/',
+  component: NoNotebook,
+  // Where the address names none, the list leads to the notebook that opens.
+  loader: () => {
+    if (ALL_NAMESPACES) return;
+    loadMarkdownView();
+    askNotebooksEarly(undefined, getPref<string | null>('notebook.last', null));
+  },
+});
+
+/** A notebook's place: where it comes from, then its name, which may hold slashes. */
+const notebookRoute = createRoute({
+  getParentRoute: () => notebooksRoute,
+  path: '$',
+  component: OpenNotebook,
+  validateSearch: notebookSearch,
+  loader: ({ params }) => {
+    if (ALL_NAMESPACES) return;
+    loadMarkdownView();
+    askNotebooksEarly(notebookOfPlace(params._splat));
+  },
+});
+
 const settingsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: 'settings',
   component: Settings,
 });
 
+/** A part of the settings, named after the screen: the screen reads it off the address and shows it. */
+const settingsPartRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: '$part',
+});
+
 const routeTree = rootRoute.addChildren([
   startRoute,
   agentsRoute.addChildren([noAgentRoute, agentRoute]),
   mapRoute,
+  notebooksRoute.addChildren([noNotebookRoute, notebookRoute]),
   overviewRoute,
   gitRoute,
-  settingsRoute,
+  settingsRoute.addChildren([settingsPartRoute]),
 ]);
 
 /**

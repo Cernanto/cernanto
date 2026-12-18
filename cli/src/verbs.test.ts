@@ -19,7 +19,8 @@ type Row = [path: string, args: string, flags: string];
 
 const VERBS: Row[] = [
   // The plane and this machine
-  ['dev', 'verb?', '--assistant --data-dir --release-dir --port --registry'],
+  ['dev', 'verb?', '--assistant --purge --data-dir --release-dir --port --registry'],
+  ['doctor', '', ''],
   ['ui', '', ''],
   ['login', 'url', '--token --name'],
   ['context', 'name?', '--namespace'],
@@ -34,16 +35,20 @@ const VERBS: Row[] = [
   ['cluster drain', 'host', ''],
   ['namespace create', 'name', ''],
   ['namespace delete', 'name', ''],
+  ['notebook ls', '', '--output --no-headers --namespace'],
+  ['notebook get', 'name', '--release --namespace'],
+  ['notebook put', 'target', '--over --namespace'],
+  ['notebook rm', 'name', '--namespace'],
   // Authoring
   [
     'compile',
     '...agent-ids?',
-    '--recompile --dry-run --contract --contracts --new-contract --no-ask --quiet --utc --output --namespace',
+    '--recompile --contract --contracts --new-contract --no-ask --quiet --utc --output --namespace',
   ],
   [
     'deploy',
     '...targets?',
-    '--no-verify --follow --quiet --utc --recompile --dry-run --fail-fast --no-ask --contract --contracts --new-contract --no-deps --output --namespace',
+    '--no-verify --follow --quiet --utc --recompile --fail-fast --no-ask --contract --contracts --new-contract --no-deps --output --namespace',
   ],
   ['contract', 'agent-id-or-package', '--output --namespace'],
   ['compiled', 'agent-id-or-package', '--output --namespace'],
@@ -57,12 +62,13 @@ const VERBS: Row[] = [
   [
     'call',
     'agent-id function ...args?',
-    '--args --in --output --quiet --details --debug --namespace',
+    '--args --from --file --in --output --quiet --details --debug --namespace',
   ],
   ['trace', 'call-id-or-agent', '--follow --backlog --raw --details --debug --output --namespace'],
   ['cancel', 'call-id', ''],
   ['delete', 'agent-id', '--force --namespace'],
   ['restart', 'agent-id', '--namespace'],
+  ['crash', 'agent-id', '--namespace'],
   // Git: a namespace connected to a repository
   ['git ls-remote', 'address', '--provider --from --output --namespace'],
   [
@@ -82,13 +88,17 @@ const VERBS: Row[] = [
   ['git pull', '', '--prune --dry-run --namespace'],
   ['git sync', '', '--dry-run --namespace'],
   ['git switch', 'branch-tag-or-commit', '--prune --dry-run --namespace'],
-  ['git commit', '...agents?', '--message --prune --replace --namespace'],
+  ['git commit', '...agents?', '--message --prune --replace --notebook --namespace'],
   ['git branch', 'name?', '--output --namespace'],
   ['git merge', 'branch?', '--prune --abort --message --dry-run --namespace'],
-  ['git restore', 'agent', '--source --discard --ours --theirs --merge --to --namespace'],
+  [
+    'git restore',
+    'agent?',
+    '--notebook --source --discard --ours --theirs --merge --to --namespace',
+  ],
   ['git deploy', '...agents?', '--again --forget --namespace'],
   ['git log', 'agent?', '--graph --all --output --no-headers --namespace'],
-  ['git diff', 'agent?', '--to-pull --commit --output --namespace'],
+  ['git diff', 'agent?', '--to-pull --commit --notebook --output --namespace'],
   // Credentials
   ['auth list', 'agent?', '--output --no-headers --namespace --all-namespaces'],
   ['auth login', 'agent? name?', '--all --from --namespace'],

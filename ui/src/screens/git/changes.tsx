@@ -2,7 +2,14 @@
 // SPDX-License-Identifier: BUSL-1.1
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { Check, ChevronDown, ChevronRight, ExternalLink, MoreHorizontal } from 'lucide-react';
+import {
+  Check,
+  ChevronDown,
+  ChevronRight,
+  ExternalLink,
+  MoreHorizontal,
+  NotebookPen,
+} from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
@@ -42,15 +49,19 @@ import {
   calmWords,
   changeBlocks,
   changesStamp,
+  changesToRead,
   commitBody,
   commits,
-  offeredFor,
   leftApart,
+  notebookKey,
+  notebooksOf,
+  offeredFor,
   shortCommit,
 } from '../../model/git.js';
 import { SOURCE } from '../../model/package.js';
 import { isPlayground, planeWhere } from '../../model/plane.js';
 import { saveDraft } from '../../state/drafts.js';
+import { notebookKeys } from '../../state/notebooks.js';
 import { cliCommand, NAMESPACE } from '../../state/namespace.js';
 import { usePlane } from '../../state/plane.js';
 import type { GitAct } from './act.js';
@@ -139,6 +150,7 @@ function GroupHead({
  * done with one line alone shows while the pointer is on it. */
 function AgentLine({
   agentId,
+  notebook = false,
   sign,
   counts,
   chosen,
@@ -149,6 +161,8 @@ function AgentLine({
   under,
 }: {
   agentId: string;
+  /** The line is a notebook's: `agentId` holds its name. */
+  notebook?: boolean;
   /** `new`, `changed`, `removed`, `in both` or `not fit`. */
   sign: string | undefined;
   counts?: { added: number; removed: number } | undefined;
@@ -175,10 +189,24 @@ function AgentLine({
           onClick={onChoose}
           className="flex min-h-7 min-w-0 flex-1 items-center text-left text-[13px]"
         >
-          <AgentName
-            agentId={agentId}
-            className={cx(sign === 'removed' && 'line-through decoration-ink-muted')}
-          />
+          {notebook ? (
+            <span className="flex min-w-0 items-center gap-1.5">
+              <NotebookPen size={13} className="shrink-0 text-ink-muted" />
+              <span
+                className={cx(
+                  'mono truncate',
+                  sign === 'removed' && 'line-through decoration-ink-muted',
+                )}
+              >
+                {agentId}
+              </span>
+            </span>
+          ) : (
+            <AgentName
+              agentId={agentId}
+              className={cx(sign === 'removed' && 'line-through decoration-ink-muted')}
+            />
+          )}
         </button>
         {tick?.word !== undefined && (
           <label htmlFor={tickId} className="shrink-0 text-[11px] text-ink-muted">
@@ -280,14 +308,19 @@ export function Changes({
   const inBoth = status.inBoth ?? [];
   const notFit = status.notFit ?? [];
   const deploying = status.deploying ?? [];
+  // The namespace's notebooks, carried with its agents: a group of
+  // their own under the agents', each line by where the notebook stands.
+  const books = useMemo(() => notebooksOf(status), [status]);
+  const booksNotCommitted = books.filter((one) => one.group === 'notCommitted');
   const { fetching, fetch } = useFetch(act);
   const busy = act.state.running !== undefined || status.act !== undefined || fetching;
 
   // The lines each change adds and removes, read from the same answers
   // the main area draws.
   const stamp = changesStamp(status);
-  const here = useGitChanged(stamp, notCommitted.length + inBoth.length > 0);
-  const waiting = useGitToPull(stamp, toPull.length + inBoth.length > 0);
+  const reads = changesToRead(status);
+  const here = useGitChanged(stamp, reads.here);
+  const waiting = useGitToPull(stamp, reads.there);
   const counts = useMemo(() => {
     const byKey = new Map<string, { added: number; removed: number }>();
     for (const block of changeBlocks(status, here.data, waiting.data)) {
@@ -306,6 +339,11 @@ export function Changes({
   // was unticked stays so while it is listed.
   const [unticked, setUnticked] = useState<Set<string>>(new Set());
   const ticked = notCommitted.filter((one) => !unticked.has(one.agentId));
+  const [untickedBooks, setUntickedBooks] = useState<Set<string>>(new Set());
+  const tickedBooks = booksNotCommitted.filter((one) => !untickedBooks.has(one.name));
+  // A notebook whose change is thrown away is written again as the
+  // commit holds it: it is asked first, since what was saved here goes.
+  const [discardingBook, setDiscardingBook] = useState<string | undefined>(undefined);
   const [message, setMessage] = useState('');
   const [made, setMade] = useState<GitCommitResult | undefined>(undefined);
   // A merge whose draft does not hold all that was merged: the agent,
@@ -371,7 +409,11 @@ export function Changes({
       commitBody(
         message,
         ticked.map((one) => one.agentId),
-        { merging: merging !== undefined, prune },
+        {
+          merging: merging !== undefined,
+          prune,
+          notebooks: tickedBooks.map((one) => one.name),
+        },
       ),
     );
     if (result !== undefined) {
@@ -380,6 +422,9 @@ export function Changes({
       setMade(result);
       setMessage('');
       setUnticked(new Set());
+      setUntickedBooks(new Set());
+      void client.invalidateQueries({ queryKey: notebookKeys.list });
+      void client.invalidateQueries({ queryKey: notebookKeys.files });
     }
   };
 
@@ -414,6 +459,25 @@ export function Changes({
       'restore',
       { agentId, way, ...(commitId === undefined ? {} : { commit: commitId }) },
     );
+
+  /** Throws away what was changed here of one notebook: it is written
+   * again as the commit the namespace is level with holds it. It is no
+   * act of the record's, and it is quick, so it is asked and answered
+   * at once; a refusal is shown as an act's is. */
+  const restoreBook = async (name: string): Promise<void> => {
+    try {
+      unwrap(
+        await gateway.gitNotebookRestore({ client: plane, body: { name } }),
+        `the notebook ${name}`,
+      );
+    } catch (error) {
+      act.refuse(wordsOf(error));
+    }
+    void client.invalidateQueries({ queryKey: keys.git });
+    void client.invalidateQueries({ queryKey: notebookKeys.list });
+    void client.invalidateQueries({ queryKey: notebookKeys.files });
+    void client.invalidateQueries({ queryKey: ['notebook'] });
+  };
 
   /** The merged draft of an agent that was changed here and in the
    * repository: it opens as a draft in the agent's Source tab, where
@@ -473,13 +537,17 @@ export function Changes({
   };
 
   const nothing =
-    notCommitted.length === 0 && toPull.length === 0 && inBoth.length === 0 && notFit.length === 0;
+    notCommitted.length === 0 &&
+    toPull.length === 0 &&
+    inBoth.length === 0 &&
+    notFit.length === 0 &&
+    books.length === 0;
 
   const canCommit =
     message.trim() !== '' &&
     !busy &&
     !unsignedYet &&
-    (ticked.length > 0 || merging !== undefined) &&
+    (ticked.length > 0 || tickedBooks.length > 0 || merging !== undefined) &&
     (merging?.unsettled.length ?? 0) === 0;
 
   return (
@@ -865,6 +933,117 @@ export function Changes({
             )}
           </>
         )}
+
+        {/* THE NOTEBOOKS, carried with the agents: one group for all of
+            them, each line by where its notebook stands. A notebook
+            that is not committed has its tick, as an agent has. */}
+        {books.length > 0 && (
+          <>
+            <GroupHead
+              word="Notebooks and files"
+              count={books.length}
+              open={open('notebooks')}
+              onToggle={() => {
+                toggle('notebooks');
+              }}
+              beside={
+                writes && merging === undefined && booksNotCommitted.length > 0 ? (
+                  <LineTick
+                    checked={tickedBooks.length === booksNotCommitted.length}
+                    some={tickedBooks.length > 0}
+                    label="Commit all Markdown and file changes"
+                    onChange={(next) => {
+                      setUntickedBooks(
+                        next ? new Set() : new Set(booksNotCommitted.map((one) => one.name)),
+                      );
+                    }}
+                  />
+                ) : undefined
+              }
+            />
+            {open('notebooks') &&
+              books.map((book) => {
+                const key = notebookKey(book.group, book.name);
+                // What the namespace holds of it can be opened; what was
+                // changed here can be thrown away, but for one that the
+                // repository never held.
+                const heldHere =
+                  !book.name.startsWith('file:') &&
+                  !(book.group === 'toPull' && book.change === 'new') &&
+                  book.change !== 'removed';
+                const discards = book.group !== 'toPull' && book.change !== 'new';
+                return (
+                  <AgentLine
+                    key={key}
+                    agentId={book.name.replace(/^file:/, '')}
+                    notebook
+                    sign={book.group === 'inBoth' ? 'in both' : book.change}
+                    counts={counts.get(key)}
+                    chosen={chosen?.key === key}
+                    onChoose={() => {
+                      onChoose(key);
+                    }}
+                    tick={
+                      book.group === 'notCommitted' && writes && merging === undefined
+                        ? {
+                            checked: !untickedBooks.has(book.name),
+                            label: `Commit ${book.name}`,
+                            onChange: (next) => {
+                              const now = new Set(untickedBooks);
+                              if (next) now.delete(book.name);
+                              else now.add(book.name);
+                              setUntickedBooks(now);
+                            },
+                          }
+                        : undefined
+                    }
+                    beside={
+                      book.group === 'toPull' ? (
+                        <span className="shrink-0 text-[11px] text-ink-muted">to pull</span>
+                      ) : undefined
+                    }
+                    actions={
+                      heldHere || discards ? (
+                        <Menu
+                          trigger={
+                            <button
+                              type="button"
+                              aria-label={`More for ${book.name}`}
+                              className="flex size-6 items-center justify-center rounded text-ink-muted hover:bg-sunken hover:text-ink"
+                            >
+                              <MoreHorizontal size={14} />
+                            </button>
+                          }
+                        >
+                          {heldHere && (
+                            <MenuItem
+                              onSelect={() => {
+                                void navigate({
+                                  to: '/notebooks/$',
+                                  params: { _splat: `namespace/${book.name}` },
+                                });
+                              }}
+                            >
+                              Open notebook
+                            </MenuItem>
+                          )}
+                          {discards && (
+                            <MenuItem
+                              onSelect={() => {
+                                setDiscardingBook(book.name);
+                              }}
+                            >
+                              {follows ? 'Restore' : 'Discard the change'}
+                            </MenuItem>
+                          )}
+                        </Menu>
+                      ) : undefined
+                    }
+                  />
+                );
+              })}
+          </>
+        )}
       </div>
 
       {/* THE FOOT, always in sight: what the last act told, what is going
@@ -1080,6 +1259,29 @@ export function Changes({
             }}
           />
         </div>
+      </Sheet>
+
+      <Sheet
+        open={discardingBook !== undefined}
+        onOpenChange={() => {
+          setDiscardingBook(undefined);
+        }}
+        title={`Discard the change to ${discardingBook ?? ''}?`}
+        description={`In the namespace ${NAMESPACE}. What was saved here of it is in no commit: restore the version from the current commit.`}
+        width={480}
+      >
+        <DialogButtons
+          verb="Discard"
+          danger
+          onCancel={() => {
+            setDiscardingBook(undefined);
+          }}
+          onGo={() => {
+            const name = discardingBook;
+            setDiscardingBook(undefined);
+            if (name !== undefined) void restoreBook(name);
+          }}
+        />
       </Sheet>
 
       <Sheet

@@ -1,0 +1,536 @@
+[
+  {
+    "reference": "MAIL-A",
+    "number": "A",
+    "supplier": "V-101",
+    "sender": "buchhaltung@hafenkaffee.example",
+    "subject": "Invoice A",
+    "body": "Please review the attached bill for PO-1043.",
+    "file": "A.pdf"
+  },
+  {
+    "reference": "MAIL-H",
+    "number": "H",
+    "supplier": "V-101",
+    "sender": "buchhaltung@hafenkaffee.example",
+    "subject": "Invoice H",
+    "body": "Please review the attached bill for PO-1043.",
+    "file": "H.pdf"
+  },
+  {
+    "reference": "MAIL-B",
+    "number": "B",
+    "supplier": "V-101",
+    "sender": "buchhaltung@hafenkaffee.example",
+    "subject": "Invoice B",
+    "body": "Please review the attached bill for PO-1043.",
+    "file": "B.pdf"
+  },
+  {
+    "reference": "MAIL-P",
+    "number": "P",
+    "supplier": "V-101",
+    "sender": "buchhaltung@hafenkaffee.example",
+    "subject": "Invoice P",
+    "body": "Please review the attached bill for PO-1043.",
+    "file": "P.pdf"
+  },
+  {
+    "reference": "MAIL-Q",
+    "number": "Q",
+    "supplier": "V-101",
+    "sender": "buchhaltung@hafenkaffee.example",
+    "subject": "Invoice Q",
+    "body": "Please review the attached bill for PO-1043.",
+    "file": "Q.pdf"
+  },
+  {
+    "reference": "MAIL-R",
+    "number": "R",
+    "supplier": "V-101",
+    "sender": "buchhaltung@hafenkaffee.example",
+    "subject": "Invoice R",
+    "body": "Please review the attached bill for PO-1043.",
+    "file": "R.pdf"
+  },
+  {
+    "reference": "MAIL-HK-77812",
+    "number": "HK-77812",
+    "supplier": "V-101",
+    "sender": "buchhaltung@hafenkaffee.example",
+    "subject": "Invoice HK-77812",
+    "body": "Please review the attached bill for PO-1043.",
+    "file": "HK-77812.pdf"
+  },
+  {
+    "reference": "MAIL-C-4411",
+    "number": "C-4411",
+    "supplier": "V-101",
+    "sender": "buchhaltung@hafenkaffee.example",
+    "subject": "Credit against original invoice 4411",
+    "body": "The second consignment never left our depot. Please reduce the original invoice 4411 by the shortfall shown in our advice. Keep the remaining forty bags on the bill.",
+    "file": "C-4411.pdf"
+  },
+  {
+    "reference": "MAIL-TL-5590",
+    "number": "TL-5590",
+    "supplier": "V-102",
+    "sender": "accounts@thameslighting.example",
+    "subject": "Invoice TL-5590",
+    "body": "Please review the attached bill for PO-9999.",
+    "file": "TL-5590.pdf"
+  },
+  {
+    "reference": "MAIL-NP-2026-0417",
+    "number": "NP-2026-0417",
+    "supplier": "V-100",
+    "sender": "invoices@nordwind-paper.example",
+    "subject": "Invoice NP-2026-0417",
+    "body": "Please review the attached bill for PO-1042.",
+    "file": "NP-2026-0417.pdf"
+  },
+  {
+    "reference": "MAIL-SM-30010",
+    "number": "SM-30010",
+    "supplier": "V-111",
+    "sender": "accounts111@suppliers.example.test",
+    "subject": "Invoice SM-30010",
+    "body": "Please review the attached bill for PO-1058.",
+    "file": "SM-30010.pdf"
+  },
+  {
+    "reference": "MAIL-SM-30011",
+    "number": "SM-30011",
+    "supplier": "V-112",
+    "sender": "accounts112@suppliers.example.test",
+    "subject": "Invoice SM-30011",
+    "body": "Please review the attached bill for PO-1059.",
+    "file": "SM-30011.pdf"
+  },
+  {
+    "reference": "MAIL-SM-30012",
+    "number": "SM-30012",
+    "supplier": "V-113",
+    "sender": "accounts113@suppliers.example.test",
+    "subject": "Invoice SM-30012",
+    "body": "Please review the attached bill for PO-1060.",
+    "file": "SM-30012.pdf"
+  },
+  {
+    "reference": "MAIL-SM-30013",
+    "number": "SM-30013",
+    "supplier": "V-114",
+    "sender": "accounts114@suppliers.example.test",
+    "subject": "Invoice SM-30013",
+    "body": "Please review the attached bill for PO-1061.",
+    "file": "SM-30013.pdf"
+  },
+  {
+    "reference": "MAIL-SM-30014",
+    "number": "SM-30014",
+    "supplier": "V-115",
+    "sender": "accounts115@suppliers.example.test",
+    "subject": "Invoice SM-30014",
+    "body": "Please review the attached bill for PO-1062.",
+    "file": "SM-30014.pdf"
+  },
+  {
+    "reference": "MAIL-SM-30015",
+    "number": "SM-30015",
+    "supplier": "V-116",
+    "sender": "accounts116@suppliers.example.test",
+    "subject": "Invoice SM-30015",
+    "body": "Please review the attached bill for PO-1063.",
+    "file": "SM-30015.pdf"
+  },
+  {
+    "reference": "MAIL-SM-30016",
+    "number": "SM-30016",
+    "supplier": "V-117",
+    "sender": "accounts117@suppliers.example.test",
+    "subject": "Invoice SM-30016",
+    "body": "Please review the attached bill for PO-1064.",
+    "file": "SM-30016.pdf"
+  },
+  {
+    "reference": "MAIL-SM-30017",
+    "number": "SM-30017",
+    "supplier": "V-118",
+    "sender": "accounts118@suppliers.example.test",
+    "subject": "Invoice SM-30017",
+    "body": "Please review the attached bill for PO-1065.",
+    "file": "SM-30017.pdf"
+  },
+  {
+    "reference": "MAIL-SM-30018",
+    "number": "SM-30018",
+    "supplier": "V-119",
+    "sender": "accounts119@suppliers.example.test",
+    "subject": "Invoice SM-30018",
+    "body": "Please review the attached bill for PO-1066.",
+    "file": "SM-30018.pdf"
+  },
+  {
+    "reference": "MAIL-SM-30019",
+    "number": "SM-30019",
+    "supplier": "V-120",
+    "sender": "accounts120@suppliers.example.test",
+    "subject": "Invoice SM-30019",
+    "body": "Please review the attached bill for PO-1067.",
+    "file": "SM-30019.pdf"
+  },
+  {
+    "reference": "MAIL-SM-30020",
+    "number": "SM-30020",
+    "supplier": "V-121",
+    "sender": "accounts121@suppliers.example.test",
+    "subject": "Invoice SM-30020",
+    "body": "Please review the attached bill for PO-1068.",
+    "file": "SM-30020.pdf"
+  },
+  {
+    "reference": "MAIL-SM-30021",
+    "number": "SM-30021",
+    "supplier": "V-122",
+    "sender": "accounts122@suppliers.example.test",
+    "subject": "Invoice SM-30021",
+    "body": "Please review the attached bill for PO-1069.",
+    "file": "SM-30021.pdf"
+  },
+  {
+    "reference": "MAIL-SM-30022",
+    "number": "SM-30022",
+    "supplier": "V-123",
+    "sender": "accounts123@suppliers.example.test",
+    "subject": "Invoice SM-30022",
+    "body": "Please review the attached bill for PO-1070.",
+    "file": "SM-30022.pdf"
+  },
+  {
+    "reference": "MAIL-SM-30023",
+    "number": "SM-30023",
+    "supplier": "V-124",
+    "sender": "accounts124@suppliers.example.test",
+    "subject": "Invoice SM-30023",
+    "body": "Please review the attached bill for PO-1071.",
+    "file": "SM-30023.pdf"
+  },
+  {
+    "reference": "MAIL-SM-30024",
+    "number": "SM-30024",
+    "supplier": "V-110",
+    "sender": "accounts110@suppliers.example.test",
+    "subject": "Invoice SM-30024",
+    "body": "Please review the attached bill for PO-1072.",
+    "file": "SM-30024.pdf"
+  },
+  {
+    "reference": "MAIL-SM-30025",
+    "number": "SM-30025",
+    "supplier": "V-111",
+    "sender": "accounts111@suppliers.example.test",
+    "subject": "Invoice SM-30025",
+    "body": "Please review the attached bill for PO-1073.",
+    "file": "SM-30025.pdf"
+  },
+  {
+    "reference": "MAIL-SM-30026",
+    "number": "SM-30026",
+    "supplier": "V-112",
+    "sender": "accounts112@suppliers.example.test",
+    "subject": "Invoice SM-30026",
+    "body": "Please review the attached bill for PO-1074.",
+    "file": "SM-30026.pdf"
+  },
+  {
+    "reference": "MAIL-SM-30027",
+    "number": "SM-30027",
+    "supplier": "V-113",
+    "sender": "accounts113@suppliers.example.test",
+    "subject": "Invoice SM-30027",
+    "body": "Please review the attached bill for PO-1075.",
+    "file": "SM-30027.pdf"
+  },
+  {
+    "reference": "MAIL-SM-30028",
+    "number": "SM-30028",
+    "supplier": "V-114",
+    "sender": "accounts114@suppliers.example.test",
+    "subject": "Invoice SM-30028",
+    "body": "Please review the attached bill for PO-1076.",
+    "file": "SM-30028.pdf"
+  },
+  {
+    "reference": "MAIL-SM-30029",
+    "number": "SM-30029",
+    "supplier": "V-115",
+    "sender": "accounts115@suppliers.example.test",
+    "subject": "Invoice SM-30029",
+    "body": "Please review the attached bill for PO-1077.",
+    "file": "SM-30029.pdf"
+  },
+  {
+    "reference": "MAIL-SM-30030",
+    "number": "SM-30030",
+    "supplier": "V-116",
+    "sender": "accounts116@suppliers.example.test",
+    "subject": "Invoice SM-30030",
+    "body": "Please review the attached bill for PO-1078.",
+    "file": "SM-30030.pdf"
+  },
+  {
+    "reference": "MAIL-SM-30031",
+    "number": "SM-30031",
+    "supplier": "V-117",
+    "sender": "accounts117@suppliers.example.test",
+    "subject": "Invoice SM-30031",
+    "body": "Please review the attached bill for PO-1079.",
+    "file": "SM-30031.pdf"
+  },
+  {
+    "reference": "MAIL-SM-30032",
+    "number": "SM-30032",
+    "supplier": "V-118",
+    "sender": "accounts118@suppliers.example.test",
+    "subject": "Invoice SM-30032",
+    "body": "Please review the attached bill for PO-1080.",
+    "file": "SM-30032.pdf"
+  },
+  {
+    "reference": "MAIL-SM-30033",
+    "number": "SM-30033",
+    "supplier": "V-119",
+    "sender": "accounts119@suppliers.example.test",
+    "subject": "Invoice SM-30033",
+    "body": "Please review the attached bill for PO-1081.",
+    "file": "SM-30033.pdf"
+  },
+  {
+    "reference": "MAIL-SM-30034",
+    "number": "SM-30034",
+    "supplier": "V-120",
+    "sender": "accounts120@suppliers.example.test",
+    "subject": "Invoice SM-30034",
+    "body": "Please review the attached bill for PO-1082.",
+    "file": "SM-30034.pdf"
+  },
+  {
+    "reference": "MAIL-SM-30035",
+    "number": "SM-30035",
+    "supplier": "V-121",
+    "sender": "accounts121@suppliers.example.test",
+    "subject": "Invoice SM-30035",
+    "body": "Please review the attached bill for PO-1083.",
+    "file": "SM-30035.pdf"
+  },
+  {
+    "reference": "MAIL-SM-30036",
+    "number": "SM-30036",
+    "supplier": "V-122",
+    "sender": "accounts122@suppliers.example.test",
+    "subject": "Invoice SM-30036",
+    "body": "Please review the attached bill for PO-1084.",
+    "file": "SM-30036.pdf"
+  },
+  {
+    "reference": "MAIL-SM-30037",
+    "number": "SM-30037",
+    "supplier": "V-123",
+    "sender": "accounts123@suppliers.example.test",
+    "subject": "Invoice SM-30037",
+    "body": "Please review the attached bill for PO-1085.",
+    "file": "SM-30037.pdf"
+  },
+  {
+    "reference": "MAIL-SM-30038",
+    "number": "SM-30038",
+    "supplier": "V-124",
+    "sender": "accounts124@suppliers.example.test",
+    "subject": "Invoice SM-30038",
+    "body": "Please review the attached bill for PO-1086.",
+    "file": "SM-30038.pdf"
+  },
+  {
+    "reference": "MAIL-SM-30039",
+    "number": "SM-30039",
+    "supplier": "V-110",
+    "sender": "accounts110@suppliers.example.test",
+    "subject": "Invoice SM-30039",
+    "body": "Please review the attached bill for PO-1087.",
+    "file": "SM-30039.pdf"
+  },
+  {
+    "reference": "MAIL-SM-30040",
+    "number": "SM-30040",
+    "supplier": "V-111",
+    "sender": "accounts111@suppliers.example.test",
+    "subject": "Invoice SM-30040",
+    "body": "Please review the attached bill for PO-1088.",
+    "file": "SM-30040.pdf"
+  },
+  {
+    "reference": "MAIL-SM-30041",
+    "number": "SM-30041",
+    "supplier": "V-112",
+    "sender": "accounts112@suppliers.example.test",
+    "subject": "Invoice SM-30041",
+    "body": "Please review the attached bill for PO-1089.",
+    "file": "SM-30041.pdf"
+  },
+  {
+    "reference": "MAIL-SM-30042",
+    "number": "SM-30042",
+    "supplier": "V-113",
+    "sender": "accounts113@suppliers.example.test",
+    "subject": "Invoice SM-30042",
+    "body": "Please review the attached bill for PO-1090.",
+    "file": "SM-30042.pdf"
+  },
+  {
+    "reference": "MAIL-SM-30043",
+    "number": "SM-30043",
+    "supplier": "V-114",
+    "sender": "accounts114@suppliers.example.test",
+    "subject": "Invoice SM-30043",
+    "body": "Please review the attached bill for PO-1091.",
+    "file": "SM-30043.pdf"
+  },
+  {
+    "reference": "MAIL-SM-30044",
+    "number": "SM-30044",
+    "supplier": "V-115",
+    "sender": "accounts115@suppliers.example.test",
+    "subject": "Invoice SM-30044",
+    "body": "Please review the attached bill for PO-1092.",
+    "file": "SM-30044.pdf"
+  },
+  {
+    "reference": "MAIL-SM-30045",
+    "number": "SM-30045",
+    "supplier": "V-116",
+    "sender": "accounts116@suppliers.example.test",
+    "subject": "Invoice SM-30045",
+    "body": "Please review the attached bill for PO-1093.",
+    "file": "SM-30045.pdf"
+  },
+  {
+    "reference": "MAIL-SM-30046",
+    "number": "SM-30046",
+    "supplier": "V-117",
+    "sender": "accounts117@suppliers.example.test",
+    "subject": "Invoice SM-30046",
+    "body": "Please review the attached bill for PO-1094.",
+    "file": "SM-30046.pdf"
+  },
+  {
+    "reference": "MAIL-SM-30047",
+    "number": "SM-30047",
+    "supplier": "V-118",
+    "sender": "accounts118@suppliers.example.test",
+    "subject": "Invoice SM-30047",
+    "body": "Please review the attached bill for PO-1095.",
+    "file": "SM-30047.pdf"
+  },
+  {
+    "reference": "FOLLOW-0",
+    "number": "A",
+    "supplier": "V-101",
+    "sender": "buchhaltung@hafenkaffee.example",
+    "subject": "Status of A",
+    "body": "We are sending this bill again. Please disregard if already posted.",
+    "file": "A.pdf"
+  },
+  {
+    "reference": "FOLLOW-1",
+    "number": "H",
+    "supplier": "V-101",
+    "sender": "buchhaltung@hafenkaffee.example",
+    "subject": "Status of H",
+    "body": "Has this bill settled? Please check your books."
+  },
+  {
+    "reference": "FOLLOW-2",
+    "number": "B",
+    "supplier": "V-101",
+    "sender": "buchhaltung@hafenkaffee.example",
+    "subject": "Status of B",
+    "body": "We are sending this bill again. Please disregard if already posted.",
+    "file": "B.pdf"
+  },
+  {
+    "reference": "FOLLOW-3",
+    "number": "P",
+    "supplier": "V-101",
+    "sender": "buchhaltung@hafenkaffee.example",
+    "subject": "Status of P",
+    "body": "Has this bill settled? Please check your books."
+  },
+  {
+    "reference": "FOLLOW-4",
+    "number": "Q",
+    "supplier": "V-101",
+    "sender": "buchhaltung@hafenkaffee.example",
+    "subject": "Status of Q",
+    "body": "We are sending this bill again. Please disregard if already posted.",
+    "file": "Q.pdf"
+  },
+  {
+    "reference": "FOLLOW-5",
+    "number": "R",
+    "supplier": "V-101",
+    "sender": "buchhaltung@hafenkaffee.example",
+    "subject": "Status of R",
+    "body": "Has this bill settled? Please check your books."
+  },
+  {
+    "reference": "FOLLOW-6",
+    "number": "HK-77812",
+    "supplier": "V-101",
+    "sender": "buchhaltung@hafenkaffee.example",
+    "subject": "Status of HK-77812",
+    "body": "We are sending this bill again. Please disregard if already posted.",
+    "file": "HK-77812.pdf"
+  },
+  {
+    "reference": "FOLLOW-7",
+    "number": "C-4411",
+    "supplier": "V-101",
+    "sender": "buchhaltung@hafenkaffee.example",
+    "subject": "Status of C-4411",
+    "body": "Has this bill settled? Please check your books."
+  },
+  {
+    "reference": "FOLLOW-8",
+    "number": "TL-5590",
+    "supplier": "V-102",
+    "sender": "accounts@thameslighting.example",
+    "subject": "Status of TL-5590",
+    "body": "We are sending this bill again. Please disregard if already posted.",
+    "file": "TL-5590.pdf"
+  },
+  {
+    "reference": "FOLLOW-9",
+    "number": "NP-2026-0417",
+    "supplier": "V-100",
+    "sender": "invoices@nordwind-paper.example",
+    "subject": "Status of NP-2026-0417",
+    "body": "Has this bill settled? Please check your books."
+  },
+  {
+    "reference": "FOLLOW-10",
+    "number": "SM-30010",
+    "supplier": "V-111",
+    "sender": "accounts111@suppliers.example.test",
+    "subject": "Status of SM-30010",
+    "body": "We are sending this bill again. Please disregard if already posted.",
+    "file": "SM-30010.pdf"
+  },
+  {
+    "reference": "FOLLOW-11",
+    "number": "SM-30011",
+    "supplier": "V-112",
+    "sender": "accounts112@suppliers.example.test",
+    "subject": "Status of SM-30011",
+    "body": "Has this bill settled? Please check your books."
+  }
+]

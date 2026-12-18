@@ -132,6 +132,9 @@ export function assistantName(assistant: string | undefined): string {
   const last = assistant?.split('/').at(-1) ?? '';
   if (last === 'claude-code') return 'Claude Code';
   if (last === 'codex') return 'Codex';
+  if (last === 'antigravity') return 'Antigravity';
+  if (last === 'grok-build') return 'Grok Build';
+  if (last === 'opencode') return 'OpenCode';
   if (last === 'fake') return 'the rehearsal assistant';
   return last === '' ? 'a coding assistant' : last;
 }
@@ -154,8 +157,7 @@ export const MODIFIED_WORDS =
 /**
  * How a compile says the code of an agent came to be, in a reader's
  * words and never in the compiler's own: written whole from the source,
- * modified where it stood, or kept. A compile that only planned says
- * nothing of the code.
+ * modified where it stood, or kept.
  */
 export function codeCameWords(code: NonNullable<CompileAgentReport['code']>): string | undefined {
   switch (code) {
@@ -167,8 +169,6 @@ export function codeCameWords(code: NonNullable<CompileAgentReport['code']>): st
       return 'the code kept and checked again';
     case 'refreshed':
       return 'the code kept';
-    case 'planned':
-      return undefined;
   }
 }
 

@@ -5,6 +5,7 @@ import { relative } from 'node:path';
 import { CernantoError } from '@cernanto/package-format';
 
 import { whenLoopbackDown } from '../gateway-client.js';
+import { callOfRequest, recordKeyOf } from '../server-client.js';
 import type { PlaneCompileResponse } from '../gateway/types.gen.js';
 import type { TraceRecord } from '../gateway/types.gen.js';
 import { elapsed, timeOfDay } from '../output.js';
@@ -78,6 +79,12 @@ export interface CompileScreenOptions {
   heartbeatMs?: number;
   /** The sessions' activity while they write. */
   activity?: ActivitySource;
+  /** The agent of the coding assistant the compile runs on, whose
+   * stream carries the sessions' activity (each session turn is the
+   * coding assistant's own call, parented to the compile call by the
+   * identity compile sends): the plane's binding. Absent, no session's
+   * activity is followed. */
+  assistant?: string;
   /** The tests' conversations while they run on the plane. */
   conversations?: ConversationSource;
   /** Answers a parked credential ask in this terminal: the log holds
@@ -114,16 +121,6 @@ export interface PendingAsk {
   /** The call that waits on the ask, the first when several do. */
   callId?: string;
 }
-
-/** Where the sessions' activity streams: the coding assistants, the
- * implementors linked into the compile (each session turn is
- * the coding assistant's own call, parented to the compile call by the
- * identity compile sends). */
-const SESSION_AGENTS = [
-  'cernanto/assistant/claude-code',
-  'cernanto/assistant/codex',
-  'cernanto/assistant/fake',
-] as const;
 
 /** The time gutter every conversation line starts with: `HH:MM:SS`
  * and two spaces (the trace view's), replaced here by the log's own
@@ -885,24 +882,31 @@ export class CompileScreen {
   private followSessions(): void {
     const source = this.options.activity;
     const callId = this.callId;
+    const assistant = this.options.assistant;
     if (this.stopSessions !== undefined) return;
-    if (source === undefined || callId === undefined) return;
-    // A coding assistant's turn is its own call: its begin record
-    // names the compile call as its parent, and from then on its log
-    // lines are this compile's session narration.
-    const assistantTurns = new Set<string>();
-    const stops = SESSION_AGENTS.map((agent) =>
+    if (source === undefined || callId === undefined || assistant === undefined) return;
+    // A linked assistant writes to the compiler's stream. A separate
+    // assistant turn names the compile as its parent on its own stream.
+    const rootOf = (id: string) => callOfRequest(id.split('~')[0] ?? id);
+    const compileCall = rootOf(callId);
+    const assistantTurns = new Set([compileCall]);
+    const shown = new Set<string>();
+    const stops = [assistant, 'cernanto/compile'].map((agent) =>
       source.callsStream(agent, (record) => {
+        if (record.agentId !== assistant) return;
         if (
           (record.kind === 'begin' || record.kind === 'function') &&
-          record.parentCallId === callId
+          record.parentCallId !== undefined &&
+          rootOf(record.parentCallId) === compileCall
         ) {
-          assistantTurns.add(record.callId);
+          assistantTurns.add(rootOf(record.callId));
           return;
         }
         if (record.kind !== 'log' || record.level !== 'info') return;
-        const root = record.callId.split('~')[0] ?? record.callId;
-        if (root !== callId && !assistantTurns.has(record.callId)) return;
+        if (!assistantTurns.has(rootOf(record.callId))) return;
+        const key = recordKeyOf(record);
+        if (shown.has(key)) return;
+        shown.add(key);
         if (this.quiet()) {
           this.dot();
           return;
@@ -1017,15 +1021,15 @@ export class CompileScreen {
 export interface WatchedCompileOptions {
   /** The compile's own id; minted by the compile when absent. */
   compileId?: string;
+  /** The agent of the coding assistant the plane binds, whose stream
+   * carries the sessions' activity. */
+  assistant?: string;
   verify?: boolean;
   /** The whole road: the plane ships inside itself; off, a compile. */
   deploy?: boolean;
   /** No previous contract: the session writes one from the source. */
   newContract?: boolean;
   recompile?: boolean;
-  /** Dry run: stop after the change step of every target and print the
-   * plans alone. */
-  dryRun?: boolean;
   failFast?: boolean;
   /** A contract per agent id the compile uses as it is (the operator's
    * declaration file), whatever the tree or the plane holds. */
@@ -1041,6 +1045,7 @@ export interface WatchedCompileOptions {
   json?: boolean;
   write?: (text: string) => void;
   agentsRoot?: string;
+  importedSources?: ReadonlyMap<string, string>;
   pollMs?: number;
   tickMs?: number;
   heartbeatMs?: number;
@@ -1106,6 +1111,7 @@ export async function watchedCompile(
   // for the source issues' lines; an agent the workspace does not hold
   // is named by its id.
   const pathOf = (agentId: string): string | undefined => {
+    if (options.importedSources?.has(agentId)) return undefined;
     if (options.agentsRoot === undefined) return undefined;
     const source = workspaceSourceOf(options.agentsRoot, agentId);
     return source === undefined ? undefined : relative(options.agentsRoot, source);
@@ -1195,7 +1201,6 @@ export async function watchedCompile(
       ...(options.deploy === undefined ? {} : { deploy: options.deploy }),
       ...(options.newContract === undefined ? {} : { newContract: options.newContract }),
       ...(options.recompile === undefined ? {} : { recompile: options.recompile }),
-      ...(options.dryRun === undefined ? {} : { dryRun: options.dryRun }),
       ...(options.contracts === undefined ? {} : { contracts: options.contracts }),
       ...(options.failFast === undefined ? {} : { failFast: options.failFast }),
       ...(options.model === undefined ? {} : { model: options.model }),
@@ -1206,6 +1211,9 @@ export async function watchedCompile(
       onLine: (line) => {
         write(line);
       },
+      ...(options.importedSources === undefined
+        ? {}
+        : { importedSources: options.importedSources }),
       ...(options.agentsRoot === undefined ? {} : { agentsRoot: options.agentsRoot }),
       ...(options.pollMs === undefined ? {} : { pollMs: options.pollMs }),
       ...(options.compileId === undefined ? {} : { compileId: options.compileId }),
@@ -1234,11 +1242,12 @@ export async function watchedCompile(
           ...(options.pendingAsks === undefined || options.noAsk === true
             ? {}
             : { pendingAsks: options.pendingAsks }),
+          ...(options.assistant === undefined ? {} : { assistant: options.assistant }),
           // The sessions' activity rides the gateway's live streams, once
           // the compile's own call is known.
           activity: {
             callsStream: (agentId, onRecord) =>
-              client.callsStream(agentId, { backlog: 0 }, onRecord),
+              client.callsStream(agentId, { since: startedAt }, onRecord),
           },
           // The tests' conversations ride them too, from the deploy's
           // moment, each record rendered on the plane as the live

@@ -10,14 +10,9 @@ Cernanto is a new programming language with sources in plain English. An agent i
 
 ## A small namespace, read off the screen
 
-We recorded this on our development machine. A namespace is one copy of a project on a plane ([Namespaces](../NAMESPACES.md)), and we made one for the helpdesk example's chat bot:
+The helpdesk bot takes a question in chat and asks the helpdesk to answer it. We gave the bot and its providers a namespace of their own, one copy of a project on a plane ([Namespaces](../NAMESPACES.md)).
 
-```sh
-cernanto namespace create support
-cernanto deploy examples/workflows/helpdesk/bot -n support
-```
-
-The deploy answered `landed 5 packages; nothing to compile`: the bot, the helpdesk it asks, the chat interface it speaks through, and the two agents that implement that interface. A minute later the Map of `support` looked like this:
+The five blocks in the `helpdesk` namespace below are the bot, the helpdesk, the chat interface and two agents that implement it. The sandbox handles this conversation.
 
 ![The Map of a namespace with five agents: the helpdesk's bot, the helpdesk, the chat interface and its two implementors, with the call the bot holds painted on its lines](../pictures/cernanto-ui-map-light.webp)
 
@@ -36,6 +31,18 @@ Each is on the picture. A line runs from the bot down to the helpdesk and anothe
 The helpdesk's three circles are its own `Uses:` lines: the folder of handbook pages, `cernanto/llm` and `cernanto/decision`. Under the Slack example, one circle carries Slack's own logo. That is the npm package `@slack/web-api`, with the picture of whoever publishes it, which the plane looks for by itself. The small **Tests** blocks with a check say that the deployed package passed its tests ([Testing](TESTING.md)).
 
 The orange path is a call. The bot waits on the chat for the next message, so it holds one call for as long as it runs, and the Map paints the lines that call runs on: from the bot, through the interface, to the sandbox chat that answers behind it. The `1` on the two blocks is the count of the calls each one holds. Nobody pressed anything for that.
+
+## Follow an invoice to the person who can approve it
+
+The supplier billed €1,860 against a €1,710 order for 60 kilos of coffee. The goods arrived. The price changed. In the [Invoice approval notebook](../../agents/examples/notebooks/invoice-approval.md#4-an-invoice-that-does-not-match), deliver `HK-77812.pdf` and stop when Lior has the question. Switch to **Map** in that namespace.
+
+![Invoice approval has an active call through the chat interface to sandbox chat. Gmail and Slack also implement the email and chat interfaces.](../pictures/cernanto-ui-map-invoice-light.webp)
+
+Follow the orange line from `invoice-approval` to `interfaces/chat` and then to `sandbox/chat`. Slack implements that same interface. The line tells you which provider got this particular call. Select the line to inspect its calls and the contract they use.
+
+We captured this run in a demo namespace called `billing`, with scripted model replies and sandbox providers. The Stripe, HubSpot and PostgreSQL examples are deployed in the same namespace. The invoice desk used none of them. [How to connect the desk to Gmail, Slack and PostgreSQL](../../agents/examples/workflows/invoice-approval/README.md#the-real-form)
+
+Return to the notebook, answer as Lior, then run the `ledgerEntries` cell. Compare the new entry’s ID with the one in the desk’s reply. In our fresh sandbox the desk posted €1,860 as `AP-3004`. Your ID depends on the bills already posted. In Trace, check that the approval came first.
 
 ## If you come from n8n, Make, Zapier or Power Automate
 
@@ -71,6 +78,8 @@ A click on a line opens the connection in the column: who uses whom, which agent
 ![A line chosen on the Map: the bot uses the chat interface, with the calls on that line and the interface's contract in the column](../pictures/cernanto-ui-map-connection-light.webp)
 
 The Map shows what runs now and what the page last read. It keeps no history of its own: a call's record is its trace, kept as [Traces](../run/TRACES.md) says, and an agent whose traces are off, as the platform's own are, tells the Map nothing.
+
+Try the [Helpdesk notebook](../../agents/examples/notebooks/helpdesk.md) with the sandbox chat. The bot is already waiting when you open the Map. Send Noa’s question from the notebook and follow the bot’s call to the helpdesk in Trace. When the answer is in chat, the line to the chat service is active again. The bot is waiting for the next question.
 
 ## Read a large namespace
 

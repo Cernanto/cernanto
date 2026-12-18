@@ -69,6 +69,10 @@ SDK (its records, facts, children and totals, one record's text of 100
 KiB riding the bucket under `traces/<the life>/...`), read every
 function back, and remove what they wrote at the end.
 
+The service argument to each of the four reads is the exact whole
+agent id, with slashes intact. Say this in all four service parameter
+comments. The implementation keeps its existing storage encoding.
+
 ## License
 
 Copyright: 2026 Cernanto. All rights reserved.

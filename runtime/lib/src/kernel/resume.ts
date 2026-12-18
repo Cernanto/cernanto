@@ -20,6 +20,7 @@ import { planeStore } from './connection.js';
 import { Journal, newerHolderOwns } from './journal.js';
 import { failureForRecord } from '../language/errors.js';
 import { processFacts, processIdentity } from './facts.js';
+import type { Entry } from './log.js';
 import {
   DEAD_LOG_RETENTION_MS,
   destinationOfLog,
@@ -31,7 +32,12 @@ import {
   unfinishedWork,
 } from './log.js';
 import { copyKey } from './store.js';
-import { considerResend, liveCopyByAttempt, registerJournal } from './transport.js';
+import {
+  considerResend,
+  liveCopyByAttempt,
+  registerJournal,
+  stopDisplacedCopy,
+} from './transport.js';
 import type { ServedUnit } from './units.js';
 import type { PostedCall } from './units.js';
 import type { CallEnvelope } from './envelope.js';
@@ -61,8 +67,10 @@ export async function takeOverLog(
   if (held !== undefined) return held;
   const handles = await planeStore();
   const life = ownLifeId();
-  const standing = await handles.logsOf(serviceOfLog(log), life).read(log, 0);
-  const owner = standing.head?.owner;
+  // Only the owner is needed before acquiring the log. The winner
+  // reads its history once, after it holds the grant.
+  const standing = await handles.logsOf(serviceOfLog(log), life).head(log);
+  const owner = standing?.owner;
   if (owner !== undefined && owner !== '' && owner !== unit.journal?.attempt) {
     const holder = await liveCopyByAttempt(destinationOfLog(log)?.service ?? unit.service, owner);
     if (holder !== undefined && holder !== unit.inbox) return { forward: holder };
@@ -83,6 +91,13 @@ export async function takeOverLog(
   const meanwhile = unit.taken.get(log);
   if (meanwhile !== undefined) return meanwhile;
   unit.taken.set(log, journal);
+  if (named && owner && owner !== attempt) {
+    // Read the displaced copy while its slot still stands. A failed
+    // stop cannot undo ownership or delay recovery on a lost host.
+    await stopDisplacedCopy(copyKey(Number(named.version), named.copy), owner).catch(
+      () => undefined,
+    );
+  }
   const unregister = registerJournal(journal);
   journal.onEnd = unregister;
   kernelSay(
@@ -102,7 +117,7 @@ export function dropTakenLog(unit: ServedUnit, log: string): void {
   journal.end();
   journal.onEnd?.();
   for (const [request, body] of [...unit.bodies]) {
-    if (body.log !== log) continue;
+    if (body.journal !== journal) continue;
     unit.letGo(request);
   }
 }
@@ -226,7 +241,13 @@ export async function sweepDeadLogs(
     // is retired by nobody until the work is done.
     if (head.owner !== '' && (await liveCopyByAttempt(unit.service, head.owner)) !== undefined)
       continue;
-    const state = stateOf((await logs.read(log, 0)).rows.map(entryOf));
+    const entries: Entry[] = [];
+    await logs.scan(log, 0, (row) => {
+      // Only requests, their responses and the checkpoint determine
+      // unfinished work. Observations can contain large provider results.
+      if (row.type !== 'observed') entries.push(entryOf(row));
+    });
+    const state = stateOf(entries);
     if (unfinishedWork(state)) continue;
     if (await logs.retire(log, { launch: head.launch, last: head.last })) retired.push(log);
   }

@@ -11,7 +11,7 @@ import { Button, cx, ErrorLine, Menu, MenuItem, MenuLine, Sheet } from '../../..
 import { VibeMark } from '../../../components/vibe-mark.js';
 import * as gateway from '../../../gateway/sdk.gen.js';
 import { linkedFunctionOf, spoken } from '../../../model/agent.js';
-import { cliLine } from '../../../model/contract.js';
+import { argsFitOneWord, cliLine, notWhole } from '../../../model/contract.js';
 import { Conversation, callMark, conversationMarkdown } from '../../../model/conversation.js';
 import { insideOfLinked, ranInside, usePlaneAgents } from '../../../model/plane-agents.js';
 import { exactMoment, timeOfDay } from '../../../model/time.js';
@@ -84,7 +84,7 @@ export function CallMenu({
 
   /** What the call was asked, read from the plane's own records of it
    * as the list of calls reads them, whichever page says it. */
-  const asked = (): Promise<unknown> => readCallInput(call.callId);
+  const asked = () => readCallInput(call.callId);
 
   const act = (work: () => Promise<void>): void => {
     setTrouble(undefined);
@@ -183,9 +183,26 @@ export function CallMenu({
           hint="The same call as the cli's line"
           onSelect={() => {
             act(async () => {
-              await copyText(
-                cliLine(line.agentId, line.function, await asked(), line.inside, NAMESPACE),
-              );
+              const recorded = await asked();
+              const args = recorded.value;
+              // What the trace no longer holds is not written as a call.
+              const missing = notWhole(args, recorded);
+              if (missing !== undefined) {
+                throw new Error(
+                  `${missing.slice(0, missing.indexOf(':'))}: the trace no longer holds it, so the line is not written.`,
+                );
+              }
+              // Arguments a shell could not take in one word ride in a
+              // file of their own, saved beside the line.
+              if (!argsFitOneWord(args)) {
+                const file = `${fileStem(call)}.arguments.json`;
+                saveFile(file, `${JSON.stringify(args, null, 2)}\n`, 'application/json');
+                await copyText(
+                  cliLine(line.agentId, line.function, args, line.inside, NAMESPACE, file),
+                );
+                return;
+              }
+              await copyText(cliLine(line.agentId, line.function, args, line.inside, NAMESPACE));
             });
           }}
         >

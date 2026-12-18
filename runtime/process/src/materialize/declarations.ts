@@ -353,6 +353,7 @@ function wireShapeOf(
   const name = node.typeName.getText();
   const args = node.typeArguments ?? [];
   if (bound.has(name)) return bound.get(name);
+  if (name === 'AbortSignal') return 'signal';
   if (name === 'Date') return 'date';
   if (name === 'Uint8Array' || name === 'Buffer') return 'bytes';
   if (UNWRAPPED.has(name)) return wireShapeOf(args[0], declared, seen, bound);
@@ -397,6 +398,39 @@ function isPromiseType(node: ts.TypeNode | undefined): boolean {
   return false;
 }
 
+/** Resolve only a local, standalone call signature. Keep the parameter
+ * nodes so secret and wire-shape detection see the same types as an
+ * inline annotation. */
+function callableOf(
+  type: ts.TypeNode | undefined,
+  declared: DeclaredTypes,
+): ts.FunctionTypeNode | ts.CallSignatureDeclaration | undefined {
+  const seen = new Set<string>();
+  while (type) {
+    if (ts.isParenthesizedTypeNode(type)) {
+      type = type.type;
+      continue;
+    }
+    if (ts.isFunctionTypeNode(type)) return type;
+    if (ts.isTypeLiteralNode(type)) return soleCall(type.members);
+    if (!ts.isTypeReferenceNode(type) || !ts.isIdentifier(type.typeName) || type.typeArguments)
+      break;
+    const name = type.typeName.text;
+    const local = declared.get(name);
+    if (!local || local.typeParameters || seen.has(name)) break;
+    if (ts.isInterfaceDeclaration(local))
+      return local.heritageClauses ? undefined : soleCall(local.members);
+    seen.add(name);
+    type = local.type;
+  }
+  return undefined;
+}
+
+function soleCall(members: readonly ts.TypeElement[]): ts.CallSignatureDeclaration | undefined {
+  const [first] = members;
+  return members.length === 1 && first && ts.isCallSignatureDeclaration(first) ? first : undefined;
+}
+
 /** Reads a contract's declared functions and constants, in order. */
 export function declaredSurfaceOf(contract: string): DeclaredSurface {
   const source = ts.createSourceFile(
@@ -438,8 +472,8 @@ export function declaredSurfaceOf(contract: string): DeclaredSurface {
     if (ts.isVariableStatement(statement)) {
       for (const declaration of statement.declarationList.declarations) {
         if (!ts.isIdentifier(declaration.name)) continue;
-        const type = declaration.type;
-        if (type !== undefined && ts.isFunctionTypeNode(type)) {
+        const type = callableOf(declaration.type, declared);
+        if (type !== undefined) {
           declare({
             name: declaration.name.text,
             async: isPromiseType(type.type),

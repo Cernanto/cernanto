@@ -14,7 +14,7 @@ edit is compiled.
 | `fact-check` | task      | check a claim against the web                   | search and a judgment, with an honest "uncertain"          |
 | `facts`      | task      | check every claim a text makes                  | using an agent without naming it                           |
 | `approval`   | service   | ask a person and wait for the answer            | a call that parks until a person decides                   |
-| `ping`       | job       | run a command-line tool                         | a job: live answers, run again from the start              |
+| `ping`       | job       | run a command-line tool                         | a job makes one live attempt                               |
 | `hook`       | task      | take an alert from a system that posts webhooks | a webhook, and an agent that knows its own name            |
 | `notice`     | task      | announce an incident on the team's board        | a mock: the one dependency a verify must never exercise    |
 | `clock`      | worker    | a program on its own schedule                   | a worker, whose code keeps its own time                    |
@@ -81,26 +81,17 @@ times in a row, the other five times at once and checks that the five
 numbers are distinct and continue the count. `cernanto tests
 examples/basics/counter` shows them.
 
-Try a crash. The source says nothing about one: carrying on is what a
-service does. The counter's process runs from a folder whose name ends
-in `basics-counter-s<port>`; kill it, and the plane brings it back.
-It carries on, because a service restores its memory by replaying the
-calls it took, and a call made while it is coming back waits and is
-taken the moment it serves:
+Try the same recovery exercise in the [Counter notebook](../notebooks/counter.md)
+or in a terminal. `cernanto crash` ends the process without warning and
+waits for a new process to serve the same version. The service recovers
+its count by replaying its journal.
 
 ```
 $ cernanto call examples/basics/counter next
 3
-$ kill -9 $(lsof -c node 2>/dev/null | awk '$4 == "cwd" && /basics-counter-s/ {print $2}')
+$ cernanto crash examples/basics/counter
 $ cernanto call examples/basics/counter next
 4
-```
-
-On Windows the folder's name ends in a port, the process carries that
-port on its command line, and PowerShell finds and ends it by it:
-
-```powershell
-PS> Stop-Process -Force -Id (Get-ChildItem "$HOME\.cernanto\dev\versions" -Directory -Filter '*basics-counter-s*' | ForEach-Object { Get-CimInstance Win32_Process -Filter "Name='node.exe' AND CommandLine LIKE '%bin.js% $($_.Name -replace '.*-s') %'" }).ProcessId
 ```
 
 A new version starts over at 1: a redeploy of a changed source is a new
@@ -226,13 +217,15 @@ $ cernanto call examples/basics/triage triage message="Do you sell gift cards?" 
 {"category":"other","orderId":null}
 ```
 
-The wait is there for an experiment, not for support. Ask with one
-minute, and while it waits kill the triage process the way you killed
-the counter's:
+Try an interruption in the [Triage notebook](../notebooks/triage.md)
+or in two terminals. Start the first call and let both judgments finish.
+About 25 seconds into the call, while it waits, run the crash command
+in the second terminal. The first terminal stays open for the answer.
 
 ```
-$ cernanto call examples/basics/triage triage message="I was charged twice for order A-1042" minutes:=1 &
-$ sleep 25; kill -9 $(lsof -c node 2>/dev/null | awk '$4 == "cwd" && /basics-triage-s/ {print $2}')
+$ cernanto call examples/basics/triage triage message="I was charged twice for order A-1042" minutes:=1
+$ cernanto crash examples/basics/triage
+$                                                       # the first terminal answers
 {"category":"billing","orderId":"A-1042"}
 ```
 
@@ -436,27 +429,32 @@ one decided in time.
 A purchase request, an access request, a deploy: the request parks
 until a person decides. A service, because the parked request lives in
 its memory and a second call, the person's, must reach the same memory.
-Two terminals:
+Try the [Approval notebook](../notebooks/approval.md) or use two
+terminals. Once the first request is waiting, crash the process in the
+second terminal. When the new process is ready, approve the original
+request there.
 
 ```
 $ cernanto call examples/basics/approval requestApproval name="deploy-42" timeLimitMinutes:=5
+$ cernanto crash examples/basics/approval
 $ cernanto call examples/basics/approval approve name="deploy-42"
 $                                                       # the first terminal answers:
 "approved"
 ```
 
-`reject` is the other half, and a request nobody decides answers when
-its limit passes. A parked call costs nothing while it waits; try a
-limit of a tenth of a minute and decide nothing:
+`reject` settles a request the same way. What if you decide before the
+request exists? Choose a name nobody is waiting under and approve it
+first. Then give the new request a tenth of a minute.
 
 ```
+$ cernanto call examples/basics/approval approve name="a pony"
 $ cernanto call examples/basics/approval requestApproval name="a pony" timeLimitMinutes:=0.1
 "expired"
 ```
 
-A decision given before its request is kept for the next request of
-that name: `approve name="a pony"` now, and a request for the pony
-afterwards answers "approved" at once.
+The service ignored the early decision, so the request expired six
+seconds later. When several requests share a name, each decision
+settles the earliest one still waiting.
 
 **Change one sentence.** Say how long an undecided request waited:
 
@@ -485,9 +483,9 @@ time in milliseconds and how many of the five replies were lost.
 Ping with the system's ping command.
 ```
 
-A job runs a live tool whose answers change from run to run, so nothing
-in it can be replayed; an interruption runs it again from the start. A
-tool that is deterministic, files in and files out, would be a task.
+A job runs a live tool once. If the process stops before recording the
+answer, the caller learns that the outcome is unknown. For a command
+like ping, the caller can safely ask again.
 
 ```
 $ cernanto call examples/basics/ping ping hostName=one.one.one.one

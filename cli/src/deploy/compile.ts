@@ -42,7 +42,6 @@ import { watchedCompile } from './screen.js';
 
 export interface CompileFlags {
   recompile?: boolean;
-  dryRun?: boolean;
   /** False under `--no-ask`: nobody is here to log an account in. */
   ask?: boolean;
   contract?: string;
@@ -111,7 +110,6 @@ export async function compileAction(targets: string[], options: CompileFlags): P
     if (
       currency.current &&
       options.recompile !== true &&
-      options.dryRun !== true &&
       contracts === undefined &&
       options.newContract !== true
     ) {
@@ -126,9 +124,10 @@ export async function compileAction(targets: string[], options: CompileFlags): P
     if (json) process.stdout.write(`${JSON.stringify({ status: 'ok', agents: [] }, null, 2)}\n`);
     return;
   }
-  await ensureAssistant(currentPlane());
+  const bound = await ensureAssistant(currentPlane());
   const written: { agentId: string; path: string; digest: string }[] = [];
   const watched = await watchedCompile(ServerClient.ofDeploy(), toCompile, {
+    ...(bound === undefined ? {} : { assistant: `cernanto/assistant/${bound}` }),
     verify: false,
     deploy: false,
     // Under `--no-ask` an account a compile asks for ends it at once.
@@ -141,7 +140,6 @@ export async function compileAction(targets: string[], options: CompileFlags): P
     ...(options.quiet === undefined ? {} : { quiet: options.quiet }),
     ...(options.utc === undefined ? {} : { utc: options.utc }),
     ...(options.recompile === undefined ? {} : { recompile: options.recompile }),
-    ...(options.dryRun === undefined ? {} : { dryRun: options.dryRun }),
     ...(contracts === undefined ? {} : { contracts }),
     write,
     json,
@@ -212,10 +210,6 @@ export function registerCompile(program: Command): void {
     .option(
       '--recompile',
       'compile again from the source: the package beside it, the previous compile and the resume seed ignored',
-    )
-    .option(
-      '--dry-run',
-      'read the change since the previous compile and stop: the plan of each agent is printed, nothing is written',
     )
     .option(
       '--contract <file>',

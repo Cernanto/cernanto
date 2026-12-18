@@ -15,12 +15,15 @@ import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 import {
+  AGENT_PATH_PATTERN,
   CernantoError,
   PACKAGE_EXTENSION,
   PLATFORM_NAMESPACE,
   PLATFORM_RELEASE_FILE,
   agentIdOfSourcePath as agentIdOfSourcePathOfKit,
+  excludedFromUpload,
   isSourcePath as isSourcePathOfKit,
+  parseSourceLabels,
   parseSourceFileName,
   readCernPackage,
   readPlatformRelease,
@@ -56,6 +59,7 @@ export const WORKSPACE_MARKER = 'cernanto.json';
 interface WorkspaceMarker {
   version?: number;
   folders?: string[];
+  defaultImplementors?: unknown;
 }
 
 function readMarker(path: string): WorkspaceMarker {
@@ -86,9 +90,57 @@ function readMarker(path: string): WorkspaceMarker {
     });
   }
   return {
+    defaultImplementors: marker['defaultImplementors'],
     ...(typeof marker['version'] === 'number' ? { version: marker['version'] } : {}),
     ...(folders === undefined ? {} : { folders: folders as string[] }),
   };
+}
+
+/** Initial bindings for an entire workspace. Check the declared pair before
+ * landing anything. The plane checks the actual deployed contracts again. */
+export function workspaceDefaults(
+  agentsRoot: string,
+  ids: readonly string[],
+): Record<string, string> {
+  const path = join(agentsRoot, WORKSPACE_MARKER);
+  if (!existsSync(path)) return {};
+  const map = readMarker(path).defaultImplementors;
+  if (map === undefined) return {};
+  if (typeof map !== 'object' || map === null || Array.isArray(map)) {
+    throw new CernantoError({
+      kind: 'terminal',
+      message: `${path}: defaultImplementors must be an object`,
+    });
+  }
+  const local = new Set(ids);
+  const labels = (id: unknown, role: string) => {
+    if (
+      typeof id !== 'string' ||
+      !AGENT_PATH_PATTERN.test(id) ||
+      isPlatformAgent(id) ||
+      id === 'cernanto' ||
+      !local.has(id) ||
+      id.split('/').some((part) => ['constructor', 'prototype', '__proto__'].includes(part))
+    ) {
+      throw new CernantoError({
+        kind: 'terminal',
+        message: `${path}: defaultImplementors needs a local ${role} from this workspace`,
+      });
+    }
+    return parseSourceLabels(readFileSync(join(agentsRoot, sourceFileNameOf(id)), 'utf8'));
+  };
+  for (const [id, provider] of Object.entries(map)) {
+    if (
+      labels(id, 'interface').type !== 'interface' ||
+      !labels(provider, `implementor for ${id}`).head.implements.includes(id)
+    ) {
+      throw new CernantoError({
+        kind: 'terminal',
+        message: `${path}: invalid default implementor for ${id}`,
+      });
+    }
+  }
+  return map as Record<string, string>;
 }
 
 /** Whether a path is a folder's own or lies under it. */
@@ -105,16 +157,21 @@ function liesUnder(folder: string, path: string): boolean {
  * refuses the marker in words. */
 function folderUnderRoot(agentsRoot: string, marker: string, folder: string): string {
   const path = resolve(agentsRoot, folder);
-  const inside =
-    !isAbsolute(folder) &&
-    liesUnder(agentsRoot, path) &&
-    (!existsSync(path) || liesUnder(realpathSync(agentsRoot), realpathSync(path)));
-  if (!inside) {
+  const check = (root: string, candidate: string): void => {
+    if (isAbsolute(folder) || !liesUnder(root, candidate)) {
+      throw new CernantoError({
+        kind: 'terminal',
+        message: `${marker}: "folders" lists "${folder}", which lies outside the workspace; a workspace's folders are paths under its root`,
+      });
+    }
+    if (!excludedFromUpload(relative(root, candidate).split(sep).join('/'))) return;
     throw new CernantoError({
       kind: 'terminal',
-      message: `${marker}: "folders" lists "${folder}", which lies outside the workspace; a workspace's folders are paths under its root`,
+      message: `${marker}: "folders" lists "${folder}", which includes a hidden folder or node_modules`,
     });
-  }
+  };
+  check(agentsRoot, path);
+  if (existsSync(path)) check(realpathSync(agentsRoot), realpathSync(path));
   return path;
 }
 
@@ -224,10 +281,8 @@ export function isSourcePath(path: string): boolean {
   return isSourcePathOfKit(path);
 }
 
-/** The agent id a source path names, the path relative to the workspace
- * root with forward slashes: the path minus its suffix, and a
- * directory agent's `agent.cern.md` names its directory. Undefined
- * when the path is not a source file, or when nothing is left. */
+/** The id is the workspace-relative path minus the source suffix,
+ * including an `agent` leaf. */
 export function agentIdOfSourcePath(relativePath: string): string | undefined {
   return agentIdOfSourcePathOfKit(relativePath);
 }
@@ -290,9 +345,7 @@ export function expandFolders(targets: string[], cwd: string = process.cwd()): s
   });
 }
 
-/** The workspace id a source path names: the path minus its source
- * suffix, a directory agent's `agent.cern.md` naming its directory
- * (the same rule the compiler's workspace loader applies). */
+/** The workspace id a source path names, or the argument as given. */
 function stripSourceExtension(path: string): string {
   return agentIdOfSourcePath(path) ?? path;
 }
@@ -301,8 +354,7 @@ function stripSourceExtension(path: string): string {
  * file (`domains/godaddy-check.cern.md`), and an agent's id is its
  * source path from the workspace root minus the source suffix, so a file
  * argument names one agent: one that exists under the root resolves
- * through the filesystem (right from any cwd, and for a directory
- * agent's agent.cern.md); one that merely ends with a source suffix
+ * through the filesystem from any cwd. A path ending in a source suffix
  * strips it; anything else is already an id. An unresolvable
  * path keeps the author's own words for the plane's error to name. */
 export function resolveAgentSelector(argument: string, cwd: string = process.cwd()): string {
@@ -341,8 +393,7 @@ function sha256Hex(bytes: Buffer): string {
 
 /** The workspace's own packages: every `.cern/<base>.cern` whose source
  * `<base>.<suffix>` sits beside the `.cern/` folder, keyed by the
- * agent id the placement names (a directory agent's `agent.cern` names
- * its directory). A package in the root's `.cern/` folder with no source
+ * agent id the source names. A package in the root's `.cern/` folder with no source
  * beside it is a foreign one, taken from the registry or a file, keyed
  * by the name its manifest carries and landed as a third party's; the
  * root's `.cern/` is read for them whichever folders the marker lists.
@@ -392,13 +443,12 @@ export function treePackages(agentsRoot: string): {
   };
   const walk = (dir: string): void => {
     for (const entry of entriesOf(agentsRoot, dir)) {
-      if (entry.name === 'node_modules') continue;
       const path = join(dir, entry.name);
       if (entry.name === '.cern' && entry.isDirectory()) {
         read(dir, true);
         continue;
       }
-      if (entry.name.startsWith('.')) continue;
+      if (excludedFromUpload(entry.name)) continue;
       if (entry.isDirectory() && !isNestedWorkspace(path, agentsRoot)) walk(path);
     }
   };
@@ -423,8 +473,7 @@ function foreignPackageName(bytes: Buffer): string | undefined {
 }
 
 /** Where an agent's package lives in the tree: `.cern/<base>.cern` in
- * its source's own directory (`.cern/agent.cern` inside a directory
- * agent); undefined when no source of the id is under the root. */
+ * its source's own directory, undefined when the source is absent. */
 export function treePackagePath(agentsRoot: string, agentId: string): string | undefined {
   const source = workspaceSourceOf(agentsRoot, agentId);
   if (source === undefined) return undefined;
@@ -444,6 +493,7 @@ export function foreignPackagePath(agentsRoot: string, agentId: string): string 
 /** Where an agent's source lives under the root: `<id>.cern.md`;
  * undefined when the workspace holds none. */
 export function workspaceSourceOf(agentsRoot: string, agentId: string): string | undefined {
+  if (excludedFromUpload(agentId)) return undefined;
   return sourceFileIn(join(agentsRoot, dirname(agentId)), basename(agentId));
 }
 
@@ -453,7 +503,7 @@ export function workspaceAgentIds(agentsRoot: string): string[] {
   const ids: string[] = [];
   const walk = (dir: string): void => {
     for (const entry of entriesOf(agentsRoot, dir)) {
-      if (entry.name.startsWith('.') || entry.name === 'node_modules') continue;
+      if (excludedFromUpload(entry.name)) continue;
       const path = join(dir, entry.name);
       if (entry.isDirectory()) {
         if (!isNestedWorkspace(path, agentsRoot)) walk(path);
@@ -513,6 +563,67 @@ function noticeCurrent(sourceText: string, manifest: PackageManifest): boolean {
     if (held.some((holder, index) => holder !== notice.copyright[index])) return false;
   }
   return true;
+}
+
+const INTERFACE_TESTS_CHANGED = 'needs fresh verification with the current interface tests';
+
+/** Mirror the compiler's combinedTestsSource and testsSectionOf. A
+ * change to an interface's Tests need not change its contract. */
+function inheritedTestsMoved(
+  root: string,
+  source: string,
+  manifest: PackageManifest,
+  tree: ReturnType<typeof treePackages>,
+): boolean {
+  const { head, tests: own } = parseSourceLabels(source);
+  const interfaces = head.implements.filter((id) => AGENT_PATH_PATTERN.test(id));
+  if (!interfaces.length || manifest.type === 'worker' || manifest.type === 'interface')
+    return false;
+  const local = interfaces.map((id) => ({
+    id,
+    file: workspaceSourceOf(root, id),
+    entry: tree.packages[id],
+  }));
+  // A downloaded subset may omit the entire family. Only compare
+  // inherited tests when the workspace holds an interface to check.
+  if (local.every(({ file, entry }) => !file && !entry)) return false;
+  const sections: string[] = [];
+  const grants: string[] = [];
+  for (const { id, file, entry } of local) {
+    let text: string;
+    if (file) text = readFileSync(file, 'utf8');
+    else {
+      // An installed interface carries its source in the package. Leave
+      // a family we cannot read here to the compiler on the plane.
+      if (!entry) return true;
+      try {
+        const pkg = readCernPackage(readFileSync(entry.path));
+        if (pkg.manifest.name !== id || pkg.manifest.type !== 'interface') return true;
+        text = pkg.source;
+      } catch {
+        return true;
+      }
+    }
+    const { tests } = parseSourceLabels(text);
+    if (!tests) continue;
+    grants.push(...tests.uses.filter((grant) => !grant.startsWith('file:')));
+    sections.push(
+      `The interface ${id} this agent implements states, for every implementor:\n\n${tests.prose}`,
+    );
+  }
+  const saved = manifest.tests?.testsSectionHash;
+  if (!sections.length && !own) return saved !== undefined;
+  grants.push(...(own?.uses ?? []));
+  if (own?.prose) sections.push(own.prose);
+  const mocks = own?.mocks.length ? 'mocks:' + [...own.mocks].sort().join(',') + '\n' : '';
+  const prose = sections.join('\n\n').replace(/\s+/g, ' ').trim();
+  // The compiler keeps version pins in the lock, outside the section hash.
+  const words = grants.map((grant) => {
+    if (grant.includes(':') && !grant.startsWith('npm:')) return grant;
+    const pin = grant.lastIndexOf('@');
+    return pin > (grant.startsWith('npm:') ? 4 : 0) ? grant.slice(0, pin) : grant;
+  });
+  return saved !== sha256Hex(Buffer.from(words.sort().join(',') + '\n' + mocks + prose));
 }
 
 /** What the tree says about an agent's package: current for its source,
@@ -592,6 +703,9 @@ export function packageCurrency(
   if (options.asItIs !== true) {
     const moved = grantedFilesMoved(agentsRoot, source, sourceText, manifest);
     if (moved !== undefined) return { current: false, reason: moved };
+    if (inheritedTestsMoved(agentsRoot, sourceText, manifest, tree)) {
+      return { current: false, reason: INTERFACE_TESTS_CHANGED };
+    }
   }
   const pinned: { id: string; hash: string }[] = [];
   for (const [id, use] of Object.entries(manifest.uses)) {
@@ -856,10 +970,6 @@ export async function landPackages(
     Object.keys(manifest.uses).filter(
       (id) => tree.packages[id] !== undefined && workspaceSourceOf(agentsRoot, id) !== undefined,
     );
-  const usesOfPackage = (path: string | undefined): string[] => {
-    const record = recordOfPackage(path);
-    return record === undefined ? [] : workspaceUses(record);
-  };
   const toCompile: { agentId: string; reason: string }[] = [];
   const named = new Set<string>();
   const handToCompile = (agentId: string, reason: string): void => {
@@ -881,7 +991,17 @@ export async function landPackages(
     // A stale agent's own dependencies are walked as well: a stale
     // package still names what it uses, and a stale module under a
     // stale front is the compile's target in its own right.
-    const below = usesOfPackage(tree.packages[agentId]?.path).flatMap((id) => stale(id, trail));
+    const record = recordOfPackage(tree.packages[agentId]?.path);
+    const below = record ? workspaceUses(record).flatMap((id) => stale(id, trail)) : [];
+    // A stale interface bypasses visit(). Its Tests can still invalidate
+    // a local implementor even when there is no contract cascade.
+    if (!state.current && record?.type === 'interface') {
+      for (const id of implementorsOf(agentId)) {
+        const member = judge(id);
+        if (!member.current && member.reason === INTERFACE_TESTS_CHANGED)
+          below.push(...stale(id, trail));
+      }
+    }
     return state.current ? below : [{ agentId, reason: state.reason }, ...below];
   };
   const order: string[] = [];
@@ -901,7 +1021,20 @@ export async function landPackages(
         const claims = state.current
           ? (state.manifest.implements ?? [])
           : claimsOfPackage(tree.packages[id]?.path);
-        return claims.some((claim) => claim.id === interfaceId);
+        if (!claims.some((claim) => claim.id === interfaceId)) return false;
+        if (state.current || targets.includes(id) || !targets.includes(interfaceId)) return true;
+        // Naming an interface must not ship a draft of an implementor
+        // or pull in an edit to another interface it implements.
+        return (
+          state.reason === INTERFACE_TESTS_CHANGED &&
+          claims.every(
+            ({ id: other }) =>
+              targets.includes(other) ||
+              !AGENT_PATH_PATTERN.test(other) ||
+              !workspaceSourceOf(agentsRoot, other) ||
+              judge(other).current,
+          )
+        );
       })
       .sort();
   const visiting = new Set<string>();

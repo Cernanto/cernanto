@@ -14,12 +14,12 @@ together on the first call under the provider `slack.com`; a named
 account is a second app connected under that name. The app the ask
 asks for: a bot allowed to read and post in channels, groups and
 direct messages, to be mentioned, to read the members' names and to
-add reactions; events enabled, with this agent's own url, which the
+add reactions, with files:read and files:write for attachments.
+Events enabled, with this agent's own url, which the
 ask spells out, as the request url and Socket Mode left off, since
 events sent over a socket never reach that url, subscribed to the bot
 events for messages in channels, groups and direct messages and for
-mentions;
-people allowed to message the app; and the bot invited to every
+mentions. Allow people to message the app. Invite the bot to every
 channel it should read or post in. Answer Slack's url verification the moment it
 arrives, even while the account is still being logged in, so the
 operator can save the request url at any point of the setup.
@@ -36,9 +36,21 @@ that is how a wait knows the agent a message is for: the one on the
 first message of the thread it is under, or, in a direct message, the
 one on the latest earlier post of the account there that carries one. Believe a delivery only after
 checking it against the signing secret, and never act twice on a
-delivery Slack sends again. Beyond the interface:
-answer the channels the bot can see, each with its id and name, and
-add a reaction to a message.
+delivery Slack sends again.
+
+Share the original files together with the text in one post, preserving
+the thread and posting agent for replies, and report the message id
+without repeating an uncertain upload.
+
+Read files in history, thread replies and new message events, including
+messages containing only files. Fetch any missing metadata and read
+private downloads only from trusted Slack locations using the connected
+account. Never forward credentials on redirects. Keep metadata and a
+reason when bytes cannot be read. Skip known oversized downloads.
+Keep file contents, tokens and private download URLs out of diagnostics.
+
+Also list the channels visible to the bot by id and name and add
+reactions to messages.
 
 ## Tests
 

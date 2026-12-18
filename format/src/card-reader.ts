@@ -552,10 +552,31 @@ function closingAt(blanked: string, open: number): number {
  * Promise<Out>`, the declaration of an exported arrow function), read
  * as the function declaration of the same name (`name(args: In):
  * Promise<Out>`); undefined for a constant of any other type. */
-function constantFunction(declarator: string): { name: string; text: string } | undefined {
+function constantFunction(
+  declarator: string,
+  types: ReadonlyMap<string, string>,
+): { name: string; text: string } | undefined {
   const named = /^([\w$]+)\s*:\s*/.exec(declarator);
   if (named === null) return undefined;
-  const type = declarator.slice(named[0].length);
+  let type = declarator.slice(named[0].length);
+  const seen = new Set<string>();
+  for (;;) {
+    if (type.startsWith('(') && closingAt(scannable(type), 0) === type.length - 1) {
+      type = type.slice(1, -1).trim();
+      continue;
+    }
+    const local = types.get(type);
+    if (local === undefined) break;
+    if (seen.has(type)) return undefined;
+    seen.add(type);
+    type = local;
+  }
+  const object = type.startsWith('{') && type.endsWith('}');
+  if (object) {
+    const members = splitOutside(type.slice(1, -1), ';');
+    if (members.length !== 1) return undefined;
+    type = members[0] ?? '';
+  }
   const blanked = scannable(type);
   // The function's own type parameters come before its parameters.
   const generics = blanked.startsWith('<') ? closingAt(blanked, 0) + 1 : 0;
@@ -563,7 +584,7 @@ function constantFunction(declarator: string): { name: string; text: string } | 
   if (blanked[open] !== '(') return undefined;
   const close = closingAt(blanked, open);
   if (close === -1) return undefined;
-  const arrow = /^\s*=>\s*/.exec(type.slice(close + 1));
+  const arrow = (object ? /^\s*:\s*/ : /^\s*=>\s*/).exec(type.slice(close + 1));
   if (arrow === null) return undefined;
   const result = type.slice(close + 1 + arrow[0].length);
   return { name: named[1] ?? '', text: `${named[1] ?? ''}${type.slice(0, close + 1)}: ${result}` };
@@ -578,6 +599,10 @@ export function parseContract(dts: string, served?: readonly string[]): ParsedCo
   const lines = dts.split('\n');
   const scan = blankedLines(lines);
   const declared = new Map<string, Declared>();
+  // Local annotations may come after the export that uses them. Keep
+  // private types available for resolution without listing them on the card.
+  const types = new Map<string, string>();
+  const exports: { name: string | undefined; text: string; doc: string[] }[] = [];
   const functionDocs = new Map<string, string[]>();
   // Exports are the API: every exported function the contract
   // declares, with whether it answers a promise (of two declarations
@@ -593,8 +618,8 @@ export function parseContract(dts: string, served?: readonly string[]): ParsedCo
       i = collected.next;
       continue;
     }
-    const interfaceMatch = /^export (?:declare )?interface ([\w$]+)/.exec(trimmed);
-    const aliasMatch = /^export (?:declare )?type ([\w$]+)\s*=/.exec(trimmed);
+    const interfaceMatch = /^(?:export )?(?:declare )?interface ([\w$]+)/.exec(trimmed);
+    const aliasMatch = /^(?:export )?(?:declare )?type ([\w$]+)\s*=/.exec(trimmed);
     const functionMatch = /^export declare function ([\w$]+)/.exec(trimmed);
     const constantMatch = /^export declare (?:const|let|var) [\w$]+\s*:/.exec(trimmed);
     if (interfaceMatch !== null) {
@@ -625,13 +650,16 @@ export function parseContract(dts: string, served?: readonly string[]): ParsedCo
       const heritage = /\bextends\s+([\s\S]+)$/.exec(
         (opens === -1 ? header : header.slice(0, opens)).trim(),
       );
-      declared.set(name, {
-        kind: 'interface',
-        name,
-        doc: pendingDoc,
-        parents: heritage === null ? [] : splitTop(heritage[1] ?? '', ','),
-        fields: parseMembers(body),
-      });
+      if (opens !== -1 && !header.slice(0, opens).includes('<') && !heritage)
+        types.set(name, header.slice(opens));
+      if (trimmed.startsWith('export '))
+        declared.set(name, {
+          kind: 'interface',
+          name,
+          doc: pendingDoc,
+          parents: heritage === null ? [] : splitTop(heritage[1] ?? '', ','),
+          fields: parseMembers(body),
+        });
       pendingDoc = [];
       continue;
     }
@@ -647,38 +675,37 @@ export function parseContract(dts: string, served?: readonly string[]): ParsedCo
       }
       if (aliasMatch !== null) {
         const name = aliasMatch[1] ?? '';
-        const text = collapse(consumed).replace(/^export (?:declare )?type [\w$]+\s*=\s*/, '');
-        declared.set(name, { kind: 'alias', name, doc: pendingDoc, text });
+        const text = collapse(consumed).replace(/^(?:export )?(?:declare )?type [\w$]+\s*=\s*/, '');
+        types.set(name, text);
+        if (trimmed.startsWith('export '))
+          declared.set(name, { kind: 'alias', name, doc: pendingDoc, text });
+      } else if (functionMatch) {
+        exports.push({
+          name: functionMatch[1],
+          text: collapse(consumed).replace(/^export declare function /, ''),
+          doc: pendingDoc,
+        });
       } else {
-        // A function is declared as one, or as a constant whose type
-        // is a function; a constant of any other type is no function.
-        const functions =
-          functionMatch !== null
-            ? [
-                {
-                  name: functionMatch[1] ?? '',
-                  text: collapse(consumed)
-                    .replace(/^export declare function /, '')
-                    .replace(/;\s*$/, ''),
-                },
-              ]
-            : splitOutside(
-                collapse(consumed).replace(/^export declare (?:const|let|var) /, ''),
-                ',',
-              ).flatMap((declarator) => constantFunction(declarator) ?? []);
-        for (const { name, text } of functions) {
-          functionDocs.set(name, pendingDoc);
-          const promise = answersPromise(text);
-          if (promise || !declaredFunctions.has(name)) {
-            declaredFunctions.set(name, { text, promise });
-          }
-        }
+        const list = collapse(consumed).replace(/^export declare (?:const|let|var) /, '');
+        for (const text of splitOutside(list, ','))
+          exports.push({ name: undefined, text, doc: pendingDoc });
       }
       pendingDoc = [];
       continue;
     }
     if (trimmed !== '') pendingDoc = [];
     i++;
+  }
+  for (const item of exports) {
+    const fn =
+      item.name === undefined
+        ? constantFunction(item.text, types)
+        : { name: item.name, text: item.text };
+    if (!fn) continue;
+    const { name, text } = fn;
+    functionDocs.set(name, item.doc);
+    const promise = answersPromise(text);
+    if (promise || !declaredFunctions.has(name)) declaredFunctions.set(name, { text, promise });
   }
   // What the plane serves is a function, and nothing else is. Where the
   // plane names none, a function answers a promise: a synchronous
@@ -852,6 +879,10 @@ export function plainTypeOf(
     }
     return { kind: 'fields', fields };
   }
+  // The two names the runtime turns back into bytes on the side that
+  // receives them, with a type argument or without.
+  if (/^(?:Uint8Array|Buffer)\s*(?:<[\s\S]*>)?$/.test(trimmed))
+    return { kind: 'word', word: 'bytes' };
   const literal = /^'([^']*)'$/.exec(trimmed) ?? /^"([^"]*)"$/.exec(trimmed);
   if (literal !== null) return { kind: 'oneOf', options: [literal[1] ?? ''] };
   const words: Record<string, string> = {

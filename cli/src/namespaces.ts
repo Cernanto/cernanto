@@ -70,6 +70,10 @@ function deletePlane(plane: Plane): NamespaceDeletePlane {
         configSet: (key, value) => client.configSet(key, value),
         auth: () => client.auth(),
         authLogout: (agent, name) => client.authLogout(agent, name),
+        notebooks: () => client.notebooks(),
+        workspaceFiles: () => client.workspaceFiles(),
+        workspaceFileRemove: (path, expected) => client.workspaceFileRemove(path, expected),
+        notebookRemove: (name, expected) => client.notebookRemove(name, expected),
       };
     },
   };
@@ -114,7 +118,9 @@ export function registerNamespace(program: Command): void {
   namespace
     .command('delete')
     .argument('<name>', 'the namespace to delete')
-    .description('delete a namespace and everything in it: its agents, its settings and its logins')
+    .description(
+      'delete a namespace and everything in it: its agents, notebooks, workspace files, settings and its logins',
+    )
     .action(async (name: string) => {
       try {
         await deleteNamespace(deletePlane(currentPlane()), name, (line) => {

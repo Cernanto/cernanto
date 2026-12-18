@@ -142,21 +142,19 @@ new implementation.
 
 ## 5. Interrupt a waiting call
 
-Call with the one-minute window, and twenty seconds in kill the
-desk's process (its folder's name ends in `support-follow-up-s` and a
-port):
+Use the [Support follow-up notebook](../../notebooks/support-follow-up.md)
+or two terminals with the sandbox chat selected. Start the first call.
+About twenty seconds in, once the post for `T-7005` is visible in
+`#engineering`, crash the desk from the second terminal. Leave the
+ticket unanswered and watch the original call finish.
 
 ```
-$ cernanto call examples/workflows/support-follow-up followUp ticketId=T-7005 responseWindowMinutes:=1 &
-$ sleep 20; kill -9 $(lsof -c node 2>/dev/null | awk '$4 == "cwd" && /workflows-support-follow/ {print $2}')
+$ cernanto call examples/workflows/support-follow-up followUp ticketId=T-7005 responseWindowMinutes:=1
+$ cernanto crash examples/workflows/support-follow-up
+$                                                       # the first terminal answers
 {"category":"technical","team":"Engineering","channel":"#engineering","outcome":"reminder"}
-```
-
-On Windows the process carries that port on its command line, and
-PowerShell finds and ends it by it:
-
-```powershell
-PS> Stop-Process -Force -Id (Get-ChildItem "$HOME\.cernanto\dev\versions" -Directory -Filter '*support-follow-up-s*' | ForEach-Object { Get-CimInstance Win32_Process -Filter "Name='node.exe' AND CommandLine LIKE '%bin.js% $($_.Name -replace '.*-s') %'" }).ProcessId
+$ cernanto call examples/sandbox/chat read chat="#engineering"
+$ cernanto trace examples/workflows/support-follow-up
 ```
 
 It answered after 71 seconds, as an uninterrupted run does: the plane

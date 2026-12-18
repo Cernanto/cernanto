@@ -1,0 +1,362 @@
+[
+  {
+    "reference": "CM-1",
+    "invoices": ["AR-101", "AR-102", "AR-103"],
+    "buyer": "W-1",
+    "text": "Feature allowance. 4,000 cases. See the three invoices on our remittance.",
+    "claimedCents": 1200000,
+    "kind": "promotion"
+  },
+  {
+    "reference": "CM-2",
+    "invoices": ["AR-100"],
+    "buyer": "W-1",
+    "text": "Shortage of 12 units of blue desk pads on the final delivery.",
+    "claimedCents": 12000,
+    "kind": "shortage"
+  },
+  {
+    "reference": "CM-3",
+    "invoices": ["AR-105"],
+    "buyer": "W-1",
+    "text": "Feature allowance. 1,000 cases from week 13.",
+    "claimedCents": 200000,
+    "kind": "promotion"
+  },
+  {
+    "reference": "CM-4",
+    "invoices": ["AR-4"],
+    "buyer": "W-4",
+    "text": "Disputed quantity on shipment WH-B4",
+    "claimedCents": 10000,
+    "kind": "shortage"
+  },
+  {
+    "reference": "CM-5",
+    "invoices": ["AR-5"],
+    "buyer": "W-5",
+    "text": "Disputed quantity on shipment WH-B5",
+    "claimedCents": 10000,
+    "kind": "shortage"
+  },
+  {
+    "reference": "CM-6",
+    "invoices": ["AR-6"],
+    "buyer": "W-6",
+    "text": "Disputed quantity on shipment WH-B6",
+    "claimedCents": 10000,
+    "kind": "shortage"
+  },
+  {
+    "reference": "CM-7",
+    "invoices": ["AR-7"],
+    "buyer": "W-7",
+    "text": "Disputed quantity on shipment WH-B7",
+    "claimedCents": 10000,
+    "kind": "shortage"
+  },
+  {
+    "reference": "CM-8",
+    "invoices": ["AR-8"],
+    "buyer": "W-8",
+    "text": "Disputed quantity on shipment WH-B8",
+    "claimedCents": 10000,
+    "kind": "shortage"
+  },
+  {
+    "reference": "CM-9",
+    "invoices": ["AR-9"],
+    "buyer": "W-9",
+    "text": "Disputed quantity on shipment WH-B9",
+    "claimedCents": 10000,
+    "kind": "shortage"
+  },
+  {
+    "reference": "CM-10",
+    "invoices": ["AR-10"],
+    "buyer": "W-10",
+    "text": "Disputed quantity on shipment WH-B10",
+    "claimedCents": 10000,
+    "kind": "shortage"
+  },
+  {
+    "reference": "CM-11",
+    "invoices": ["AR-11"],
+    "buyer": "W-11",
+    "text": "Disputed quantity on shipment WH-B11",
+    "claimedCents": 10000,
+    "kind": "shortage"
+  },
+  {
+    "reference": "CM-12",
+    "invoices": ["AR-12"],
+    "buyer": "W-12",
+    "text": "Disputed quantity on shipment WH-B12",
+    "claimedCents": 10000,
+    "kind": "shortage"
+  },
+  {
+    "reference": "CM-13",
+    "invoices": ["AR-13"],
+    "buyer": "W-13",
+    "text": "Disputed quantity on shipment WH-B13",
+    "claimedCents": 10000,
+    "kind": "shortage"
+  },
+  {
+    "reference": "CM-14",
+    "invoices": ["AR-14"],
+    "buyer": "W-14",
+    "text": "Disputed quantity on shipment WH-B14",
+    "claimedCents": 10000,
+    "kind": "shortage"
+  },
+  {
+    "reference": "CM-15",
+    "invoices": ["AR-15"],
+    "buyer": "W-15",
+    "text": "Disputed quantity on shipment WH-B15",
+    "claimedCents": 10000,
+    "kind": "shortage"
+  },
+  {
+    "reference": "CM-16",
+    "invoices": ["AR-16"],
+    "buyer": "W-16",
+    "text": "Disputed quantity on shipment WH-B16",
+    "claimedCents": 10000,
+    "kind": "shortage"
+  },
+  {
+    "reference": "CM-17",
+    "invoices": ["AR-17"],
+    "buyer": "W-17",
+    "text": "Disputed quantity on shipment WH-B17",
+    "claimedCents": 10000,
+    "kind": "shortage"
+  },
+  {
+    "reference": "CM-18",
+    "invoices": ["AR-18"],
+    "buyer": "W-18",
+    "text": "Disputed quantity on shipment WH-B18",
+    "claimedCents": 3600,
+    "kind": "shortage"
+  },
+  {
+    "reference": "CM-19",
+    "invoices": ["AR-19"],
+    "buyer": "W-19",
+    "text": "Disputed quantity on shipment WH-B19",
+    "claimedCents": 7300,
+    "kind": "shortage"
+  },
+  {
+    "reference": "CM-20",
+    "invoices": ["AR-20"],
+    "buyer": "W-20",
+    "text": "Disputed quantity on shipment WH-B20",
+    "claimedCents": 10000,
+    "kind": "shortage"
+  },
+  {
+    "reference": "CM-21",
+    "invoices": ["AR-21"],
+    "buyer": "W-1",
+    "text": "Disputed quantity on shipment WH-B21",
+    "claimedCents": 10000,
+    "kind": "shortage"
+  },
+  {
+    "reference": "CM-22",
+    "invoices": ["AR-22"],
+    "buyer": "W-2",
+    "text": "Disputed quantity on shipment WH-B22",
+    "claimedCents": 10000,
+    "kind": "shortage"
+  },
+  {
+    "reference": "CM-23",
+    "invoices": ["AR-23"],
+    "buyer": "W-3",
+    "text": "Disputed quantity on shipment WH-B23",
+    "claimedCents": 10000,
+    "kind": "shortage"
+  },
+  {
+    "reference": "CM-24",
+    "invoices": ["AR-24"],
+    "buyer": "W-4",
+    "text": "Disputed quantity on shipment WH-B24",
+    "claimedCents": 10000,
+    "kind": "shortage"
+  },
+  {
+    "reference": "CM-25",
+    "invoices": ["AR-25"],
+    "buyer": "W-5",
+    "text": "Disputed quantity on shipment WH-B25",
+    "claimedCents": 10000,
+    "kind": "shortage"
+  },
+  {
+    "reference": "CM-26",
+    "invoices": ["AR-26"],
+    "buyer": "W-6",
+    "text": "Disputed quantity on shipment WH-B26",
+    "claimedCents": 10000,
+    "kind": "shortage"
+  },
+  {
+    "reference": "CM-27",
+    "invoices": ["AR-27"],
+    "buyer": "W-7",
+    "text": "Disputed quantity on shipment WH-B27",
+    "claimedCents": 10000,
+    "kind": "shortage"
+  },
+  {
+    "reference": "CM-28",
+    "invoices": ["AR-28"],
+    "buyer": "W-8",
+    "text": "Disputed quantity on shipment WH-B28",
+    "claimedCents": 10000,
+    "kind": "shortage"
+  },
+  {
+    "reference": "CM-29",
+    "invoices": ["AR-29"],
+    "buyer": "W-9",
+    "text": "Disputed quantity on shipment WH-B29",
+    "claimedCents": 10000,
+    "kind": "shortage"
+  },
+  {
+    "reference": "CM-30",
+    "invoices": ["AR-30"],
+    "buyer": "W-10",
+    "text": "Disputed quantity on shipment WH-B30",
+    "claimedCents": 10000,
+    "kind": "shortage"
+  },
+  {
+    "reference": "CM-31",
+    "invoices": ["AR-31"],
+    "buyer": "W-11",
+    "text": "Disputed quantity on shipment WH-B31",
+    "claimedCents": 10000,
+    "kind": "shortage"
+  },
+  {
+    "reference": "CM-32",
+    "invoices": ["AR-32"],
+    "buyer": "W-12",
+    "text": "Disputed quantity on shipment WH-B32",
+    "claimedCents": 10000,
+    "kind": "shortage"
+  },
+  {
+    "reference": "CM-33",
+    "invoices": ["AR-33"],
+    "buyer": "W-13",
+    "text": "Disputed quantity on shipment WH-B33",
+    "claimedCents": 10000,
+    "kind": "shortage"
+  },
+  {
+    "reference": "CM-34",
+    "invoices": ["AR-34"],
+    "buyer": "W-14",
+    "text": "Disputed quantity on shipment WH-B34",
+    "claimedCents": 10000,
+    "kind": "shortage"
+  },
+  {
+    "reference": "CM-35",
+    "invoices": ["AR-35"],
+    "buyer": "W-15",
+    "text": "Disputed quantity on shipment WH-B35",
+    "claimedCents": 4450,
+    "kind": "shortage"
+  },
+  {
+    "reference": "CM-36",
+    "invoices": ["AR-36"],
+    "buyer": "W-16",
+    "text": "Disputed quantity on shipment WH-B36",
+    "claimedCents": 9000,
+    "kind": "shortage"
+  },
+  {
+    "reference": "CM-37",
+    "invoices": ["AR-37"],
+    "buyer": "W-17",
+    "text": "Disputed quantity on shipment WH-B37",
+    "claimedCents": 10000,
+    "kind": "shortage"
+  },
+  {
+    "reference": "CM-38",
+    "invoices": ["AR-38"],
+    "buyer": "W-18",
+    "text": "Disputed quantity on shipment WH-B38",
+    "claimedCents": 10000,
+    "kind": "shortage"
+  },
+  {
+    "reference": "CM-39",
+    "invoices": ["AR-39"],
+    "buyer": "W-19",
+    "text": "Disputed quantity on shipment WH-B39",
+    "claimedCents": 10000,
+    "kind": "shortage"
+  },
+  {
+    "reference": "CM-40",
+    "invoices": ["AR-40"],
+    "buyer": "W-20",
+    "text": "Disputed quantity on shipment WH-B40",
+    "claimedCents": 10000,
+    "kind": "shortage"
+  },
+  {
+    "reference": "CM-41",
+    "invoices": ["AR-41"],
+    "buyer": "W-1",
+    "text": "Disputed quantity on shipment WH-B41",
+    "claimedCents": 10000,
+    "kind": "shortage"
+  },
+  {
+    "reference": "CM-42",
+    "invoices": ["AR-42"],
+    "buyer": "W-2",
+    "text": "Disputed quantity on shipment WH-B42",
+    "claimedCents": 10000,
+    "kind": "shortage"
+  },
+  {
+    "reference": "CM-43",
+    "invoices": ["AR-43"],
+    "buyer": "W-3",
+    "text": "Disputed quantity on shipment WH-B43",
+    "claimedCents": 10000,
+    "kind": "shortage"
+  },
+  {
+    "reference": "CM-44",
+    "invoices": ["AR-44"],
+    "buyer": "W-4",
+    "text": "Disputed quantity on shipment WH-B44",
+    "claimedCents": 10000,
+    "kind": "shortage"
+  },
+  {
+    "reference": "CM-45",
+    "invoices": ["AR-45"],
+    "buyer": "W-5",
+    "text": "Disputed quantity on shipment WH-B45",
+    "claimedCents": 10000,
+    "kind": "shortage"
+  }
+]

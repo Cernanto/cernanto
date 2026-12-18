@@ -344,14 +344,14 @@ judge reads a verdict off it), `costUsd` when the coding assistant gave one,
 `assistant`, the coding assistant's record: `name` = `cernanto/assistant/` followed by
 the coding assistant's name (`assistantAgentId`), `cli` = the version of the coding assistant
 that served the turn when the coding assistant reports it, `model` = the model
-the coding assistant reports when it does, `effort` = the effort asked when
-the session opened.
+the coding assistant reports when it does, `effort` = the effort the turn
+answers it ran at, else the effort asked when the session opened.
 
 THE REGISTRY, under the road's `dataDir`: `sessions.json` holds
 `{ "version": 1, "sessions": [ { sessionId, workspacePath, assistant }
 ... ] }` (JSON, two-space indented); the entry's `assistant` is the coding assistant's
-own name exactly as the call named it (`claude-code`, `codex` or
-`fake`), never the coding assistant's agent id; a record replaces any entry of the
+own name exactly as the call named it (any coding assistant's name, a
+name of one segment), never the coding assistant's agent id; a record replaces any entry of the
 same session id and appends the new one at the end, then writes the
 whole file through `sessions.json.tmp` renamed over it, both with
 mode `0o600`, the folder made when missing; a file that cannot be

@@ -11,7 +11,7 @@ import {
 } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
-import { parseSourceLabels } from '@cernanto/package-format';
+import { excludedFromUpload, parseSourceLabels } from '@cernanto/package-format';
 import type { CernPackage, PackageManifest } from '@cernanto/package-format';
 
 // The files a source grants, as the tree holds them: what a package compiled
@@ -74,6 +74,9 @@ function locate(
   if (fromRoot === '' || fromRoot === '..' || fromRoot.startsWith('../') || isAbsolute(fromRoot)) {
     return { problem: `the granted file ${written} lies outside the workspace` };
   }
+  if (excludedFromUpload(fromRoot)) {
+    return { problem: `the granted path ${written} is excluded from workspace uploads` };
+  }
   const name = fromRoot.slice(fromRoot.lastIndexOf('/') + 1);
   const found = lstatSync(target, { throwIfNoEntry: false });
   if (found === undefined) return { problem: `the granted file ${written} is gone from the tree` };
@@ -84,7 +87,7 @@ function locate(
   const files: GrantedFile[] = [];
   const walk = (dir: string, prefix: string): void => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      if (entry.name.startsWith('.') || entry.name === 'node_modules') continue;
+      if (excludedFromUpload(entry.name)) continue;
       const path = `${prefix}/${entry.name}`;
       if (entry.isDirectory()) walk(join(dir, entry.name), path);
       else if (entry.isFile()) files.push({ path, source: join(dir, entry.name) });

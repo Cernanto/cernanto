@@ -1,38 +1,27 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
-import { Plus, SquarePen } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { isPlatformAgent } from '@cernanto/package-format/browser';
+import { useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { usePlace } from '../../app/place.js';
 import { plane, unwrap, wordsOf } from '../../api/plane.js';
 import { standingHere } from '../../app/search.js';
 import { useStanding } from '../../app/standing.js';
-import { readPackageFile, useAskAgain } from '../../api/queries.js';
+import { useAskAgain } from '../../api/queries.js';
 import { TypeWord } from '../../components/agent-type.js';
-import { FileMark } from '../../components/file-mark.js';
-import { KindMark } from '../../components/party.js';
-import { VibeMark } from '../../components/vibe-mark.js';
-import {
-  Button,
-  ErrorLine,
-  Field,
-  IconButton,
-  Menu,
-  MenuItem,
-  Sheet,
-} from '../../components/ui.js';
+import { AddFileMenu, ImportFiles } from '../../components/import-files.js';
+import type { PreparedImport } from '../../state/imports.js';
+import { Button, ErrorLine, Field, Sheet } from '../../components/ui.js';
 import * as gateway from '../../gateway/sdk.gen.js';
 import type { PlaneAgents } from '../../model/plane-agents.js';
-import { MANIFEST } from '../../model/package.js';
 import type { PackageManifest } from '../../model/package.js';
 import { importStandings, newSource, scanSource, titleFromId, typeOf } from '../../model/source.js';
 import { currentDrafts, draftHeld, freeId, useDrafts } from '../../state/drafts.js';
-import { packageDigest } from '../../state/sha256.js';
 import { openVibeOn } from '../../state/vibe.js';
 import { RegistrySheet } from './registry.js';
 
-/** A source chosen from the reader's computer, before anything is done with it. */
+/** A source to review before opening a draft. */
 interface ChosenSource {
   file: string;
   name: string;
@@ -43,12 +32,11 @@ interface ChosenSource {
   ticked: boolean;
 }
 
-/** A package chosen from the reader's computer, stored on the plane and read there. */
+/** A staged package. Confirmation installs the reviewed digest. */
 interface ChosenPackage {
   file: string;
   digest: string;
-  manifest: PackageManifest | undefined;
-  trouble: string | undefined;
+  manifest: PackageManifest;
   ticked: boolean;
 }
 
@@ -64,11 +52,13 @@ const STANDING_WORDS: Record<NonNullable<ReturnType<typeof importStandings>[numb
 function SourcesSheet({
   sources,
   setSources,
+  onCancel,
   planeAgents,
   onDone,
 }: {
   sources: ChosenSource[];
   setSources: (sources: ChosenSource[]) => void;
+  onCancel: () => void;
   planeAgents: PlaneAgents;
   onDone: (first: string | undefined) => void;
 }): ReactNode {
@@ -91,11 +81,9 @@ function SourcesSheet({
   return (
     <Sheet
       open={sources.length > 0}
-      onOpenChange={() => {
-        setSources([]);
-      }}
-      title="From .cern.md files"
-      description="Each source becomes a draft of a new agent, to be read in the editor and deployed from there. Nothing is uploaded yet."
+      onOpenChange={onCancel}
+      title="Review agent sources"
+      description="Open the selected sources as editable drafts. Review their dependencies and files before deploying."
       width={760}
     >
       <label className="mb-3 flex items-center gap-3 text-[13px] text-ink-secondary">
@@ -154,13 +142,8 @@ function SourcesSheet({
         })}
       </ul>
       <div className="mt-4 flex justify-end gap-2">
-        <Button
-          look="quiet"
-          onClick={() => {
-            setSources([]);
-          }}
-        >
-          Leave them
+        <Button look="quiet" onClick={onCancel}>
+          Cancel
         </Button>
         <Button
           look="main"
@@ -184,7 +167,7 @@ function SourcesSheet({
             })();
           }}
         >
-          Open as drafts
+          {taken.length === 1 ? 'Open as draft' : 'Open as drafts'}
         </Button>
       </div>
     </Sheet>
@@ -206,15 +189,15 @@ function PackagesSheet({
   const [busy, setBusy] = useState(false);
   const [trouble, setTrouble] = useState<string | undefined>(undefined);
   const pressedAt = useStanding(packages.length > 0);
-  const ticked = packages.filter((entry) => entry.ticked && entry.manifest !== undefined);
+  const ticked = packages.filter((entry) => entry.ticked);
   return (
     <Sheet
       open={packages.length > 0}
       onOpenChange={() => {
         setPackages([]);
       }}
-      title="From .cern packages"
-      description="A package runs here as it is: nothing is compiled. What it needs and the plane lacks is resolved through the registry."
+      title="Review compiled agents"
+      description="Installing runs the selected packages in this namespace. Only install packages you trust. Missing dependencies may be installed from the registry."
       width={760}
     >
       <ul className="flex flex-col">
@@ -225,8 +208,7 @@ function PackagesSheet({
           >
             <input
               type="checkbox"
-              checked={entry.ticked && entry.manifest !== undefined}
-              disabled={entry.manifest === undefined}
+              checked={entry.ticked}
               aria-label={`Take ${entry.file}`}
               onChange={(event) => {
                 setPackages(
@@ -236,32 +218,27 @@ function PackagesSheet({
                 );
               }}
             />
-            <span className="mono w-44 shrink-0 truncate text-xs text-ink-muted" title={entry.file}>
+            <span
+              className="mono w-44 shrink-0 truncate text-xs text-ink-muted"
+              title={entry.file + ' · ' + entry.digest}
+            >
               {entry.file}
             </span>
-            {entry.manifest === undefined ? (
-              <span className="min-w-0 flex-1 truncate text-xs text-bad">
-                {entry.trouble ?? 'The plane could not read this package.'}
-              </span>
-            ) : (
-              <>
-                <span className="mono min-w-0 flex-1 truncate text-xs text-ink">
-                  {entry.manifest.name}
-                </span>
-                <TypeWord
-                  type={entry.manifest.type ?? 'task'}
-                  className="w-20 shrink-0 text-xs text-ink-secondary"
-                />
-                <span className="figures w-16 shrink-0 text-xs text-ink-muted">
-                  {entry.manifest.version ?? ''}
-                </span>
-                <span className="w-28 shrink-0 text-right text-xs text-ink-muted">
-                  {entry.manifest.provenance?.verified === undefined
-                    ? 'not verified'
-                    : 'tests proved it'}
-                </span>
-              </>
-            )}
+            <span className="mono min-w-0 flex-1 truncate text-xs text-ink">
+              {entry.manifest.name}
+            </span>
+            <TypeWord
+              type={entry.manifest.type ?? 'task'}
+              className="w-20 shrink-0 text-xs text-ink-secondary"
+            />
+            <span className="figures w-16 shrink-0 text-xs text-ink-muted">
+              {entry.manifest.version ?? ''}
+            </span>
+            <span className="w-28 shrink-0 text-right text-xs text-ink-muted">
+              {entry.manifest.provenance?.verified === undefined
+                ? 'not verified'
+                : 'tests recorded'}
+            </span>
           </li>
         ))}
       </ul>
@@ -273,7 +250,7 @@ function PackagesSheet({
             setPackages([]);
           }}
         >
-          Leave them
+          Cancel
         </Button>
         <Button
           look="main"
@@ -297,7 +274,7 @@ function PackagesSheet({
                   onDone(undefined);
                   return;
                 }
-                const first = ticked[0]?.manifest?.name;
+                const first = ticked[0]?.manifest.name;
                 setPackages([]);
                 onDone(first);
               })
@@ -310,20 +287,18 @@ function PackagesSheet({
               });
           }}
         >
-          {busy ? 'Adding…' : `Add ${String(ticked.length)}`}
+          {busy
+            ? 'Installing…'
+            : ticked.length === 1
+              ? 'Install agent'
+              : `Install ${String(ticked.length)} agents`}
         </Button>
       </div>
     </Sheet>
   );
 }
 
-/** The measure of the sign before each way to add an agent. */
-const SIGN = 20;
-
-/** The `+` button: the ways to add an agent, each behind a sign of its
- * own. Writing one is the pen of a new message; the registry is its box,
- * as wherever the UI names it; and a file from the reader's computer
- * wears the mark of its format. */
+/** The agent list and map share a single import flow. */
 export function AddMenu({
   planeAgents,
   framed = false,
@@ -335,12 +310,9 @@ export function AddMenu({
   const place = usePlace();
   const askAgain = useAskAgain();
   const { create } = useDrafts();
-  const sourceInput = useRef<HTMLInputElement>(null);
-  const packageInput = useRef<HTMLInputElement>(null);
+  const [importing, setImporting] = useState(false);
   const [sources, setSources] = useState<ChosenSource[]>([]);
   const [packages, setPackages] = useState<ChosenPackage[]>([]);
-  const [trouble, setTrouble] = useState<string | undefined>(undefined);
-  const [reading, setReading] = useState(false);
   const [registry, setRegistry] = useState(false);
 
   // The agent is opened where the reader is: its page on the agents'
@@ -374,176 +346,84 @@ export function AddMenu({
     })();
   };
 
-  // Files are read a moment after they were chosen, and packages are
-  // sent to the plane first: what is shown is the newest choice, and a
-  // reading that ends after a newer one began is let go.
-  const choosing = useRef(0);
-  const takeSources = (files: FileList): void => {
-    choosing.current += 1;
-    const mine = choosing.current;
-    void Promise.all(
-      [...files].map(async (file): Promise<ChosenSource> => {
-        const text = await file.text();
-        const labels = scanSource(text);
-        return {
-          file: file.name,
-          name: file.name.replace(/\.cern\.md$|\.md$/i, ''),
-          text,
+  const review = (items: PreparedImport[]): void => {
+    const chosen: ChosenSource[] = [];
+    const staged: ChosenPackage[] = [];
+    const names = new Set<string>();
+    for (const item of items) {
+      if (item.kind === 'notebook') throw new Error('Choose an agent file.');
+      if (item.kind === 'package') {
+        const id = item.manifest.name;
+        if (!id || isPlatformAgent(id) || id === 'cernanto')
+          throw new Error('Choose a package for a namespace agent.');
+        if (names.has(id)) throw new Error(`More than one file supplies "${id}". Choose one.`);
+        names.add(id);
+        staged.push({
+          file: item.file,
+          digest: item.digest,
+          manifest: item.manifest,
+          ticked: true,
+        });
+      } else {
+        const labels = scanSource(item.text);
+        const name = item.file.replace(/\.cern\.md$/i, '');
+        if (names.has(name)) throw new Error(`More than one file supplies "${name}". Choose one.`);
+        names.add(name);
+        chosen.push({
+          file: item.file,
+          name,
+          text: item.text,
           type: typeOf(labels),
           uses: labels.head.uses,
           issues: labels.issues.length,
           ticked: true,
-        };
-      }),
-    ).then((read) => {
-      if (choosing.current === mine) setSources(read);
-    });
+        });
+      }
+    }
+    setImporting(false);
+    setSources(chosen);
+    setPackages(staged);
   };
-
-  const takePackages = (files: FileList): void => {
-    choosing.current += 1;
-    const mine = choosing.current;
-    setReading(true);
-    setTrouble(undefined);
-    void Promise.all(
-      [...files].map(async (file): Promise<ChosenPackage> => {
-        const bytes = new Uint8Array(await file.arrayBuffer());
-        const digest = await packageDigest(bytes);
-        try {
-          const held = unwrap(
-            await gateway.packageExists({ client: plane, path: { digest } }),
-            'the package',
-          ).exists;
-          if (!held) {
-            unwrap(
-              await gateway.packagePut({
-                client: plane,
-                path: { digest },
-                body: new Blob([bytes]),
-              }),
-              'the package',
-            );
-          }
-          const manifest = JSON.parse(await readPackageFile(digest, MANIFEST)) as PackageManifest;
-          return { file: file.name, digest, manifest, trouble: undefined, ticked: true };
-        } catch (error) {
-          return {
-            file: file.name,
-            digest,
-            manifest: undefined,
-            trouble: wordsOf(error),
-            ticked: false,
-          };
-        }
-      }),
-    )
-      .then((read) => {
-        if (choosing.current === mine) setPackages(read);
-      })
-      .catch((error: unknown) => {
-        if (choosing.current === mine) setTrouble(wordsOf(error));
-      })
-      .finally(() => {
-        if (choosing.current === mine) setReading(false);
-      });
-  };
-
   return (
     <>
-      <Menu
-        align="start"
-        trigger={
-          <IconButton
-            label="Add an agent"
-            {...(framed ? { className: 'border border-line-strong bg-surface' } : {})}
-          >
-            <Plus size={17} />
-          </IconButton>
-        }
-      >
-        <MenuItem
-          picture={<SquarePen size={SIGN} strokeWidth={1.75} />}
-          hint="Write its source here"
-          onSelect={newAgent}
-        >
-          New agent
-        </MenuItem>
-        <MenuItem
-          picture={<KindMark kind="registry" size={SIGN} />}
-          hint="A published agent, installed as it is"
-          onSelect={() => {
-            setRegistry(true);
-          }}
-        >
-          From the registry
-        </MenuItem>
-        <MenuItem
-          picture={<FileMark file="source" size={SIGN} />}
-          hint="Sources from your computer, one or many"
-          onSelect={() => {
-            sourceInput.current?.click();
-          }}
-        >
-          From .cern.md files
-        </MenuItem>
-        <MenuItem
-          picture={<FileMark file="package" size={SIGN} />}
-          hint="Compiled agents from your computer, one or many"
-          onSelect={() => {
-            packageInput.current?.click();
-          }}
-        >
-          From .cern packages
-        </MenuItem>
-        <MenuItem
-          picture={<VibeMark size={SIGN} strokeWidth={1.75} />}
-          hint="Say what it does, and it is written and deployed"
-          onSelect={() => {
-            // A new agent is about nothing that stands on the screen.
-            openVibeOn({});
-          }}
-        >
-          With the coding assistant
-        </MenuItem>
-      </Menu>
-      <input
-        ref={sourceInput}
-        type="file"
-        multiple
-        accept=".md,text/markdown"
-        className="hidden"
-        aria-hidden="true"
-        tabIndex={-1}
-        onChange={(event) => {
-          if (event.target.files !== null && event.target.files.length > 0)
-            takeSources(event.target.files);
-          event.target.value = '';
+      <AddFileMenu
+        target="agent"
+        framed={framed}
+        onNew={newAgent}
+        onRegistry={() => {
+          setRegistry(true);
+        }}
+        onImport={() => {
+          setImporting(true);
+        }}
+        onAssistant={() => {
+          openVibeOn({});
         }}
       />
-      <input
-        ref={packageInput}
-        type="file"
-        multiple
-        accept=".cern"
-        className="hidden"
-        aria-hidden="true"
-        tabIndex={-1}
-        onChange={(event) => {
-          if (event.target.files !== null && event.target.files.length > 0)
-            takePackages(event.target.files);
-          event.target.value = '';
-        }}
-      />
+      {importing && (
+        <ImportFiles
+          target="agent"
+          onClose={() => {
+            setImporting(false);
+          }}
+          onRead={review}
+        />
+      )}
       <SourcesSheet
         sources={sources}
         setSources={setSources}
+        onCancel={() => {
+          setSources([]);
+          setPackages([]);
+        }}
         planeAgents={planeAgents}
         onDone={(first) => {
-          open(first);
+          if (!packages.length) open(first);
         }}
       />
       <PackagesSheet
-        packages={packages}
+        key={packages.map((p) => p.digest).join(',')}
+        packages={sources.length ? [] : packages}
         setPackages={setPackages}
         onDone={(first) => {
           askAgain();
@@ -561,22 +441,6 @@ export function AddMenu({
           open(agentId);
         }}
       />
-      <Sheet
-        open={reading || trouble !== undefined}
-        onOpenChange={() => {
-          setTrouble(undefined);
-        }}
-        title={reading ? 'Storing the packages on the plane…' : 'That did not work'}
-        width={420}
-      >
-        {trouble !== undefined ? (
-          <ErrorLine>{trouble}</ErrorLine>
-        ) : (
-          <p className="text-[13px] text-ink-secondary">
-            A package is read on the plane, not in the browser.
-          </p>
-        )}
-      </Sheet>
     </>
   );
 }

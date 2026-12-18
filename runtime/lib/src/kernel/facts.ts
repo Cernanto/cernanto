@@ -10,6 +10,7 @@
 import { freshUUID } from './entropy.js';
 
 import { AUTH_AGENT } from './seam.js';
+import type { InterfaceStamp } from './seam.js';
 import type { StoreName } from './store.js';
 
 /**
@@ -79,10 +80,12 @@ export interface ProcessFacts {
   target?: string | undefined;
   /** The interfaces this agent implements, each by its id and the
    * contract hash its compile stamped: a call bound through an
-   * interface is answered only when it is among them at the caller's
-   * hash. Absent in a process `cernanto-agent` did not start, which checks
+   * interface requires the same pin or a compatible rollout.
+   * Absent in a process `cernanto-agent` did not start, which checks
    * nothing. */
-  implements?: readonly { id: string; contractHash: string }[] | undefined;
+  implements?: readonly InterfaceStamp[] | undefined;
+  /** SHA256 of this copy's materialized contract, independent of later deploys. */
+  contractHash?: string | undefined;
   /** The version's package digest, `sha256:<hex>`: the process's own
    * package as the agents record names it; absent in a process the plane does
    * not run. */
@@ -235,11 +238,6 @@ export const CHILD_GRACE_MS = 5_000;
  * paged or stored elsewhere and referred to. */
 export const RECORD_BYTES_CAP = 8 * 1024 * 1024;
 
-/** How many attempts a call's retryable failures may burn
- * before the failure turns terminal: the bounded-retry guard for a
- * pathologically flaky side effect. */
-export const STEP_MAX_ATTEMPTS = 50;
-
 /** The shape in which the runtime's own code records what it does
  * inside a body: every take names it, and a body taken under another
  * is not replayed by the code whose records changed. Whoever changes
@@ -247,8 +245,21 @@ export const STEP_MAX_ATTEMPTS = 50;
  * the changed code begins, by the shape its own change began with.
  * Shape 4: an answer of the road stands in the caller's log under a
  * final kind, the kind the code reads beside it. Every record written
- * before reads as it was written, so the shape is asked nowhere new. */
-export const RECORDING_SHAPE = 4;
+ * before reads as it was written, so the shape is asked nowhere new.
+ * Shapes 5 and 6 were development builds with incompatible timer
+ * and observation layouts. Shape 7 gives all inputs a common order. */
+// Shape 9 orders incoming cancellations and records prompt requests.
+// Shape 10 records call identity, durable acceptance and cancellation across owners.
+// Shape 11 adds segment-local answers. Shape 10 has the same command order.
+// Shape 12 includes the recovery policy in a module operation's identity.
+export const RECORDING_SHAPE = 12;
+
+/** Module operations and named bindings keep their actual answers. */
+export const RECORDED_OPERATIONS_SHAPE = 8;
+
+/** First format with one ordinal for each clock sample, draw, module
+ * entry, timer and asynchronous command in a call. */
+export const ORDERED_INPUTS_SHAPE = 7;
 
 /** The shape from which the auth agent is asked between a secured
  * operation's recorded steps: a body taken under an earlier one is

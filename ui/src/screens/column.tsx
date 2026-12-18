@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { cx, IconButton } from '../components/ui.js';
+import { RAIL_WIDTH } from '../model/screens.js';
 import { PANE_WIDTH, paneWidth } from '../model/vibe.js';
 import { usePref } from '../state/prefs.js';
 import { useListBeside } from '../state/vibe.js';
@@ -16,9 +17,6 @@ import { useListBeside } from '../state/vibe.js';
 // column with two contents: one width, pulled by one edge; one head,
 // with the content's drawing, its name, its own actions and the mark
 // that closes; and one ground.
-
-/** The rail's width, at the window's left. */
-const RAIL = 56;
 
 /** The window's width, heard as it changes. */
 function useWindowWidth(): number {
@@ -45,7 +43,8 @@ function useBeside(): number {
   const [listWidth] = usePref<number>('list.width', 320);
   const listBeside = useListBeside();
   return (
-    RAIL + (path.startsWith('/agents') && listBeside ? Math.min(420, Math.max(260, listWidth)) : 0)
+    RAIL_WIDTH +
+    (path.startsWith('/agents') && listBeside ? Math.min(420, Math.max(260, listWidth)) : 0)
   );
 }
 

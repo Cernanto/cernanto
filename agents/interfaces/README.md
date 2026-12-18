@@ -19,9 +19,43 @@ each call, so a switch needs no deploy.
 **The implementors here.** The sandbox's inbox and chat
 (`examples/sandbox/inbox`, `examples/sandbox/chat`) are the first, and
 `examples/connections/google/gmail` and `examples/connections/slack` are
-the real ones. Your own provider joins with a source that names one on
+the real ones. `solutions/shared/inbox` and `solutions/shared/chat`
+provide the company simulations. Your own provider joins with a source that names one on
 its `Implements:` line: the compile holds its functions to the
 interface exactly.
+
+## Attach a file
+
+Email and chat take a list of files. Each item has a name, a content
+type and native bytes. In the UI use the paperclip to upload a file or provide its URL. In the CLI, `--file` supplies the whole item,
+including the name and type. Use `--file` on the bytes field alone
+when setting the other fields yourself.
+
+From `agents/`, with the sandbox providers deployed in a disposable
+namespace, send the same synthetic PDF to the billing team and the
+chat channel. Replace `NAMESPACE` with that namespace.
+
+```sh
+cernanto call -n NAMESPACE examples/sandbox/inbox send \
+  'mail:={"to":["billing@acmeledgers.example"],"subject":"Invoice","text":"Please review."}' \
+  --file mail.attachments.0=examples/sandbox/purchasing/data/invoices/HK-77812.pdf
+cernanto call -n NAMESPACE examples/sandbox/chat send chat='#billing' text='Please review.' \
+  --file attachments.0=examples/sandbox/purchasing/data/invoices/HK-77812.pdf
+```
+
+For a second file repeat the flag with index `1`. Email replies take
+`attachments.0` directly. A chat reply adds the original post's id in
+`thread`. A single or batch wait can filter on `hasAttachment`, even
+for a file whose bytes could not be retrieved.
+
+The sending limit is 10 MiB across all files. An incoming file has a
+size in bytes. If a file exceeds 10 MiB or cannot be read, check
+`unavailableReason` and retain its metadata. A present zero-length
+file is different from a missing file. When migrating an older agent,
+pass the native `bytes` field through to the next agent. Remove any
+manual conversion of mail attachment data to or from base64.
+
+## Accounts and waits
 
 Every operation takes an optional account name: without one it acts as
 the implementor's default account (named for its provider), with one

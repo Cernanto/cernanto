@@ -6,11 +6,12 @@ Cernanto is a new programming language whose sources are plain English. The guid
 
 ## Start here
 
-- [Quickstart](../README.md#quickstart): install Cernanto and ask the included helpdesk a question.
+- [Quickstart](../README.md#quickstart): install Cernanto and try the counter in your terminal or browser.
 - [How it works](HOW-IT-WORKS.md): English to TypeScript, contracts, typed model calls, tests and integrations.
 - [Why Cernanto](WHY-CERNANTO.md): the maintained source, compiled procedures and design rationale.
 - [Comparisons](COMPARISONS.md): LangGraph, CrewAI, Mastra, n8n, Temporal, other tools and existing Python or TypeScript code.
-- [The web UI](UI.md): the plane's own screen, where you write and deploy an agent, watch each call as a conversation, and see every agent and what it uses on the Map.
+- [The web UI](UI.md): call an agent from a form, follow the conversation in Trace, edit connections on the Map or work through a notebook.
+- [Notebooks](write/NOTEBOOKS.md): run your first agent, reproduce a bug and share the steps as a Markdown file in Git.
 - [FAQ](FAQ.md): fit, costs, model access, local models and data.
 - [Examples](../agents/README.md): choose a workflow or follow the basics tour.
 
@@ -62,6 +63,9 @@ Cernanto is a new programming language whose sources are plain English. The guid
 
 ## Tutorials
 
+- [Welcome](../agents/notebooks/index.md): run `cernanto ui` and choose **Notebooks → Welcome** in `default`. Try the counter, recover it after a crash or change one sentence in a copy.
+- [Example notebooks](../agents/examples/notebooks/index.md): choose a lesson by what it needs. Open **Notebooks → Examples** in the examples namespace to run one.
+- [Solution notebooks](../agents/solutions/notebooks/index.md): play the buyer, send a document or interrupt a payment in one of ten simulated business processes.
 - [Helpdesk tutorial](../agents/examples/workflows/helpdesk/README.md): use your handbook, add a chat bot and change its policy.
 - [Support follow-up tutorial](../agents/examples/workflows/support-follow-up/README.md): route a ticket, wait, interrupt, recover and connect Slack or Jira.
 

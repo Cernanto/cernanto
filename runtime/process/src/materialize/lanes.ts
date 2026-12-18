@@ -206,6 +206,8 @@ interface BindingParameter {
   name: string;
   in: 'path' | 'query' | 'header';
   required: boolean;
+  style?: string;
+  explode?: boolean;
 }
 
 function collectParameters(document: Json, walked: WalkedOperation): BindingParameter[] {
@@ -223,6 +225,12 @@ function collectParameters(document: Json, walked: WalkedOperation): BindingPara
       name,
       in: where,
       required: where === 'path' ? true : parameter['required'] === true,
+      ...(where === 'query' && typeof parameter['style'] === 'string'
+        ? { style: parameter['style'] }
+        : {}),
+      ...(where === 'query' && typeof parameter['explode'] === 'boolean'
+        ? { explode: parameter['explode'] }
+        : {}),
     });
   }
   return [...byKey.values()];

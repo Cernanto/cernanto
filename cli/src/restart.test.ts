@@ -7,10 +7,7 @@ import { Command } from 'commander';
 
 import { registerRestart, restartedWords } from './restart.js';
 
-// The restart verb's words: a service's, a worker's or a job's program
-// runs again from the top. No verb starts or stops an agent besides it.
-
-test('restart takes one agent id and no flag, and no start or stop verb stands beside it', () => {
+test('restart takes one agent id and starts the program from the top', () => {
   const program = new Command('cernanto');
   registerRestart(program);
   assert.deepEqual(

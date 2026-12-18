@@ -32,6 +32,35 @@ export const PACKAGES_AGENT = 'cernanto/packages';
 /** The auth agent: the auth agent a lane module asks for its credentials. */
 export const AUTH_AGENT = 'cernanto/auth';
 
+/** A generic gateway call can wrap another gateway operation. The
+ * outer record carries the same arguments and answer, so it inherits
+ * the operation's secret mark. Token creation also has a direct auth
+ * entry point with the same name. */
+export function forwardedOperation(
+  agentId: string,
+  name: string,
+  input: unknown,
+): string | undefined {
+  if (agentId !== 'cernanto/gateway') return undefined;
+  while (name === 'callAgent' || name === 'callAgentStream') {
+    const request = input as
+      { path?: { agentId?: string; function?: string }; body?: { args?: unknown } } | undefined;
+    const path = request?.path;
+    if (typeof path?.agentId !== 'string' || typeof path.function !== 'string') return undefined;
+    let target: string;
+    try {
+      target = decodeURIComponent(path.agentId);
+    } catch {
+      return undefined;
+    }
+    name = path.function;
+    if (target === AUTH_AGENT && name === 'tokenCreate') return name;
+    if (target !== agentId) return undefined;
+    input = request?.body?.args;
+  }
+  return name;
+}
+
 /** The namespace the platform's agents stand in. Their ids begin with
  * its name and a slash, and such an id is whole as it is: it names the
  * same agent from every namespace, and no namespace is put before it.
@@ -235,6 +264,29 @@ export const STORE_IMPLEMENTORS: Readonly<
  * a deployed dependency's facts off. */
 export const AGENTS_RECORD = 'controller/agents';
 
+/** A provider can export functions outside the interface. Only the
+ * interface matching its stamp can establish which methods it implements. */
+export interface InterfaceStamp {
+  id: string;
+  contractHash: string;
+  methods?: readonly string[];
+}
+
+/** A newer implementation covers the older contract. An older one
+ * covers only the methods already in its contract. Two previous pins
+ * have no guaranteed relationship. */
+export function compatiblePins(
+  pin: string,
+  current: string | undefined,
+  previous: readonly string[] = [],
+): { compatible: readonly string[]; requiresMethod: boolean } {
+  if (current && pin === current) return { compatible: previous, requiresMethod: true };
+  return {
+    compatible: current && pin && previous.includes(pin) ? [current] : [],
+    requiresMethod: false,
+  };
+}
+
 /** One entry of the agents record, as the materialize reads it: what the agents record
  * says of a deployed agent. An interface's entry carries its contract as
  * text (the contract is its whole package); any entry may name the
@@ -242,6 +294,7 @@ export const AGENTS_RECORD = 'controller/agents';
 export interface AgentEntry {
   agentId: string;
   digest?: string | undefined;
+  verified?: { at: string; mocks?: string[] } | undefined;
   type?: 'service' | 'task' | 'job' | 'module' | 'worker' | 'interface' | undefined;
   functions?: string[] | undefined;
   /** The contract text the entry carries: an interface's whole package. */
@@ -284,8 +337,8 @@ export interface CopyRecord {
   /** The epoch of the holder's tenure: one for a fresh record, one
    * more at every move. */
   epoch?: number;
-  /** What the record launches: the agent, and the life it runs under. */
-  launch?: { agentId?: string; life?: string };
+  /** The agent, its version's package and the life it runs under. */
+  launch?: { agentId?: string; digest?: string; life?: string };
   /** The word that the copy drains: a newer version serves, or its
    * host leaves. */
   draining?: true;

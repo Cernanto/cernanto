@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 // The laptop's SQLite files. The plane's file, `<root>/plane.sqlite`,
-// shared by every process of the plane, holds the records
-// (`documents`). Each life of an agent keeps two files of its own: its
+// shared by every process, holds documents and recorded write receipts.
+// Each life of an agent keeps two files of its own: its
 // logs, `<root>/journals/<service>.<life>.sqlite`, shared by the
 // agent's copies and versions of that life alone (one table
 // `wal(log, seq, type, text)`, the head at `seq` 0), and its traces,
@@ -19,6 +19,7 @@ import { DatabaseSync } from 'node:sqlite';
 import type { StatementSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
 
+import { checkLogShape, incompatiblePlane } from '../../store.js';
 import type {
   CapturedHead,
   FactRow,
@@ -298,13 +299,16 @@ export class PlaneDatabase extends SqliteFile {
     const declared = new Set(
       [...PLANE_SCHEMA.matchAll(/CREATE TABLE IF NOT EXISTS (\w+)/g)].map((match) => match[1]),
     );
+    // The provider creates its private receipts on first use. Merely
+    // checking a format-7 plane must not add a table older binaries reject.
+    declared.add('document_writes');
     const foreign = this.tableNames().filter(
       (name) => !declared.has(name) && !name.startsWith('sqlite_'),
     );
     if (foreign.length > 0) {
       this.close();
-      throw new Error(
-        `the plane at ${dirname(file)} was made by another release: its file keeps the table${foreign.length === 1 ? '' : 's'} ${foreign.join(', ')}, which this release does not read, so its records cannot be carried over; run \`cernanto dev reset\` to start the plane afresh`,
+      throw incompatiblePlane(
+        `the file at ${file} keeps the table${foreign.length === 1 ? '' : 's'} ${foreign.join(', ')}, which this release does not read`,
       );
     }
   }
@@ -397,6 +401,7 @@ export class JournalDatabase extends SqliteFile {
   walIssue(log: string): number {
     return this.transaction(() => {
       const head = this.walHead(log) ?? freshHead();
+      checkLogShape(head);
       head.issued += 1;
       this.walPutHead(log, head);
       return head.issued;
@@ -411,6 +416,7 @@ export class JournalDatabase extends SqliteFile {
   ): { head: LogHead } | { refused: LogHead | undefined } {
     return this.transaction(() => {
       const head = this.walHead(log);
+      checkLogShape(head);
       if (head === undefined) return { refused: undefined };
       if (head.owner === attempt && head.launch === launch) return { head };
       if (launch > head.launch && launch <= head.issued) {
@@ -431,6 +437,7 @@ export class JournalDatabase extends SqliteFile {
     seq: number,
     type: LogType,
     text: string,
+    shape?: number,
   ): undefined | { refused: 'owner' | 'moved'; head: LogHead | undefined } {
     return this.transaction(() => {
       const head = this.walHead(log);
@@ -442,6 +449,7 @@ export class JournalDatabase extends SqliteFile {
         type,
         text,
       );
+      if (shape !== undefined) head.shape = Math.max(head.shape ?? 0, shape);
       head.last = seq;
       this.walPutHead(log, head);
       return undefined;
@@ -449,15 +457,16 @@ export class JournalDatabase extends SqliteFile {
   }
 
   /** The head and the rows at and above a position and the floor. */
-  walRead(log: string, from: number): { head: LogHead | undefined; rows: LogRow[] } {
+  walScan(log: string, from: number, visit: (row: LogRow) => void): LogHead | undefined {
     const head = this.walHead(log);
-    if (head === undefined) return { head: undefined, rows: [] };
+    if (head === undefined) return undefined;
     const rows = this.statement(
       'SELECT seq, type, text FROM wal WHERE log = ? AND seq >= ? AND seq > 0 ORDER BY seq',
-    ).all(log, Math.max(from, head.floor)) as unknown as LogRow[];
+    ).iterate(log, Math.max(from, head.floor)) as unknown as Iterable<LogRow>;
     // The database's rows carry no prototype: each is answered as a
     // plain object, as the seam's readers compare them.
-    return { head, rows: rows.map((row) => ({ seq: row.seq, type: row.type, text: row.text })) };
+    for (const { seq, type, text } of rows) visit({ seq, type, text });
+    return head;
   }
 
   /** Moves the floor and drops the rows beneath it, for the owner. */

@@ -158,6 +158,33 @@ test('the card reads a function with nothing to send, and lists of things', () =
   );
 });
 
+test('the card says bytes for a place the runtime turns back into bytes, and its call takes a file there by the option that reads one by its type', () => {
+  const contract = [
+    'export interface Upload {',
+    '    name: string;',
+    '    content: Uint8Array;',
+    '}',
+    '/** Puts an object under a name. */',
+    'export declare function put(name: string, bytes: Uint8Array): Promise<void>;',
+    '/** Answers an object, or null. */',
+    'export declare function get(name: string): Promise<Buffer | null>;',
+    '/** Stores one upload. */',
+    'export declare function store(upload: Upload): Promise<void>;',
+    '',
+  ].join('\n');
+  const text = cardText({ agentId: 'cernanto/objects', contract });
+  assert.match(text, /\n {4}bytes {3}bytes\n/);
+  assert.match(text, /\n {2}answers {2}bytes\n/);
+  assert.match(
+    text,
+    /\n {2}call it: cernanto call cernanto\/objects put name=\.\.\. --file bytes=\.\.\.\n/,
+  );
+  assert.match(
+    text,
+    /\n {2}call it: cernanto call cernanto\/objects store name=\.\.\. --file content=\.\.\.\n/,
+  );
+});
+
 test('the card shows a worker as the plane-run program it is', () => {
   const contract = [
     '/** Ticks every minute and logs the time. */',
@@ -312,12 +339,12 @@ export declare function untyped(source: { read(): Promise<string> });
 });
 
 test("the plane's own list of the functions it serves decides what the card lists for an agent that is called; the contract gives their words", () => {
-  const contract = `export type Greeting = (args: { name: string }) => Promise<string>;
+  const contract = `export type Greeting<T> = (args: { name: string }) => Promise<T>;
 /** Says hello. */
 export declare function greet(args: { name: string }): Promise<string>;
 /** Says goodbye. */
 export declare function part(args: { name: string }): Promise<string>;
-export declare const wave: Greeting;
+export declare const wave: Greeting<string>;
 export declare function isName(x: unknown): x is string | Promise<string>;
 `;
   const listed = (input: { functions?: string[]; type?: string }): string[] =>
@@ -400,12 +427,21 @@ export declare function half(value: number): Promise<number>;
   );
 });
 
-test('a function the plane lists whose declaration is not read takes its arguments as they are: no parameters read is not a function that takes nothing', () => {
-  // The function is a constant of a function type: the plane serves it,
-  // and the contract declares no function of its name.
+test('a local function alias supplies the argument type on the card and in the CLI', () => {
   const contract = `export type Unary = (value: number) => Promise<number>;
-/** Doubles a number. */
 export declare const twice: Unary;
+`;
+  const params = functionParameters(contract, 'twice', ['twice']);
+  assert.equal(argsOf(['value=5'], undefined, params, 'twice'), 5);
+  const card = cardText({ agentId: 'math/doubler', contract, functions: ['twice'], type: 'task' });
+  assert.match(card, /call it: cernanto call math\/doubler twice value=0/);
+});
+
+test('a function the plane lists whose declaration is not read takes its arguments as they are: no parameters read is not a function that takes nothing', () => {
+  // The card does not specialize a generic alias.
+  const contract = `export type Unary<T> = (value: T) => Promise<T>;
+/** Doubles a number. */
+export declare const twice: Unary<number>;
 /** The count kept. */
 export declare function count(): Promise<number>;
 `;

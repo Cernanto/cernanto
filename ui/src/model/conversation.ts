@@ -23,6 +23,9 @@ export const PLANE = '#plane';
 /** What a record becomes in a conversation. */
 export type MessageKind = 'arrival' | 'ask' | 'reply' | 'answer' | 'step' | 'sleep' | 'log';
 
+/** Whose side of a conversation the reader stands on: the agent's, on the agent's own screen, or its caller's, where the reader is the one who asked. */
+export type Stand = 'agent' | 'caller';
+
 /** The request a reply or an answer quotes. */
 export interface Quote {
   /** The key of the message that asked. */
@@ -765,11 +768,19 @@ export type Side = 'left' | 'right' | 'line';
  *
  * It goes by what a message is and not by who is named in it, so an
  * agent that calls itself keeps its two sides.
+ *
+ * WHERE THE READER IS THE ONE WHO ASKED, a cell of a notebook, the
+ * sides are a chat's own: the request on the right, as one's own words
+ * stand, and everything the agent says and hears on the left.
+ *
+ * @example sideOf('arrival', 'caller'); // 'right'
  */
-export function sideOf(kind: MessageKind): Side {
-  if (kind === 'ask' || kind === 'answer') return 'right';
-  if (kind === 'arrival' || kind === 'reply') return 'left';
-  return 'line';
+export function sideOf(kind: MessageKind, stand: Stand = 'agent'): Side {
+  if (kind === 'step' || kind === 'sleep' || kind === 'log') return 'line';
+  // Seen from the one who asked, the request is the reader's own and stands on the right, as one's own words
+  // do in a chat; what the agent answers, asks of others and hears from them is the other side.
+  if (stand === 'caller') return kind === 'arrival' ? 'right' : 'left';
+  return kind === 'ask' || kind === 'answer' ? 'right' : 'left';
 }
 
 /**

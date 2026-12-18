@@ -6,8 +6,8 @@ import { CernantoError } from './errors.js';
 // the plane itself removes a namespace only when nothing stands under
 // it, one write that takes the name off its list, and nothing runs on
 // the plane in the background. So a removal is a run of steps: each
-// agent listed is deleted, each setting and each login listed is
-// removed, and then the plane is asked to remove the name. A run that
+// agent listed is deleted, each setting, each login and each notebook
+// listed is removed, and then the plane is asked to remove the name. A run that
 // is stopped half way leaves a namespace that is half emptied, and the
 // same run made again goes on. The steps are here once, for the cli's
 // verb and the web UI's Settings alike.
@@ -24,6 +24,29 @@ export interface NamespaceContents {
     accounts: readonly { agent: string; name: string; provider: string }[];
   }>;
   authLogout(agent: string, name: string): Promise<unknown>;
+  /** The namespace's notebooks, each by where it comes from, its name
+   * and the revision it is at. */
+  notebooks(): Promise<readonly { origin: string; name: string; revision: string }[]>;
+  /** Files live independently of any one notebook. */
+  workspaceFiles(): Promise<readonly { origin: string; path: string; sha256: string }[]>;
+  workspaceFileRemove(path: string, expected: string): Promise<unknown>;
+  /** Removes a notebook of the namespace's own at the revision named. */
+  notebookRemove(name: string, expected: string): Promise<unknown>;
+}
+
+/** The origin of a notebook that is a namespace's own: the ones a
+ * removal of the namespace removes. One that came with the release is
+ * the release's, and stays. */
+const OWN = 'namespace';
+
+/** The namespace's own notebooks out of a listing, by name. */
+function ownNotebooks(
+  listed: readonly { origin: string; name: string; revision: string }[],
+): { name: string; revision: string }[] {
+  return listed
+    .filter((one) => one.origin === OWN)
+    .map((one) => ({ name: one.name, revision: one.revision }))
+    .sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /** What a removal of a namespace speaks to: the plane's namespaces, and
@@ -90,7 +113,8 @@ function settingsOf(configuration: unknown): { place: string; name: string }[] {
  * removed, in four steps.
  *
  * 1. The plane's listing is read once: the namespace, its agents, each
- *    with the life it stands under, its settings and its logins. A name
+ *    with the life it stands under, its settings, its logins and its
+ *    own notebooks. A name
  *    the plane does not have, and one of the two that stand on every
  *    plane, is refused before anything is deleted.
  * 2. Each agent listed is deleted, forced, since all of them go, AND
@@ -99,8 +123,10 @@ function settingsOf(configuration: unknown): { place: string; name: string }[] {
  *    life: the plane refuses that delete, and the run stops there with
  *    nothing more removed. An agent that is gone by then needs none.
  * 3. The agents are read again. One that stands was deployed since the
- *    run began, and the run stops in words. Otherwise the settings and
- *    the logins listed are removed, one by one.
+ *    run began, and the run stops in words. Otherwise the settings,
+ *    the logins and the notebooks listed are removed, one by one. A
+ *    notebook that was saved since the listing is removed at the
+ *    revision it is at by then: the namespace goes, and all of it.
  * 4. The plane is asked to remove the name. While the deleted agents
  *    are still ending it refuses, and it is asked again, for a while.
  *    AN ASK IS MADE AGAIN ONLY AFTER THE PLANE REFUSED IT. After an ask
@@ -143,11 +169,15 @@ export async function deleteNamespace(
     name: account.name,
     provider: account.provider,
   }));
+  const notebooks = ownNotebooks(await client.notebooks());
+  const files = (await client.workspaceFiles()).filter((file) => file.origin === OWN);
   const width = Math.max(
+    ...files.map((file) => file.path.length),
     0,
     ...agents.map((agent) => agent.agentId.length),
     ...settings.map((setting) => setting.place.length),
     ...logins.map((login) => login.agent.length),
+    ...notebooks.map((notebook) => notebook.name.length),
   );
   const line = (first: string, ...rest: string[]): void => {
     say(`${[first.padEnd(width), ...rest].join('    ')}\n`);
@@ -195,6 +225,25 @@ export async function deleteNamespace(
       );
       if (held) throw error;
     }
+  }
+  for (const notebook of notebooks) {
+    try {
+      await client.notebookRemove(notebook.name, notebook.revision);
+    } catch (error) {
+      // A notebook another hand removed meanwhile is gone, which is the
+      // aim; one that was saved since is removed at the revision it is
+      // at now, told by what the plane lists and never by the words.
+      const held = ownNotebooks(await client.notebooks()).find((one) => one.name === notebook.name);
+      if (held === undefined) continue;
+      if (held.revision === notebook.revision) throw error;
+      await client.notebookRemove(held.name, held.revision);
+    }
+    line(notebook.name, 'notebook removed');
+  }
+
+  for (const file of files) {
+    await client.workspaceFileRemove(file.path, file.sha256);
+    line(file.path, 'file removed');
   }
 
   // 4. The name, once the plane holds nothing under it: while the

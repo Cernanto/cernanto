@@ -15,9 +15,12 @@ const PREFIX = 'cernanto.';
 // agents of the same ids, so what the browser keeps of an agent, or of
 // the work on one, is kept under the namespace the page stands in: a
 // draft and its lock, a favorite, a compile's progress, the
-// conversation with the coding assistant, the agent opened last, the
-// screen left last, what was sent, and the kind the reader gave the
-// namespace. What is the
+// conversation with the coding assistant, the files the pane took from
+// a turn's result and the marks a result left on a draft, the agent
+// opened last, the screen left last, what was sent, and the kind the
+// reader gave the namespace. A NOTEBOOK IS OF ITS NAMESPACE TOO, so the
+// one that is not saved yet is kept under the namespace it was begun
+// in, and the notebook opened last with it. What is the
 // reader's own, the clock, the widths, what is folded, is kept once.
 // In `default` every key is the one it always was.
 const OF_THE_NAMESPACE = [
@@ -27,6 +30,8 @@ const OF_THE_NAMESPACE = [
   'compile.',
   'compiles',
   'vibe.conversation',
+  'vibe.file.',
+  'vibe.mark.',
   'list.last',
   'screen.last',
   'sent',
@@ -34,6 +39,8 @@ const OF_THE_NAMESPACE = [
   'namespace.kind',
   'map.form',
   'map.prefix',
+  'notebook.last',
+  'notebook.draft.',
 ];
 
 /** How a key kept for a namespace other than `default` begins. */

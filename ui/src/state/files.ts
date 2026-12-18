@@ -161,18 +161,26 @@ export async function readBytes(key: string): Promise<Blob | undefined> {
 // gives a writing act the store to itself, so nothing is written
 // between the asking and the deleting.
 
-/** Says which kept files the drafts of this browser name now; nobody until the draft store says. */
-let named: () => ReadonlySet<string> = () => NO_KEYS;
-const NO_KEYS: ReadonlySet<string> = new Set();
+/** Who names kept files: each says the keys it names now; nobody until a store says. */
+const readers: (() => ReadonlySet<string>)[] = [];
+
+/** The kept files that the drafts of this browser name now, whoever keeps them. */
+function named(): ReadonlySet<string> {
+  if (readers.length === 1 && readers[0] !== undefined) return readers[0]();
+  const all = new Set<string>();
+  for (const reader of readers) for (const key of reader()) all.add(key);
+  return all;
+}
 
 /**
- * Tells this module who names kept files: the draft store, which keeps
+ * Tells this module of one who names kept files: the store of the
+ * agents' drafts, and the store of the notebooks' drafts, which keep
  * the drafts and which this module does not know.
  *
- * @param reader - The keys the drafts of this browser name, as they stand when it is asked.
+ * @param reader - The keys the drafts of that store name, as they stand when it is asked.
  */
 export function filesNamedBy(reader: () => ReadonlySet<string>): void {
-  named = reader;
+  readers.push(reader);
 }
 
 // A FILE THAT THIS WINDOW OFFERS BACK IS KEPT BY THE WINDOW ITSELF. A

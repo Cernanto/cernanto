@@ -30,6 +30,18 @@ as the position, and answer its id, its kind, the payment's id, the
 amount and the currency, or null when the timeout passes, five minutes
 when none is given.
 
+Also show a captured test payment with its original order metadata,
+currency, amount and all refunds, including pending ones. Retrieve
+a refund by receipt or list every match for a payment and operation
+across all pages. Missing metadata stays unknown. Distinguish an
+unavailable search from a confirmed absence.
+
+Offer a separate partial refund by unique operation reference. Keep
+the original order and operation in refund metadata and deduplicate
+by operation independently of order refunds. Check the payment, amount
+and currency on replay. Recover an earlier receipt before any new
+attempt and refuse changed terms, uncertain history and live payments.
+
 ## Tests
 
 Uses: cernanto/config
@@ -39,6 +51,9 @@ from the configuration under `payment`, by one unit of its
 currency under a fresh order id each run, and a refund asked twice
 under one order id answers the same refund; a wait started before the
 refund answers the refund's event.
+Read that same refund by receipt and in the payment's history.
+Use a second unit on the test payment for a distinct operation,
+check its metadata and prove an identical repeat returns one receipt.
 
 ## License
 

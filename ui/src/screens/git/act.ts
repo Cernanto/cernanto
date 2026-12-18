@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useRef, useState } from 'react';
 
 import { plane, wordsOf } from '../../api/plane.js';
-import { keys, useAskAgain } from '../../api/queries.js';
+import { keys, refreshWorkspace, useAskAgain } from '../../api/queries.js';
 import { sendGitAct } from '../../api/streams.js';
 import * as gateway from '../../gateway/sdk.gen.js';
 
@@ -136,6 +136,7 @@ export function useGitAct(): GitAct {
         busy.current = false;
         called.current = undefined;
         void client.invalidateQueries({ queryKey: keys.git });
+        refreshWorkspace(client);
         askAgain();
       }
     },
