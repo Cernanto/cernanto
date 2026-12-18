@@ -29,7 +29,7 @@ export const AGENT_TYPES: { type: string; when: string }[] = [
   { type: 'task', when: 'The default: each call its own world, scaling out and to zero.' },
   { type: 'service', when: 'It keeps its own state between calls, or a call waits for another.' },
   { type: 'worker', when: 'Nobody calls it; it runs on its own time.' },
-  { type: 'job', when: 'One live run, started over on a failure.' },
+  { type: 'job', when: 'One live attempt. An interruption can leave the outcome unknown.' },
   { type: 'module', when: 'It runs inside the agents that use it.' },
   { type: 'interface', when: 'A contract alone that other agents implement.' },
 ];

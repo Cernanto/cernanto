@@ -1,9 +1,10 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
 
-// A tar of text files, written in the browser: the archive a reader
-// saves of their sources. The client kit's own writer makes a package's
-// bytes and needs Node's buffers, so a browser writes this small one.
+// A tar of files, written in the browser: the archive a reader saves of
+// their sources, and of a notebook with its files. The client kit's own
+// writer makes a package's bytes and needs Node's buffers, so a browser
+// writes this small one.
 
 const BLOCK = 512;
 const encoder = new TextEncoder();
@@ -30,18 +31,19 @@ function placed(path: string): { name: string; prefix: string } {
   throw new Error(`The path "${path}" is too long for the archive.`);
 }
 
+/** One file of an archive: a text, or a file's bytes as they are. */
+export type TarFile = { name: string; text: string } | { name: string; bytes: Uint8Array };
+
 /**
  * The files as one tar, in the order given.
  *
  * @example
  * saveFile('sources.tar', writeTar([{ name: 'desk/triage.cern.md', text }]), 'application/x-tar');
  */
-export function writeTar(
-  files: readonly { name: string; text: string }[],
-): Uint8Array<ArrayBuffer> {
+export function writeTar(files: readonly TarFile[]): Uint8Array<ArrayBuffer> {
   const blocks: Uint8Array[] = [];
   for (const file of files) {
-    const content = encoder.encode(file.text);
+    const content = 'bytes' in file ? file.bytes : encoder.encode(file.text);
     const { name, prefix } = placed(file.name);
     const header = new Uint8Array(BLOCK);
     put(header, name, 0, 100);
@@ -70,4 +72,46 @@ export function writeTar(
     at += block.length;
   }
   return out;
+}
+
+const decoder = new TextDecoder();
+
+/** A text of a header: what stands before its first zero byte. */
+function taken(block: Uint8Array, at: number, width: number): string {
+  const field = block.subarray(at, at + width);
+  const end = field.indexOf(0);
+  return decoder.decode(end === -1 ? field : field.subarray(0, end));
+}
+
+/**
+ * The files of a tar, in its order: each by its path and its bytes. A
+ * folder, a link and whatever else is no file is passed over.
+ *
+ * @param archive - The archive's bytes.
+ * @returns The files.
+ * @example readTar(writeTar([{ name: 'a.md', text: 'A' }]))[0]?.name; // 'a.md'
+ */
+export function readTar(archive: Uint8Array): { name: string; bytes: Uint8Array }[] {
+  const files: { name: string; bytes: Uint8Array }[] = [];
+  let at = 0;
+  while (at + BLOCK <= archive.length) {
+    const header = archive.subarray(at, at + BLOCK);
+    if (header.every((byte) => byte === 0)) break;
+    const name = taken(header, 0, 100);
+    const prefix = taken(header, 345, 155);
+    const size = Number.parseInt(taken(header, 124, 12).trim() || '0', 8);
+    if (!Number.isFinite(size) || size < 0)
+      throw new Error('The archive is no tar this page reads.');
+    const kind = String.fromCharCode(header[156] ?? 0);
+    at += BLOCK;
+    if (at + size > archive.length) throw new Error('The archive ends before its last file.');
+    if (kind === '0' || kind === '\0') {
+      files.push({
+        name: prefix === '' ? name : `${prefix}/${name}`,
+        bytes: archive.slice(at, at + size),
+      });
+    }
+    at += Math.ceil(size / BLOCK) * BLOCK;
+  }
+  return files;
 }

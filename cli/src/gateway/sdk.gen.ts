@@ -4,7 +4,7 @@
 
 import { client } from './client.gen.js';
 import type { Client, ClientMeta, Options as Options2, RequestResult, ServerSentEventsResult, TDataShape } from './client/index.js';
-import type { AgentDeleteData, AgentDeleteErrors, AgentDeleteResponses, AgentsData, AgentsErrors, AgentsResponses, AgentStartData, AgentStartErrors, AgentStartResponses, AgentTracesData, AgentTracesErrors, AgentTracesResponses, AssistantAskData, AssistantAskErrors, AssistantAskResponse, AssistantAskResponses, AssistantCommandsData, AssistantCommandsErrors, AssistantCommandsResponses, AssistantModelsData, AssistantModelsErrors, AssistantModelsResponses, AssistantSetData, AssistantSetErrors, AssistantSetResponses, AssistantViewData, AssistantViewErrors, AssistantViewResponses, AuthListData, AuthListErrors, AuthListResponses, AuthLoginData, AuthLoginErrors, AuthLoginResponses, AuthLogoutData, AuthLogoutErrors, AuthLogoutResponses, CallAgentData, CallAgentErrors, CallAgentResponses, CallAgentStreamData, CallAgentStreamErrors, CallAgentStreamResponse, CallAgentStreamResponses, CallData, CallErrors, CallResponses, CallsData, CallsErrors, CallsResponses, CallsStreamData, CallsStreamErrors, CallsStreamResponse, CallsStreamResponses, CallStreamData, CallStreamErrors, CallStreamResponse, CallStreamResponses, CancelData, CancelErrors, CancelResponses, CompileData, CompileErrors, CompileProgressData, CompileProgressErrors, CompileProgressResponses, CompileResponses, ConfigGetData, ConfigGetErrors, ConfigGetResponses, ConfigListData, ConfigListErrors, ConfigListResponses, ConfigSetData, ConfigSetErrors, ConfigSetResponses, DeployData, DeployErrors, DeployResponses, DescribeData, DescribeErrors, DescribeResponses, DrainHostData, DrainHostErrors, DrainHostResponses, GitBranchData, GitBranchErrors, GitBranchesData, GitBranchesErrors, GitBranchesResponses, GitBranchResponses, GitCloneData, GitCloneErrors, GitCloneResponse, GitCloneResponses, GitCommitData, GitCommitErrors, GitCommitResponse, GitCommitResponses, GitDeployData, GitDeployErrors, GitDeployResponse, GitDeployResponses, GitDiffData, GitDiffErrors, GitDiffResponses, GitFetchData, GitFetchErrors, GitFetchResponses, GitLogData, GitLogErrors, GitLogResponses, GitLsRemoteData, GitLsRemoteErrors, GitLsRemoteResponse, GitLsRemoteResponses, GitMergeData, GitMergeErrors, GitMergeResponse, GitMergeResponses, GitPlanData, GitPlanErrors, GitPlanResponses, GitPullData, GitPullErrors, GitPullResponse, GitPullResponses, GitRemoteData, GitRemoteErrors, GitRemoteLoginData, GitRemoteLoginErrors, GitRemoteLoginResponse, GitRemoteLoginResponses, GitRemoteRemoveData, GitRemoteRemoveErrors, GitRemoteRemoveResponse, GitRemoteRemoveResponses, GitRemoteResponses, GitRemoteSetData, GitRemoteSetErrors, GitRemoteSetResponses, GitRestoreData, GitRestoreErrors, GitRestoreResponse, GitRestoreResponses, GitStatusData, GitStatusErrors, GitStatusResponses, GitSwitchData, GitSwitchErrors, GitSwitchResponse, GitSwitchResponses, GitSyncData, GitSyncErrors, GitSyncResponse, GitSyncResponses, HealthzData, HealthzErrors, HealthzResponses, HistoryData, HistoryErrors, HistoryResponses, HostsData, HostsErrors, HostsResponses, IconData, IconErrors, IconResponses, LandData, LandErrors, LandResponses, LsData, LsErrors, LsResponses, MetricsData, MetricsErrors, MetricsResponses, NamespaceCallsStreamData, NamespaceCallsStreamErrors, NamespaceCallsStreamResponse, NamespaceCallsStreamResponses, NamespaceCreateData, NamespaceCreateErrors, NamespaceCreateResponses, NamespaceDeleteData, NamespaceDeleteErrors, NamespaceDeleteResponses, NamespacesData, NamespacesErrors, NamespacesResponses, OauthCallbackData, OauthCallbackErrors, OauthCallbackResponses, OpenapiDocumentData, OpenapiDocumentErrors, OpenapiDocumentResponses, PackageExistsData, PackageExistsErrors, PackageExistsResponses, PackageFileData, PackageFileErrors, PackageFileResponses, PackageGetData, PackageGetErrors, PackageGetResponses, PackagePutData, PackagePutErrors, PackagePutResponses, TokenCreateData, TokenCreateErrors, TokenCreateResponses, TokenListData, TokenListErrors, TokenListResponses, TokenRevokeData, TokenRevokeErrors, TokenRevokeResponses, UiDocumentData, UiDocumentErrors, UiDocumentResponses, UiScriptData, UiScriptErrors, UiScriptResponses, UiStylesheetData, UiStylesheetErrors, UiStylesheetResponses, UpgradeData, UpgradeErrors, UpgradeResponses } from './types.gen.js';
+import type { AgentCrashData, AgentCrashErrors, AgentCrashResponses, AgentDeleteData, AgentDeleteErrors, AgentDeleteResponses, AgentsData, AgentsErrors, AgentsResponses, AgentStartData, AgentStartErrors, AgentStartResponses, AgentTracesData, AgentTracesErrors, AgentTracesResponses, AssistantAskData, AssistantAskErrors, AssistantAskResponse, AssistantAskResponses, AssistantChangesData, AssistantChangesErrors, AssistantChangesResponses, AssistantCheckData, AssistantCheckErrors, AssistantCheckResponse, AssistantCheckResponses, AssistantCommandsData, AssistantCommandsErrors, AssistantCommandsResponses, AssistantFillData, AssistantFillErrors, AssistantFillResponses, AssistantModelsData, AssistantModelsErrors, AssistantModelsResponses, AssistantSetData, AssistantSetErrors, AssistantSetResponses, AssistantStopData, AssistantStopErrors, AssistantStopResponses, AssistantViewData, AssistantViewErrors, AssistantViewResponses, AuthListData, AuthListErrors, AuthListResponses, AuthLoginData, AuthLoginErrors, AuthLoginResponses, AuthLogoutData, AuthLogoutErrors, AuthLogoutResponses, CallAgentData, CallAgentErrors, CallAgentResponses, CallAgentStreamData, CallAgentStreamErrors, CallAgentStreamResponse, CallAgentStreamResponses, CallData, CallErrors, CallResponses, CallsData, CallsErrors, CallsResponses, CallsStreamData, CallsStreamErrors, CallsStreamResponse, CallsStreamResponses, CallStreamData, CallStreamErrors, CallStreamResponse, CallStreamResponses, CancelData, CancelErrors, CancelResponses, CompileData, CompileErrors, CompileProgressData, CompileProgressErrors, CompileProgressResponses, CompileResponses, ConfigGetData, ConfigGetErrors, ConfigGetResponses, ConfigListData, ConfigListErrors, ConfigListResponses, ConfigSetData, ConfigSetErrors, ConfigSetResponses, DeployData, DeployErrors, DeployResponses, DescribeData, DescribeErrors, DescribeResponses, DrainHostData, DrainHostErrors, DrainHostResponses, GitBranchData, GitBranchErrors, GitBranchesData, GitBranchesErrors, GitBranchesResponses, GitBranchResponses, GitCloneData, GitCloneErrors, GitCloneResponse, GitCloneResponses, GitCommitData, GitCommitErrors, GitCommitResponse, GitCommitResponses, GitDeployData, GitDeployErrors, GitDeployResponse, GitDeployResponses, GitDiffData, GitDiffErrors, GitDiffResponses, GitFetchData, GitFetchErrors, GitFetchResponses, GitLogData, GitLogErrors, GitLogResponses, GitLsRemoteData, GitLsRemoteErrors, GitLsRemoteResponse, GitLsRemoteResponses, GitMergeData, GitMergeErrors, GitMergeResponse, GitMergeResponses, GitNotebookRestoreData, GitNotebookRestoreErrors, GitNotebookRestoreResponses, GitPlanData, GitPlanErrors, GitPlanResponses, GitPullData, GitPullErrors, GitPullResponse, GitPullResponses, GitRemoteData, GitRemoteErrors, GitRemoteLoginData, GitRemoteLoginErrors, GitRemoteLoginResponse, GitRemoteLoginResponses, GitRemoteRemoveData, GitRemoteRemoveErrors, GitRemoteRemoveResponse, GitRemoteRemoveResponses, GitRemoteResponses, GitRemoteSetData, GitRemoteSetErrors, GitRemoteSetResponses, GitRestoreData, GitRestoreErrors, GitRestoreResponse, GitRestoreResponses, GitStatusData, GitStatusErrors, GitStatusResponses, GitSwitchData, GitSwitchErrors, GitSwitchResponse, GitSwitchResponses, GitSyncData, GitSyncErrors, GitSyncResponse, GitSyncResponses, HealthzData, HealthzErrors, HealthzResponses, HistoryData, HistoryErrors, HistoryResponses, HostsData, HostsErrors, HostsResponses, IconData, IconErrors, IconResponses, ImportFileData, ImportFileErrors, ImportFileResponses, InstallDefaultsData, InstallDefaultsErrors, InstallDefaultsResponses, LandData, LandErrors, LandResponses, LsData, LsErrors, LsResponses, MetricsData, MetricsErrors, MetricsResponses, NamespaceCallsStreamData, NamespaceCallsStreamErrors, NamespaceCallsStreamResponse, NamespaceCallsStreamResponses, NamespaceCreateData, NamespaceCreateErrors, NamespaceCreateResponses, NamespaceDeleteData, NamespaceDeleteErrors, NamespaceDeleteResponses, NamespacesData, NamespacesErrors, NamespacesResponses, NotebookData, NotebookErrors, NotebookRemoveData, NotebookRemoveErrors, NotebookRemoveResponses, NotebookResponses, NotebooksData, NotebooksErrors, NotebooksResponses, NotebookWriteData, NotebookWriteErrors, NotebookWriteResponses, OauthCallbackData, OauthCallbackErrors, OauthCallbackResponses, OpenapiDocumentData, OpenapiDocumentErrors, OpenapiDocumentResponses, PackageExistsData, PackageExistsErrors, PackageExistsResponses, PackageFileData, PackageFileErrors, PackageFileResponses, PackageGetData, PackageGetErrors, PackageGetResponses, PackagePutData, PackagePutErrors, PackagePutResponses, RemoteFileData, RemoteFileErrors, RemoteFileResponses, TokenCreateData, TokenCreateErrors, TokenCreateResponses, TokenListData, TokenListErrors, TokenListResponses, TokenRevokeData, TokenRevokeErrors, TokenRevokeResponses, UiDocumentData, UiDocumentErrors, UiDocumentResponses, UiScriptData, UiScriptErrors, UiScriptResponses, UiStylesheetData, UiStylesheetErrors, UiStylesheetResponses, UpgradeData, UpgradeErrors, UpgradeResponses, WorkspaceFileData, WorkspaceFileErrors, WorkspaceFileRemoveData, WorkspaceFileRemoveErrors, WorkspaceFileRemoveResponses, WorkspaceFileResponses, WorkspaceFilesData, WorkspaceFilesErrors, WorkspaceFilesResponses, WorkspaceFileWriteData, WorkspaceFileWriteErrors, WorkspaceFileWriteResponses } from './types.gen.js';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -170,6 +170,17 @@ export const callAgentStream = <ThrowOnError extends boolean = false>(options: O
 export const agentStart = <ThrowOnError extends boolean = false>(options: Options<AgentStartData, ThrowOnError>): RequestResult<AgentStartResponses, AgentStartErrors, ThrowOnError> => (options.client ?? client).post<AgentStartResponses, AgentStartErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/v1/agents/{agentId}/start',
+    ...options
+});
+
+/**
+ * Ends one agent process without warning and waits for its replacement on the same version.
+ *
+ * For a recovery exercise. The agent must have one running copy in this namespace. The controller leaves its version, journal and snapshot in place. A job loses its in-flight call. If confirmation fails, check the agent before issuing another crash.
+ */
+export const agentCrash = <ThrowOnError extends boolean = false>(options: Options<AgentCrashData, ThrowOnError>): RequestResult<AgentCrashResponses, AgentCrashErrors, ThrowOnError> => (options.client ?? client).post<AgentCrashResponses, AgentCrashErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/agents/{agentId}/crash',
     ...options
 });
 
@@ -350,6 +361,122 @@ export const icon = <ThrowOnError extends boolean = false>(options: Options<Icon
 });
 
 /**
+ * The notebooks of a namespace: its own, and in `default` the ones that came with the release, each by where it comes from and its name, with its title, what it shows in one paragraph, its revision, and the hash of its text. A notebook is of one namespace, and no other namespace lists it.
+ */
+export const notebooks = <ThrowOnError extends boolean = false>(options?: Options<NotebooksData, ThrowOnError>): RequestResult<NotebooksResponses, NotebooksErrors, ThrowOnError> => (options?.client ?? client).get<NotebooksResponses, NotebooksErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/notebooks',
+    ...options
+});
+
+/**
+ * One notebook at the state it is in: its text and revision.
+ */
+export const notebook = <ThrowOnError extends boolean = false>(options: Options<NotebookData, ThrowOnError>): RequestResult<NotebookResponses, NotebookErrors, ThrowOnError> => (options.client ?? client).get<NotebookResponses, NotebookErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/notebook',
+    ...options
+});
+
+/**
+ * List independent files under notebooks/ in this namespace, including release files in default.
+ */
+export const workspaceFiles = <ThrowOnError extends boolean = false>(options?: Options<WorkspaceFilesData, ThrowOnError>): RequestResult<WorkspaceFilesResponses, WorkspaceFilesErrors, ThrowOnError> => (options?.client ?? client).get<WorkspaceFilesResponses, WorkspaceFilesErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/workspace/files',
+    ...options
+});
+
+/**
+ * Read an independent workspace file by path in this namespace.
+ */
+export const workspaceFile = <ThrowOnError extends boolean = false>(options: Options<WorkspaceFileData, ThrowOnError>): RequestResult<WorkspaceFileResponses, WorkspaceFileErrors, ThrowOnError> => (options.client ?? client).get<WorkspaceFileResponses, WorkspaceFileErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/workspace/file',
+    ...options
+});
+
+/**
+ * Upload a file under notebooks/. Repeating identical bytes is safe. Replacing a different file requires its current hash.
+ */
+export const workspaceFileWrite = <ThrowOnError extends boolean = false>(options: Options<WorkspaceFileWriteData, ThrowOnError>): RequestResult<WorkspaceFileWriteResponses, WorkspaceFileWriteErrors, ThrowOnError> => (options.client ?? client).post<WorkspaceFileWriteResponses, WorkspaceFileWriteErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/workspace/file/write',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Remove a workspace path only at its current hash, for example when deleting a namespace. Removing a notebook or a call argument never removes files.
+ */
+export const workspaceFileRemove = <ThrowOnError extends boolean = false>(options: Options<WorkspaceFileRemoveData, ThrowOnError>): RequestResult<WorkspaceFileRemoveResponses, WorkspaceFileRemoveErrors, ThrowOnError> => (options.client ?? client).post<WorkspaceFileRemoveResponses, WorkspaceFileRemoveErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/workspace/file/remove',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Prepare a public notebook, agent source or compiled agent by URL for review.
+ *
+ * Download one public file, including a GitHub file link. No credentials, private addresses, linked downloads, saving or execution. HTTP and HTTPS are accepted for Markdown. Compiled packages require HTTPS. The platform checks and stores the archive and returns its manifest and digest. Install that digest separately with land. Limit 64 MiB and 30 seconds.
+ */
+export const importFile = <ThrowOnError extends boolean = false>(options: Options<ImportFileData, ThrowOnError>): RequestResult<ImportFileResponses, ImportFileErrors, ThrowOnError> => (options.client ?? client).post<ImportFileResponses, ImportFileErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/files/import',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Download a public HTTP or HTTPS file on demand, up to 64 MiB. Sends no credentials and stores no workspace file.
+ */
+export const remoteFile = <ThrowOnError extends boolean = false>(options: Options<RemoteFileData, ThrowOnError>): RequestResult<RemoteFileResponses, RemoteFileErrors, ThrowOnError> => (options.client ?? client).post<RemoteFileResponses, RemoteFileErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/files/fetch',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Saves a notebook of a namespace's own, its Markdown text as one revision. A save names what it writes over, or it only creates: `expected` is the revision that the writer's copy was made from, and a save over a notebook that was saved since is refused.
+ */
+export const notebookWrite = <ThrowOnError extends boolean = false>(options: Options<NotebookWriteData, ThrowOnError>): RequestResult<NotebookWriteResponses, NotebookWriteErrors, ThrowOnError> => (options.client ?? client).post<NotebookWriteResponses, NotebookWriteErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/notebook/write',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Removes a notebook of a namespace's own, at the revision its remover read. A notebook that came with the release is no notebook of a namespace's own, and stays.
+ */
+export const notebookRemove = <ThrowOnError extends boolean = false>(options: Options<NotebookRemoveData, ThrowOnError>): RequestResult<NotebookRemoveResponses, NotebookRemoveErrors, ThrowOnError> => (options.client ?? client).post<NotebookRemoveResponses, NotebookRemoveErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/notebook/remove',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
  * Forgets an agent's account whole: its value, its setup fields and its auth state; the next call that needs it asks again.
  */
 export const authLogout = <ThrowOnError extends boolean = false>(options: Options<AuthLogoutData, ThrowOnError>): RequestResult<AuthLogoutResponses, AuthLogoutErrors, ThrowOnError> => (options.client ?? client).delete<AuthLogoutResponses, AuthLogoutErrors, ThrowOnError>({
@@ -439,6 +566,21 @@ export const assistantSet = <ThrowOnError extends boolean = false>(options: Opti
 });
 
 /**
+ * Checks model access through the compiler's coding assistant without changing its settings.
+ *
+ * Sends a fixed request for the word OK to the chosen assistant. This uses provider quota. The caller can cancel by the accepted call id.
+ */
+export const assistantCheck = <ThrowOnError extends boolean = false>(options: Options<AssistantCheckData, ThrowOnError, AssistantCheckResponse>): Promise<ServerSentEventsResult<AssistantCheckResponses>> => (options.client ?? client).sse.post<AssistantCheckResponses, AssistantCheckErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/assistant/check',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
  * Runs one turn of a conversation with the plane's coding assistant at the web UI, and answers as server-sent events, as `callAgentStream` answers a call: opened by a `: stream open` comment line with a `: ping` comment every fifteen seconds, the call's id once a copy took the turn, each record as the copy makes it, the turn's lines among them, then its answer or its failure.
  *
  * The turn is one call, made and followed as `callAgentStream` makes and follows a call of a function, the body's fields its arguments by their names: the event `{accepted: {callId}}` with the id of the call's request once a copy took it, then an event `{record}` for each record of the call as the copy makes it, then `{result}` with the turn's answer, an AssistantAnswer, or `{error: {kind, message}}`, which ends the stream. What the coding assistant does in the turn is told in the records, as the lines of its console. A turn's own refusals end its stream so, in their words: an id that is not letters, digits, `-` and `_`, one to sixty-four of them; a file whose name is no plain file name; a namespace that is no namespace's name, or one the plane does not list. A turn already run is not run again, and answers that it was cut short. The call is stopped by `cancel` with the id `accepted` named, and read again by `call` and `callStream`.
@@ -469,6 +611,49 @@ export const assistantModels = <ThrowOnError extends boolean = false>(options?: 
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/v1/assistant/models',
     ...options
+});
+
+/**
+ * Makes a conversation's folder ready for a turn of the plane's coding assistant at the web UI: every agent of the namespace as it runs, with the browser's drafts in their places. The drafts are secret, so no record keeps them.
+ *
+ * Before it takes the conversation's folder, a fill answers `held` where a turn of the conversation ended after `after`, naming those turns, and `missing` where a draft names a file of a result that is no longer there; in both it takes nothing. It answers `stale` where its turn's number is not above the one the conversation's record holds, `held` where another turn holds the folder, and `own` where the folder is the person's own, for the namespace `default` with the setting `folder`. Otherwise it answers what it made: how many agents the workspace holds, the agents left out with their words, and how each draft was left.
+ */
+export const assistantFill = <ThrowOnError extends boolean = false>(options: Options<AssistantFillData, ThrowOnError>): RequestResult<AssistantFillResponses, AssistantFillErrors, ThrowOnError> => (options.client ?? client).post<AssistantFillResponses, AssistantFillErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/assistant/fill',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Stops a turn of the plane's coding assistant at the web UI: the turn is marked stopped, and the call in which its coding assistant runs is asked to end; the turn ends once that call answered. With `leave`, a turn that runs and will not end is left: its result is made from the folder as it lies, and the conversation's folder is never filled again.
+ */
+export const assistantStop = <ThrowOnError extends boolean = false>(options: Options<AssistantStopData, ThrowOnError>): RequestResult<AssistantStopResponses, AssistantStopErrors, ThrowOnError> => (options.client ?? client).post<AssistantStopResponses, AssistantStopErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/assistant/stop',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * What a turn of the plane's coding assistant at the web UI left: the outcome of every draft its fill was sent, and every edit of the folder, with the bytes of their files. A turn that has not ended answers its state alone. The answer is secret, so no record keeps it.
+ *
+ * A turn's result is made once, at its end, and kept with the conversation: every asking of it answers the same, whichever turn it is. An answer carries at most 64 MiB of bytes, leaves out the bytes of the files whose sha256 are among `have`, and names under `left` the files whose bytes it left out, to be asked again with them among `have`.
+ */
+export const assistantChanges = <ThrowOnError extends boolean = false>(options: Options<AssistantChangesData, ThrowOnError>): RequestResult<AssistantChangesResponses, AssistantChangesErrors, ThrowOnError> => (options.client ?? client).post<AssistantChangesResponses, AssistantChangesErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/assistant/changes',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
 });
 
 /**
@@ -692,6 +877,21 @@ export const gitRestore = <ThrowOnError extends boolean = false>(options: Option
 });
 
 /**
+ * Throws away what was changed here of one notebook: it is written again as the commit the namespace is level with holds it.
+ *
+ * A notebook that was removed here is written again. A notebook that is new here is refused, `<name> was never the repository's: cernanto notebook rm <name>`, and one that is not changed here with `<name> is not changed here`. It is no act: the record of the connection is not written. A notebook that was changed in the repository too then stands as to pull, and the next pull brings what the repository holds.
+ */
+export const gitNotebookRestore = <ThrowOnError extends boolean = false>(options: Options<GitNotebookRestoreData, ThrowOnError>): RequestResult<GitNotebookRestoreResponses, GitNotebookRestoreErrors, ThrowOnError> => (options.client ?? client).post<GitNotebookRestoreResponses, GitNotebookRestoreErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/git/notebook/restore',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
  * Deploys agents from the source that the namespace's commit holds, as an act: the plane's ordinary compile and deploy of the agents named, or of every agent of that commit that is not fit to land.
  *
  * An act of the tag `git`, and the one operation of the tag that compiles; its `result` is a GitDeployResult. `request` names all that its caller was shown, and the deploy is taken only where all of it still stands: another connection or another commit than the namespace's ends the stream with `the namespace moved since this was shown: read it again`, and another last deploy than `saw` with `the last deploy from source is not the one that was shown: read it again`. A request whose `id` began already begins nothing, and answers the deploys as they stand. Where the last deploy has not ended here the stream ends with `a deploy from source began at <the moment> and has not ended here; its compiles may still land: cernanto git deploy --again`, unless `again` is true. The stream ends too for a namespace that follows, `<namespace> follows its repository, and what runs there was compiled elsewhere`; for an agent that is changed here, named or among the ones the deploy takes where none was named, `<agentId> is changed here: commit it or discard the change first`; where every agent of the commit is fit and none was named, `every agent of <the commit's first seven signs> is fit to land: nothing to deploy from source`; and for a request that was cut before its deploy began, `the deploy from source was cut before it began: say it again`. The call waits for the compiles' end, which may take minutes for each agent. With `forget` it takes one deploy whose end never came back off the list and begins nothing: an id that is not waited for ends the stream with `no deploy from source <id> is waited for`.
@@ -740,6 +940,19 @@ export const gitPlan = <ThrowOnError extends boolean = false>(options?: Options<
     headers: {
         'Content-Type': 'application/json',
         ...options?.headers
+    }
+});
+
+/**
+ * Installs the initial interface providers of a workspace without overwriting existing choices.
+ */
+export const installDefaults = <ThrowOnError extends boolean = false>(options: Options<InstallDefaultsData, ThrowOnError>): RequestResult<InstallDefaultsResponses, InstallDefaultsErrors, ThrowOnError> => (options.client ?? client).post<InstallDefaultsResponses, InstallDefaultsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/config/defaults',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
     }
 });
 

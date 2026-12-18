@@ -47,17 +47,3 @@ export const DEPLOY_WAYS: readonly DeployWay[] = [
     switches: { failFast: true },
   },
 ];
-
-/**
- * The dry run, under the cli's own name for it (`deploy --dry-run`):
- * what a deploy of a draft would do, asked of the compile and not done.
- * It is no way to deploy, so it stands apart at the menu's end, and on
- * no button of its own: its answer says little of a small agent nothing
- * uses, and much of one whose contract others are pinned to.
- */
-export const DRY_RUN = {
-  word: 'Dry run',
-  hint: 'What a deploy would do. Nothing is written, verified or shipped',
-  /** What it does all the same, for a reader who points at it. */
-  more: 'An agent the source uses that this plane does not run is installed from the registry first.',
-} as const;

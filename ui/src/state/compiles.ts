@@ -30,7 +30,7 @@ import { getPref, onPrefs, prefKept, prefKeys, setPref, usePrefs } from './prefs
 // beside it.
 
 /** What the reader asked for. */
-export type CompileKind = 'plan' | 'deploy' | 'compile';
+export type CompileKind = 'deploy' | 'compile';
 
 /** The cli's own switches of a deploy, and nothing more. */
 export interface CompileSwitches {
@@ -195,7 +195,7 @@ export function keptCompile(held: unknown): KeptCompile | undefined {
   } = held as Partial<Record<keyof KeptCompile, unknown>>;
   if (typeof compileId !== 'string' || typeof callId !== 'string') return undefined;
   if (typeof agentId !== 'string') return undefined;
-  if (kind !== 'plan' && kind !== 'deploy' && kind !== 'compile') return undefined;
+  if (kind !== 'deploy' && kind !== 'compile') return undefined;
   const keys = keptTexts(sent);
   const carried = keptCarries(carries);
   const whole = keptTexts(folders);
@@ -517,7 +517,11 @@ async function readToItsEnd(compileId: string, callId: string): Promise<void> {
             gateway.compileProgress({
               client: plane,
               path: { compileId },
-              query: { take: 'true' },
+              query: {
+                take: 'true',
+                call: progress.callId,
+                ...(progress.attemptId === undefined ? {} : { attemptId: progress.attemptId }),
+              },
             }),
           )
           .catch(() => undefined);
@@ -606,7 +610,6 @@ export function startCompile(options: {
         // The source last: no file a source names takes the source's own place.
         files: { ...carried.files, [`${agentId}.cern.md`]: base64(text) },
         ...(base === undefined ? {} : { packages: { [agentId]: base } }),
-        ...(kind === 'plan' ? { planOnly: true } : {}),
         ...(kind === 'deploy' && switches.noVerify !== true ? { verify: true } : {}),
         ...(switches.recompile === true ? { recompile: true } : {}),
         ...(switches.newContract === true ? { newContract: true } : {}),
@@ -895,33 +898,6 @@ export interface StepLine {
   failures: { name: string; message: string }[];
   notes: string[];
   at: string;
-}
-
-/** An agent a compile installed from the registry on its way. */
-export interface InstalledOnTheWay {
-  agentId: string;
-  /** The version the landing named; "unknown" where it named none. */
-  version: string;
-}
-
-/**
- * The agents a compile installed from the registry on its way, as its
- * own narration notes them. A source that grants a published agent the
- * plane does not run has it installed before anything else, and a plan
- * does so as a deploy does: so a plan that says nothing was written
- * still says what was installed. The sentence read is the compiler's
- * own; a narration that says it otherwise answers none here, and the
- * note still stands among the steps.
- */
-export function installedOnTheWay(steps: CompileStepRecord[]): InstalledOnTheWay[] {
-  const found = new Map<string, string>();
-  for (const record of steps) {
-    const told = /^(\S+): not in the workspace; installed from the registry at (\S+)/.exec(
-      record.detail,
-    );
-    if (told !== null) found.set(told[1] ?? '', told[2] ?? 'unknown');
-  }
-  return [...found].map(([agentId, version]) => ({ agentId, version }));
 }
 
 /** The step a compile is at: the last that runs. An agent's own line

@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
+import { excludedFromUpload } from '@cernanto/package-format/browser';
 import { useQuery } from '@tanstack/react-query';
 import { Download, File as FileSign, FolderOpen, Trash2, Upload } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -8,7 +9,7 @@ import type { ReactNode } from 'react';
 import { readPackageBytes } from '../../../api/queries.js';
 import { Code, languageOfFile } from '../../../components/code.js';
 import { Button, cx, ErrorLine, Field, Quiet, Sheet } from '../../../components/ui.js';
-import { fileStandings, lookOf, readsAsText } from '../../../model/files.js';
+import { excludedFile, fileStandings, lookOf, readsAsText } from '../../../model/files.js';
 import type {
   Chosen,
   FileStanding,
@@ -32,9 +33,6 @@ export type { Chosen, Picked };
 /** A text longer than this is not laid out to be read: it is downloaded. */
 const MOST_SHOWN = 1024 * 1024;
 
-/** What a folder holds that no source grants: the cli leaves the same out of a folder. */
-const left = (name: string): boolean => name.startsWith('.') || name === 'node_modules';
-
 /** What an input gave: a folder chosen whole says each file's path from its own name. */
 function pickedOf(list: FileList): Picked {
   const all = [...list];
@@ -45,7 +43,7 @@ function pickedOf(list: FileList): Picked {
     folder,
     files: all
       .map((file) => ({ rel: file.webkitRelativePath.split('/').slice(1).join('/'), file }))
-      .filter((one) => one.rel !== '' && !one.rel.split('/').some(left)),
+      .filter((one) => one.rel !== '' && !excludedFromUpload(one.rel)),
   };
 }
 
@@ -60,7 +58,7 @@ async function folderOf(entry: FileSystemDirectoryEntry, under = ''): Promise<Ch
     });
     if (some.length === 0) break;
     for (const one of some) {
-      if (left(one.name)) continue;
+      if (excludedFromUpload(one.name)) continue;
       const rel = under === '' ? one.name : `${under}/${one.name}`;
       if (one.isDirectory) out.push(...(await folderOf(one as FileSystemDirectoryEntry, rel)));
       else if (one.isFile) {
@@ -282,6 +280,8 @@ function Picture({ bytes, name }: { bytes: Blob; name: string }): ReactNode {
 
 /** How a line stands, in words. */
 export function standingWords(line: FileStanding): string {
+  const excluded = excludedFile(line);
+  if (excluded) return excluded;
   const many = line.files.length > 1 ? `${String(line.files.length)} files. ` : '';
   if (line.standing === 'carried') return `${many}In the package the agent runs.`;
   if (line.standing === 'waiting') {
@@ -328,6 +328,7 @@ export function FileSheet({
   const again = useRef<HTMLInputElement>(null);
   const entry = line?.named.entry;
   const written = line?.named.written ?? '';
+  const canReplace = line?.standing !== 'outside' && line?.standing !== 'excluded';
   // Another line opened: its own first file, its own path.
   const [stood, setStood] = useState(entry);
   if (entry !== stood) {
@@ -459,7 +460,7 @@ export function FileSheet({
                   <Trash2 size={13} /> Remove the entry
                 </Button>
               )}
-              {onReplace !== undefined && line.standing !== 'outside' && (
+              {onReplace !== undefined && canReplace && (
                 <>
                   <Button
                     small

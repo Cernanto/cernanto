@@ -3,14 +3,14 @@
 A job serves isolated calls that run live: each exported function
 runs inside one durable call with no journal of its own, so its
 commands, network calls, randomness and timers run for real and
-concurrent awaits are fine. A retryable failure starts the body again from its
-first line, a plain error ends the call, a process that dies mid-call
-ends the call failed (never resumed), and a durable caller keeps the
-job's committed answer on its own replay. So the body's outgoing calls and outside mutations can
-repeat: carry an idempotency key where the world supports one (the
-call's own business identity, or `callId()`), and name a scratch
-folder of the call's own from `callId()` too, so a retry finds its
-own. A job is the home of live, nondeterministic tool work: a
+concurrent awaits are fine. A failure ends the call for good, a
+process that dies mid-call ends the call failed (never resumed), and a
+durable caller keeps the job's committed answer on its own replay:
+nothing runs the body twice. A caller that asks again makes a new
+call, so the body's outgoing calls and outside mutations can repeat
+across calls: carry an idempotency key where the world supports one
+(the call's own business identity), and name a scratch folder of the
+call's own from `callId()`, so no two calls share one. A job is the home of live, nondeterministic tool work: a
 command-line tool, an AI session whose changing answers steer the
 work; a file on the machine is read with node:fs, never through a
 command, the machine's own facts (its processors, its memory, its
@@ -52,8 +52,8 @@ const debug = debuglog('agent');
 
 /**
  * Measures how much disk a folder takes, in kilobytes, with the
- * machine's own `du` command. The measurement is live: a retry
- * measures again.
+ * machine's own `du` command. The measurement is live: a call asked
+ * again measures again.
  *
  * @param folder - The absolute path to measure, on the agent's machine.
  * @returns The folder's size in kilobytes.

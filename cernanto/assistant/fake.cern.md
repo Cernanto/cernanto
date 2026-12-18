@@ -28,6 +28,11 @@ ride along and change nothing.
 
 A session entry may carry `text`, `files` (workspace-relative paths to
 contents, written into the workspace before the turn answers),
+`command` (a program and its arguments, a list of words, run in the
+workspace as a coding tool runs one, with Node's own child process
+module, once the entry's `files` are written; the turn waits for it to
+end before it answers, and one that ends otherwise than with 0 fails
+the turn terminal with the last line it printed),
 `status`, `delayMs` (served after this long; a turn timeout that
 passes first, by the clock, fails terminal with `the coding assistant did not
 finish its work in time`, and a wait woken before its time is the end
@@ -91,7 +96,9 @@ a `when` entry's text answers that entry's text and consumes it, that
 an `every` entry serves twice, and that a one-shot with no entry left
 fails terminal quoting the prompt. They prove as well that an
 operator's turn whose input contains a `whenInput` entry's text
-answers that entry's text with the mode the call names, and that
+answers that entry's text with the mode the call names, that an
+entry's `command`, a node program that writes a file, runs in the
+workspace before the turn answers and leaves that file there, and that
 `models` with no file answers the one model `fake`.
 
 ## License

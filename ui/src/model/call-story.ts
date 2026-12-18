@@ -1,5 +1,7 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
+import { traceOmissions } from '@cernanto/package-format/browser';
+import type { PlaceStep } from '@cernanto/package-format/browser';
 import type { TraceRecord } from '../gateway/types.gen.js';
 
 // What a call was asked and what it answered, in a line each, as
@@ -33,6 +35,7 @@ export function oneLine(value: unknown): string {
 export interface CallStory {
   /** What the call was asked, when its records say. */
   input?: unknown;
+  inputOmissions?: PlaceStep[][];
   /** What it answered, when it answered a value. */
   output?: unknown;
   /** Whether its records hold its end at all: a call whose records are
@@ -53,13 +56,22 @@ export interface CallStory {
 export function storyOf(records: TraceRecord[], earlier?: CallStory): CallStory {
   const story: CallStory = earlier === undefined ? { answered: false } : { ...earlier };
   for (const record of records) {
-    if (record.kind === 'begin' && record.of === 'function' && 'input' in record) {
+    if (
+      'input' in record &&
+      ((record.kind === 'begin' && record.of === 'function') ||
+        (record.kind === 'function' && story.input === undefined))
+    ) {
       story.input = record.input;
+      const cuts = traceOmissions(record);
+      if (cuts === undefined) delete story.inputOmissions;
+      else
+        story.inputOmissions = cuts
+          .filter(([field]) => field === 'input')
+          .map((path) => path.slice(1));
     }
     if (record.kind === 'function') {
       story.answered = true;
       if ('output' in record) story.output = record.output;
-      if (story.input === undefined && 'input' in record) story.input = record.input;
     }
   }
   return story;

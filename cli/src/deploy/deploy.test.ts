@@ -1,7 +1,14 @@
 // Copyright (c) 2026 Cernanto.
 // SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  readdirSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -233,8 +240,8 @@ test('a flag for the compiler is refused on a package before anything is fetched
   const file = join(shared, 'external.cern');
   writeFileSync(file, packageOf('acme/external'));
   await assert.rejects(
-    deployAction([file], { dryRun: true }, { agentsRoot: root }),
-    /--dry-run applies to an agent compiled from its source; .*external\.cern is a package and lands as it is: deploy it without --dry-run/,
+    deployAction([file], { recompile: true }, { agentsRoot: root }),
+    /--recompile applies to an agent compiled from its source; .*external\.cern is a package and lands as it is: deploy it without --recompile/,
   );
   await assert.rejects(
     deployAction(['acme/mailer@^2'], { recompile: true, newContract: true }, { agentsRoot: root }),
@@ -439,47 +446,6 @@ test('one deploy ends once for everything it shipped: the landed agent, then the
   );
 });
 
-test('a dry run ends at its plan: nothing is said of a ship', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'deploy-plan-'));
-  mkdirSync(join(root, 'ops'), { recursive: true });
-  writeFileSync(join(root, 'ops', 'greeter.cern.md'), sourceOf('ops/greeter'));
-  // A planned agent reads as compiled and ships nothing.
-  const fake = fakeCompileClient({
-    callId: 'inv-plan',
-    doneAfter: 1,
-    response: responseOf({
-      agents: [
-        {
-          agentId: 'ops/greeter',
-          status: 'compiled',
-          code: 'planned',
-          attempts: 0,
-          triageCount: 0,
-          costUsd: 0,
-        },
-      ],
-      entries: [],
-    }),
-  });
-  const out: string[] = [];
-  await deployAction(
-    ['ops/greeter'],
-    { dryRun: true },
-    {
-      client: { ...fake, entries: () => Promise.resolve([]) } as unknown as DeployPlane,
-      agentsRoot: root,
-      stdout: (text) => out.push(text),
-      stderr: () => undefined,
-      assistant: () => Promise.resolve(),
-      asks: {},
-    },
-  );
-  const said = out.join('');
-  assert.equal(fake.submitted.length, 1);
-  assert.equal(fake.landings.length, 0, 'a dry run lands nothing');
-  assert.doesNotMatch(said, /prepared module|nothing joined the plane|deployed /);
-});
-
 test('--follow follows a worker whose current package lands with no compile', async () => {
   const root = mkdtempSync(join(tmpdir(), 'deploy-follow-'));
   mkdirSync(join(root, 'jobs', '.cern'), { recursive: true });
@@ -595,4 +561,75 @@ test("a named worker's deploy runs its program again when its agent did not roll
   assert.match(said, /jobs\/tick is unchanged; running its program again/);
   assert.deepEqual(started, ['jobs/tick']);
   assert.deepEqual(exits, [0]);
+});
+
+test('URL-only deploy compiles the imported source without uploading or changing the local workspace', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'deploy-url-'));
+  writeFileSync(join(root, 'private.txt'), 'must stay local');
+  const { fake, plane } = landingPlaneOf({
+    callId: 'import-source',
+    doneAfter: 1,
+    response: responseOf({
+      entries: [{ agentId: 'demo', digest: 'sha256:abc', functions: ['run'], uses: [] }],
+      agents: [{ agentId: 'demo', status: 'compiled', attempts: 1, triageCount: 0, costUsd: 0 }],
+    }),
+  });
+  const text = sourceOf('demo');
+  const url = 'http://files.example.org/demo.cern.md?rev=1';
+  plane.importFile = (link, target) => {
+    assert.equal(link, url);
+    assert.equal(target, 'agent');
+    return Promise.resolve({ kind: 'source', file: 'demo.cern.md', text });
+  };
+  await deployAction(
+    [url],
+    {},
+    {
+      client: plane,
+      agentsRoot: root,
+      assistant: () => Promise.resolve(),
+      stdout: () => undefined,
+      asks: {},
+    },
+  );
+  const [sent] = fake.submitted;
+  assert.deepEqual((sent as { files: unknown }).files, {
+    'demo.cern.md': Buffer.from(text).toString('base64'),
+  });
+  assert.deepEqual((sent as { targets: unknown }).targets, ['demo']);
+  assert.deepEqual(readdirSync(root), ['private.txt']);
+  assert.equal(fake.landings.length, 0);
+});
+
+test('a package URL installs the staged digest without a second transfer, and rejects HTTP and compiler options', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'deploy-archive-url-'));
+  const { plane, fake } = landingPlaneOf({ callId: 'unused', doneAfter: 1 });
+  const url = 'https://example.org/tool.cern?rev=2';
+  const digest = 'sha256:' + 'a'.repeat(64);
+  fake.store.set(digest, packageOf('tools/agent'));
+  const imports: string[] = [];
+  plane.importFile = (link, target) => {
+    imports.push(link);
+    assert.equal(target, 'agent');
+    return Promise.resolve({
+      kind: 'package',
+      file: 'tool.cern',
+      manifest: { name: 'tools/agent', type: 'task' },
+      digest,
+    });
+  };
+  plane.packagePut = () => Promise.reject(new Error('must not upload again'));
+  plane.packageGet = () => Promise.reject(new Error('must not download again'));
+  const seams = { client: plane, agentsRoot: root, stdout: () => undefined, asks: {} };
+  await assert.rejects(deployAction([url.replace('https', 'http')], {}, seams), /HTTPS/);
+  await assert.rejects(deployAction([url], { recompile: true }, seams), /compiler|compiled/);
+  assert.deepEqual(imports, []);
+  await deployAction([url], {}, seams);
+  assert.deepEqual(imports, [url]);
+  assert.deepEqual(
+    fake.landings.map((item) => item.body),
+    [{ targets: [digest], installed: true }],
+  );
+  assert.deepEqual(readdirSync(root), []);
+  assert.equal(fake.submitted.length, 0);
 });

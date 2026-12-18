@@ -1,12 +1,14 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link } from '@tanstack/react-router';
-import { useState } from 'react';
+import { Link, useNavigate, useParams } from '@tanstack/react-router';
+import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { PLATFORM_NAMESPACE } from '@cernanto/package-format/browser';
 
 import { PLANE_ADDRESS, PLANE_ORIGIN, plane, unwrap, wordsOf } from '../api/plane.js';
+import { settingsPart } from '../app/search.js';
+import type { SettingsPart } from '../app/search.js';
 import { useStanding } from '../app/standing.js';
 import {
   keys,
@@ -30,7 +32,12 @@ import {
   Tag,
 } from '../components/ui.js';
 import * as gateway from '../gateway/sdk.gen.js';
-import { credentialFor, credentialsOf } from '../model/assistant.js';
+import {
+  CHOOSABLE_ASSISTANTS,
+  asksAgreement,
+  credentialFor,
+  credentialsOf,
+} from '../model/assistant.js';
 import type { Assistant, Credential } from '../model/assistant.js';
 import { wholeConfig } from '../model/namespaces.js';
 import { usePlaneAgents } from '../model/plane-agents.js';
@@ -62,6 +69,27 @@ const PARTS = [
   ['about', 'About'],
 ] as const;
 type PartName = (typeof PARTS)[number][0];
+
+/** The part an address's word names: the two lists of everything go by the words the screen shows them under. */
+const PART_OF_WORD: Record<SettingsPart, PartName> = {
+  plane: 'plane',
+  you: 'you',
+  assistant: 'assistant',
+  tokens: 'tokens',
+  config: 'settings',
+  auth: 'accounts',
+  repository: 'repository',
+  export: 'export',
+  planes: 'planes',
+  about: 'about',
+};
+
+/** The word an address names a part by. */
+function wordOfPart(part: PartName): SettingsPart {
+  if (part === 'settings') return 'config';
+  if (part === 'accounts') return 'auth';
+  return part;
+}
 
 /** Whether the page's namespace may have a repository: a namespace a
  * request can act in, and never the platform's own. */
@@ -207,9 +235,10 @@ function Assistant(): ReactNode {
   const [assistant, setAssistant] = useState<Assistant | undefined>(undefined);
   const [mode, setMode] = useState<Credential | undefined>(undefined);
   const [busy, setBusy] = useState(false);
+  const [agreed, setAgreed] = useState(false);
   const [trouble, setTrouble] = useState<string | undefined>(undefined);
   const current = planeAssistant.data;
-  const chosenAssistant = assistant ?? (current?.assistant === 'codex' ? 'codex' : 'claude-code');
+  const chosenAssistant = assistant ?? current?.assistant ?? 'claude-code';
   const offered = credentialsOf(chosenAssistant);
   const chosenMode = credentialFor(chosenAssistant, mode ?? current?.mode);
   const changed =
@@ -217,6 +246,9 @@ function Assistant(): ReactNode {
     current === undefined ||
     chosenAssistant !== current.assistant ||
     chosenMode !== current.mode;
+  // A login that carries the person's own setup of the tool into the
+  // plane's judgments and searches is bound only on their yes.
+  const asks = changed && asksAgreement(chosenAssistant, chosenMode);
   return (
     <Part
       title="Coding assistant"
@@ -231,13 +263,13 @@ function Assistant(): ReactNode {
         ) : (
           <>
             <AssistantWord assistant={current.assistant} />
-            {` · ${current.mode} · ${current.origin}`}
+            {` · ${current.assistant === 'opencode' && current.mode === 'plan' ? 'local Ollama' : current.mode} · ${current.origin}`}
           </>
         )}
       </Line>
       <Line name="Assistant">
-        <span className="flex gap-1.5">
-          {(['claude-code', 'codex'] as const).map((option) => (
+        <span className="flex flex-wrap gap-1.5">
+          {CHOOSABLE_ASSISTANTS.map((option) => (
             <Button
               key={option}
               small
@@ -246,6 +278,7 @@ function Assistant(): ReactNode {
               className={chosenAssistant === option ? 'border-ink' : ''}
               onClick={() => {
                 setAssistant(option);
+                setAgreed(false);
               }}
             >
               <AssistantWord assistant={option} />
@@ -257,7 +290,7 @@ function Assistant(): ReactNode {
         <span className="flex flex-wrap gap-1.5">
           {(
             [
-              ['plan', "The machine's own login"],
+              ['plan', chosenAssistant === 'opencode' ? 'Local Ollama' : "The machine's own login"],
               ['api-key', 'An API key'],
               ['bedrock', 'Bedrock'],
             ] as const
@@ -272,6 +305,7 @@ function Assistant(): ReactNode {
                 className={chosenMode === option ? 'border-ink' : ''}
                 onClick={() => {
                   setMode(option);
+                  setAgreed(false);
                 }}
               >
                 {word}
@@ -279,10 +313,34 @@ function Assistant(): ReactNode {
             ))}
         </span>
       </Line>
+      {chosenAssistant === 'opencode' && (
+        <Line name="OpenCode 2">
+          {chosenMode === 'plan'
+            ? 'Run Ollama on the same machine and choose an installed model in cernanto/assistant/opencode settings.'
+            : 'Set base-url, model and api-key for an OpenAI-compatible endpoint in cernanto/assistant/opencode settings.'}
+        </Line>
+      )}
+      {asks && (
+        <Line name="Your own setup">
+          <label className="flex items-start gap-2">
+            <input
+              type="checkbox"
+              checked={agreed}
+              onChange={(event) => {
+                setAgreed(event.target.checked);
+              }}
+            />
+            <span>
+              The plane's judgments and searches will run on this machine's{' '}
+              <AssistantWord assistant={chosenAssistant} /> login too, with your own rules for it.
+            </span>
+          </label>
+        </Line>
+      )}
       <div className="mt-3 flex items-center gap-3">
         <Button
           look="main"
-          disabled={!changed || busy}
+          disabled={!changed || busy || (asks && !agreed)}
           onClick={() => {
             setBusy(true);
             setTrouble(undefined);
@@ -295,6 +353,7 @@ function Assistant(): ReactNode {
                 unwrap(result, 'the coding assistant');
                 setAssistant(undefined);
                 setMode(undefined);
+                setAgreed(false);
                 return client.invalidateQueries({ queryKey: keys.assistant });
               })
               .catch((error: unknown) => {
@@ -816,7 +875,21 @@ function About(): ReactNode {
 /** Settings: what belongs to the plane as a whole and to no one agent,
  * its parts listed at the left as a console lists them. */
 export function Settings(): ReactNode {
-  const [part, setPart] = usePref<PartName>('settings.part', 'plane');
+  const [left, setLeft] = usePref<PartName>('settings.part', 'plane');
+  const said = settingsPart(useParams({ strict: false }).part);
+  const navigate = useNavigate();
+  const named = said === undefined ? undefined : PART_OF_WORD[said];
+  // THE ADDRESS NAMES THE PART THAT IS OPEN, so a part has a link of its
+  // own: an address that names none is given the part that was left.
+  const part: PartName =
+    named !== undefined && (named !== 'repository' || HAS_REPOSITORY) ? named : left;
+  useEffect(() => {
+    if (named !== part) {
+      void navigate({ to: '/settings/$part', params: { part: wordOfPart(part) }, replace: true });
+      return;
+    }
+    if (left !== part) setLeft(part);
+  }, [named, part, left, navigate, setLeft]);
   const [standing] = usePlane();
   return (
     <div className="flex min-h-0 min-w-0 flex-1 max-md:flex-col">
@@ -833,7 +906,11 @@ export function Settings(): ReactNode {
             type="button"
             aria-current={part === name ? 'page' : undefined}
             onClick={() => {
-              setPart(name);
+              void navigate({
+                to: '/settings/$part',
+                params: { part: wordOfPart(name) },
+                replace: true,
+              });
             }}
             className={cx(
               'flex h-8 shrink-0 items-center rounded-md px-2 text-left text-[13px] whitespace-nowrap',

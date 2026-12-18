@@ -26,8 +26,9 @@ export const errorEnvelopeSchema = z.object({
 export type ErrorEnvelope = z.infer<typeof errorEnvelopeSchema>;
 
 /**
- * The base error every component throws. The `kind` decides retry and
- * surfacing behavior everywhere; a plain error is terminal.
+ * An error kind describes the failure to its caller. Individual
+ * operations can retry transient failures. A function that throws ends
+ * its call even when the error carries a retryable kind.
  *
  * @example
  * throw new CernantoError({ kind: 'retryable', message: 'gateway unreachable', retryAfterMs: 5000 });

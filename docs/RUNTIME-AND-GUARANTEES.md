@@ -6,16 +6,24 @@ Cernanto's local runtime is called a plane. This guide covers setup, execution b
 
 ## Local setup
 
-Use Node.js 26 or later on macOS, Linux or Windows. Linux also needs `bubblewrap` and `socat`. Run it as an ordinary user: `cernanto dev` runs the local plane as the user who starts it, and it refuses root, since an agent never runs as root ("start it as a user of your own, any user but root"). Where your shell is root, as on a fresh cloud machine, make a user first.
+Use Node.js 26 or later on macOS, Linux or Windows. Claude Code on Linux also needs `bubblewrap` and `socat`. Run it as an ordinary user: `cernanto dev` runs the local plane as the user who starts it, and it refuses root, since an agent never runs as root ("start it as a user of your own, any user but root"). Where your shell is root, as on a fresh cloud machine, make a user first.
+
+Development requires [a coding assistant with model access](#coding-assistants-model-access-and-local-services). Sign in with your provider’s tool or set up a local model. Startup sends a short test prompt that can use provider quota.
 
 ```bash
 npm install -g cernanto
 cernanto dev
 ```
 
-Run that block on its own and wait for the shell prompt before pasting the next one. If an assistant is signed in, `cernanto dev` detects it. Otherwise `connect which? [1]` asks which assistant to connect. Enter selects Claude Code. To try the counter without signing in, press **Ctrl-C at that question**; the plane is already running.
+Run that block on its own and wait for `Cernanto is ready!` on the first successful start. Startup checks the local runtime, web UI and Welcome notebook, then verifies that your coding assistant answers. If setup fails, follow the printed instructions and run `cernanto dev` again. The runtime stays available for configuration if the assistant check fails.
 
-Then deploy the examples:
+The first successful start lists commands for the terminal and the optional web UI. Later starts run the same checks, including the model request, and print the version, gateway address and verified assistant. A reset starts a fresh runtime and shows the commands again.
+
+The same commands work in scripts. Startup never asks a question or opens a browser. Use `cernanto ui` to open the browser. Use `cernanto doctor` to repeat the checks on the running local runtime, including the model request, without installing anything or changing settings. A successful check exits with code 0. An incomplete setup exits with code 1.
+
+For a guided first run, type `cernanto ui` before deploying anything. Open **Notebooks → Welcome** in `default` and use **Shift Enter** to try the counter. Then [choose an example or a simulated company](write/NOTEBOOKS.md#choose-a-notebook). The first five Welcome cells use the precompiled counter. They make no further model requests.
+
+For the terminal walkthrough below, use a fresh namespace. Choose one way to deploy the full collection on this plane. Orders and Refund desk need the same ports even in a different namespace.
 
 ```bash
 git clone https://github.com/cernanto/cernanto
@@ -58,30 +66,57 @@ The registry supplies the source beside each package. [The examples guide](../ag
 
 ### Coding assistants, model access and local services
 
-If you sign in through Claude Code or Codex after the plane has started, run `cernanto dev` again before calling an agent that needs a model. It detects and records the login for the plane. Finish any prompt and return to the shell before pasting further commands.
+Install one of the following assistants on the machine that runs Cernanto. Run the sign-in command in your own terminal. Cernanto leaves login credentials with the provider's tool.
 
-- Claude Code or Codex, installed on this machine and signed in with a paid Claude or ChatGPT subscription. The compiler runs it: the coding assistant writes the TypeScript from your source on your laptop, the compiler gates and tests it, and your agents' judgments run on the same sign-in. The login is the tool's own: install Claude Code or Codex from its provider and sign in inside it once. `cernanto dev` finds the login on its own, or offers the sign-in at the terminal; `cernanto dev --assistant claude` or `cernanto dev --assistant codex` chooses when both are signed in. A compile spends a few minutes of the subscription; a judgment is one call to it, whose usage `cernanto ls` reports. The sign-in stays the tool's own: Cernanto never reads or keeps it, and what you spend of the subscription is under its provider's terms. An API key works instead, by three settings: the key and the mode under the coding assistant's own agent, then that agent named as the plane's coding assistant (`cernanto config cernanto/assistant/claude-code api-key=YOUR_API_KEY`, then `mode=api-key` under the same agent, then `cernanto config cernanto/assistant default=cernanto/assistant/claude-code`; for Codex, `cernanto/assistant/codex` in all three). Without the third, a plane that has no coding assistant yet still asks for a sign-in. A plane on servers always runs on a key.
+| Coding assistant                                             | Sign in or start locally                                      | Select and verify                   |
+| ------------------------------------------------------------ | ------------------------------------------------------------- | ----------------------------------- |
+| [Claude Code](https://code.claude.com/docs/en/setup)         | `claude auth login`                                           | `cernanto dev --assistant claude`   |
+| [Codex](https://developers.openai.com/codex/cli/)            | `codex login`                                                 | `cernanto dev --assistant codex`    |
+| [Antigravity](https://antigravity.google/docs/cli/tutorial/) | `agy login`                                                   | `cernanto dev --assistant agy`      |
+| [Grok Build](https://docs.grok.com/build/overview)           | `grok login`                                                  | `cernanto dev --assistant grok`     |
+| [OpenCode 2](https://opencode.ai/docs/)                      | [Run Ollama with a local coding model](#opencode-with-ollama) | `cernanto dev --assistant opencode` |
+
+On a fresh plane, `cernanto dev` prefers a signed-in Claude Code, then Codex, then a suitable local OpenCode installation. Antigravity and Grok Build also apply your personal rules to the plane's judgments and searches. Choose either explicitly with `--assistant` to agree. The runtime remembers a successful selection and checks that assistant on later starts. If a check fails, follow the printed fix and rerun the command. You can also choose another assistant. A failed check keeps the existing selection.
+
+A hosted assistant needs model access through your account or an API key. OpenCode with Ollama needs neither a subscription nor a key. The compiler uses the assistant to write and test code, and the default model, decision and search agents use it at run time. Each startup check asks the selected assistant for a short answer inside the compiler. It sends no workspace files and runs no compile. Web search and external accounts can have additional requirements.
+
+- An API key works instead, by three settings: the key and the mode under the coding assistant's own agent, then that agent named as the plane's coding assistant (`cernanto config cernanto/assistant/claude-code api-key=YOUR_API_KEY`, then `mode=api-key` under the same agent, then `cernanto config cernanto/assistant default=cernanto/assistant/claude-code`; for Codex, Antigravity or Grok Build, `cernanto/assistant/codex`, `cernanto/assistant/antigravity` or `cernanto/assistant/grok-build` in all three, the key a Gemini or an xAI API key for the last two). Each coding assistant compiles on its own coding default (Claude Code's Sonnet 5.5 at medium, Codex's GPT-6.2 Sol at medium, Antigravity's Gemini 4 Hydrogen at medium, Grok Build's Composer 2.5); `model` and `effort` set under the coding assistant's own agent change it for that one alone. After all three settings, run `cernanto dev` to verify access. A plane on servers always runs on a key.
 - A decision engine the plane is pointed at, such as Jev, answers decisions on its own key.
 
-The first `cernanto dev` installs the local runtime (`@cernanto/runtime` from npm at the same version) under `~/.cernanto`, pulls the platform's agents, which are packages of the Cernanto registry like any agent's, then starts the plane: it lands the platform's npm dependencies under `~/.cernanto`, starts its gateway on port 7434, and touches nothing else. The gateway listens on every address of the machine and takes a request with no operator token from this machine alone. An agent that serves an API of its own listens on its port as any server does, on every address: of the examples, `examples/basics/orders` on 8080 and `examples/workflows/refund-desk` on 8085, whose requests run on your sign-in, so land those two on a network you trust. `cernanto dev down` stops it, `cernanto dev reset` wipes its data, and `npm uninstall -g cernanto` with `rm -rf ~/.cernanto` removes it. A new release arrives with `npm install -g cernanto@latest`; it updates the runtime under your agents at their next start and none of your generated code until you recompile.
+The first `cernanto dev` installs the local runtime (`@cernanto/runtime` from npm at the same version) under `~/.cernanto`, pulls the platform's agents, which are packages of the Cernanto registry like any agent's, then starts the plane: it lands the platform's npm dependencies under `~/.cernanto`, starts its gateway on port 7434, and touches nothing else. The gateway listens on every address of the machine and takes a request with no operator token from this machine alone. An agent that serves an API of its own listens on its port as any server does, on every address: of the examples, `examples/basics/orders` on 8080 and `examples/workflows/refund-desk` on 8085, whose requests run on your sign-in, so land those two on a network you trust. `cernanto dev down` stops it, `cernanto dev reset` wipes its data but its settings and logins (`--purge` wipes those too), and `npm uninstall -g cernanto` with `rm -rf ~/.cernanto` removes it. A new release arrives with `npm install -g cernanto@latest`; it updates the runtime under your agents at their next start and none of your generated code until you recompile.
+
+### OpenCode with Ollama
+
+Install [OpenCode 2](https://opencode.ai/docs/) and start [Ollama](https://ollama.com/) on the same machine as the plane. Choose an installed local model that supports tools. The example below uses the Apple Silicon model tested on a Mac with 128 GB of memory. On other machines choose a suitable tag from `ollama list`.
+
+```sh
+ollama pull qwen4:35b-a3b-dflash2-nvfp4
+cernanto dev --assistant opencode
+cernanto config cernanto/assistant/opencode model=ollama/qwen4:35b-a3b-dflash2-nvfp4
+cernanto config cernanto/assistant/opencode effort=low
+```
+
+OpenCode in `plan` mode uses Ollama on the loopback address, port 11434, without a sign-in. When no model is selected, startup checks the accelerated tag above, then `qwen4:35b-a3b`, then other installed tags in alphabetical order. It skips cloud models and models without tool support. After a successful check it saves the exact tag that answered. Use `effort=default` for a model with no adjustable reasoning level. Only vision models accept images. The assistant refuses PDFs. Models are never downloaded by a compile. Web tools and agents that use an external service can still make network requests.
+
+OpenCode budgets 131,072 tokens by default for local inference, including up to 16,384 output tokens. Check the actual allocation in `ollama ps` while the model runs. The `context-window` setting under `cernanto/assistant/opencode` controls OpenCode's budget, bounded by the model and any known active allocation. Raising it does not change Ollama's own configuration.
+
+To keep different settings for the same weights, create a named [Ollama model](https://docs.ollama.com/modelfile) with `FROM` and `PARAMETER` lines in a Modelfile. The assistant honors smaller positive `num_ctx` and `num_predict` limits there. It sends the output limit as `max_tokens` to Ollama. Set the reasoning level separately with `cernanto config cernanto/assistant/opencode effort=low` or `effort=off` where supported. Model names alone do not change the reasoning level.
+
+For an OpenAI-compatible endpoint, configure `base-url` (including the API version path), `api-key`, `model` and `mode=api-key` under `cernanto/assistant/opencode`. Select `cernanto/assistant/opencode` as the `default` under `cernanto/assistant`. To return to local inference, set `cernanto config cernanto/assistant/opencode mode=plan`, choose a local model and run `cernanto dev --assistant opencode`.
+
+OpenCode can fetch URLs on web-enabled turns. To also allow web searches through Exa, set `cernanto config cernanto/assistant/opencode websearch-provider=exa`. This sends search queries to Exa. Clear the setting with `websearch-provider=null`. The operator's own OpenCode session keeps its own provider settings.
 
 ### Check recovery with the counter
 
-From `agents/` after deploying the examples, call the counter, interrupt its process, and call it again. Its value continues from the preceding call.
-
-On macOS or Linux:
+In a demo namespace with the examples deployed, call the counter, crash its process, and call it again. These commands work on Windows, macOS and Linux. You can also run the cells in [The counter](../agents/notebooks/counter.md) in the web UI.
 
 ```bash
 cernanto call examples/basics/counter next
-kill -9 $(lsof -c node 2>/dev/null | awk '$4 == "cwd" && /basics-counter-s/ {print $2}')
+cernanto crash examples/basics/counter
 cernanto call examples/basics/counter next
 ```
 
-On Windows, use PowerShell to interrupt the process between those two calls. The counter's folder name ends in a port, and its process carries that port on its command line:
-
-```powershell
-Stop-Process -Force -Id (Get-ChildItem "$HOME\.cernanto\dev\versions" -Directory -Filter '*basics-counter-s*' | ForEach-Object { Get-CimInstance Win32_Process -Filter "Name='node.exe' AND CommandLine LIKE '%bin.js% $($_.Name -replace '.*-s') %'" }).ProcessId
-```
+The host ends the process without warning. The command waits for a new process to serve the same version and reports how long that took. If the first number was `1` and nobody else called the counter, expect `2`. A deliberate `cernanto restart` starts a new version with a fresh count.
 
 The [support walkthrough](../agents/examples/workflows/support-follow-up/README.md#5-interrupt-a-waiting-call) demonstrates an interrupted wait with a recorded model decision.
 
@@ -191,7 +226,9 @@ A deploy does not stop your system, and you write nothing for what follows: vers
 
 **Two limits.** A call is finished by the version that took it for as long as that version's process lives. When that process is lost while its version is leaving, as when its server dies, the newest version takes the call over. A task's call is replayed from its journal: the steps it had recorded are answered and not run again, and the step that was cut short runs again. A job keeps no journal, so its call is answered to its caller as an error and is not run again. And a service's memory belongs to its version: what must outlive a deploy lives in an agent that owns storage.
 
-**A call whose caller does not wait.** A call made without waiting for its answer is journaled and delivered like any other, and it has no caller left to ask again. So it has two edges a waited call has not. A sender that never heard its call was taken, and stays away for more than a minute, may deliver it once more after the receiver's journal was cut at a snapshot, and the call then runs a second time. And a service that holds such a call while it only waits in memory, at the moment the service is replaced or its copy is lost, may not finish it: nothing asks for it again. Waiting for the answer is what keeps a call from being lost, and it is no promise of a single run: a waited call starts again from its first line when its service is replaced, and a step a crash cut short runs again, so what a call does outside the plane is written to be safe to repeat.
+**Publishing a call.** Await the call with `wait: false` to learn that the receiving copy accepted it. The sender keeps an unacknowledged request through parent completion and checkpoints. After recording acceptance, the sender confirms it to the receiver. The receiver retains the ID for a day after both confirmation and completion, then drops it at a checkpoint. If confirmation is lost, the ID stays protected until confirmation or log retirement. If a service is replaced or a sibling takes over its log, the final record of an unfinished publish carries the request to forward. A confirmed cancellation survives a restart or takeover and prevents that transfer. That request can run a function on fresh service memory. External effects still need idempotency keys. Deleting the deployment or retiring its log ends the retention guarantee.
+
+The runtime waits for an in-flight WAL write before deciding whether a request was sent. A function that returns while a call still has no durable request or outcome gets an error naming the unsent call. Cancelling a parent does not retract an already committed child request. Delivery continues under the same request ID. A request still pending after a day is reported during resend. An unfinished linked write or prompt also prevents a successful return. Its effect may already have reached the provider. Check the outcome before retrying. A timeout can still win a race against an already issued call. Its late answer cannot resume a function that has returned.
 
 The basics tour [changes an agent while one of its calls waits](../agents/examples/basics/README.md#triage-a-judgment-and-a-wait-route-a-support-request), and shows the two versions answering side by side. The platform's own release is rolled the same way, one server at a time: [Upgrading](RUNNING-A-PLANE.md#upgrading). [Versions side by side](inside/VERSIONS-SIDE-BY-SIDE.md) follows one deploy over a waiting call, and [A call is a function call](inside/A-CALL-IS-A-FUNCTION-CALL.md) one call from the caller's line to the copy that answers it.
 

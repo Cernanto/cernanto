@@ -20,6 +20,7 @@
 // the gateway, a trace sink, the host job's words) keeps its request in
 // memory and resends the same way.
 
+import { backoffMs } from './units.js';
 import { freshUUID } from './entropy.js';
 import { debuglog } from 'node:util';
 
@@ -27,23 +28,28 @@ import { sleepMs, untilAborted } from './lifetime.js';
 import { CernantoError, markRoadAnswer, retriesAttempt } from '../language/errors.js';
 import { CONTROL_WAIT_MS, formTarget, processFacts } from './facts.js';
 import { agentOfWholeId, serviceNameOf } from '../language/naming.js';
-import { ownInbox, stableInbox, planeStore, storeClosed } from './connection.js';
+import { ownInbox, stableInbox, planeStore, storeClosed, storeTrouble } from './connection.js';
 import { wallElapsedMs } from './clock.js';
 import { callServerAddress, ensureCallServer, holdCallServer } from './call-server.js';
 import type { CallMessage, HandedMessage, PostAnswer } from './call-server.js';
 import { encodeJson } from './json.js';
+import { callEnvelopeOf } from './envelope.js';
 import type { CallEnvelope } from './envelope.js';
 import {
+  DEAD_LOG_RETENTION_MS,
   RESEND_EVERY_MS,
   callIdOfRequest,
   failureIn,
   logNameOf,
   requestIdFor,
   saysAgain,
+  saysReplaced,
 } from './log.js';
 import type {
+  AcceptanceCopy,
   Destination,
   Outcome,
+  PreparedCall,
   RecordedError,
   RequestSent,
   ResponseAck,
@@ -63,6 +69,7 @@ import {
 import type { CopyRead } from './copy-record.js';
 import {
   CONTROLLER_AGENT,
+  COPY_ROADS,
   HAND_ON_FUNCTION,
   HOST_AGENT,
   ORDERS_PREFIX,
@@ -72,6 +79,7 @@ import {
 import type { OrderRecord, SeamFunction } from './seam.js';
 import type { Records } from './store.js';
 import { crashAt, faultAt } from './faults.js';
+import { kernelSay } from '../traces/observe.js';
 import { storyOf } from '../traces/story.js';
 
 /** The identity a call carries, read by the called agent for attribution. */
@@ -379,6 +387,11 @@ class ReplyDesk {
   /** A message the road brought to this process's own inbox: a
    * response, or a word to the copy. */
   hand(message: HandedMessage): void {
+    if (message.kind === 'publish confirmed') {
+      for (const journal of journals) journal.notePublishConfirmed(message.id);
+      message.taken();
+      return;
+    }
     if (message.kind === 'word') {
       const server = this.onWord;
       if (server === undefined) {
@@ -428,8 +441,25 @@ class ReplyDesk {
    * waits for an answer is handed the outcome. Nobody waits for a
    * publish's end: its record is all of it. */
   async take(request: string, ended: ResponseAck['outcome']): Promise<void> {
+    // A reply from the desk can arrive before the post has returned.
+    // Refusing a request before taking it is not evidence of acceptance.
+    const posting = acceptanceHearers.get(request)?.posting;
+    if (
+      posting !== undefined &&
+      !('accepted' in ended) &&
+      !('error' in ended && ended.error.refused)
+    )
+      heardAccepted(request, posting);
     const journal = journalOfRequest(request);
-    const end = journal === undefined ? ended : asWritten(ended, journal.sentOf(request)?.sent);
+    const sent = journal?.sentOf(request)?.sent;
+    if (
+      journal &&
+      sent?.notify &&
+      !('accepted' in ended) &&
+      !('error' in ended && ended.error.refused)
+    )
+      await journal.accept(request, acceptanceOf(sent, { ...sent.notify, destination: sent.to }));
+    const end = journal === undefined ? ended : asWritten(ended, sent);
     if (journal !== undefined) {
       crashAt('response ack:before');
       await journal.ackResponse(request, end);
@@ -529,8 +559,17 @@ export function onWord(server: WordServer | undefined): void {
 /** Takes the end a post brought of a request this process sent, as the
  * desk takes one a response's own post brought: recorded by the one
  * writer, whichever post heard it. */
-export function takeEnd(request: string, end: ResponseAck['outcome']): Promise<void> {
-  return desk.take(request, end);
+export async function takeEnd(
+  request: string,
+  end: ResponseAck['outcome'],
+  post?: RequestPost,
+): Promise<void> {
+  await desk.take(request, end);
+  if (post?.acked && post.confirmPublish) {
+    // Only a durable acceptance releases the receiver's deduplication id.
+    const recorded = endRecorded(request);
+    if (recorded && 'accepted' in recorded && recorded.accepted) post.confirmPublish();
+  }
 }
 
 /** Waits for the response of a request this process sent: resolves when
@@ -763,6 +802,22 @@ function urlHost(host: string): string {
   return host.includes(':') ? `[${host}]` : host;
 }
 
+interface DestinationOptions {
+  host?: string | undefined;
+  signal?: AbortSignal | undefined;
+  /** A bootstrapping service can ask a ready peer, never wait for itself. */
+  readyOnly?: boolean | undefined;
+  /** A copy passed over: this process's own, when it hands a request
+   * on at its drain. */
+  except?: string | undefined;
+  /** The life the request is of already: a service that hands a
+   * request on at its drain chooses among the copies of its own. */
+  life?: string | undefined;
+  /** What the request asks: a hand-on is pinned to no copy it hands
+   * on. */
+  asked?: Asked | undefined;
+}
+
 /** Chooses the copy a request goes to, before its first send. THE FIRST
  * LOOK fixes the call's life: the life the agent is deployed under
  * then, and an agent that is not deployed fails the attempt in the
@@ -778,20 +833,17 @@ function urlHost(host: string): string {
  * The destination names the life. */
 export async function chooseDestination(
   agentId: string,
-  options: {
-    host?: string | undefined;
-    signal?: AbortSignal | undefined;
-    /** A copy passed over: this process's own, when it hands a request
-     * on at its drain. */
-    except?: string | undefined;
-    /** The life the request is of already: a service that hands a
-     * request on at its drain chooses among the copies of its own. */
-    life?: string | undefined;
-    /** What the request asks: a hand-on is pinned to no copy it hands
-     * on. */
-    asked?: Asked | undefined;
-  } = {},
+  options: DestinationOptions = {},
 ): Promise<Destination> {
+  return (await chooseEndpoint(agentId, options)).destination;
+}
+
+// Capture the address with the pin so an early reply can prove acceptance
+// even if the application has not yet subscribed in this process.
+export async function chooseEndpoint(
+  agentId: string,
+  options: DestinationOptions,
+): Promise<AcceptedCopy> {
   const { records } = await planeStore();
   let life = options.life;
   let looked = wallElapsedMs();
@@ -826,7 +878,14 @@ export async function chooseDestination(
       asked: options.asked,
       copies,
     });
-    if (chosen !== undefined) return chosen.destination;
+    if (chosen !== undefined) return { ...copyOf(chosen), destination: chosen.destination };
+    if (options.readyOnly)
+      throw markRoadAnswer(
+        new CernantoError({
+          kind: 'target-unavailable',
+          message: `no copy of "${agentId}" is ready`,
+        }),
+      );
     if (options.host !== undefined && round >= 5)
       throw markRoadAnswer(
         new CernantoError({
@@ -865,7 +924,7 @@ export async function chooseDestination(
  * request's outcome), or not taken (the copy busy, draining, stale,
  * silent), with the pause it asks for. */
 type RequestPost =
-  | { acked: true; response?: ArrivedResponse | undefined }
+  | { acked: true; response?: ArrivedResponse | undefined; confirmPublish?: () => void }
   | {
       acked: false;
       refused?: RecordedError | undefined;
@@ -950,7 +1009,7 @@ export function endOfPost(
     posted.refused ??
     (pinned && sent.host !== undefined ? leavingDecline(posted, sent) : undefined);
   if (refused === undefined) return undefined;
-  return waits ? { error: refused } : { accepted: false, error: refused };
+  return waits ? { error: { ...refused, refused: true } } : { accepted: false, error: refused };
 }
 
 /** What a request named to a host is refused with when the copy there
@@ -975,7 +1034,7 @@ function leavingDecline(
  * of the request's own life, when one stands: the next pin, moved
  * before the next send. The destination that declined recorded nothing
  * of the request, so another may take it with no duplicate. */
-async function anotherCopy(
+export async function anotherCopy(
   agentId: string,
   than: Destination,
   host: string | undefined,
@@ -999,11 +1058,23 @@ export function endRecorded(request: string): ResponseAck['outcome'] | undefined
   return journalOfRequest(request)?.sentOf(request)?.ack?.outcome;
 }
 
+// A host job may be gone while the copy itself can still receive a
+// stop. The new owner sends this only after it has taken the WAL.
+export async function stopDisplacedCopy(key: string, owner: string): Promise<void> {
+  const { records } = await planeStore();
+  const record = readCopyRecord((await records.read(key)).value);
+  if (!record?.address || !hostFoundGone(record) || record.attempt !== owner) return;
+  void postTo(record.address, COPY_ROADS.stop, key, record.epoch, {
+    attempt: owner,
+    why: 'another copy has taken over this journal',
+  }).catch(() => undefined);
+}
+
 /** Posts one message to a call server; a copy is named by its record's
  * key and epoch, so that a stale address refuses it. */
 async function postTo(
   address: { host: string; port: number },
-  road: '/call' | '/reply',
+  road: '/call' | '/reply' | typeof COPY_ROADS.stop,
   key: string | undefined,
   epoch: number | undefined,
   body: unknown,
@@ -1012,7 +1083,7 @@ async function postTo(
   if (key !== undefined) headers['x-cernanto-key'] = key;
   if (epoch !== undefined) headers['x-cernanto-epoch'] = String(epoch);
   const point = road === '/call' ? 'post request' : 'post response';
-  const act = faultAt(point);
+  const act = road === COPY_ROADS.stop ? undefined : faultAt(point);
   if (act === 'drop') return { acked: false };
   if (act === 'delay') await sleepMs(RESEND_EVERY_MS / 2);
   const once = async (): Promise<PostAnswer> => {
@@ -1092,6 +1163,7 @@ function requestMessage(sent: RequestSent): CallMessage {
       ? {}
       : { credentials: sent.credentials }),
     ...(sent.bound === undefined ? {} : { bound: sent.bound }),
+    ...(sent.prepared === undefined ? {} : { prepared: sent.prepared }),
     ...(sent.replyTo === undefined ? {} : { replyTo: sent.replyTo }),
   };
   // The body rides as the kernel's JSON spells it, bytes as base64
@@ -1103,6 +1175,19 @@ function requestMessage(sent: RequestSent): CallMessage {
     call: envelope.callId,
     from: sent.replyTo ?? '',
     body,
+  };
+}
+
+/** An older receiver ignores the new field. Its immutable launch must
+ * name the exact package whose contract and stamps the caller read. */
+function legacyRefusal(record: CopyRead, prepared?: PreparedCall): RecordedError | undefined {
+  if (prepared === undefined || record.contractHash !== undefined) return undefined;
+  if (record.launch?.digest !== undefined && record.launch.digest === prepared.digest)
+    return undefined;
+  return {
+    kind: 'contract-violation',
+    status: 409,
+    message: 'the receiving package does not match the prepared call',
   };
 }
 
@@ -1176,23 +1261,42 @@ export async function postRequest(
     candidates = [chosen];
   }
   for (const candidate of candidates) {
+    const refused = legacyRefusal(candidate.record, sent.prepared);
+    if (refused !== undefined) return { acked: false, refused, live: true };
     const { epoch } = candidate.record;
+    const copy: AcceptedCopy = { ...copyOf(candidate), destination: candidate.destination };
+    const listener = acceptanceHearers.get(sent.request);
+    if (listener !== undefined) listener.posting = copy;
     const answer = await postTo(candidate.address, '/call', candidate.key, epoch, {
       inbox: sent.to.service,
       message,
       ...(options.holdMs === undefined ? {} : { hold: options.holdMs }),
     });
     if (answer.acked) {
-      heardAccepted(sent.request, {
-        key: candidate.key,
-        ...(epoch === undefined ? {} : { epoch }),
-        address: candidate.address,
-        destination: candidate.destination,
-      });
+      if (sent.notify)
+        await journalOfRequest(sent.request)?.accept(sent.request, acceptanceOf(sent, copy));
+      heardAccepted(sent.request, copy);
       const response = answer.response;
       const outcome = response === undefined ? undefined : outcomeOf(response.outcome);
-      if (response === undefined || outcome === undefined) return { acked: true };
-      return { acked: true, response: { outcome } };
+      const result =
+        response === undefined || outcome === undefined ? {} : { response: { outcome } };
+      if (sent.replyTo !== undefined) return { acked: true, ...result };
+      // Return to the copy that actually acknowledged this post. A lost
+      // confirmation keeps its id safe and must never repeat the publish.
+      const confirmPublish = (): void => {
+        const confirmation: CallMessage = {
+          id: sent.request,
+          kind: 'publish confirmed',
+          call: message.call,
+          from: ownInbox(),
+          body: null,
+        };
+        void postTo(candidate.address, '/reply', candidate.key, epoch, {
+          inbox: logNameOf(candidate.destination),
+          message: confirmation,
+        }).catch(() => undefined);
+      };
+      return { acked: true, ...result, confirmPublish };
     }
     if (answer.refused !== undefined) return { acked: false, refused: answer.refused, live: true };
     const declined = answer.busy
@@ -1222,11 +1326,17 @@ export async function postRequest(
 
 /** The copy that took a request: its record's key and epoch and where
  * its call server listens, what a follower of the call reaches it by. */
-interface AcceptedCopy {
-  key: string;
-  epoch?: number;
-  address: { host: string; port: number };
+interface AcceptedCopy extends AcceptanceCopy {
   destination: Destination;
+}
+
+function copyOf(candidate: LiveCopy): AcceptanceCopy {
+  const {
+    key,
+    address,
+    record: { epoch },
+  } = candidate;
+  return { key, address, ...(epoch === undefined ? {} : { epoch }) };
 }
 
 /** A call as its acceptance tells it: its id, the id of its request and
@@ -1234,7 +1344,15 @@ interface AcceptedCopy {
 export interface AcceptedCall {
   callId: string;
   requestId: string;
-  copy: { key: string; epoch?: number; address: { host: string; port: number } };
+  copy: AcceptanceCopy;
+}
+
+function acceptanceOf(sent: RequestSent, { destination, ...copy }: AcceptedCopy): AcceptedCall {
+  return {
+    callId: `${destination.service}:${destination.version}:${callIdOfRequest(sent.request)}`,
+    requestId: storyOf(destination, sent.request),
+    copy,
+  };
 }
 
 /** Tells a caller that asked for it the moment its request is accepted,
@@ -1246,33 +1364,27 @@ export function tellAcceptance(
 ): () => void {
   if (accepted === undefined) return () => undefined;
   return onAccepted(sent.request, (copy) => {
-    const callId = callIdOfRequest(sent.request);
-    accepted({
-      callId: `${copy.destination.service}:${copy.destination.version}:${callId}`,
-      requestId: storyOf(copy.destination, sent.request),
-      copy: {
-        key: copy.key,
-        ...(copy.epoch === undefined ? {} : { epoch: copy.epoch }),
-        address: copy.address,
-      },
-    });
+    accepted(acceptanceOf(sent, copy));
   });
 }
 
 /** Who hears a request's acceptance, by the request. */
-const acceptanceHearers = new Map<string, (copy: AcceptedCopy) => void>();
+const acceptanceHearers = new Map<
+  string,
+  { hear: (copy: AcceptedCopy) => void; posting?: AcceptedCopy }
+>();
 
 /** Hears the first ack of any post of a request, the first or a
  * resend's, with the copy that took it; answers the end of the hearing. */
 export function onAccepted(request: string, hear: (copy: AcceptedCopy) => void): () => void {
-  acceptanceHearers.set(request, hear);
+  acceptanceHearers.set(request, { hear });
   return () => {
-    if (acceptanceHearers.get(request) === hear) acceptanceHearers.delete(request);
+    if (acceptanceHearers.get(request)?.hear === hear) acceptanceHearers.delete(request);
   };
 }
 
 function heardAccepted(request: string, copy: AcceptedCopy): void {
-  const hear = acceptanceHearers.get(request);
+  const hear = acceptanceHearers.get(request)?.hear;
   if (hear === undefined) return;
   acceptanceHearers.delete(request);
   hear(copy);
@@ -1358,6 +1470,8 @@ export async function forwardRequest(
   const key = copyKey(copy.version, copy.copy);
   const record = readCopyRecord((await records.read(key)).value);
   if (record?.address === undefined) return { acked: false };
+  const refused = legacyRefusal(record, callEnvelopeOf(message.body)?.prepared);
+  if (refused !== undefined) return { acked: false, refused };
   const service = serviceNameOf(holderInbox.split('/').slice(0, -2).join('/'));
   return postTo(record.address, '/call', key, record.epoch, { inbox: service, message });
 }
@@ -1495,10 +1609,18 @@ class ResendLoop {
     this.silent = silent;
   }
 
+  private readonly reported = new WeakSet<RequestSent>();
+
   /** Posts one unacked request again. Answers whether its copy took
    * the post: acked it, refused it or declined it in words. */
   private async resendRequest(journal: Journal, sent: RequestSent): Promise<boolean> {
     if (!journal.requestUnacked(sent.request)) return true;
+    if (Date.now() - sent.at >= DEAD_LOG_RETENTION_MS && !this.reported.has(sent)) {
+      this.reported.add(sent);
+      kernelSay(
+        `${journal.log}: request ${sent.request} to ${logNameOf(sent.to)} still has no acknowledgement after a day. Delivery remains pending.\n`,
+      );
+    }
     let posted: RequestPost;
     try {
       posted = await postRequest(sent);
@@ -1512,7 +1634,7 @@ class ResendLoop {
     }
     const end = endOfPost(posted, sent, true);
     if (end === undefined) return posted.acked || posted.declined !== undefined;
-    await takeEnd(sent.request, end).catch(() => undefined);
+    await takeEnd(sent.request, end, posted).catch(() => undefined);
     return true;
   }
 
@@ -1546,11 +1668,31 @@ export function postOwedNow(): Promise<void> {
 
 // --- The plain roads ------------------------------------------------------
 
+// A transient store failure does not answer a live call. Retry the
+// lookup or the post itself, keeping any request already in flight.
+async function withStoreRetry<T>(
+  signal: AbortSignal | undefined,
+  work: () => Promise<T>,
+): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    signal?.throwIfAborted();
+    try {
+      return await work();
+    } catch (error) {
+      if (!storeTrouble(error) || error instanceof CernantoError) throw error;
+      await sleepMs(backoffMs(attempt), signal);
+    }
+  }
+}
+
 /** One request from a process without a journal (a tool, the cli
  * through the gateway, a proof, the host job's words): kept in memory,
  * posted and posted again every ten seconds until the response comes,
  * by the post's answer or by the desk. The signal ends the wait. */
-export async function wireRequest(options: {
+interface LiveRequest {
+  prepared?: PreparedCall | undefined;
+  followReplacement?: boolean;
+  readyOnly?: boolean | undefined;
   agentId: string;
   function: string;
   args: unknown;
@@ -1565,15 +1707,41 @@ export async function wireRequest(options: {
   /** Told the request once, as the copy that took it was posted it: by
    * the first post it acked, else by its answer. */
   taken?: ((sent: RequestSent) => void) | undefined;
-}): Promise<WireReply> {
+}
+
+export async function wireRequest(options: LiveRequest): Promise<WireReply> {
   await desk.open();
-  const request = requestIdFor(options.callId);
+  let life: string | undefined;
+  for (let round = 1; ; round++) {
+    const to = await withStoreRetry(options.signal, () =>
+      chooseDestination(options.agentId, {
+        host: options.host,
+        signal: options.signal,
+        readyOnly: options.readyOnly,
+        asked: options,
+        life,
+      }),
+    );
+    life = to.life;
+    const request = requestIdFor(options.callId);
+    const reply = await postAndWait(options, request, to);
+    if (
+      !options.followReplacement ||
+      options.host !== undefined ||
+      !('error' in reply) ||
+      !saysReplaced(reply.error, to.service, request)
+    )
+      return reply;
+    await sleepMs(backoffMs(round), options.signal);
+  }
+}
+
+async function postAndWait(
+  options: LiveRequest,
+  request: string,
+  to: Destination,
+): Promise<WireReply> {
   const identity = options.identity;
-  const to = await chooseDestination(options.agentId, {
-    host: options.host,
-    signal: options.signal,
-    asked: options,
-  });
   const sent: RequestSent = {
     request,
     parent: 'plain',
@@ -1582,6 +1750,7 @@ export async function wireRequest(options: {
     ...(options.host === undefined ? {} : { host: options.host }),
     function: options.function,
     args: options.args,
+    ...(options.prepared === undefined ? {} : { prepared: options.prepared }),
     replyTo: replyInbox(),
     ...(identity === undefined
       ? {}
@@ -1612,15 +1781,15 @@ export async function wireRequest(options: {
     let silent = 0;
     // Whether a copy took the request: told once, of the copy it was
     // posted to then; a refusal is no taking.
-    let took = false;
+    const pin = { accepted: false };
     let refused = false;
     const told = (): void => {
-      if (took || refused) return;
-      took = true;
+      if (pin.accepted || refused) return;
+      pin.accepted = true;
       options.taken?.(sent);
     };
     for (let round = 1; ; round += 1) {
-      const posted = await postRequest(sent);
+      const posted = await withStoreRetry(options.signal, () => postRequest(sent));
       const end = endOfPost(posted, sent, false);
       if (posted.acked) told();
       else if (end === undefined && posted.declined === undefined) silent += 1;
@@ -1632,7 +1801,7 @@ export async function wireRequest(options: {
           kind: 'target-unavailable',
           message: `the copy of agent "${options.agentId}" on host ${options.host} does not take the call ${options.function}: its host does not answer`,
         });
-      } else if (!posted.acked && destinationDeclined(posted)) {
+      } else if (!pin.accepted && !posted.acked && destinationDeclined(posted)) {
         // The destination declined and recorded nothing: the next post
         // goes to another live copy when one stands, the pin moved
         // before it. A sibling's decline for a gone destination moves
@@ -1657,7 +1826,11 @@ export async function wireRequest(options: {
       }
       if (wallElapsedMs() - looked >= LANE_SEEN_MS) {
         looked = wallElapsedMs();
-        if (!(await stillDeployed(options.agentId, sent.to.life)))
+        if (
+          !(await withStoreRetry(options.signal, () =>
+            stillDeployed(options.agentId, sent.to.life),
+          ))
+        )
           throw errorFromRecord(targetGone(options.agentId));
       }
     }
@@ -1674,6 +1847,7 @@ function replyOf(outcome: Outcome): WireReply {
 /** One request nobody waits for, from a process without a journal:
  * posted until a copy acks it. */
 export async function wireStart(options: {
+  prepared?: PreparedCall | undefined;
   agentId: string;
   function: string;
   args: unknown;
@@ -1685,11 +1859,13 @@ export async function wireStart(options: {
    * copy. */
   taken?: ((sent: RequestSent) => void) | undefined;
 }): Promise<void> {
-  const to = await chooseDestination(options.agentId, {
-    host: options.host,
-    signal: options.signal,
-    asked: options,
-  });
+  const to = await withStoreRetry(options.signal, () =>
+    chooseDestination(options.agentId, {
+      host: options.host,
+      signal: options.signal,
+      asked: options,
+    }),
+  );
   const identity = options.identity;
   const sent: RequestSent = {
     request: requestIdFor(options.callId),
@@ -1699,6 +1875,7 @@ export async function wireStart(options: {
     ...(options.host === undefined ? {} : { host: options.host }),
     function: options.function,
     args: options.args,
+    ...(options.prepared === undefined ? {} : { prepared: options.prepared }),
     ...(identity === undefined
       ? {}
       : {
@@ -1713,11 +1890,13 @@ export async function wireStart(options: {
     at: Date.now(),
   };
   for (let round = 1; ; round += 1) {
-    const posted = await postRequest(sent);
+    const posted = await withStoreRetry(options.signal, () => postRequest(sent));
     const end = endOfPost(posted, sent, false);
     if (end !== undefined) {
       const refused = failureIn(end);
       if (refused !== undefined) throw errorFromRecord(refused);
+      // A live sender has no durable retry after it accepts the ack.
+      if (posted.acked) posted.confirmPublish?.();
       options.taken?.(sent);
       return;
     }
@@ -1728,7 +1907,10 @@ export async function wireStart(options: {
       if (other !== undefined) sent.to = other;
     }
     await sleepMs(pauseAfter(posted), options.signal);
-    if (round % 10 === 0 && !(await stillDeployed(options.agentId, sent.to.life)))
+    if (
+      round % 10 === 0 &&
+      !(await withStoreRetry(options.signal, () => stillDeployed(options.agentId, sent.to.life)))
+    )
       throw errorFromRecord(targetGone(options.agentId));
   }
 }

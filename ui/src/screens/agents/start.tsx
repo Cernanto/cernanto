@@ -6,12 +6,12 @@ import type { ReactNode } from 'react';
 
 import { wordsOf } from '../../api/plane.js';
 import { Quiet } from '../../components/ui.js';
+import { WelcomeLink } from '../../components/welcome-link.js';
 import { agentToOpen, usePlaneAgents } from '../../model/plane-agents.js';
 import { useDrafts } from '../../state/drafts.js';
-import { ALL_NAMESPACES } from '../../state/namespace.js';
+import { ALL_NAMESPACES, holderWords } from '../../state/namespace.js';
 import { usePref } from '../../state/prefs.js';
 import { useListBeside } from '../../state/vibe.js';
-import { FirstSteps } from './first-steps.js';
 
 const route = getRouteApi('/agents/');
 
@@ -19,8 +19,8 @@ const route = getRouteApi('/agents/');
  * The Agents screen where the address names no agent. Beside the list
  * it never stands empty: it opens the agent the reader had open last,
  * as a chat opens on its last conversation, or else the first of their
- * own; and a plane that holds none of theirs shows the three steps to a
- * first reply. On a narrow window the list is the screen, so nothing is
+ * own; and a plane that holds none of theirs says so, with the way to
+ * the notebook that leads to a first reply. On a narrow window the list is the screen, so nothing is
  * opened for the reader. An address of the table of agents made while
  * the table stood here still leads to it, on the Overview.
  */
@@ -72,10 +72,9 @@ export function NoAgent(): ReactNode {
   // An agent is being opened; for the moment before it stands, nothing does.
   if (open !== undefined) return null;
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto w-full max-w-[640px] px-6 py-10">
-        <FirstSteps />
-      </div>
-    </div>
+    <Quiet className="flex-1">
+      {holderWords()} holds no agent yet.
+      <WelcomeLink className="mt-1 block" />
+    </Quiet>
   );
 }

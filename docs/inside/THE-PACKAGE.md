@@ -39,7 +39,7 @@ The package also holds the contract and the pins of the world the code was compi
 
 ## How a package is written
 
-When a deploy compiles a task like this one, a session of your coding assistant, Claude Code or Codex, writes the code. The code has to pass the compiler's gates: the type-check and the static scans. A second session writes the tests from the source and the contract, and never sees that code. The tester is a temporary agent on the plane, which runs your agents on a laptop or on your own servers. It runs those tests against the agent and the real HubSpot.
+When a deploy compiles a task like this one, a session of your coding assistant, Claude Code, Codex, Antigravity, Grok Build or OpenCode, writes the code. The code has to pass the compiler's gates: the type-check and the static scans. A second session writes the tests from the source and the contract, and never sees that code. The tester is a temporary agent on the plane, which runs your agents on a laptop or on your own servers. It runs those tests against the agent and the real HubSpot.
 
 When a test fails, a triage reads the failure against the source and decides which side is at fault. A code verdict sends a fix to the session that wrote the code, and a tests verdict sends one to the session that wrote the tests. Then the round runs again, up to three repairs by default. A platform verdict runs the round once more with no edit, and a second platform verdict fails the compile ([When a test fails: the triage](INSIDE-A-COMPILE.md#when-a-test-fails-the-triage)).
 

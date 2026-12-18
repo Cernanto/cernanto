@@ -14,3 +14,4 @@ export { linkedFunction } from './language/linked.js';
 // The two forms of an agent's name, for the emitted os module: the two
 // values an agent's code holds and the whole id the store keeps.
 export { agentOfWholeId, wholeIdOf } from './language/naming.js';
+export { agentInput } from './kernel/globals.js';

@@ -20,8 +20,7 @@ mail through the sandbox inbox:
 
 ```
 $ cernanto call examples/workflows/expense-desk handleNextExpense
-$ PNG=$(base64 -i examples/workflows/expense-desk/receipts/coffee.png | tr -d '\n')
-$ cernanto call examples/sandbox/inbox deliverMail --args "{\"address\":\"expenses@acmeledgers.example\",\"mail\":{\"from\":{\"address\":\"ada@example.com\",\"name\":\"Ada Lovelace\"},\"subject\":\"Expense claim: coffee with the client\",\"text\":\"Please reimburse the attached receipt.\",\"attachments\":[{\"name\":\"coffee.png\",\"contentType\":\"image/png\",\"contentBase64\":\"$PNG\"}]}}"
+$ cernanto call examples/sandbox/inbox deliverMail --args '{"address":"expenses@acmeledgers.example","mail":{"from":{"address":"ada@example.com","name":"Ada Lovelace"},"subject":"Expense claim: coffee with the client","text":"Please reimburse the attached receipt."}}' --file mail.attachments.0=examples/workflows/expense-desk/receipts/coffee.png
 "<0440dc70-ed06-4a2c-a12f-9879ce057f73@example.com>"
 $                                                       # the first terminal answers
 {"status":"approved","merchant":"Hafen Kaffee","date":"2026-09-12","total":14.9}

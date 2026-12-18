@@ -192,6 +192,23 @@ path that is no url, which lies and is carried as a grant of the
 openapi:orders/openapi.yaml`, in the folder `shop`, lies at
 `shop/orders/openapi.yaml` and is carried at `files/openapi.yaml`.
 
+A shared grant denotes one complete set of files. Before changing the
+checkout, compare the chosen packages at their resolved grant paths.
+Where a package names a folder, every file another chosen package
+contributes under it must already be in the first package with the same
+bytes. Check both directions, including nested grants. Identical files
+are shared. Reject a differing file, a file versus a folder, or a
+missing member as a conflict naming the path and both agents. Neither
+pruning nor replacing a checkout path resolves a conflict between the
+chosen packages. Index the grants by path with the packages that name them.
+The file index is a `Map<string, LaidAgent>` from file path to
+the first package with that file. Compare the next contributor's
+bytes with the first package's file and discard the duplicate.
+There is only one owner in the file index, even for an identical
+shared file. For each file walk its ancestors once. Refuse a file
+at a proper ancestor, or a covering package missing this file,
+naming the first owner and the conflicting package.
+
 FIRST, WHAT IS TAKEN OUT. Of each chosen agent that the commit before
 holds: its source and its package; each file that its version there
 named and that the version now laid carries too; and, inside a folder
@@ -215,6 +232,36 @@ path among `shared` aside, and nothing is kept.
 It answers `laid`, the path from the root of every file that it wrote
 or left for its very bytes; `taken`, the paths it took out and did
 not lay again; and `kept`, each `path` and `agentId`.
+
+## The laying of one agent from its entry
+
+`layEntry` lays one agent, as an entry of `listing` names it, into an
+empty folder, as the laying for a commit lays an agent that is new
+there: its source at `<agentId>.cern.md`, its package in the folder
+`.cern` beside it, and the files its source names at their grants'
+paths. It takes `namespace`; `folder`, an empty folder; `scratch`, an
+empty folder for what the reading writes; and `entry`, one entry as
+`listing` answers it. IT WORKS FROM THE ENTRY IT IS HANDED: the
+package is read out of the plane's store by the `digest` that entry
+names, and a package of the registry by the entry's `mark`, so a
+caller that lists a namespace once lays every agent of it from that
+one listing. A package that the store does not hold is refused with
+exactly `the store holds no package <the digest> for <agentId>`.
+
+THE PROOF THAT THE ENTRY CARRIES. An authored package is written again
+by the package module with the entry's `verified` wherever the entry
+carries one, whatever proof the stored package carries, so the laid
+package carries the proof that runs. Where the entry carries none and
+the stored package carries one, the agent is refused with exactly
+`<agentId> carries a proof that its entry no longer has: verify it
+again`. A PACKAGE OF THE REGISTRY is laid as its file is, byte for
+byte, at `.cern/<its id, each "/" written as "--">.cern` from the
+root, and is never written again. An agent whose entry's pins or
+claims are other than its package's is refused as the laying for a
+commit refuses it.
+
+It answers `laid`, the path from the folder's root of every file that
+it wrote.
 
 ## Tests
 
@@ -242,7 +289,11 @@ answers nothing kept. And `lay` from the namespace `cernanto`, of the one chosen
 agent `cernanto/machine` with the `change` `new`, into an empty
 folder, answers among `laid` the two paths `cernanto/machine.cern.md`
 and `cernanto/.cern/machine.cern`, and the folder then holds a file
-at each.
+at each. `layEntry` of the entry that `listing` of the namespace
+`cernanto` answers for `cernanto/machine`, into an empty folder,
+answers among `laid` the same two paths, and the folder then holds a
+file at each; and of that entry with a `digest` the store does not
+hold, it is refused in the words of the store.
 
 ## License
 

@@ -6,6 +6,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import { queryClient } from './api/queries.js';
+import { guardDrops } from './app/drop-guard.js';
 import { router } from './app/router.js';
 import './styles/app.css';
 
@@ -16,6 +17,7 @@ if (root !== null) {
     // no token, so a page that framed it could borrow the reader's clicks.
     root.textContent = 'The Cernanto UI does not open inside another page.';
   } else {
+    guardDrops(window);
     createRoot(root).render(
       <StrictMode>
         <QueryClientProvider client={queryClient}>

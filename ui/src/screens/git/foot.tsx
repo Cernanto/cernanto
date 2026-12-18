@@ -22,10 +22,12 @@ import * as gateway from '../../gateway/sdk.gen.js';
 import type { GitStatus } from '../../gateway/types.gen.js';
 import {
   fetchedAt,
+  notCommittedCount,
   providerPage,
   remoteAct,
   standingWords,
   threeAnswers,
+  toPullCount,
 } from '../../model/git.js';
 import { usePref } from '../../state/prefs.js';
 import type { GitAct } from './act.js';
@@ -125,9 +127,9 @@ export function RemoteButton({
   const [, setPart] = usePref<string>('settings.part', 'plane');
   const page = providerPage(remote.data);
   const does = remoteAct(status, onPull !== undefined);
-  const waiting = status.toPull?.length ?? 0;
+  const waiting = toPullCount(status);
   // The pull is the screen's main act where nothing waits to be committed.
-  const leads = does !== 'fetch' && (status.notCommitted?.length ?? 0) === 0;
+  const leads = does !== 'fetch' && notCommittedCount(status) === 0;
   const look = leads ? 'main' : 'plain';
   return (
     <span className="flex shrink-0 items-stretch">

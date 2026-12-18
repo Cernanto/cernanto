@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { TypeWord } from '../../../components/agent-type.js';
+import { cx } from '../../../components/ui.js';
 import { MarkdownBox } from '../../../components/markdown-box.js';
 import type { FileStanding, WaitingFile } from '../../../model/files.js';
 import type { PlaneAgents } from '../../../model/plane-agents.js';
@@ -113,12 +114,15 @@ export function SourceParts({
   planeAgents,
   agentId,
   digest,
+  within = false,
 }: {
   text: string;
   planeAgents: PlaneAgents;
   agentId: string;
   /** The package the source is read from, which carries the files it names. */
   digest: string | undefined;
+  /** The source stands inside another page's flow, a notebook's cell: it is as tall as it is, on that page's ground. */
+  within?: boolean;
 }): ReactNode {
   const labels = useMemo(() => scanSource(text), [text]);
   // The files the source names are the package's own: each is opened from its chip.
@@ -142,8 +146,8 @@ export function SourceParts({
   const license = [...labels.head.license, ...(labels.tests?.license ?? [])].join(', ');
   const tested = testsUses.length > 0 || testsMocks.length > 0 || tests.trim() !== '';
   return (
-    <div className="h-full overflow-y-auto bg-surface">
-      <div className="flex w-full flex-col gap-3 px-6 pt-5 pb-6">
+    <div className={within ? undefined : 'h-full overflow-y-auto bg-surface'}>
+      <div className={cx('flex w-full flex-col gap-3', !within && 'px-6 pt-5 pb-6')}>
         <Row name="Type">
           <div className="flex h-8 items-center text-[13px] text-ink">
             <TypeWord type={type} size={14} className="gap-2" />

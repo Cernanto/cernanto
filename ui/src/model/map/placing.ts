@@ -636,6 +636,10 @@ function placeGroup(
   // and nowhere else.
   const reachOf = (id: string): number =>
     ids.has(id) ? (widthOf(id) - 2 * SIZES.point.margin) / 2 : 0;
+  const outgoingEdge = (line: Led) =>
+    line.tests
+      ? testsEdgeOf(line.from)
+      : { middle: middleOf(line.from), reach: reachOf(line.from) };
   for (const line of mine) {
     if ((comingTo.get(line.to) ?? []).length !== 1 || laneOf.has(line.id)) continue;
     const before = held(stopsFor(line).at(-2));
@@ -645,9 +649,7 @@ function placeGroup(
     const among = line.tests ? goingFromTests : goingFrom;
     if ((among.get(line.from) ?? []).length !== 1 || laneOf.has(line.id)) continue;
     const after = held(stopsFor(line)[1]);
-    const edge = line.tests
-      ? testsEdgeOf(line.from)
-      : { middle: middleOf(line.from), reach: reachOf(line.from) };
+    const edge = outgoingEdge(line);
     if (Math.abs(after.x - edge.middle) <= edge.reach) firstStop(line).x = after.x;
   }
   // A LINE IS UPRIGHT OR LEVEL, AND NOTHING BETWEEN. Two stops that
@@ -718,9 +720,8 @@ function placeGroup(
     (within(q.a.x, p) ? 1 : 0) +
     (Math.abs(p.b.x - q.a.x) < SIZES.near ? 8 : 0);
   for (let room = 0; room < rowYs.length - 1; room += 1) {
-    const turning = hops.filter(
-      (hop) => hop.room === room && rightOf(hop) - leftOf(hop) > 1 && !laneOf.has(hop.line),
-    );
+    const inRoom = hops.filter((hop) => hop.room === room);
+    const turning = inRoom.filter((hop) => rightOf(hop) - leftOf(hop) > 1 && !laneOf.has(hop.line));
     // First the stretches that most want to lie over the others. Then
     // each is moved to the place in the order that spares the most,
     // until no move spares anything.
@@ -797,13 +798,38 @@ function placeGroup(
       laid.push(hop);
       levels = Math.max(levels, best + 1);
     }
+    // When two lines trade columns, either order of their turns can
+    // leave a departure on top of an arrival. Slide the departure
+    // along its own edge, keeping both ends clear of every other line.
+    for (const hop of laid) {
+      if (
+        hop.index !== 0 ||
+        !laid.some((other) => other.level < hop.level && Math.abs(other.b.x - hop.a.x) < 1)
+      )
+        continue;
+      const edge = outgoingEdge(held(mine.find((line) => line.id === hop.line)));
+      const step = Math.sign(hop.b.x - hop.a.x) * SIZES.near;
+      for (const x of [hop.a.x + step, hop.a.x - step]) {
+        if (Math.abs(x - edge.middle) > edge.reach) continue;
+        if (
+          inRoom.some(
+            (other) =>
+              (other !== hop && Math.abs(other.a.x - x) < SIZES.point.least) ||
+              Math.abs(other.b.x - x) < SIZES.near,
+          )
+        )
+          continue;
+        hop.a.x = x;
+        break;
+      }
+    }
     // THE STRETCHES OF THE LINES THAT ARE LED BACK UP lie where they
     // cross nothing of their room. Under what such a line leaves,
     // its lane goes up from its stretch, so the stretch is the room's
     // first level. Over what it reaches, its lane comes up to its
     // stretch, so the stretch is the room's last.
-    const down = hops.filter((hop) => hop.room === room && laneOf.has(hop.line) && hop.index === 0);
-    const up = hops.filter((hop) => hop.room === room && laneOf.has(hop.line) && hop.index === 1);
+    const down = inRoom.filter((hop) => laneOf.has(hop.line) && hop.index === 0);
+    const up = inRoom.filter((hop) => laneOf.has(hop.line) && hop.index === 1);
     for (const hop of laid) hop.level += down.length;
     down.forEach((hop, index) => {
       hop.level = index;

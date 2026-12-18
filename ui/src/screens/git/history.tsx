@@ -390,7 +390,9 @@ export function CommitShown({
             {changed.isError && <ErrorLine className="mt-3">{wordsOf(changed.error)}</ErrorLine>}
             {changed.isLoading && <p className="mt-3 text-ink-muted">…</p>}
             {changed.data !== undefined && blocks.length === 0 && (
-              <p className="mt-3 text-ink-muted">This commit changed no agent.</p>
+              <p className="mt-3 text-ink-muted">
+                This commit changed no agents, notebooks or workspace files.
+              </p>
             )}
           </div>
         }

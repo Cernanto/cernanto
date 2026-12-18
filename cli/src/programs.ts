@@ -61,6 +61,7 @@ export function usualToolFolders(env: NodeJS.ProcessEnv): string[] {
   const roaming = env['APPDATA'];
   return [
     join(homedir(), '.local', 'bin'),
+    join(homedir(), '.opencode', 'bin'),
     ...(roaming === undefined || roaming === '' ? [] : [join(roaming, 'npm')]),
     '/opt/homebrew/bin',
     '/usr/local/bin',

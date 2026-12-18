@@ -6,7 +6,7 @@ Say you rent out four holiday houses on the coast, and an agent answers the gues
 
 A loop is the right shape for open-ended work, where nobody can list the steps before the model has seen the case. A guest saying when they'll arrive isn't that kind of work, and still the loop hands the model everything the run has gathered with every question. I want the model handed one question and the few facts that question needs.
 
-Cernanto is a new programming language, and you write it in plain English. A model works in its compiler too, the coding assistant (Claude Code or Codex), but it decides once, at the compile: which calls the code makes, and what each judgment is asked and handed. A judgment, the code's question to a model at run time, is one call with one context object and one constant prompt. For [OpenAPI and MCP as typed functions](OPENAPI-AND-MCP.md#where-each-value-comes-from) we compiled an agent that reads a guest's message for the day they arrive, and sent it that same message. Its judgment was handed three lines, the message, the day it was sent and that day's weekday, and the model answered `2026-12-08`, for a cost its trace put at `$0.01`. The runs in this guide are recorded. The agent's source opens:
+Cernanto is a new programming language, and you write it in plain English. A model works in its compiler too, the coding assistant (Claude Code, Codex, Antigravity or Grok Build), but it decides once, at the compile: which calls the code makes, and what each judgment is asked and handed. A judgment, the code's question to a model at run time, is one call with one context object and one constant prompt. For [OpenAPI and MCP as typed functions](OPENAPI-AND-MCP.md#where-each-value-comes-from) we compiled an agent that reads a guest's message for the day they arrive, and sent it that same message. Its judgment was handed three lines, the message, the day it was sent and that day's weekday, and the model answered `2026-12-08`, for a cost its trace put at `$0.01`. The runs in this guide are recorded. The agent's source opens:
 
 ```md
 Given a guest's message, the day the message was sent and the name of
@@ -220,13 +220,15 @@ The usual way has its own answers to size. A provider's cache lowers the price o
 
 ## Try it
 
+Open the [Helpdesk notebook](../../agents/examples/notebooks/helpdesk.md) to compare two questions in the UI. Look for the handbook page the expense answer came from, then check which steps ran for the missing Wi-Fi password.
+
 You don't need a running plane for the first step. From the root of a clone, print the rules the coding assistant reads before it writes a judgment's call:
 
 ```sh
 tar -xOf cernanto/.cern/llm.cern contract.d.ts
 ```
 
-After the [Quickstart](../../README.md#quickstart), with Claude Code or Codex signed in, ask the helpdesk the Quickstart's question and read what each judgment was handed:
+After the [Quickstart](../../README.md#quickstart), with Claude Code, Codex, Antigravity or Grok Build signed in, ask the helpdesk the Quickstart's question and read what each judgment was handed:
 
 ```sh
 cernanto call examples/workflows/helpdesk ask question="Who approves expenses over 5000 euros?"

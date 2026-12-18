@@ -15,8 +15,16 @@ export {
   HOST_PORT,
   PLATFORM_NAMESPACE,
   SEAM,
+  compatiblePins,
 } from './kernel/seam.js';
-export type { AgentsRecord, AgentEntry, ReadsOf, SeamFunction, SendsOf } from './kernel/seam.js';
+export type {
+  AgentsRecord,
+  AgentEntry,
+  InterfaceStamp,
+  ReadsOf,
+  SeamFunction,
+  SendsOf,
+} from './kernel/seam.js';
 export {
   copiesOnHost,
   issueLaunch,

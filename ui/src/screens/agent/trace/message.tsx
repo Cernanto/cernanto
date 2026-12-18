@@ -9,7 +9,7 @@ import { useAgents } from '../../../api/queries.js';
 import { PartyName, PartyPicture, partyKind, partyWord } from '../../../components/party.js';
 import { cx, Moment, Tip } from '../../../components/ui.js';
 import { PLANE, answerWords, callMark, sideOf } from '../../../model/conversation.js';
-import type { CallState, Message } from '../../../model/conversation.js';
+import type { CallState, Message, Stand } from '../../../model/conversation.js';
 import { spoken } from '../../../model/agent.js';
 import { humanMs, runningClock } from '../../../model/figures.js';
 import { usePackage } from '../../../model/package.js';
@@ -356,6 +356,7 @@ export function MessageRow({
   dimmed,
   lit,
   found = false,
+  stand = 'agent',
   actions,
   onWhole,
   onChoose,
@@ -382,6 +383,8 @@ export function MessageRow({
   lit: boolean;
   /** The search stands on this message, of all that hold its text. */
   found?: boolean;
+  /** Whose side the reader stands on: the agent's, on its own screen, or its caller's, where the reader asked. */
+  stand?: Stand;
   actions: MessageActions;
   onWhole: (whole: boolean) => void;
   onChoose: () => void;
@@ -391,7 +394,7 @@ export function MessageRow({
   if (message.kind === 'step' || message.kind === 'sleep' || message.kind === 'log') {
     return <ThinLine message={message} dimmed={dimmed} found={found} />;
   }
-  const right = sideOf(message.kind) === 'right';
+  const right = sideOf(message.kind, stand) === 'right';
   const shown = depth === 'details' && detail !== undefined ? detail : message;
   const failed = message.error !== undefined;
 

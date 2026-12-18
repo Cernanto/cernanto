@@ -9,6 +9,7 @@
 import { emitFact } from '../traces/trace.js';
 import { isSecretFunction } from '../language/core.js';
 import { processFacts } from './facts.js';
+import { forwardedOperation } from './seam.js';
 import { storyOfLog } from './log.js';
 import type { Outcome, RequestAck } from './log.js';
 import type { RunStory } from './function-run.js';
@@ -40,12 +41,18 @@ export function storyOfRun(
   };
 }
 
+/** The enclosing call and its result have the same recording rule. */
+export function secretRequest(unit: ServedUnit, ack: RequestAck): boolean {
+  if (isSecretFunction(unit.functions[ack.function])) return true;
+  const operation = forwardedOperation(unit.agentId, ack.function, ack.args);
+  return operation !== undefined && isSecretFunction(unit.functions[operation]);
+}
+
 /** States that a request is over, once its answer is recorded: the
  * request's own end, never an attempt's. A call kept out of the records
  * (a secret's) states nothing. */
 export function stateOver(unit: ServedUnit, log: string, ack: RequestAck, outcome: Outcome): void {
-  const fn = unit.functions[ack.function];
-  if (fn !== undefined && isSecretFunction(fn)) return;
+  if (secretRequest(unit, ack)) return;
   emitFact({
     story: storyOfLog(log, ack.request),
     attempt: '',

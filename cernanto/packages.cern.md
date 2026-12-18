@@ -71,6 +71,15 @@ are the plane's. A `digest` is `sha256:` and sixty-four lowercase hex
 characters and an `index` a whole number from zero; refuse anything
 else in plain words naming the field.
 
+Every public function reports an invalid argument by its field name
+and the value expected, including when the input is missing or has
+the wrong type. This applies to `digest`, `index`, `data`, `slices`,
+`bytes`, `tarDigest`, `name`, `next` and `number`. Keep the permitted
+nulls for `next` and `number`. For `removeCommit`, a non-null `number`
+must be a safe integer. The legacy commit number `-1` is valid. Refuse
+an unsafe integer in words naming `number` before any storage access.
+Keep the argument values themselves out of the error.
+
 THE SCAN finds the release's agents in the folder the release's
 packages lie in. Read the mark, the file `materialized.json` in this
 copy's working folder, with the file system's own read, and take the
@@ -286,6 +295,13 @@ null manifest, slice and entry; a malformed digest, an oversized slice
 and an entry name with `..` refused in words naming the field or the
 cap). The refusal of a caller outside the release's agents is the
 plane's own identity to prove, beyond the tester's reach.
+
+Check the field names in refusals of a wrong type as well. Pass null
+as the digest of `packageManifest`, as the index of `packageSlice`
+and as the name of `packageEntryBytes`, with every other argument
+valid. Each error names the offending field.
+For a digest with no manifest, `removeCommit` refuses both `2 ** 53`
+and `1e100` naming `number`, and accepts `null` and `-1` as before.
 
 ## License
 

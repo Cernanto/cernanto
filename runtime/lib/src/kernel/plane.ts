@@ -49,7 +49,7 @@ type PlaneHandles = Store;
 /** The store a plane's place names, opened for one ask: the files
  * under a `file:` url's root, or the cloud stores a `dynamodb:` url
  * names. Anything else is no place this release knows. */
-function openPlaceStore(place: string): Store {
+export function openPlaceStore(place: string): Store {
   const cloud = cloudPlaceOf(place);
   if (cloud !== undefined) return openDynamoStore(cloud);
   if (place.startsWith('file:')) return openFilesStore({ root: fileURLToPath(new URL(place)) });

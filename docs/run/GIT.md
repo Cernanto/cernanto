@@ -85,6 +85,10 @@ The web UI connects a namespace the same way. Open **Git** on the rail; the butt
 
 For a connected namespace, **Settings** has a **Repository** part with **Log in again**, how the namespace is kept in sync, and **Disconnect** ([The web UI](../UI.md#git)).
 
+## Send a reviewer the case that led to a change
+
+A reviewer looking at a new invoice rule needs the two documents it treats differently. Save the calls in [a notebook](../write/NOTEBOOKS.md#in-a-repository). On the Git screen, select the Markdown and both sample PDFs as well as the changed agent. The reviewer gets the files and can run the calls in a fresh simulation. The results you saw stay in your browser.
+
 ## The daily loop
 
 Work on an agent the way you do now: deploy it from a folder with `cernanto deploy`, or from the web UI's editor. Call it and read its trace until it does what you want. Then commit what runs:
@@ -272,7 +276,7 @@ A package is checked against its source, and against every file the source names
 
 The plane's own git reads a commit as the same bytes on every system, whatever the attributes say, so these lines are for the folders people clone.
 
-A commit holds a namespace's agents and nothing else from it. Settings, logins, what the agents remember, and traces are never in a commit. A clone into a new namespace brings the agents, and you set the settings and logins there as for any new namespace. Before you delete a namespace, disconnect it with `cernanto git remote remove -n <namespace>`. Every agent keeps running after a disconnect.
+A commit can carry the workspace's agents, notebooks and [initial interface providers](../write/INTERFACES.md#initial-providers-for-a-workspace). Git never exports the namespace’s settings, logins, traces or agent memory. A clone into an empty namespace applies the declared provider names once, preserving any choice already there. A pull, sync, switch or restore leaves settings alone. Before you delete a namespace, disconnect it with `cernanto git remote remove -n <namespace>`. Every agent keeps running after a disconnect.
 
 ## Recorded: production followed dev's branch
 

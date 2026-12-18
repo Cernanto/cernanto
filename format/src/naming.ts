@@ -159,3 +159,11 @@ export function agentNamedIn(namespace: string, agentId: string): AgentName {
   if (isPlatformAgent(agentId)) return { namespace: PLATFORM_NAMESPACE, agentId };
   return namespace === PLATFORM_NAMESPACE ? agentOfWholeId(agentId) : { namespace, agentId };
 }
+
+/** Whether a resolved workspace path contains an entry omitted from uploads.
+ * @param path A single name or a slash-separated path relative to the workspace.
+ * @example excludedFromUpload('app/node_modules/pkg/index.js') // true
+ */
+export function excludedFromUpload(path: string): boolean {
+  return path.split('/').some((part) => part === 'node_modules' || part.startsWith('.'));
+}

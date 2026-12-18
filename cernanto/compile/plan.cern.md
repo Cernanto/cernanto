@@ -37,7 +37,7 @@ parsing any:
 2. A candidate's kind is its source's, read by the grammar's parse (a
    `Type:` line, else a task): the scan states none. Its id is the
    grammar's agent id of its root-relative path (posix): the path
-   minus the suffix, `agent` naming its directory; a candidate with no
+   minus the suffix, retaining every segment including `agent`. A candidate with no
    id is skipped.
 3. The candidates are answered sorted by their file path (plain
    string order), each with its id, its file (the absolute path) and
@@ -82,6 +82,14 @@ root (the root followed by the path); any other resolves from the
 source file's folder; the result is made root-relative, posix; a result
 that is empty, is `..`, starts with `../` or is absolute escapes the
 root and resolves to nothing.
+
+THE UPLOAD excludes every path with a segment named `node_modules`
+or beginning with a dot. Check the resolved root-relative path, so
+relative steps like `../` work and a name like `node_modules_data`
+remains valid. An explicit grant of an excluded path is refused
+before examining it on disk, even when the file exists in a Git tree.
+This applies to the agent, its Tests and local OpenAPI documents.
+An excluded path is not used to hide a source during resolution.
 
 ## The operations over the workspace
 
@@ -130,7 +138,9 @@ Step 2, EACH AGENT, in the workspace's order:
   further here (the compile fetches it); any other rest resolves by the
   GRANT RULE as a file grant's path does, and nothing is `CE190` with
   the slots `written` (the rest) and `reason` = `it resolves outside
-  the agents root`; the resolved path is examined without following
+  the agents root`. A path excluded from THE UPLOAD is `CE190` with
+  the reason `<rel> is excluded from workspace uploads`. Otherwise
+  the resolved path is examined without following
   links: absent is `CE190` with the reason `no file at <rel>` (the
   root-relative path), and anything but a regular file is `CE190` with
   the reason `<rel> is not a regular file`. For each interface id:
@@ -174,9 +184,10 @@ Step 2, EACH AGENT, in the workspace's order:
   of this source means nothing` and the hint `name the fact in the prose
   (a configuration key, a url) or move the file to each implementor`.
 - THE CODING ASSISTANT, when `runtimeAssistant` was given and the source parsed:
-  each `agent` grant of `cernanto/search` in the Uses is `CE160`
-  (slots `agentId`, `capability` = `search`, `runtimeAssistant`) unless
-  the coding assistant is `claude-code`, `codex` or `fake`.
+  a grant of `cernanto/search` in either the source's Uses or the
+  Tests section's Uses is `CE160` (slots `agentId`, `capability` =
+  `search`, `runtimeAssistant`). Report it once per agent. A mock
+  in the tests does not cancel the source's runtime requirement.
 
 THE CLOSEST ID (`closestAgentId`): the candidate at the least
 Levenshtein distance from the target (the first among equals, in the
@@ -234,7 +245,9 @@ scope sorted.
 `file` grants against the root, in order, with a set of the paths
 located so far and a map of the export names taken:
 1. The written path resolves by the GRANT RULE; nothing is `CE170`
-   (slot `written`).
+   (slot `written`). A resolved path excluded from THE UPLOAD is
+   `CE172` (slots `written`, `folder` = `excluded from workspace uploads`,
+   `rel`), with no files returned for it.
 2. The path is examined without following links: absent is `CE171`
    (slots `written`, `rel`); a symbolic link, or anything that is
    neither a regular file nor a directory, is `CE172` (slots
@@ -370,7 +383,8 @@ Uses: npm:fs-extra
 Every operation works on an agents root the test lays out in a
 temporary folder with the granted file package: source files named
 `<id>.cern.md` with a `Type:` line when they are not tasks,
-directory agents as `<dir>/agent.cern.md`,
+including `agent.cern.md` and `ops/agent.cern.md` whose ids must
+be `agent` and `ops/agent`, alongside `ops.cern.md` with id `ops`,
 granted files beside them, symbolic links and oversized files where
 a case needs them. The parsed candidates a test hands to the
 resolution, and the workspace JSON it writes for the gates, the plan
@@ -384,6 +398,11 @@ an `agent.cern` file or a `dist` folder. A derived tester whose Tests
 section grants a local server's command beside an agent writes its
 grants as bullets, and its markdown parses back as a worker to both
 grants with the command whole.
+
+Create real files inside a nested `node_modules` and a dot folder.
+Explicit file grants for them yield `CE172` and no files, even by
+paths with relative steps. A local OpenAPI document there yields
+`CE190`. A sibling folder named `node_modules_data` remains usable.
 
 ## License
 

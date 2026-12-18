@@ -9,7 +9,13 @@ the call until that account is connected.
 
 Send a plain-text message to a conversation, named by the id the
 provider gives it, optionally as a reply under a given message (a
-thread). Answer whether it was delivered, the provider's id of the
+thread). A new message or a thread reply can include an optional
+list of attachments after the existing account argument. Each has
+name, contentType and bytes as native bytes (Uint8Array). Preserve
+file order and binary data. Refuse more than 10 MiB in total before
+posting anything. A provider unable to deliver the files must report
+the failure rather than posting text alone. Answer whether it was
+delivered, the provider's id of the
 posted message, and the reason when it was not. A conversation the
 account cannot reach (not a member, no permission, an unknown id) is a
 normal answer, not delivered, with the reason; only a transport
@@ -19,7 +25,8 @@ plain message in the same conversation.
 Wait for a message in a given conversation: the first one, in order of
 posting, after the position given, that matches every filter given: the sender's id, a
 substring of the text (case does not matter), the thread it replies
-under, and whether it addresses the account (by a mention or a reply
+under, whether it has an attachment and whether it addresses the
+account (by a mention or a reply
 to it, and every message in a direct message with the account does; a
 provider without mentions treats every message as addressed).
 A position is a message, named by the id a previous wait answered, or
@@ -54,6 +61,14 @@ the agent that last wrote in that conversation from this account, both
 known from who asked the account to send; absent otherwise, and always
 absent for a channel message under no thread.
 
+Every received message includes its attachments in order, empty
+when none. Each has name, contentType and original size in bytes.
+Return bytes as native bytes (Uint8Array) when available up to
+10 MiB per file. Otherwise keep the metadata, omit bytes and explain
+why in unavailableReason. An empty file has zero bytes present.
+Count metadata-only files when filtering. No public attachment field
+takes or returns base64 text.
+
 ## Tests
 
 One account of the implementor's own provider takes part, the default
@@ -77,6 +92,12 @@ first post, although the wait began after it; a batch wait from that
 moment with a limit of one answers it and a position that, handed
 back, answers the second. A send to a conversation the account cannot
 reach answers not delivered with a reason and never throws.
+
+Include two different files on the first post and one on the thread
+reply. Compare names, types, sizes and exact bytes including a zero
+and a non-UTF-8 byte. Check filtering for messages with and without
+files in both single and batch waits, preserving the thread, sender
+and continuation across a file-bearing message.
 
 ## License
 

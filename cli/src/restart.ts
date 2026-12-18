@@ -10,10 +10,7 @@ import { ServerClient } from './server-client.js';
 // `cernanto restart <agent>`: a service's, a worker's or a job's
 // program runs again from the top, as a new version of the same code,
 // with an empty memory; what the old process held, a socket or a lock,
-// goes with it. Nothing else of an agent is started or stopped by
-// hand: a deploy runs it, a module by itself starts at its first call,
-// and a delete removes it. The plane judges every start, and its
-// refusal is printed as it is.
+// goes with it. A crash keeps the version and lets the plane recover it.
 
 /** The line a restart prints: the agent and the run it asked for.
  * @param agentId - The agent the restart named.

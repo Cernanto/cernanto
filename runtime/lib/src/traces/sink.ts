@@ -115,13 +115,10 @@ function cutText(text: string, kept: number = TEXT_BYTES_KEPT): string {
  * stands, a text by its first words (cut from the text as the record
  * came with it, so the note names what it stands for) and a value by a
  * note, the fields that name the record last, until the record fits. */
-function capped(
-  copy: Record<string, unknown>,
-  record: Readonly<Record<string, unknown>>,
-): Record<string, unknown> {
+function capped(copy: Bounded, record: Readonly<Record<string, unknown>>): Record<string, unknown> {
   for (const naming of [false, true]) {
     const fields = Object.keys(copy)
-      .filter((field) => IDENTITY_FIELDS.has(field) === naming)
+      .filter((field) => field !== 'omittedPaths' && IDENTITY_FIELDS.has(field) === naming)
       .map((field) => ({ field, bytes: weightOf(copy[field]) }))
       .sort((a, b) => b.bytes - a.bytes);
     for (const { field, bytes } of fields) {
@@ -129,23 +126,34 @@ function capped(
       const value = copy[field];
       const whole = record[field];
       if (typeof value === 'string') {
-        copy[field] = cutText(typeof whole === 'string' ? whole : value, LAST_TEXT_BYTES_KEPT);
+        const text = cutText(typeof whole === 'string' ? whole : value, LAST_TEXT_BYTES_KEPT);
+        if (text !== value) replaceField(copy, field, text);
       } else if (typeof value === 'object' && value !== null) {
-        copy[field] = { omitted: `${String(bytes)} bytes` };
+        replaceField(copy, field, { omitted: `${String(bytes)} bytes` });
       }
     }
   }
   return copy;
 }
 
+type TracePath = (string | number)[];
+type Bounded = Record<string, unknown> & { omittedPaths: TracePath[] };
+
+function replaceField(record: Bounded, field: string, value: unknown): void {
+  record[field] = value;
+  // A whole-field replacement supersedes any cuts below it.
+  record.omittedPaths = record.omittedPaths.filter((path) => path[0] !== field);
+  record.omittedPaths.push([field]);
+}
+
 interface Leaf {
-  path: readonly (string | number)[];
+  path: TracePath;
   bytes: number;
 }
 
 /** The text and byte leaves of a value worth omitting, with their
  * weights. */
-function leavesOf(value: unknown, path: readonly (string | number)[], into: Leaf[]): void {
+function leavesOf(value: unknown, path: TracePath, into: Leaf[]): void {
   if (typeof value === 'string' || value instanceof Uint8Array) {
     const bytes = weightOf(value);
     if (bytes >= LEAF_BYTES_MIN) into.push({ path, bytes });
@@ -180,10 +188,9 @@ function omitLeaves(
   return value;
 }
 
-/** A path's key in the notes map (a key may hold any character, so
- * the parts are joined by a byte no key carries). */
+/** Preserve numeric steps and arbitrary user keys, including NUL. */
 function keyOf(path: readonly (string | number)[]): string {
-  return path.map(String).join('\u0000');
+  return JSON.stringify(path);
 }
 
 /** The record with its heaviest values omitted until it fits the cap:
@@ -195,10 +202,20 @@ function keyOf(path: readonly (string | number)[]): string {
  * as it is, and no record is answered over the cap. An omission names
  * the bytes it stands for. */
 export function boundedRecord(record: TraceRecord): TraceRecord {
-  if (weightOf(record) <= RECORD_BYTES_CAP) return record;
-  let copy: Record<string, unknown> = { ...record };
+  const encoded = encodeJson(record);
+  const mayContainNotice = encoded.includes('bytes omitted]') || encoded.includes('"omitted":');
+  if (Buffer.byteLength(encoded) <= RECORD_BYTES_CAP) {
+    // Most records need no extra bytes. Mark intact lookalikes explicitly
+    // so that readers never apply the legacy heuristic to them.
+    if (record.omittedPaths || !mayContainNotice) return record;
+    const whole = { ...record, omittedPaths: [] };
+    if (weightOf(whole) <= RECORD_BYTES_CAP) return whole;
+  }
+  let copy: Bounded = { ...record, omittedPaths: [] };
   for (const [field, value] of Object.entries(copy)) {
-    if (typeof value === 'string' && !IDENTITY_FIELDS.has(field)) copy[field] = cutText(value);
+    if (typeof value !== 'string' || IDENTITY_FIELDS.has(field)) continue;
+    const text = cutText(value);
+    if (text !== value) replaceField(copy, field, text);
   }
   const total = weightOf(copy);
   if (total <= RECORD_BYTES_CAP) return copy as unknown as TraceRecord;
@@ -217,18 +234,29 @@ export function boundedRecord(record: TraceRecord): TraceRecord {
   for (const leaf of leaves) {
     if (weight <= RECORD_BYTES_CAP) break;
     const note = `[${String(leaf.bytes)} bytes omitted]`;
-    notes.set(keyOf(leaf.path), note);
-    weight -= leaf.bytes - weightOf(note);
+    const key = keyOf(leaf.path);
+    const saving = leaf.bytes - weightOf(note) - Buffer.byteLength(key) - 1;
+    if (saving <= 0) continue;
+    notes.set(key, note);
+    copy.omittedPaths.push(leaf.path);
+    weight -= saving;
   }
   if (notes.size > 0) {
-    copy = omitLeaves(copy, [], notes) as Record<string, unknown>;
+    copy = omitLeaves(copy, [], notes) as Bounded;
     if (weightOf(copy) <= RECORD_BYTES_CAP) return copy as unknown as TraceRecord;
+    // Thousands of paths can outweigh the remaining data. When every
+    // notice came from this pass, the notices alone identify every cut.
+    if (!mayContainNotice) {
+      const compact: Record<string, unknown> = { ...copy };
+      delete compact.omittedPaths;
+      if (weightOf(compact) <= RECORD_BYTES_CAP) return compact as TraceRecord;
+    }
   }
   const heavy = HEAVY_FIELDS.filter((field) => copy[field] !== undefined)
     .map((field) => ({ field, bytes: weightOf(copy[field]) }))
     .sort((a, b) => b.bytes - a.bytes);
   for (const { field, bytes } of heavy) {
-    copy[field] = { omitted: `${String(bytes)} bytes` };
+    replaceField(copy, field, { omitted: `${String(bytes)} bytes` });
     if (weightOf(copy) <= RECORD_BYTES_CAP) break;
   }
   return capped(copy, record) as unknown as TraceRecord;

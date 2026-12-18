@@ -29,7 +29,17 @@ unset value reads as `plan`, and a value that is none of the three
 fails the turn terminal with exactly `claude is not credentialed by
 "<the value>": cernanto config cernanto/assistant/claude-code mode=plan,
 mode=api-key or mode=bedrock`. A one-shot that names no model
-or effort runs on `sonnet` at `low`. The
+or effort runs on `sonnet` at `low`. A session that names no model or
+effort runs on this agent's settings `model` and `effort`, read through
+cernanto/config when it opens, else on `claude-sonnet-5-5` at
+`medium`: the coding default of every compile on this coding
+assistant, which names no model of its own. THE SESSION'S RECORD, the
+file `sessions/<the session id>.json` under this agent's data folder,
+written after the turn that opened the session, keeps the model and the
+effort it opened on, so a resume that names none runs on them and a
+setting changed while the session lives never moves it; a resume whose
+record is gone runs on the settings as they are then. Every session
+turn answers `effort`, the effort it ran at. The
 login is the machine's own, used where it lies and kept current by
 the coding assistant itself. This agent's data folder is the literal
 `agents/assistant_claude_code` under the working folder, spelled
@@ -205,8 +215,28 @@ its answer in through that tool of its own (the SDK's declarations do
 not name it), asks a `PreToolUse` hook about it and never the
 permission callback, and a turn refused it ends with no answer; every
 other tool is denied by name. The turn budget is `maxTurns`, else 8
-with the web and 3 without; `truncated` means the token limit stopped
-the reply. A one-shot answers the reply's text, the structured value,
+with the web and 3 without. A one-shot reports `truncated: true` when
+the token limit, context window or turn budget cuts the reply short.
+
+For a one-shot alone, a result of subtype `error_max_turns` ends the
+request immediately with a fragment, even when a schema was requested.
+Return the result's reply text if present, otherwise the top-level
+assistant's text blocks so far in order, or the empty string if it
+wrote none. An empty result text also uses this fallback. Retain
+these text blocks only during a one-shot. A session or operator turn
+can run for an hour and must never accumulate a second copy of its
+narration for this purpose. Exclude tool output, reasoning and error
+messages. In particular, skip every text block of an assistant message
+carrying an `error` field, including `rate_limit` and `overloaded`.
+Keep any earlier ordinary text. When only error messages arrived
+the fallback text is empty. Keep the credential checks and error
+narration unchanged.
+
+Omit `structured` for this fragment. Keep the reported model, usage and
+cost. Never retry this result or take the text road for it. Other
+errors and the rules of session and operator turns are unchanged.
+
+A completed one-shot answers the reply's text, the structured value,
 the usage and the cost as the coding assistant reports them. The `model` a turn
 answers (one-shot and session alike) is the model the coding assistant announces
 at the turn's start as the one serving the conversation. A run that
@@ -611,9 +641,10 @@ EUR`. A live one-shot carrying the picture, asked what number it
 shows and held to a schema with one number field, answers 42; one
 carrying the PDF, asked the invoice number, answers HK-77812. The
 shell is proven live as well: a session opened in a scratch workspace
-holding one small file, on `model` "sonnet" at `effort` "low", asked
-to run `ls` in the shell and to answer with what it printed, ends
-`completed` with a final text that names the file. An operator's turn
+holding one small file, naming no model and no effort, asked to run
+`ls` in the shell and to answer with what it printed, ends `completed`
+with a final text that names the file, and answers a `model` and an
+`effort`, neither empty (the tests read no setting of this agent's). An operator's turn
 is proven live the same way: in a scratch folder holding one small
 file, on `model` "sonnet" at `effort` "low" in the mode `bypass`, asked
 to run `ls` in the shell and to answer with what it printed, it ends

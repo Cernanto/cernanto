@@ -33,7 +33,8 @@ sources. A PACKAGE OF THE REGISTRY is a file
 `<name>.cern.md` at the root: it is an agent of the commit under the
 name that the package carries, with no source.
 
-AN AGENT'S FILES are its source, `<id>.cern.md` or `<id>/agent.cern.md`;
+AN AGENT'S FILES are its source, `<id>.cern.md`, including when
+the id ends in `agent`;
 its package, the file `<the source's base name>.cern` in the folder
 `.cern` beside the source; and THE FILES ITS SOURCE NAMES: each `file`
 grant of its `Uses:` line, a document it implements that is written as
@@ -80,6 +81,15 @@ source says `Implements: openapi:orders/openapi.yaml`, in the folder
 and at `files/openapi.yaml` in its package. The fourth rule below is
 asked of every one of them, and `places` names every one of them.
 
+Only files that a workspace upload can carry belong to `files` and
+`places`. For an explicit file or folder grant in Uses or Tests,
+and for a local OpenAPI document, resolve the path relative to the
+source or, after a leading slash, to the workspace root. A segment
+named `node_modules` or beginning with a dot in the resulting path
+excludes the grant. Never read or hash the excluded file, even if
+present on disk. Keep the ordinary files of other grants. Within
+a granted folder the compiler's normal exclusions apply.
+
 Beside the agents the facts keep `held`: the path from the root of
 every file of the tree whose name ends `.cern.md`, and of every file
 that ends `.cern` and lies in a folder named `.cern`, whether it
@@ -95,7 +105,9 @@ sentence of the first that does not:
    package names <that name>`.
 3. The sha256 hex of the source's bytes is the package's source hash:
    `its source moved since the package was compiled`.
-4. The files its source names are the files the package carries for
+4. An explicitly excluded grant fails with `the granted path <written>
+   is excluded from workspace uploads`. Otherwise the files its source
+   names are the files the package carries for
    them, by their path and their bytes: `the granted file <path> moved
    since the package was compiled`, `the granted file <path> is gone
    from the tree`, or `the granted file <path> was added since the
@@ -390,6 +402,13 @@ tree with nothing to refuse, which answers `whole` true; and, with
 path that is an agent's source, one that is its package and one among
 its `files` are each answered under that agent, and a path that no
 facts name is `unowned`.
+
+For `factsOf`, put files in a nested `node_modules` and a dot folder,
+and an ordinary file beside them. Check that explicit grants and a
+local OpenAPI document under excluded folders are absent from both
+`files` and `places`, while the ordinary grant remains present.
+Check that `agent.cern.md`, `ops.cern.md` and `ops/agent.cern.md`
+coexist as three distinct agents with ids `agent`, `ops` and `ops/agent`.
 
 ## License
 

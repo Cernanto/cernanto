@@ -3,10 +3,12 @@
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 
 import {
   CernantoError,
   SOURCE_SUFFIX,
+  excludedFromUpload,
   readCernPackage,
   sourceFileNameOf,
 } from '@cernanto/package-format';
@@ -94,7 +96,7 @@ export function packWorkspace(agentsRoot: string): Record<string, string> {
   let total = 0;
   const walk = (dir: string): void => {
     for (const entry of entriesOf(agentsRoot, dir)) {
-      if (entry.name === 'node_modules' || entry.name.startsWith('.')) continue;
+      if (excludedFromUpload(entry.name)) continue;
       const path = join(dir, entry.name);
       if (entry.isDirectory()) {
         if (!isNestedWorkspace(path, agentsRoot)) walk(path);
@@ -139,9 +141,6 @@ export interface PlaneCompileOptions {
   /** Compile again from the source: the previous compile, the package beside
    * the source and the resume seed ignored. */
   recompile?: boolean;
-  /** Dry run: stop after the change step of every target and answer the
-   * plans alone. */
-  dryRun?: boolean;
   /** Fail at the first failing test run, before any triage or fix. */
   failFast?: boolean;
   /** A contract per agent id (a declaration file's text) the compile
@@ -156,6 +155,8 @@ export interface PlaneCompileOptions {
   /** Called for every package written back beside its source. */
   onPackageWritten?: (written: { agentId: string; path: string; digest: string }) => void;
   agentsRoot?: string;
+  /** URL sources have no local files or packages to write back. */
+  importedSources?: ReadonlyMap<string, string>;
   /** The compile's own id, the identity its progress records carry and
    * the plane's idempotency key; minted here when absent (a test, or a
    * re-run of the same compile, names one). */
@@ -193,7 +194,7 @@ export interface CompileClient {
    * ended compile removes the document as it is answered. */
   compileProgress(
     compileId: string,
-    options?: { take?: boolean; call?: string },
+    options?: { take?: boolean; call?: string; attemptId?: string },
   ): Promise<CompileProgressResponse>;
   /** Follows an agent's runs live; the callback sees each record and,
    * under `view: 'live'`, the lines the plane rendered it as; `onOpen`
@@ -282,13 +283,24 @@ export async function planeCompile(
   options: PlaneCompileOptions = {},
 ): Promise<PlaneCompileResponse> {
   const agentsRoot = options.agentsRoot ?? agentsRootOf();
-  assertTargetsExist(agentsRoot, targets);
+  const localTargets = targets.filter((id) => !options.importedSources?.has(id));
+  const remoteOnly = localTargets.length === 0 && !!options.importedSources?.size;
+  assertTargetsExist(agentsRoot, localTargets);
   const compileId = options.compileId ?? `compile-${randomBytes(8).toString('hex')}`;
   // The tree's own packages ride by digest: the plane seeds each
   // agent's compile from its package ahead of the plane's entry and
   // answers it current when nothing moved. Only bytes the store lacks
   // are uploaded.
-  const tree = treePackages(agentsRoot);
+  const tree: ReturnType<typeof treePackages> = remoteOnly
+    ? { packages: {}, orphans: [] }
+    : treePackages(agentsRoot);
+  const files = remoteOnly ? ({} as Record<string, string>) : packWorkspace(agentsRoot);
+  for (const [id, text] of options.importedSources ?? []) {
+    const path = sourceFileNameOf(id);
+    if (Object.hasOwn(files, path) || Object.hasOwn(tree.packages, id))
+      throw new Error(`A local agent already uses the name "${id}".`);
+    files[path] = Buffer.from(text, 'utf8').toString('base64');
+  }
   for (const orphan of tree.orphans) {
     options.onLine?.(
       `orphan package ${orphan}: no source beside it; remove it or restore the source\n`,
@@ -306,14 +318,13 @@ export async function planeCompile(
     op: 'compile.run',
     compileId,
     targets,
-    files: packWorkspace(agentsRoot),
+    files,
     ...(Object.keys(packages).length === 0 ? {} : { packages }),
     ...(options.model === undefined ? {} : { model: options.model }),
     ...(options.effort === undefined ? {} : { effort: options.effort }),
     ...(options.verify === true ? { verify: true } : {}),
     ...(options.newContract === true ? { newContract: true } : {}),
     ...(options.recompile === true ? { recompile: true } : {}),
-    ...(options.dryRun === true ? { planOnly: true } : {}),
     ...(options.failFast === true ? { maxLiveCycles: 0 } : {}),
     ...(options.contracts === undefined ? {} : { contracts: options.contracts }),
   };
@@ -356,7 +367,7 @@ export async function planeCompile(
   // pair is gone, so the plane may have let it go by the compile's end.
   const roundPackages = new Map<string, { digest: string; bytes: Buffer }>();
   const keepRoundPackage = async (agentId: string, pair: string): Promise<void> => {
-    if (options.dryRun === true || client.entries === undefined) return;
+    if (remoteOnly || options.importedSources?.has(agentId) || client.entries === undefined) return;
     const ids = pair.split(/\s+/).filter((id) => id.startsWith(`${agentId}-`));
     if (ids.length === 0) return;
     try {
@@ -375,10 +386,9 @@ export async function planeCompile(
     agentId: string,
     named: string,
     final?: (error: unknown) => boolean,
+    current = false,
   ): Promise<void> => {
-    // A dry run answers the plans alone and writes nothing: neither the
-    // package an agent's end step names nor the entry a deploy shipped.
-    if (options.dryRun === true) return;
+    if (remoteOnly || options.importedSources?.has(agentId)) return;
     if (tree.packages[agentId]?.digest === named || kept.get(agentId) === named) return;
     const target = treePackagePath(agentsRoot, agentId);
     if (target === undefined) return;
@@ -402,7 +412,7 @@ export async function planeCompile(
     // its manifest unchanged: the content, the pins and the stamp) is the
     // package the tree already holds: nothing is written; a moved pin or a
     // new stamp is another package and is written.
-    if (existsSync(target) && sameContent(readFileSync(target), bytes)) {
+    if (existsSync(target) && sameContent(readFileSync(target), bytes, current)) {
       kept.set(agentId, named);
       return;
     }
@@ -486,12 +496,22 @@ export async function planeCompile(
     if (progress.status !== 'running') break;
     await new Promise((resolvePoll) => setTimeout(resolvePoll, pollMs));
   }
+  // Cleanup belongs only to the claim whose final answer we read.
+  const { callId, attemptId } = progress;
+  const take = () =>
+    client
+      .compileProgress(compileId, {
+        take: true,
+        call: callId,
+        ...(attemptId === undefined ? {} : { attemptId }),
+      })
+      .catch(() => undefined);
   // A compile that ended with a report answers it, whatever its status
   // (the verbs read the failures off the report); one that ended with
   // no report failed in words.
   if (progress.answer === undefined) {
     // The deploy has read the final state: the document leaves with it.
-    await client.compileProgress(compileId, { take: true }).catch(() => undefined);
+    await take();
     throw new CernantoError({
       kind: 'terminal',
       message: progress.error?.message ?? 'the compile ended without an answer',
@@ -508,7 +528,7 @@ export async function planeCompile(
     if (agent.package === undefined) continue;
     if (agent.status !== 'compiled' && agent.status !== 'current') continue;
     if (agent.verification !== 'waiting') {
-      await writeBack(agent.agentId, agent.package);
+      await writeBack(agent.agentId, agent.package, undefined, agent.status === 'current');
       continue;
     }
     try {
@@ -532,16 +552,26 @@ export async function planeCompile(
   }
   // The afterword's read: the document lives like an answer and leaves
   // once the deploy has read the final state and kept its packages.
-  await client.compileProgress(compileId, { take: true }).catch(() => undefined);
+  await take();
   return response;
 }
 
 /** Whether two packages are the same package: their manifests' canonical
  * digests equal (the content, the pins, the stamp and the provenance with
  * it), whatever bytes serialize them. */
-function sameContent(a: Buffer, b: Buffer): boolean {
+function sameContent(a: Buffer, b: Buffer, current: boolean): boolean {
   try {
-    return readCernPackage(a).packageDigest === readCernPackage(b).packageDigest;
+    const held = readCernPackage(a);
+    const incoming = readCernPackage(b);
+    if (held.packageDigest === incoming.packageDigest) return true;
+    // An older compiler can return a missing or stale stamp for a
+    // current dependency. Every other manifest field must match.
+    const old = held.manifest.provenance.verified;
+    const next = incoming.manifest.provenance.verified;
+    if (!current || !old || (next && Date.parse(next.at) >= Date.parse(old.at))) return false;
+    delete held.manifest.provenance.verified;
+    delete incoming.manifest.provenance.verified;
+    return isDeepStrictEqual(held.manifest, incoming.manifest);
   } catch {
     return false;
   }

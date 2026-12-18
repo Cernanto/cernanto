@@ -87,7 +87,7 @@ import { drainRandomness, installPause } from './pause.js';
 import { installIdleFile } from './idle.js';
 import { installSnapshotBound, refuseStartOverSnapshot } from './snapshot.js';
 import { announceListeners, installListenerObserver, learnPortSharing } from './listeners.js';
-import { fence, installWords, readWordsAtBoot } from './fence.js';
+import { fence, installWords, readWordsAtBoot, watchOwnership } from './fence.js';
 import { Journal, newerHolderOwns, onUnsureWrite } from './journal.js';
 import { callIdOfRequest, serviceOfLog } from './log.js';
 import { callEnvelopeOf } from './envelope.js';
@@ -423,17 +423,24 @@ export async function serveAgent(definition: Definition, options: ServeOptions):
       return;
     }
     if (unit.program !== undefined) {
-      word.answer({ done: unit.program.cancel(callId) });
+      unit.program.cancel(callId, (done) => {
+        word.answer({ done });
+      });
       return;
     }
-    let reached = false;
-    for (const [held, owner] of [...unit.owners]) {
+    const writes: Promise<boolean>[] = [];
+    for (const [held, body] of unit.bodies) {
       if (callIdOfRequest(held) !== callId) continue;
-      unit.cancelled.add(held);
-      owner.abort();
-      reached = true;
+      writes.push(body.journal.cancel(held));
     }
-    word.answer({ done: reached });
+    void Promise.all(writes).then(
+      (results) => {
+        word.answer({ done: results.some(Boolean) });
+      },
+      () => {
+        word.answer({ done: false });
+      },
+    );
   });
   closers.unshift(() => {
     onWord(undefined);
@@ -471,7 +478,7 @@ export async function serveAgent(definition: Definition, options: ServeOptions):
         return;
       }
       if (taken !== undefined || unit.bodies.has(request)) return;
-      await journal.take({
+      const written = await journal.take({
         request,
         from: '',
         function: functionName,
@@ -479,6 +486,7 @@ export async function serveAgent(definition: Definition, options: ServeOptions):
         shape: RECORDING_SHAPE,
         at: Date.now(),
       });
+      if (!written) return;
       meetTaken(
         unit,
         journal,
@@ -590,7 +598,9 @@ export async function serveAgent(definition: Definition, options: ServeOptions):
     return Promise.resolve();
   });
   await readWordsAtBoot();
+  const endOwnership = watchOwnership(journal);
   closers.unshift(() => {
+    endOwnership();
     endWords();
     return Promise.resolve();
   });

@@ -55,8 +55,10 @@ declarations (each granted package's entry declaration through the
 npm module, one that answers nothing left out) and the available live
 evidence (the called agents' traces by name). Its judge root (`<the target's
 folder>/triage`, made by the workspace module) exposes `agent/src`,
-`tester/src`, their `node_modules` and the code workspace's
-`platform.d.ts`, with `source.md`, `failure.txt`, `trace-tester.txt`,
+`tester/src` and their `node_modules`. The judge's `platform.d.ts`
+links to `.cern/platform.d.ts` under the code workspace, where the
+workspace module writes the ambient declarations. The root also holds
+`source.md`, `failure.txt`, `trace-tester.txt`,
 `trace-agent.txt` and per-test evidence slices under their names. The
 returned live traces are written verbatim and their slices and failed
 called agents' traces carried into the judgment; test code is not a trace.
@@ -66,10 +68,10 @@ line). Record (through the target's progress port) triage begin `who
 is at fault`, end naming the side (`the platform`, `the interface`,
 `the code and the tests`, `the code` or `the tests`) with its duration
 and usage, and each judgment's duration and usage as `<side>
-finished`. The judgment runs on the compile's model and effort (the
-judge settings handed in: the coding assistant, the sessions road, the model
-and the effort). THE CODING ASSISTANT IS THE COMPILE'S, `claude-code`,
-`codex` or `fake`, and absent when the compile has none: the `fake`
+finished`. The judgment runs on the judge settings handed in (the
+coding assistant, the sessions road, and a model and an effort when
+they name them). THE CODING ASSISTANT IS THE COMPILE'S, any coding
+assistant's name, and absent when the compile has none: the `fake`
 coding assistant is a coding assistant like the others, its sessions scripted for the
 proofs, and a round or a triage under it runs as under any coding assistant;
 only a compile with no coding assistant at all (the coding assistant absent) asks no

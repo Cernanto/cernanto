@@ -17,6 +17,9 @@ attached in the billing mailbox. The billing mailbox is the account the
 configuration names under `email`, `billing` when it names
 none, on the plane's mail provider, with the sandbox inbox, `examples/sandbox/inbox`, as the fallback when the plane binds none.
 
+Read the PDF from the native attachment bytes. Missing or unreadable
+bytes require review without a ledger posting.
+
 Read the invoice out of the document's text. The vendor is the mail's
 sender, by name; a sender whose name no vendor has makes the invoice a
 mismatch, and an approved mismatch posts nothing to the ledger. A vendor's invoice states `INVOICE <number>`,

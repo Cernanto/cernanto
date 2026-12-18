@@ -154,6 +154,29 @@ export type AgentsResult = {
     conditions: Array<Condition>;
 };
 
+export type AgentCrashResult = {
+    /**
+     * The agent's namespace.
+     */
+    namespace: string;
+    /**
+     * The agent id in that namespace.
+     */
+    agentId: string;
+    /**
+     * The same version before and after the crash.
+     */
+    version: number;
+    /**
+     * The copy whose process was replaced.
+     */
+    copy: number;
+    /**
+     * Milliseconds from the request to the host until a new process was observed ready.
+     */
+    elapsedMs: number;
+};
+
 /**
  * An agent program's start.
  */
@@ -330,9 +353,9 @@ export type CompileAgentReport = {
     outputTokens?: number;
     cacheKey?: string;
     /**
-     * How the code came to be: amended, regated, refreshed, fresh, or planned for a plan-only compile.
+     * How the code came to be: amended, regated, refreshed or fresh.
      */
-    code?: 'amended' | 'fresh' | 'regated' | 'refreshed' | 'planned';
+    code?: 'amended' | 'fresh' | 'regated' | 'refreshed';
     /**
      * The digest of the previous compile this one descends from.
      */
@@ -369,6 +392,10 @@ export type CompileProgressResponse = {
      * The compile's own call id: the id its trace is filed under, which a cancellation takes. For a waiting compile, the id the query named, which names no version yet.
      */
     callId: string;
+    /**
+     * The claim that owns this progress. Absent while waiting for the first claim.
+     */
+    attemptId?: string;
     status: 'waiting' | 'running' | 'done' | 'failed';
     steps: Array<CompileStepRecord>;
     answer?: PlaneCompileResponse;
@@ -692,24 +719,35 @@ export type FunctionRecord = {
  */
 export type AssistantChoice = {
     /**
-     * The coding assistant: claude-code, codex or openai.
+     * The coding assistant: the name of the implementor of cernanto/assistant the plane binds, its agent cernanto/assistant/<the name>.
      */
     assistant: string;
     /**
-     * How it is credentialed: plan (the machine's own login), api-key, or bedrock.
+     * How it is credentialed, a word the coding assistant takes: plan (the machine's own login), api-key, or bedrock.
      */
     mode: string;
 };
 
+export type AssistantCheckBody = {
+    /**
+     * The coding assistant's name, a single segment.
+     */
+    assistant: string;
+    /**
+     * The model to check when overriding the assistant's default.
+     */
+    model?: string;
+};
+
 export type AssistantSetBody = {
     /**
-     * The coding assistant to compile on.
+     * The coding assistant to compile on: The name of an implementor of cernanto/assistant deployed on the plane, a name of one segment, whose agent is cernanto/assistant/<the name>.
      */
-    assistant: 'claude-code' | 'codex';
+    assistant: string;
     /**
-     * How the coding assistant is credentialed: plan (the machine's own login), api-key, or bedrock.
+     * How the coding assistant is credentialed, a word it takes: plan (the machine's own login) or api-key for every coding assistant, bedrock for Claude Code. A coding assistant refuses at its first turn, in words, a mode it does not take.
      */
-    mode: 'plan' | 'api-key' | 'bedrock';
+    mode: string;
 };
 
 /**
@@ -727,17 +765,37 @@ export type AssistantSetResult = {
  */
 export type AssistantView = {
     /**
-     * The coding assistant: claude-code, codex or openai.
+     * The coding assistant: the name of the implementor of cernanto/assistant the plane binds, its agent cernanto/assistant/<the name>.
      */
     assistant: string;
     /**
-     * How it is credentialed: plan, api-key or bedrock.
+     * How it is credentialed, a word the coding assistant takes: plan, api-key or bedrock.
      */
     mode: string;
     /**
      * Whether it was chosen from a machine login or connected.
      */
     origin: string;
+};
+
+export type InstallDefaultsBody = {
+    /**
+     * Local interface ids mapped to local provider ids in this workspace.
+     */
+    defaultImplementors: {
+        [key: string]: string;
+    };
+};
+
+export type InstallDefaultsResult = {
+    /**
+     * The number of providers newly selected.
+     */
+    added: number;
+    /**
+     * The number of existing choices preserved.
+     */
+    kept: number;
 };
 
 export type ConfigGetBody = {
@@ -964,6 +1022,505 @@ export type AssistantModel = {
     auto: boolean;
 };
 
+/**
+ * The turn a fill makes the conversation's folder ready for, and the browser's drafts of the namespace.
+ */
+export type AssistantFillBody = {
+    /**
+     * The conversation's id: letters, digits, `-` and `_`, one to sixty-four of them.
+     */
+    conversation: string;
+    /**
+     * The turn's id, made as the conversation's.
+     */
+    turn: string;
+    /**
+     * The turn's place in its conversation.
+     */
+    number: number;
+    /**
+     * The number of the last turn of the conversation whose result the browser took; absent at a first.
+     */
+    after?: number;
+    /**
+     * The browser's drafts of the namespace, each as the browser's own deploy gathers it. Their bytes weigh at most 64 MiB.
+     */
+    drafts: Array<AssistantDraft>;
+    /**
+     * The drafts the browser keeps out of the folder, each with the words of why, handed to the fill beside the drafts it carries: nothing of them is written, the folder's note names each with its words, and the fill answers each `unresolved` with them.
+     */
+    left?: Array<AssistantDraftKept>;
+};
+
+/**
+ * A draft the browser keeps out of the folder, with the words.
+ */
+export type AssistantDraftKept = {
+    /**
+     * The draft's agent.
+     */
+    agentId: string;
+    /**
+     * Why the browser keeps it.
+     */
+    why: string;
+};
+
+/**
+ * A draft as the browser holds it.
+ */
+export type AssistantDraft = {
+    /**
+     * The agent's id, as the namespace writes it.
+     */
+    agentId: string;
+    /**
+     * The digest of the package the draft was made over; absent for an agent never deployed.
+     */
+    base?: string;
+    /**
+     * The draft's source.
+     */
+    text: string;
+    /**
+     * Each line of the source that names a file or a folder.
+     */
+    lines: Array<AssistantDraftLine>;
+};
+
+/**
+ * A line of a draft's source that names a file or a folder, with every file the browser holds for it.
+ */
+export type AssistantDraftLine = {
+    /**
+     * The line's place: its path from the workspace's root.
+     */
+    place: string;
+    /**
+     * True where the line names a folder.
+     */
+    folder: boolean;
+    /**
+     * Every file of the line.
+     */
+    files: Array<AssistantDraftFile>;
+};
+
+/**
+ * A file of a draft's line: with its bytes where the plane holds it nowhere, with the result that holds it, or with neither where it is a file of the package the draft was made over.
+ */
+export type AssistantDraftFile = {
+    /**
+     * Its path under the line's place; empty for the file the line names itself.
+     */
+    path: string;
+    /**
+     * The sha256 hex of its bytes.
+     */
+    sha256: string;
+    /**
+     * Its bytes, in base64.
+     */
+    bytes?: string;
+    from?: AssistantResultRef;
+};
+
+/**
+ * The turn whose result holds a file.
+ */
+export type AssistantResultRef = {
+    /**
+     * The conversation's id.
+     */
+    conversation: string;
+    /**
+     * The turn's id.
+     */
+    turn: string;
+};
+
+/**
+ * A turn of a conversation, by its id and its number.
+ */
+export type AssistantTurnRef = {
+    /**
+     * The turn's id.
+     */
+    turn: string;
+    /**
+     * The turn's place in its conversation.
+     */
+    number: number;
+};
+
+/**
+ * The turn that holds the conversation's folder, and the turns that ended after the browser's `after`.
+ */
+export type AssistantHeld = {
+    /**
+     * The id of the turn that holds the folder.
+     */
+    turn: string;
+    /**
+     * Its number.
+     */
+    number: number;
+    /**
+     * Its state: `left` where the conversation was left, and its folder is never filled again.
+     */
+    state: 'filling' | 'ready' | 'running' | 'ended' | 'left';
+    /**
+     * The id of the turn's own call, once it is known.
+     */
+    call?: string;
+    /**
+     * The id of the call in which the turn's coding assistant runs, once it is known.
+     */
+    run?: string;
+    /**
+     * True where a stop was asked of the turn.
+     */
+    stop: boolean;
+    /**
+     * Every turn of the conversation that ended after `after`, in order.
+     */
+    ended: Array<AssistantTurnRef>;
+};
+
+/**
+ * A file that a draft names by a result that no longer holds it.
+ */
+export type AssistantMissing = {
+    /**
+     * The draft's namespace.
+     */
+    namespace: string;
+    /**
+     * The draft's agent.
+     */
+    agentId: string;
+    /**
+     * The file's path under its line's place.
+     */
+    path: string;
+    /**
+     * The file's sha256 hex.
+     */
+    sha256: string;
+};
+
+/**
+ * An agent left out of the folder, with the words.
+ */
+export type AssistantLeftOut = {
+    /**
+     * The agent's namespace.
+     */
+    namespace: string;
+    /**
+     * The agent's id.
+     */
+    agentId: string;
+    /**
+     * Why it is not in the folder.
+     */
+    why: string;
+};
+
+/**
+ * How a fill left a draft.
+ */
+export type AssistantDraftLeft = {
+    /**
+     * The draft's namespace.
+     */
+    namespace: string;
+    /**
+     * The draft's agent.
+     */
+    agentId: string;
+    /**
+     * `written` into the folder; `behind`, its agent deployed again since it was made; `unresolved`, a draft the folder cannot hold.
+     */
+    left: 'written' | 'behind' | 'unresolved';
+    /**
+     * Why it was not written.
+     */
+    why?: string;
+};
+
+/**
+ * What a fill answers: one of `held`, `stale`, `missing` and `own`, or what it made.
+ */
+export type AssistantFillResult = {
+    held?: AssistantHeld;
+    stale?: AssistantTurnRef;
+    /**
+     * The files that a result no longer holds, with their drafts; the fill took nothing.
+     */
+    missing?: Array<AssistantMissing>;
+    /**
+     * True where the folder is the person's own: the fill laid nothing.
+     */
+    own?: boolean;
+    /**
+     * How many agents the folder holds.
+     */
+    agents?: number;
+    /**
+     * The agents left out of the folder.
+     */
+    notLaid?: Array<AssistantLeftOut>;
+    /**
+     * How the fill left each draft.
+     */
+    drafts?: Array<AssistantDraftLeft>;
+};
+
+/**
+ * The turn a stop is asked of.
+ */
+export type AssistantStopBody = {
+    /**
+     * The conversation's id.
+     */
+    conversation: string;
+    /**
+     * The turn's id.
+     */
+    turn: string;
+    /**
+     * True to leave a turn that runs: its result is made from the folder as it lies, and the conversation's folder is never filled again.
+     */
+    leave?: boolean;
+};
+
+/**
+ * What a stop did.
+ */
+export type AssistantStopResult = {
+    /**
+     * The turn's state after the stop; absent where the conversation's record does not name the turn.
+     */
+    state?: 'filling' | 'ready' | 'running' | 'ended' | 'left';
+    /**
+     * True where the stop reached the call in which the coding assistant runs.
+     */
+    reached: boolean;
+};
+
+/**
+ * The turn whose result is asked, and the files the browser holds already.
+ */
+export type AssistantChangesBody = {
+    /**
+     * The conversation's id.
+     */
+    conversation: string;
+    /**
+     * The turn's id.
+     */
+    turn: string;
+    /**
+     * The sha256 hex of the files the browser holds already, whose bytes the answer leaves out.
+     */
+    have?: Array<string>;
+};
+
+/**
+ * What became of a draft that the turn's fill was sent.
+ */
+export type AssistantOutcome = {
+    /**
+     * The draft's namespace.
+     */
+    namespace: string;
+    /**
+     * The draft's agent.
+     */
+    agentId: string;
+    /**
+     * The first of these that holds, in this order.
+     */
+    outcome: 'behind' | 'unresolved' | 'removed' | 'deployed' | 'discarded' | 'changed' | 'unchanged';
+    /**
+     * The words, where there are any.
+     */
+    why?: string;
+};
+
+/**
+ * A source that the coding assistant changed or made and deployed in the turn.
+ */
+export type AssistantDeployedEdit = {
+    /**
+     * The agent's namespace.
+     */
+    namespace: string;
+    /**
+     * The agent's id.
+     */
+    agentId: string;
+    /**
+     * The digest its entry names now.
+     */
+    digest: string;
+};
+
+/**
+ * A source of the folder that no agent can be read from.
+ */
+export type AssistantUnresolvedEdit = {
+    /**
+     * The source's path from the folder's root.
+     */
+    path: string;
+    /**
+     * The words.
+     */
+    why: string;
+};
+
+/**
+ * A file of a line of a draft that a turn left.
+ */
+export type AssistantResultFile = {
+    /**
+     * Its path under the line's place.
+     */
+    path: string;
+    /**
+     * The sha256 hex of its bytes.
+     */
+    sha256: string;
+    /**
+     * Its size in bytes.
+     */
+    size: number;
+    /**
+     * True where the package its agent ran at the turn's start carries this very file for this line.
+     */
+    carried: boolean;
+    /**
+     * Its bytes, in base64, where its sha256 was not among `have` and the answer had room.
+     */
+    bytes?: string;
+};
+
+/**
+ * A line of a draft that a turn left, with every file under its place.
+ */
+export type AssistantResultLine = {
+    /**
+     * The line's place from the folder's root.
+     */
+    place: string;
+    /**
+     * True where the line names a folder.
+     */
+    folder: boolean;
+    /**
+     * Every file under the place.
+     */
+    files: Array<AssistantResultFile>;
+    /**
+     * True where the place holds no file.
+     */
+    emptied?: boolean;
+};
+
+/**
+ * A source that a turn left as a draft.
+ */
+export type AssistantResultDraft = {
+    /**
+     * The agent's namespace.
+     */
+    namespace: string;
+    /**
+     * The agent's id, by the tree's reading.
+     */
+    agentId: string;
+    /**
+     * The source's path from the folder's root.
+     */
+    path: string;
+    /**
+     * The source.
+     */
+    text: string;
+    /**
+     * `changed` for an agent that ran at the turn's start, `new` for one that did not.
+     */
+    kind: 'changed' | 'new';
+    /**
+     * The digest its agent's entry named at the turn's start; absent where it did not run then.
+     */
+    base?: string;
+    /**
+     * True where its agent's entry names another digest by now.
+     */
+    moved?: boolean;
+    /**
+     * True where it lies at the place of a draft that the fill did not write.
+     */
+    beside?: boolean;
+    /**
+     * True where the source does not read as a source; its lines are then absent.
+     */
+    unread?: boolean;
+    /**
+     * Every line of the source that names a file or a folder.
+     */
+    lines?: Array<AssistantResultLine>;
+};
+
+/**
+ * A turn's state where it has not ended, or its result.
+ */
+export type AssistantChangesResult = {
+    /**
+     * The state of a turn that has not ended; nothing else is answered with it but its calls and its stop.
+     */
+    state?: 'filling' | 'ready' | 'running';
+    /**
+     * The id of the turn's own call, once it is known.
+     */
+    call?: string;
+    /**
+     * The id of the call in which its coding assistant runs, once it is known.
+     */
+    run?: string;
+    /**
+     * True where a stop was asked of the turn.
+     */
+    stop?: boolean;
+    /**
+     * The outcome of every draft the turn's fill was sent.
+     */
+    outcomes?: Array<AssistantOutcome>;
+    /**
+     * The sources the coding assistant changed or made and that run now.
+     */
+    deployed?: Array<AssistantDeployedEdit>;
+    /**
+     * The sources of the folder that no agent can be read from.
+     */
+    unresolved?: Array<AssistantUnresolvedEdit>;
+    /**
+     * Every source the turn left as a draft.
+     */
+    drafts?: Array<AssistantResultDraft>;
+    /**
+     * The sha256 hex of each file whose bytes this answer left out, to be asked again with them among `have`.
+     */
+    left?: Array<string>;
+    /**
+     * True where the folder is the person's own: there is no result.
+     */
+    own?: boolean;
+};
+
 export type Healthz = {
     ok: true;
 };
@@ -1158,6 +1715,191 @@ export type Icon = {
     data: string;
 };
 
+/**
+ * An independent workspace file, addressable by path in this namespace.
+ */
+export type WorkspaceFile = {
+    /**
+     * A path under notebooks/ from the workspace root.
+     */
+    path: string;
+    /**
+     * SHA-256 of the current bytes, in hex.
+     */
+    sha256: string;
+    /**
+     * Size in bytes.
+     */
+    size: number;
+    origin: 'namespace' | 'release';
+};
+
+export type WorkspaceFileWriteBody = {
+    /**
+     * Plain workspace path under notebooks/ for a data file.
+     */
+    path: string;
+    /**
+     * Base64 encoded bytes, at most 64 MiB decoded.
+     */
+    bytes: string;
+    /**
+     * Current sha256 for an intentional replacement. Omit to create.
+     */
+    expected?: string;
+};
+
+export type WorkspaceFileRemoveBody = {
+    path: string;
+    /**
+     * SHA-256 of the current file in the namespace.
+     */
+    expected: string;
+};
+
+export type WorkspaceFileRemoved = {
+    /**
+     * Whether the path existed.
+     */
+    removed: boolean;
+};
+
+export type FileImportRequest = {
+    /**
+     * A public HTTP(S) file URL. Use HTTPS for a .cern package.
+     */
+    url: string;
+    /**
+     * Notebook accepts .md or .markdown. Agent accepts .cern.md or .cern.
+     */
+    target: 'notebook' | 'agent';
+};
+
+export type ImportedFile = {
+    kind: 'notebook' | 'source' | 'package';
+    /**
+     * Decoded filename without folders, query or fragment.
+     */
+    file: string;
+    /**
+     * UTF-8 Markdown for a source or notebook.
+     */
+    text?: string;
+    /**
+     * For a package, the SHA-256 of the staged bytes, prefixed with sha256:.
+     */
+    digest?: string;
+    /**
+     * For a package, its verified cernanto.json manifest.
+     */
+    manifest?: {
+        [key: string]: unknown;
+    };
+};
+
+export type RemoteFileBody = {
+    /**
+     * A public HTTP or HTTPS URL without credentials.
+     */
+    url: string;
+};
+
+/**
+ * One notebook of the list.
+ */
+export type NotebookListed = {
+    /**
+     * Where the notebook comes from: the release, or the namespace's own.
+     */
+    origin: 'release' | 'namespace';
+    /**
+     * The notebook's name.
+     */
+    name: string;
+    /**
+     * The text of the notebook's first heading; its name where it has none.
+     */
+    title: string;
+    /**
+     * The first paragraph under that heading, its lines joined, 240 characters at the most; absent where the notebook has none.
+     */
+    description?: string;
+    /**
+     * The revision the notebook is at: the sha256, in hex, of its origin, its name, the hash of its text, written one way.
+     */
+    revision: string;
+    /**
+     * The sha256 of the notebook's text, in hex.
+     */
+    text: string;
+    /**
+     * When a notebook of the namespace's own was saved, an ISO moment; absent for one of the release.
+     */
+    writtenAt?: string;
+};
+
+/**
+ * One notebook at one revision.
+ */
+export type Notebook = {
+    origin: 'release' | 'namespace';
+    name: string;
+    title: string;
+    description?: string;
+    /**
+     * The revision: what a save over this notebook names as `expected`.
+     */
+    revision: string;
+    /**
+     * The notebook's markdown text.
+     */
+    text: string;
+    writtenAt?: string;
+};
+
+/**
+ * A notebook to save as a namespace's own.
+ */
+export type NotebookWriteBody = {
+    /**
+     * The notebook's name: lowercase letters and digits with single hyphens inside, in parts joined by `/`.
+     */
+    name: string;
+    /**
+     * The notebook's markdown text, whole.
+     */
+    text: string;
+    /**
+     * The revision that the writer's copy was made from, where it was made from a notebook of the namespace's own. Absent, the save creates, and is refused where the namespace holds a notebook of that name.
+     */
+    expected?: string;
+};
+
+/**
+ * A notebook of a namespace's own to remove.
+ */
+export type NotebookRemoveBody = {
+    /**
+     * The notebook's name.
+     */
+    name: string;
+    /**
+     * The revision the remover read.
+     */
+    expected: string;
+};
+
+/**
+ * A notebook of a namespace's own as a save left it, or as a removal found it.
+ */
+export type NotebookSaved = {
+    name: string;
+    /**
+     * The notebook's revision.
+     */
+    revision: string;
+};
+
 export type PackageStored = {
     /**
      * The digest, as given.
@@ -1182,8 +1924,14 @@ export type CompileRequest = {
     files: {
         [key: string]: string;
     };
-    assistant?: 'claude-code' | 'codex';
-    runtimeAssistant?: 'claude-code' | 'codex' | 'openai';
+    /**
+     * The coding assistant to compile on: The name of an implementor of cernanto/assistant deployed on the plane, a name of one segment, whose agent is cernanto/assistant/<the name>. Absent, the plane's binding.
+     */
+    assistant?: string;
+    /**
+     * The coding assistant the plane runs, a name as assistant is; absent, the compile's.
+     */
+    runtimeAssistant?: string;
     /**
      * Run the live tester on the plane after the compile; it means something on a deploy, since a verified package needs a live run and a compile alone never verifies.
      */
@@ -1197,10 +1945,6 @@ export type CompileRequest = {
      * Ignore the compile cache for every agent of this compile.
      */
     recompile?: boolean;
-    /**
-     * Stop after the change step of every target and answer the plans: nothing is written, verified or shipped.
-     */
-    planOnly?: boolean;
     /**
      * Fix rounds a failing test run may take; zero fails fast.
      */
@@ -1788,9 +2532,13 @@ export type GitCommitBody = {
      */
     message: string;
     /**
-     * The ids of the agents the commit takes, each as the namespace writes it. Absent or empty, every agent that is not committed.
+     * The ids of the agents the commit takes, each as the namespace writes it. Absent or empty, every agent that is not committed, unless `notebooks` names some, where the commit takes no agent.
      */
     agents?: Array<string>;
+    /**
+     * Selected Markdown names and independent workspace file keys such as `file:notebooks/data/invoice.pdf`. With neither `agents` nor `notebooks`, every agent and every notebook that is not committed; with `agents` alone, no notebook. The commit of a merge takes none.
+     */
+    notebooks?: Array<string>;
     /**
      * True to take out of the repository the files that no agent names any more: a file that a chosen agent named and names no more, and a file that a removed agent had named. A commit otherwise keeps such a file and names it under `kept`. A file that an agent which is not chosen still names stays.
      */
@@ -2076,6 +2824,120 @@ export type GitSyncStatus = {
 };
 
 /**
+ * One notebook and how it stands against a commit.
+ */
+export type GitNotebookChange = {
+    /**
+     * The notebook's name.
+     */
+    name: string;
+    /**
+     * `changed`, `new` or `removed`.
+     */
+    change: string;
+};
+
+/**
+ * Where a namespace's own notebooks stand against its repository. Each Markdown document at `notebooks/<name>.md` and workspace file at `file:<path>` stands independently.
+ */
+export type GitNotebooksStanding = {
+    /**
+     * The notebooks that were changed, made or removed here since the commit the namespace is level with.
+     */
+    notCommitted: Array<GitNotebookChange>;
+    /**
+     * The notebooks that the fetched commit would bring, change or take out.
+     */
+    toPull: Array<GitNotebookChange>;
+    /**
+     * The names of the notebooks that were changed here and in the repository. A pull leaves each as the namespace holds it; it is settled by committing it or by bringing it back with `gitNotebookRestore`.
+     */
+    inBoth: Array<string>;
+};
+
+/**
+ * One line of an act's notebooks: what the act does with one notebook.
+ */
+export type GitNotebookLine = {
+    /**
+     * The notebook's name.
+     */
+    name: string;
+    /**
+     * `write` saves the commit's notebook in the namespace, `remove` takes the notebook out, `leave` keeps it as the namespace holds it.
+     */
+    does: 'write' | 'remove' | 'leave';
+    /**
+     * `new`, `changed` or `removed`, by what the repository holds against the commit the namespace was level with; `back` for a notebook of a sync that the commit brings back over what was done here.
+     */
+    change?: string;
+    /**
+     * Why the notebook is left, on a `leave` line and on a line that was not made: `changed here and in the repository`, or the notebooks agent's own words.
+     */
+    why?: string;
+    /**
+     * True where the line was made; absent in a plan.
+     */
+    done?: boolean;
+};
+
+/**
+ * What was changed here of one notebook; with `toPull`, what waits to be pulled of it.
+ */
+export type GitNotebookDiff = {
+    /**
+     * The notebook's name.
+     */
+    name: string;
+    /**
+     * `changed`, `new` or `removed`, by the two sides.
+     */
+    change: string;
+    /**
+     * The diff of the notebook's text, `notebooks/<name>.md`, as git prints one: between the commit the namespace is level with and the namespace, or with `toPull` between that commit and the fetched one.
+     */
+    diff: string;
+    /**
+     * The files of the notebook that differ between the two.
+     */
+    files: Array<{
+        /**
+         * The file's path from the repository's root.
+         */
+        path: string;
+        /**
+         * `changed`, `new` or `removed`.
+         */
+        change: string;
+    }>;
+};
+
+/**
+ * A notebook to bring back to what the commit the namespace is level with holds.
+ */
+export type GitNotebookRestoreBody = {
+    /**
+     * The notebook's name.
+     */
+    name: string;
+};
+
+/**
+ * A notebook that was brought back.
+ */
+export type GitNotebookRestored = {
+    /**
+     * The namespace the answer is of.
+     */
+    namespace?: string;
+    /**
+     * The notebook that was brought back.
+     */
+    name: string;
+    status: GitStatus;
+};
+
+/**
  * Where a namespace stands against its repository. Three answers stand apart: `level`, the commit; `clean`, whether nothing is changed here; and `ready`, whether what was landed has started.
  */
 export type GitStatus = {
@@ -2115,9 +2977,10 @@ export type GitStatus = {
         at: string;
     };
     /**
-     * True when no agent is not committed and none is apart.
+     * True when no agent is not committed, none is apart, and no notebook is not committed.
      */
     clean?: boolean;
+    notebooks?: GitNotebooksStanding;
     /**
      * True when every agent of the namespace that runs a process runs its newest version.
      */
@@ -2311,6 +3174,10 @@ export type GitCloneResult = {
      * The connection's id.
      */
     connection: string;
+    /**
+     * The lines of the notebooks that the clone brought into the namespace, each with `done`; empty for a repository with no commit.
+     */
+    notebooks: Array<GitNotebookLine>;
     status: GitStatus;
 };
 
@@ -2386,6 +3253,10 @@ export type GitPlanResult = {
      * The plan's lines, sorted by agent. An agent that the act does not touch is on no line.
      */
     lines: Array<GitPlanLine>;
+    /**
+     * The lines that the act would make of the namespace's notebooks, sorted by name: a `write` for one that the commit brings new or changed, a `remove` for one that it took out, a `leave` for one that was changed here too. A notebook that the act does not touch is on no line. Notebooks hold no act up, and are no part of the plan's id.
+     */
+    notebooks: Array<GitNotebookLine>;
 };
 
 /**
@@ -2404,6 +3275,10 @@ export type GitPullResult = {
      * The plan's lines, each with `done`.
      */
     lines: Array<GitPlanLine>;
+    /**
+     * The lines of the notebooks, each with `done`, true where it was made, and for one that was not made its `why`; empty where the level did not move.
+     */
+    notebooks: Array<GitNotebookLine>;
     status: GitStatus;
 };
 
@@ -2427,6 +3302,10 @@ export type GitSyncResult = {
      * The ids of the agents that the sync brought back over what was changed here.
      */
     back: Array<string>;
+    /**
+     * The lines of the notebooks, each with `done`: a mirror's lines, which bring back a notebook that was changed or removed here.
+     */
+    notebooks: Array<GitNotebookLine>;
     status: GitStatus;
 };
 
@@ -2464,6 +3343,10 @@ export type GitCommitResult = {
      * The agents the commit took.
      */
     agents: Array<GitAgentChange>;
+    /**
+     * The notebooks the commit took, each with how it stood; empty for the commit of a merge.
+     */
+    notebooks: Array<GitNotebookChange>;
     /**
      * True when every agent of the commit's tree is fit to land.
      */
@@ -2582,6 +3465,10 @@ export type GitMergeResult = {
      * The ids of the agents that both branches changed and that wait to be settled; empty where the merge ended in its commit.
      */
     unsettled?: Array<string>;
+    /**
+     * The lines of the notebooks, each with `done`, where the merge made its commit: what git merged of the notebooks is brought into the namespace then. Absent while the merge waits.
+     */
+    notebooks?: Array<GitNotebookLine>;
     /**
      * The commit of two parents that the merge made and pushed, where it ended at once.
      */
@@ -2838,6 +3725,10 @@ export type GitDiffResult = {
             change: string;
         }>;
     }>;
+    /**
+     * One for each notebook; empty with `commit`.
+     */
+    notebooks: Array<GitNotebookDiff>;
 };
 
 /**
@@ -2925,7 +3816,7 @@ export type AskId = string;
 export type AgentQ = string;
 
 /**
- * Removes an ended compile's progress as it is answered: the deploy's last read.
+ * Remove only the ended attempt identified by call and attemptId from the previous answer. Without both, read only.
  */
 export type Take = 'true';
 
@@ -3001,6 +3892,11 @@ export type GitIdempotencyKey2 = string;
  * One agent's id, as the request's namespace writes it, which is its path in the repository: the answer is of that agent alone.
  */
 export type GitAgentId = string;
+
+/**
+ * One notebook, by its name: the answer then holds that notebook alone, and no agent. With an `agentId` and no `notebook` it holds no notebook; with neither, every notebook that the status lists as not committed or as in both, and with `toPull` every one that it lists as to pull or as in both.
+ */
+export type GitNotebook = string;
 
 /**
  * Answers what waits to be pulled in the place of what was changed here: for each agent that the status lists as to pull or as in both, the diff of its source from the commit the agent is level with to the commit that is offered, which is the one the last fetch found, with the granted files that changed between the two. The answer has the same form.
@@ -3701,6 +4597,53 @@ export type AgentStartResponses = {
 
 export type AgentStartResponse = AgentStartResponses[keyof AgentStartResponses];
 
+export type AgentCrashData = {
+    body?: never;
+    path: {
+        /**
+         * The agent's id as its namespace writes it, url-encoded (its slashes as %2F); the request's `namespace` says which namespace. An id that begins `cernanto/` is a platform agent's, whatever namespace is named.
+         */
+        agentId: string;
+    };
+    query?: {
+        /**
+         * The namespace the request acts in: one name, lowercase letters and digits, with single hyphens inside, 63 characters at most. `default` when absent. A request whose `namespace` is not such a name, the empty text and a text with a slash among them, is refused before its operation runs, 400: a name of several segments would name another namespace's agent. The plane's namespaces are the ones `namespaces` answers; `default` and `cernanto` stand on every plane. An operation that reads or changes the agents of a namespace, or their logins, refuses a namespace the plane does not list, 400, a terminal failure, `no namespace "<namespace>" on this plane: cernanto namespace create <namespace>`, a read as a write. A setting is kept under its agent's id whatever namespace the request names, a call of an agent in a namespace the plane does not list finds no agent, and a listing of its calls is empty.
+         */
+        namespace?: string;
+    };
+    url: '/v1/agents/{agentId}/crash';
+};
+
+export type AgentCrashErrors = {
+    /**
+     * The controller's refusal, including a platform agent, no single ready copy, a changed attempt or a crash whose recovery could not be confirmed.
+     */
+    400: ErrorResponse;
+    /**
+     * No admitted bearer: exactly `unauthorized: the API needs the bearer`, or `unauthorized: the operator token "<name>" was revoked`.
+     */
+    401: ErrorResponse;
+    /**
+     * A route that failed unexpectedly, the same shape.
+     */
+    500: ErrorResponse;
+    /**
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
+     */
+    503: ErrorResponse;
+};
+
+export type AgentCrashError = AgentCrashErrors[keyof AgentCrashErrors];
+
+export type AgentCrashResponses = {
+    /**
+     * A new process serves the same copy of the same version.
+     */
+    200: AgentCrashResult;
+};
+
+export type AgentCrashResponse = AgentCrashResponses[keyof AgentCrashResponses];
+
 export type AgentTracesData = {
     body: AgentTracesRequest;
     path: {
@@ -4124,13 +5067,17 @@ export type CompileProgressData = {
     };
     query?: {
         /**
-         * Removes an ended compile's progress as it is answered: the deploy's last read.
+         * Remove only the ended attempt identified by call and attemptId from the previous answer. Without both, read only.
          */
         take?: 'true';
         /**
          * The call id the compile's start answered. With it, a compile no compiler has brought to its progress yet reads `waiting` for as long as that call still stands on the plane.
          */
         call?: string;
+        /**
+         * The attemptId the reader finished reading. Pass it unchanged to compileProgress. A take requires this and the matching call.
+         */
+        attemptId?: string;
     };
     url: '/v1/compiles/{compileId}/progress';
 };
@@ -4510,6 +5457,436 @@ export type IconResponses = {
 
 export type IconResponse = IconResponses[keyof IconResponses];
 
+export type NotebooksData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * The namespace the request acts in: one name, lowercase letters and digits, with single hyphens inside, 63 characters at most. `default` when absent. A request whose `namespace` is not such a name, the empty text and a text with a slash among them, is refused before its operation runs, 400: a name of several segments would name another namespace's agent. The plane's namespaces are the ones `namespaces` answers; `default` and `cernanto` stand on every plane. An operation that reads or changes the agents of a namespace, or their logins, refuses a namespace the plane does not list, 400, a terminal failure, `no namespace "<namespace>" on this plane: cernanto namespace create <namespace>`, a read as a write. A setting is kept under its agent's id whatever namespace the request names, a call of an agent in a namespace the plane does not list finds no agent, and a listing of its calls is empty.
+         */
+        namespace?: string;
+    };
+    url: '/v1/notebooks';
+};
+
+export type NotebooksErrors = {
+    /**
+     * No admitted bearer: exactly `unauthorized: the API needs the bearer`, or `unauthorized: the operator token "<name>" was revoked`.
+     */
+    401: ErrorResponse;
+    /**
+     * A route that failed unexpectedly, the same shape.
+     */
+    500: ErrorResponse;
+    /**
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
+     */
+    503: ErrorResponse;
+};
+
+export type NotebooksError = NotebooksErrors[keyof NotebooksErrors];
+
+export type NotebooksResponses = {
+    /**
+     * The notebooks: in `default` the release's first and then the namespace's own, elsewhere the namespace's own, each group in the order of its names. A namespace that holds none answers an empty list.
+     */
+    200: Array<NotebookListed>;
+};
+
+export type NotebooksResponse = NotebooksResponses[keyof NotebooksResponses];
+
+export type NotebookData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Where the notebook comes from: `release` for one that came with the release, which is the namespace `default`'s, `namespace` for one of the namespace's own. Two notebooks of one name are told apart by it.
+         */
+        origin: 'release' | 'namespace';
+        /**
+         * The notebook's name: its path under the folder `notebooks/` without `.md`, written as an agent's id is written (`sandbox`, `solutions/returns`).
+         */
+        name: string;
+        /**
+         * The namespace the request acts in: one name, lowercase letters and digits, with single hyphens inside, 63 characters at most. `default` when absent. A request whose `namespace` is not such a name, the empty text and a text with a slash among them, is refused before its operation runs, 400: a name of several segments would name another namespace's agent. The plane's namespaces are the ones `namespaces` answers; `default` and `cernanto` stand on every plane. An operation that reads or changes the agents of a namespace, or their logins, refuses a namespace the plane does not list, 400, a terminal failure, `no namespace "<namespace>" on this plane: cernanto namespace create <namespace>`, a read as a write. A setting is kept under its agent's id whatever namespace the request names, a call of an agent in a namespace the plane does not list finds no agent, and a listing of its calls is empty.
+         */
+        namespace?: string;
+    };
+    url: '/v1/notebook';
+};
+
+export type NotebookErrors = {
+    /**
+     * A parameter the document's validator refuses, naming it, before the operation runs: an origin that is neither `release` nor `namespace`, a namespace that is no namespace's name.
+     */
+    400: ErrorResponse;
+    /**
+     * No admitted bearer: exactly `unauthorized: the API needs the bearer`, or `unauthorized: the operator token "<name>" was revoked`.
+     */
+    401: ErrorResponse;
+    /**
+     * A notebook that the namespace does not hold, where the notebooks agent answers null, carrying no kind. For one that was asked for, exactly `no notebook "<name>" of the <origin>`, the origin as it was asked, `release` or `namespace`: a name that the origin holds no notebook under in that namespace, a notebook of the release asked for outside `default`, and a text that is no notebook's name among them. For one to remove, exactly `no notebook "<name>" of the namespace`: a name that the namespace holds no notebook of its own under.
+     */
+    404: ErrorResponse;
+    /**
+     * A route that failed unexpectedly, the same shape.
+     */
+    500: ErrorResponse;
+    /**
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
+     */
+    503: ErrorResponse;
+};
+
+export type NotebookError = NotebookErrors[keyof NotebookErrors];
+
+export type NotebookResponses = {
+    /**
+     * The notebook.
+     */
+    200: Notebook;
+};
+
+export type NotebookResponse = NotebookResponses[keyof NotebookResponses];
+
+export type WorkspaceFilesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * The namespace the request acts in: one name, lowercase letters and digits, with single hyphens inside, 63 characters at most. `default` when absent. A request whose `namespace` is not such a name, the empty text and a text with a slash among them, is refused before its operation runs, 400: a name of several segments would name another namespace's agent. The plane's namespaces are the ones `namespaces` answers; `default` and `cernanto` stand on every plane. An operation that reads or changes the agents of a namespace, or their logins, refuses a namespace the plane does not list, 400, a terminal failure, `no namespace "<namespace>" on this plane: cernanto namespace create <namespace>`, a read as a write. A setting is kept under its agent's id whatever namespace the request names, a call of an agent in a namespace the plane does not list finds no agent, and a listing of its calls is empty.
+         */
+        namespace?: string;
+    };
+    url: '/v1/workspace/files';
+};
+
+export type WorkspaceFilesErrors = {
+    /**
+     * Invalid path, namespace or URL, denied or failed download, size limit, or a conflicting upload.
+     */
+    400: ErrorResponse;
+    /**
+     * No admitted bearer: exactly `unauthorized: the API needs the bearer`, or `unauthorized: the operator token "<name>" was revoked`.
+     */
+    401: ErrorResponse;
+    /**
+     * A route that failed unexpectedly, the same shape.
+     */
+    500: ErrorResponse;
+    /**
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
+     */
+    503: ErrorResponse;
+};
+
+export type WorkspaceFilesError = WorkspaceFilesErrors[keyof WorkspaceFilesErrors];
+
+export type WorkspaceFilesResponses = {
+    /**
+     * The requested files, metadata or bytes.
+     */
+    200: Array<WorkspaceFile>;
+};
+
+export type WorkspaceFilesResponse = WorkspaceFilesResponses[keyof WorkspaceFilesResponses];
+
+export type WorkspaceFileData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * The namespace the request acts in: one name, lowercase letters and digits, with single hyphens inside, 63 characters at most. `default` when absent. A request whose `namespace` is not such a name, the empty text and a text with a slash among them, is refused before its operation runs, 400: a name of several segments would name another namespace's agent. The plane's namespaces are the ones `namespaces` answers; `default` and `cernanto` stand on every plane. An operation that reads or changes the agents of a namespace, or their logins, refuses a namespace the plane does not list, 400, a terminal failure, `no namespace "<namespace>" on this plane: cernanto namespace create <namespace>`, a read as a write. A setting is kept under its agent's id whatever namespace the request names, a call of an agent in a namespace the plane does not list finds no agent, and a listing of its calls is empty.
+         */
+        namespace?: string;
+        /**
+         * File path from the workspace root under notebooks/.
+         */
+        path: string;
+    };
+    url: '/v1/workspace/file';
+};
+
+export type WorkspaceFileErrors = {
+    /**
+     * Invalid path, namespace or URL, denied or failed download, size limit, or a conflicting upload.
+     */
+    400: ErrorResponse;
+    /**
+     * No admitted bearer: exactly `unauthorized: the API needs the bearer`, or `unauthorized: the operator token "<name>" was revoked`.
+     */
+    401: ErrorResponse;
+    /**
+     * The namespace has no file at this path.
+     */
+    404: ErrorResponse;
+    /**
+     * A route that failed unexpectedly, the same shape.
+     */
+    500: ErrorResponse;
+    /**
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
+     */
+    503: ErrorResponse;
+};
+
+export type WorkspaceFileError = WorkspaceFileErrors[keyof WorkspaceFileErrors];
+
+export type WorkspaceFileResponses = {
+    /**
+     * The requested files, metadata or bytes.
+     */
+    200: Blob | File;
+};
+
+export type WorkspaceFileResponse = WorkspaceFileResponses[keyof WorkspaceFileResponses];
+
+export type WorkspaceFileWriteData = {
+    body: WorkspaceFileWriteBody;
+    path?: never;
+    query?: {
+        /**
+         * The namespace the request acts in: one name, lowercase letters and digits, with single hyphens inside, 63 characters at most. `default` when absent. A request whose `namespace` is not such a name, the empty text and a text with a slash among them, is refused before its operation runs, 400: a name of several segments would name another namespace's agent. The plane's namespaces are the ones `namespaces` answers; `default` and `cernanto` stand on every plane. An operation that reads or changes the agents of a namespace, or their logins, refuses a namespace the plane does not list, 400, a terminal failure, `no namespace "<namespace>" on this plane: cernanto namespace create <namespace>`, a read as a write. A setting is kept under its agent's id whatever namespace the request names, a call of an agent in a namespace the plane does not list finds no agent, and a listing of its calls is empty.
+         */
+        namespace?: string;
+    };
+    url: '/v1/workspace/file/write';
+};
+
+export type WorkspaceFileWriteErrors = {
+    /**
+     * Invalid path, namespace or URL, denied or failed download, size limit, or a conflicting upload.
+     */
+    400: ErrorResponse;
+    /**
+     * No admitted bearer: exactly `unauthorized: the API needs the bearer`, or `unauthorized: the operator token "<name>" was revoked`.
+     */
+    401: ErrorResponse;
+    /**
+     * A route that failed unexpectedly, the same shape.
+     */
+    500: ErrorResponse;
+    /**
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
+     */
+    503: ErrorResponse;
+};
+
+export type WorkspaceFileWriteError = WorkspaceFileWriteErrors[keyof WorkspaceFileWriteErrors];
+
+export type WorkspaceFileWriteResponses = {
+    /**
+     * The requested files, metadata or bytes.
+     */
+    200: WorkspaceFile;
+};
+
+export type WorkspaceFileWriteResponse = WorkspaceFileWriteResponses[keyof WorkspaceFileWriteResponses];
+
+export type WorkspaceFileRemoveData = {
+    body: WorkspaceFileRemoveBody;
+    path?: never;
+    query?: {
+        /**
+         * The namespace the request acts in: one name, lowercase letters and digits, with single hyphens inside, 63 characters at most. `default` when absent. A request whose `namespace` is not such a name, the empty text and a text with a slash among them, is refused before its operation runs, 400: a name of several segments would name another namespace's agent. The plane's namespaces are the ones `namespaces` answers; `default` and `cernanto` stand on every plane. An operation that reads or changes the agents of a namespace, or their logins, refuses a namespace the plane does not list, 400, a terminal failure, `no namespace "<namespace>" on this plane: cernanto namespace create <namespace>`, a read as a write. A setting is kept under its agent's id whatever namespace the request names, a call of an agent in a namespace the plane does not list finds no agent, and a listing of its calls is empty.
+         */
+        namespace?: string;
+    };
+    url: '/v1/workspace/file/remove';
+};
+
+export type WorkspaceFileRemoveErrors = {
+    /**
+     * Invalid path, namespace or URL, denied or failed download, size limit, or a conflicting upload.
+     */
+    400: ErrorResponse;
+    /**
+     * No admitted bearer: exactly `unauthorized: the API needs the bearer`, or `unauthorized: the operator token "<name>" was revoked`.
+     */
+    401: ErrorResponse;
+    /**
+     * A route that failed unexpectedly, the same shape.
+     */
+    500: ErrorResponse;
+    /**
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
+     */
+    503: ErrorResponse;
+};
+
+export type WorkspaceFileRemoveError = WorkspaceFileRemoveErrors[keyof WorkspaceFileRemoveErrors];
+
+export type WorkspaceFileRemoveResponses = {
+    /**
+     * The requested files, metadata or bytes.
+     */
+    200: WorkspaceFileRemoved;
+};
+
+export type WorkspaceFileRemoveResponse = WorkspaceFileRemoveResponses[keyof WorkspaceFileRemoveResponses];
+
+export type ImportFileData = {
+    body: FileImportRequest;
+    path?: never;
+    query?: never;
+    url: '/v1/files/import';
+};
+
+export type ImportFileErrors = {
+    /**
+     * Invalid URL, unsupported filename, failed or denied download, invalid Markdown or invalid package.
+     */
+    400: ErrorResponse;
+    /**
+     * No admitted bearer: exactly `unauthorized: the API needs the bearer`, or `unauthorized: the operator token "<name>" was revoked`.
+     */
+    401: ErrorResponse;
+    /**
+     * A route that failed unexpectedly, the same shape.
+     */
+    500: ErrorResponse;
+    /**
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
+     */
+    503: ErrorResponse;
+};
+
+export type ImportFileError = ImportFileErrors[keyof ImportFileErrors];
+
+export type ImportFileResponses = {
+    /**
+     * A draft's text or a staged package, ready to review.
+     */
+    200: ImportedFile;
+};
+
+export type ImportFileResponse = ImportFileResponses[keyof ImportFileResponses];
+
+export type RemoteFileData = {
+    body: RemoteFileBody;
+    path?: never;
+    query?: never;
+    url: '/v1/files/fetch';
+};
+
+export type RemoteFileErrors = {
+    /**
+     * Invalid path, namespace or URL, denied or failed download, size limit, or a conflicting upload.
+     */
+    400: ErrorResponse;
+    /**
+     * No admitted bearer: exactly `unauthorized: the API needs the bearer`, or `unauthorized: the operator token "<name>" was revoked`.
+     */
+    401: ErrorResponse;
+    /**
+     * A route that failed unexpectedly, the same shape.
+     */
+    500: ErrorResponse;
+    /**
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
+     */
+    503: ErrorResponse;
+};
+
+export type RemoteFileError = RemoteFileErrors[keyof RemoteFileErrors];
+
+export type RemoteFileResponses = {
+    /**
+     * The requested files, metadata or bytes.
+     */
+    200: Blob | File;
+};
+
+export type RemoteFileResponse = RemoteFileResponses[keyof RemoteFileResponses];
+
+export type NotebookWriteData = {
+    body: NotebookWriteBody;
+    path?: never;
+    query?: {
+        /**
+         * The namespace the request acts in: one name, lowercase letters and digits, with single hyphens inside, 63 characters at most. `default` when absent. A request whose `namespace` is not such a name, the empty text and a text with a slash among them, is refused before its operation runs, 400: a name of several segments would name another namespace's agent. The plane's namespaces are the ones `namespaces` answers; `default` and `cernanto` stand on every plane. An operation that reads or changes the agents of a namespace, or their logins, refuses a namespace the plane does not list, 400, a terminal failure, `no namespace "<namespace>" on this plane: cernanto namespace create <namespace>`, a read as a write. A setting is kept under its agent's id whatever namespace the request names, a call of an agent in a namespace the plane does not list finds no agent, and a listing of its calls is empty.
+         */
+        namespace?: string;
+    };
+    url: '/v1/notebook/write';
+};
+
+export type NotebookWriteErrors = {
+    /**
+     * A body the document's validator refuses, naming the field, or the save's refusal in its words: a name that is no notebook's name; a save that carries more than 64 MiB of bytes; a save with no `expected` where the plane holds a notebook of that name; and a save whose `expected` is not the revision the plane holds, the notebook saved by someone else since or not there.
+     */
+    400: ErrorResponse;
+    /**
+     * No admitted bearer: exactly `unauthorized: the API needs the bearer`, or `unauthorized: the operator token "<name>" was revoked`.
+     */
+    401: ErrorResponse;
+    /**
+     * A route that failed unexpectedly, the same shape.
+     */
+    500: ErrorResponse;
+    /**
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
+     */
+    503: ErrorResponse;
+};
+
+export type NotebookWriteError = NotebookWriteErrors[keyof NotebookWriteErrors];
+
+export type NotebookWriteResponses = {
+    /**
+     * The notebook as it was saved.
+     */
+    200: NotebookSaved;
+};
+
+export type NotebookWriteResponse = NotebookWriteResponses[keyof NotebookWriteResponses];
+
+export type NotebookRemoveData = {
+    body: NotebookRemoveBody;
+    path?: never;
+    query?: {
+        /**
+         * The namespace the request acts in: one name, lowercase letters and digits, with single hyphens inside, 63 characters at most. `default` when absent. A request whose `namespace` is not such a name, the empty text and a text with a slash among them, is refused before its operation runs, 400: a name of several segments would name another namespace's agent. The plane's namespaces are the ones `namespaces` answers; `default` and `cernanto` stand on every plane. An operation that reads or changes the agents of a namespace, or their logins, refuses a namespace the plane does not list, 400, a terminal failure, `no namespace "<namespace>" on this plane: cernanto namespace create <namespace>`, a read as a write. A setting is kept under its agent's id whatever namespace the request names, a call of an agent in a namespace the plane does not list finds no agent, and a listing of its calls is empty.
+         */
+        namespace?: string;
+    };
+    url: '/v1/notebook/remove';
+};
+
+export type NotebookRemoveErrors = {
+    /**
+     * A body the document's validator refuses, naming the field, or the removal's refusal in its words: an `expected` that is not the revision the plane holds, the notebook saved by someone else since.
+     */
+    400: ErrorResponse;
+    /**
+     * No admitted bearer: exactly `unauthorized: the API needs the bearer`, or `unauthorized: the operator token "<name>" was revoked`.
+     */
+    401: ErrorResponse;
+    /**
+     * A notebook that the namespace does not hold, where the notebooks agent answers null, carrying no kind. For one that was asked for, exactly `no notebook "<name>" of the <origin>`, the origin as it was asked, `release` or `namespace`: a name that the origin holds no notebook under in that namespace, a notebook of the release asked for outside `default`, and a text that is no notebook's name among them. For one to remove, exactly `no notebook "<name>" of the namespace`: a name that the namespace holds no notebook of its own under.
+     */
+    404: ErrorResponse;
+    /**
+     * A route that failed unexpectedly, the same shape.
+     */
+    500: ErrorResponse;
+    /**
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
+     */
+    503: ErrorResponse;
+};
+
+export type NotebookRemoveError = NotebookRemoveErrors[keyof NotebookRemoveErrors];
+
+export type NotebookRemoveResponses = {
+    /**
+     * The notebook that was removed.
+     */
+    200: NotebookSaved;
+};
+
+export type NotebookRemoveResponse = NotebookRemoveResponses[keyof NotebookRemoveResponses];
+
 export type AuthLogoutData = {
     body?: never;
     path?: never;
@@ -4846,7 +6223,7 @@ export type AssistantSetData = {
 
 export type AssistantSetErrors = {
     /**
-     * An assistant or a mode off the list, refused by the document's validator naming the field before the operation runs; or Bedrock asked for an assistant other than Claude Code, refused in words with nothing written.
+     * An assistant that is not a name of one segment, refused by the document's validator naming the field before the operation runs.
      */
     400: ErrorResponse;
     /**
@@ -4873,6 +6250,47 @@ export type AssistantSetResponses = {
 };
 
 export type AssistantSetResponse = AssistantSetResponses[keyof AssistantSetResponses];
+
+export type AssistantCheckData = {
+    body: AssistantCheckBody;
+    path?: never;
+    query?: never;
+    url: '/v1/assistant/check';
+};
+
+export type AssistantCheckErrors = {
+    /**
+     * Invalid assistant or model.
+     */
+    400: ErrorResponse;
+    /**
+     * No admitted bearer: exactly `unauthorized: the API needs the bearer`, or `unauthorized: the operator token "<name>" was revoked`.
+     */
+    401: ErrorResponse;
+    /**
+     * The selected assistant is unavailable on the plane.
+     */
+    404: ErrorResponse;
+    /**
+     * A route that failed unexpectedly, the same shape.
+     */
+    500: ErrorResponse;
+    /**
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
+     */
+    503: ErrorResponse;
+};
+
+export type AssistantCheckError = AssistantCheckErrors[keyof AssistantCheckErrors];
+
+export type AssistantCheckResponses = {
+    /**
+     * Each data event is one AgentCallStreamEvent as JSON. The result is the assistant's oneShot answer.
+     */
+    200: string;
+};
+
+export type AssistantCheckResponse = AssistantCheckResponses[keyof AssistantCheckResponses];
 
 export type AssistantAskData = {
     body: AssistantAskBody;
@@ -4984,6 +6402,132 @@ export type AssistantModelsResponses = {
 };
 
 export type AssistantModelsResponse = AssistantModelsResponses[keyof AssistantModelsResponses];
+
+export type AssistantFillData = {
+    body: AssistantFillBody;
+    path?: never;
+    query?: {
+        /**
+         * The namespace the request acts in: one name, lowercase letters and digits, with single hyphens inside, 63 characters at most. `default` when absent. A request whose `namespace` is not such a name, the empty text and a text with a slash among them, is refused before its operation runs, 400: a name of several segments would name another namespace's agent. The plane's namespaces are the ones `namespaces` answers; `default` and `cernanto` stand on every plane. An operation that reads or changes the agents of a namespace, or their logins, refuses a namespace the plane does not list, 400, a terminal failure, `no namespace "<namespace>" on this plane: cernanto namespace create <namespace>`, a read as a write. A setting is kept under its agent's id whatever namespace the request names, a call of an agent in a namespace the plane does not list finds no agent, and a listing of its calls is empty.
+         */
+        namespace?: string;
+    };
+    url: '/v1/assistant/fill';
+};
+
+export type AssistantFillErrors = {
+    /**
+     * A body the document's validator refuses, naming the field, or the fill's refusal in its words: an id that is not letters, digits, `-` and `_`, one to sixty-four of them; a namespace that is no namespace's name, or one the plane does not list; drafts that carry more than 64 MiB; a conversation of another namespace; the folder the setting names not being there.
+     */
+    400: ErrorResponse;
+    /**
+     * No admitted bearer: exactly `unauthorized: the API needs the bearer`, or `unauthorized: the operator token "<name>" was revoked`.
+     */
+    401: ErrorResponse;
+    /**
+     * A route that failed unexpectedly, the same shape.
+     */
+    500: ErrorResponse;
+    /**
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
+     */
+    503: ErrorResponse;
+};
+
+export type AssistantFillError = AssistantFillErrors[keyof AssistantFillErrors];
+
+export type AssistantFillResponses = {
+    /**
+     * How the fill left the folder, or why it took nothing.
+     */
+    200: AssistantFillResult;
+};
+
+export type AssistantFillResponse = AssistantFillResponses[keyof AssistantFillResponses];
+
+export type AssistantStopData = {
+    body: AssistantStopBody;
+    path?: never;
+    query?: {
+        /**
+         * The namespace the request acts in: one name, lowercase letters and digits, with single hyphens inside, 63 characters at most. `default` when absent. A request whose `namespace` is not such a name, the empty text and a text with a slash among them, is refused before its operation runs, 400: a name of several segments would name another namespace's agent. The plane's namespaces are the ones `namespaces` answers; `default` and `cernanto` stand on every plane. An operation that reads or changes the agents of a namespace, or their logins, refuses a namespace the plane does not list, 400, a terminal failure, `no namespace "<namespace>" on this plane: cernanto namespace create <namespace>`, a read as a write. A setting is kept under its agent's id whatever namespace the request names, a call of an agent in a namespace the plane does not list finds no agent, and a listing of its calls is empty.
+         */
+        namespace?: string;
+    };
+    url: '/v1/assistant/stop';
+};
+
+export type AssistantStopErrors = {
+    /**
+     * A body the document's validator refuses, naming the field, or the stop's refusal in its words: an id that is not letters, digits, `-` and `_`, one to sixty-four of them; a namespace that is no namespace's name, or one the plane does not list.
+     */
+    400: ErrorResponse;
+    /**
+     * No admitted bearer: exactly `unauthorized: the API needs the bearer`, or `unauthorized: the operator token "<name>" was revoked`.
+     */
+    401: ErrorResponse;
+    /**
+     * A route that failed unexpectedly, the same shape.
+     */
+    500: ErrorResponse;
+    /**
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
+     */
+    503: ErrorResponse;
+};
+
+export type AssistantStopError = AssistantStopErrors[keyof AssistantStopErrors];
+
+export type AssistantStopResponses = {
+    /**
+     * The turn's state after the stop, and whether the call was reached.
+     */
+    200: AssistantStopResult;
+};
+
+export type AssistantStopResponse = AssistantStopResponses[keyof AssistantStopResponses];
+
+export type AssistantChangesData = {
+    body: AssistantChangesBody;
+    path?: never;
+    query?: {
+        /**
+         * The namespace the request acts in: one name, lowercase letters and digits, with single hyphens inside, 63 characters at most. `default` when absent. A request whose `namespace` is not such a name, the empty text and a text with a slash among them, is refused before its operation runs, 400: a name of several segments would name another namespace's agent. The plane's namespaces are the ones `namespaces` answers; `default` and `cernanto` stand on every plane. An operation that reads or changes the agents of a namespace, or their logins, refuses a namespace the plane does not list, 400, a terminal failure, `no namespace "<namespace>" on this plane: cernanto namespace create <namespace>`, a read as a write. A setting is kept under its agent's id whatever namespace the request names, a call of an agent in a namespace the plane does not list finds no agent, and a listing of its calls is empty.
+         */
+        namespace?: string;
+    };
+    url: '/v1/assistant/changes';
+};
+
+export type AssistantChangesErrors = {
+    /**
+     * A body the document's validator refuses, naming the field, or the refusal in its words: an id that is not letters, digits, `-` and `_`, one to sixty-four of them; a namespace that is no namespace's name, or one the plane does not list; a turn the conversation does not know.
+     */
+    400: ErrorResponse;
+    /**
+     * No admitted bearer: exactly `unauthorized: the API needs the bearer`, or `unauthorized: the operator token "<name>" was revoked`.
+     */
+    401: ErrorResponse;
+    /**
+     * A route that failed unexpectedly, the same shape.
+     */
+    500: ErrorResponse;
+    /**
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
+     */
+    503: ErrorResponse;
+};
+
+export type AssistantChangesError = AssistantChangesErrors[keyof AssistantChangesErrors];
+
+export type AssistantChangesResponses = {
+    /**
+     * The turn's state, or its result.
+     */
+    200: AssistantChangesResult;
+};
+
+export type AssistantChangesResponse = AssistantChangesResponses[keyof AssistantChangesResponses];
 
 export type GitStatusData = {
     body?: never;
@@ -5669,6 +7213,48 @@ export type GitRestoreResponses = {
 
 export type GitRestoreResponse = GitRestoreResponses[keyof GitRestoreResponses];
 
+export type GitNotebookRestoreData = {
+    body: GitNotebookRestoreBody;
+    path?: never;
+    query?: {
+        /**
+         * The namespace the request acts in: one name, lowercase letters and digits, with single hyphens inside, 63 characters at most. `default` when absent. A request whose `namespace` is not such a name, the empty text and a text with a slash among them, is refused before its operation runs, 400: a name of several segments would name another namespace's agent. The plane's namespaces are the ones `namespaces` answers; `default` and `cernanto` stand on every plane. An operation that reads or changes the agents of a namespace, or their logins, refuses a namespace the plane does not list, 400, a terminal failure, `no namespace "<namespace>" on this plane: cernanto namespace create <namespace>`, a read as a write. A setting is kept under its agent's id whatever namespace the request names, a call of an agent in a namespace the plane does not list finds no agent, and a listing of its calls is empty.
+         */
+        namespace?: string;
+    };
+    url: '/v1/git/notebook/restore';
+};
+
+export type GitNotebookRestoreErrors = {
+    /**
+     * A body or a parameter the document's validator refuses, naming the field, before the operation runs. The act's own refusals end its stream.
+     */
+    400: ErrorResponse;
+    /**
+     * No admitted bearer: exactly `unauthorized: the API needs the bearer`, or `unauthorized: the operator token "<name>" was revoked`.
+     */
+    401: ErrorResponse;
+    /**
+     * A route that failed unexpectedly, the same shape.
+     */
+    500: ErrorResponse;
+    /**
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
+     */
+    503: ErrorResponse;
+};
+
+export type GitNotebookRestoreError = GitNotebookRestoreErrors[keyof GitNotebookRestoreErrors];
+
+export type GitNotebookRestoreResponses = {
+    /**
+     * The notebook that was brought back, and where the namespace stands now.
+     */
+    200: GitNotebookRestored;
+};
+
+export type GitNotebookRestoreResponse = GitNotebookRestoreResponses[keyof GitNotebookRestoreResponses];
+
 export type GitDeployData = {
     body: GitDeployBody;
     path?: never;
@@ -5790,6 +7376,10 @@ export type GitDiffData = {
          */
         commit?: string;
         /**
+         * One notebook, by its name: the answer then holds that notebook alone, and no agent. With an `agentId` and no `notebook` it holds no notebook; with neither, every notebook that the status lists as not committed or as in both, and with `toPull` every one that it lists as to pull or as in both.
+         */
+        notebook?: string;
+        /**
          * The namespace the request acts in: one name, lowercase letters and digits, with single hyphens inside, 63 characters at most. `default` when absent. A request whose `namespace` is not such a name, the empty text and a text with a slash among them, is refused before its operation runs, 400: a name of several segments would name another namespace's agent. The plane's namespaces are the ones `namespaces` answers; `default` and `cernanto` stand on every plane. An operation that reads or changes the agents of a namespace, or their logins, refuses a namespace the plane does not list, 400, a terminal failure, `no namespace "<namespace>" on this plane: cernanto namespace create <namespace>`, a read as a write. A setting is kept under its agent's id whatever namespace the request names, a call of an agent in a namespace the plane does not list finds no agent, and a listing of its calls is empty.
          */
         namespace?: string;
@@ -5868,6 +7458,48 @@ export type GitPlanResponses = {
 };
 
 export type GitPlanResponse = GitPlanResponses[keyof GitPlanResponses];
+
+export type InstallDefaultsData = {
+    body: InstallDefaultsBody;
+    path?: never;
+    query?: {
+        /**
+         * The namespace the request acts in: one name, lowercase letters and digits, with single hyphens inside, 63 characters at most. `default` when absent. A request whose `namespace` is not such a name, the empty text and a text with a slash among them, is refused before its operation runs, 400: a name of several segments would name another namespace's agent. The plane's namespaces are the ones `namespaces` answers; `default` and `cernanto` stand on every plane. An operation that reads or changes the agents of a namespace, or their logins, refuses a namespace the plane does not list, 400, a terminal failure, `no namespace "<namespace>" on this plane: cernanto namespace create <namespace>`, a read as a write. A setting is kept under its agent's id whatever namespace the request names, a call of an agent in a namespace the plane does not list finds no agent, and a listing of its calls is empty.
+         */
+        namespace?: string;
+    };
+    url: '/v1/config/defaults';
+};
+
+export type InstallDefaultsErrors = {
+    /**
+     * Invalid workspace, interface or provider.
+     */
+    400: ErrorResponse;
+    /**
+     * No admitted bearer: exactly `unauthorized: the API needs the bearer`, or `unauthorized: the operator token "<name>" was revoked`.
+     */
+    401: ErrorResponse;
+    /**
+     * A route that failed unexpectedly, the same shape.
+     */
+    500: ErrorResponse;
+    /**
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
+     */
+    503: ErrorResponse;
+};
+
+export type InstallDefaultsError = InstallDefaultsErrors[keyof InstallDefaultsErrors];
+
+export type InstallDefaultsResponses = {
+    /**
+     * Counts of newly installed and existing choices.
+     */
+    200: InstallDefaultsResult;
+};
+
+export type InstallDefaultsResponse = InstallDefaultsResponses[keyof InstallDefaultsResponses];
 
 export type ConfigGetData = {
     body: ConfigGetBody;

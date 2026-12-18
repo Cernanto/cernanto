@@ -33,7 +33,10 @@ export type SkillFile = (typeof SKILL_FILES)[number];
 /** Where the assistants read a workspace's skills, and who reads each. */
 export const SKILL_HOMES: readonly { dir: string; readers: string }[] = [
   { dir: join('.claude', 'skills'), readers: 'Claude Code' },
-  { dir: join('.agents', 'skills'), readers: 'Codex, Cursor, Gemini CLI and Copilot' },
+  {
+    dir: join('.agents', 'skills'),
+    readers: 'Codex, Cursor, Antigravity, Grok Build, Gemini CLI and Copilot',
+  },
 ];
 
 /** The skill folder the cli ships, beside its package. */

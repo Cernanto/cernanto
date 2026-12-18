@@ -69,16 +69,30 @@ post.
 
 ## 2. Interrupt it
 
-The waits are the mail provider's own, and the call parks on them,
-so a restart of the plane during the week-long wait changes nothing: the
-answer that arrives after the plane is back resumes the call where it
-parked, with the quote request sent once and the quote read once.
+Try the [Renewal desk notebook](../../notebooks/renewal-desk.md) or
+start a negotiation in a fresh demo with sandbox mail and chat.
+Run the first command in one terminal. In a second, deliver Henrik’s
+first quote once the request has gone out. Repeat just `listMails`
+until the €25,000 counteroffer appears. Note its message ID.
+
+While the desk waits for a second quote, crash it. Wait for the
+replacement to be ready, then deliver Henrik’s acceptance.
 
 ```
-$ cernanto call examples/workflows/renewal-desk renewContract contractId=C-2024-018 replyWindowMinutes:=5
-$ cernanto dev down && cernanto dev      # from a second terminal, mid-wait
-$ cernanto call examples/sandbox/inbox deliverMail --args '{...the quote at the target, in reply to the request...}'
+$ cernanto call examples/workflows/renewal-desk renewContract contractId=C-2025-003 replyWindowMinutes:=10
+                                                        # parks waiting for the first quote
+$ cernanto call examples/sandbox/inbox deliverMail address=office@acmeledgers.example mail:='{"from":{"address":"henrik.aas@fjordlogistics.example","name":"Henrik Aas"},"subject":"Re: Renewal quote for contract C-2025-003","text":"Hello, for the coming year we can offer 27500 EUR. Regards, Henrik"}'
+$ cernanto call examples/sandbox/inbox listMails
+$ cernanto crash examples/workflows/renewal-desk
+$ cernanto call examples/sandbox/inbox deliverMail address=office@acmeledgers.example mail:='{"from":{"address":"henrik.aas@fjordlogistics.example","name":"Henrik Aas"},"subject":"Re: Renewal quote for contract C-2025-003","text":"Understood. We can do 25000 EUR for the year."}'
+$                                                       # the original call answers
+{"contractId":"C-2025-003","outcome":"renewed","price":25000}
+$ cernanto call examples/sandbox/inbox listMails
+$ cernanto call examples/sandbox/crm getContract id=C-2025-003
 ```
+
+Check for one counteroffer with the same ID, one acceptance and a
+renewed contract at €25,000.
 
 ## 3. The settings
 

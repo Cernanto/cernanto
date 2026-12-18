@@ -1,0 +1,21 @@
+buyer,name,identity,contact,site,creditCents
+W-1,Market One,session-1,buyer1@example.test,STORE-1,2000000
+W-2,Outlet 2,session-2,buyer2@example.test,STORE-2,2000000
+W-3,Outlet 3,session-3,buyer3@example.test,STORE-3,2000000
+W-4,Outlet 4,session-4,buyer4@example.test,STORE-4,2000000
+W-5,Outlet 5,session-5,buyer5@example.test,STORE-5,2000000
+W-6,Outlet 6,session-6,buyer6@example.test,STORE-6,2000000
+W-7,Outlet 7,session-7,buyer7@example.test,STORE-7,2000000
+W-8,Outlet 8,session-8,buyer8@example.test,STORE-8,2000000
+W-9,Outlet 9,session-9,buyer9@example.test,STORE-9,2000000
+W-10,Outlet 10,session-10,buyer10@example.test,STORE-10,2000000
+W-11,Outlet 11,session-11,buyer11@example.test,STORE-11,2000000
+W-12,Outlet 12,session-12,buyer12@example.test,STORE-12,2000000
+W-13,Outlet 13,session-13,buyer13@example.test,STORE-13,2000000
+W-14,Outlet 14,session-14,buyer14@example.test,STORE-14,2000000
+W-15,Outlet 15,session-15,buyer15@example.test,STORE-15,2000000
+W-16,Outlet 16,session-16,buyer16@example.test,STORE-16,2000000
+W-17,Outlet 17,session-17,buyer17@example.test,STORE-17,2000000
+W-18,Outlet 18,session-18,buyer18@example.test,STORE-18,2000000
+W-19,Outlet 19,session-19,buyer19@example.test,STORE-19,2000000
+W-20,Outlet 20,session-20,buyer20@example.test,STORE-20,2000000

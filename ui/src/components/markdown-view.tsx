@@ -36,6 +36,17 @@ function Written({ text }: { text: string }): ReactNode {
   return <code className="mono text-[12.5px] text-ink-muted">{text}</code>;
 }
 
+/** Where the page a text stands on leads an address that is none of the
+ * web's: the address a browser is handed, and what a plain press does
+ * in the place of going there. */
+export interface Followed {
+  href: string;
+  press?: (() => void) | undefined;
+}
+
+/** Says where the text's own page leads an address, or nothing for one it does not follow. */
+export type Follow = (address: string) => Followed | undefined;
+
 interface Reading {
   text: string;
   /** The addresses the text defines by a name, for the links that go by one. */
@@ -43,6 +54,8 @@ interface Reading {
   /** The plane's agents, where the text is one that names them: an id
    * that is exactly one of them is the way to it. */
   agents: ReadonlySet<string> | undefined;
+  /** The addresses the text's own page follows, beside the web's. */
+  follow: Follow | undefined;
 }
 
 /** A link's name as two links are held to be the same by. */
@@ -54,11 +67,15 @@ function nameOf(label: string): string {
     .toLowerCase();
 }
 
+const LINK = 'text-accent-text underline decoration-1 underline-offset-2 hover:decoration-2';
+
 function Linked({
   address,
+  follow,
   children,
 }: {
   address: string | undefined;
+  follow: Follow | undefined;
   children: ReactNode;
 }): ReactNode {
   if (address !== undefined && followed(address)) {
@@ -68,7 +85,38 @@ function Linked({
         target="_blank"
         rel="noreferrer noopener"
         title={address.trim()}
-        className="text-accent-text underline decoration-1 underline-offset-2 hover:decoration-2"
+        className={LINK}
+      >
+        {children}
+      </a>
+    );
+  }
+  const own = address === undefined ? undefined : follow?.(address);
+  if (own !== undefined) {
+    const { press } = own;
+    return (
+      <a
+        href={own.href}
+        title={address?.trim()}
+        className={LINK}
+        onClick={
+          press === undefined
+            ? undefined
+            : (event) => {
+                // A press with a key held, or with another button, is the browser's: it opens the address elsewhere.
+                if (
+                  event.button !== 0 ||
+                  event.metaKey ||
+                  event.ctrlKey ||
+                  event.shiftKey ||
+                  event.altKey
+                ) {
+                  return;
+                }
+                event.preventDefault();
+                press();
+              }
+        }
       >
         {children}
       </a>
@@ -173,19 +221,26 @@ function inline(reading: Reading, node: Node): ReactNode {
       if (node.name === 'Image') {
         // A picture is named, with where it is, and never fetched.
         return (
-          <Linked address={address}>
+          <Linked address={address} follow={reading.follow}>
             picture{label.length > 0 && ': '}
             {label}
           </Linked>
         );
       }
-      return <Linked address={address}>{label}</Linked>;
+      return (
+        <Linked address={address} follow={reading.follow}>
+          {label}
+        </Linked>
+      );
     }
     case 'Autolink': {
       const url = node.getChild('URL');
       const address = url === null ? text.slice(node.from, node.to) : text.slice(url.from, url.to);
       return (
-        <Linked address={/^[^:/\s]+@/.test(address) ? `mailto:${address}` : address}>
+        <Linked
+          address={/^[^:/\s]+@/.test(address) ? `mailto:${address}` : address}
+          follow={reading.follow}
+        >
           {address}
         </Linked>
       );
@@ -193,7 +248,10 @@ function inline(reading: Reading, node: Node): ReactNode {
     case 'URL': {
       const address = text.slice(node.from, node.to);
       return (
-        <Linked address={/^www\./i.test(address) ? `https://${address}` : address}>
+        <Linked
+          address={/^www\./i.test(address) ? `https://${address}` : address}
+          follow={reading.follow}
+        >
           {address}
         </Linked>
       );
@@ -382,11 +440,14 @@ function blocks(reading: Reading, node: Node, tight: boolean): ReactNode[] {
 export default function MarkdownView({
   text,
   agents,
+  follow,
   className,
 }: {
   text: string;
   /** The plane's agents, for a text that names them by their ids. */
   agents?: ReadonlySet<string> | undefined;
+  /** The addresses the text's own page follows, beside the web's. */
+  follow?: Follow | undefined;
   className?: string;
 }): ReactNode {
   const top = markdownLanguage.parser.parse(text).topNode;
@@ -409,7 +470,7 @@ export default function MarkdownView({
         className,
       )}
     >
-      {blocks({ text, named, agents }, top, false)}
+      {blocks({ text, named, agents, follow }, top, false)}
     </div>
   );
 }

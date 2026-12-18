@@ -10,6 +10,7 @@ import { chargeField, chargedIn, lifeOfAgent, outgoingCharge } from '../kernel/t
 import { holdLinkedCall } from '../kernel/active-calls.js';
 import {
   currentExecution,
+  sameShapeOrEnd,
   getCallContext,
   nextTraceSequence,
   peekTraceSequence,
@@ -19,10 +20,11 @@ import {
   traceCounter,
 } from '../kernel/execution.js';
 import type { AgentStub, InterfaceBinding } from './function-types.js';
+import type { PreparedCall } from '../kernel/log.js';
 import { agentOfWholeId, wholeIdOf } from './naming.js';
 import type { CallContext, TraceCounter } from '../kernel/execution.js';
 
-import { processFacts } from '../kernel/facts.js';
+import { RECORDED_OPERATIONS_SHAPE, processFacts } from '../kernel/facts.js';
 import { planeBinding } from '../kernel/fit.js';
 import { SEAM } from '../kernel/seam.js';
 import type { ReadsOf, SendsOf } from '../kernel/seam.js';
@@ -135,6 +137,8 @@ export async function call<TArgs, TResult>(
 /** What `call` takes beside the call, from a caller that asks for the
  * call itself. */
 interface CallOptions {
+  /** The contract the caller read, and the package that supplied it. */
+  prepared?: PreparedCall;
   /** Names the call: the same key is the same call while it runs and
    * until its answer is delivered. */
   idempotencyKey?: string;
@@ -146,10 +150,8 @@ interface CallOptions {
    * agent's shared lane (a job's copies do), for an act that is one
    * server's own; absent, whichever copy takes the call serves it. */
   host?: string;
-  /** Told the moment the call is accepted, before its answer: its id,
-   * the id of the request its records are kept under and the copy that
-   * took it, which a follower of the call reaches it by. The answer
-   * still comes when it comes. */
+  /** Called once per accepted request, including a new request after a
+   * replacement. A follower should switch to the latest request and copy. */
   accepted?: (call: Accepted) => void;
 }
 
@@ -209,8 +211,16 @@ export async function callNamed(
   options?: CallOptions,
 ): Promise<unknown> {
   if (options === undefined) return call(stub<unknown, unknown>(agentId, functionName), args);
+  const prepared = options.prepared;
   const asked = {
     idempotencyKey: options.idempotencyKey,
+    prepared:
+      prepared?.interface === undefined
+        ? prepared
+        : {
+            ...prepared,
+            interface: wholeIdOf(agentOfWholeId(agentId).namespace, prepared.interface),
+          },
     wait: options.wait !== false,
     ...(options.host === undefined ? {} : { host: options.host }),
     ...(options.accepted === undefined ? {} : { accepted: options.accepted }),
@@ -437,7 +447,9 @@ export function callId(): string {
     const run = processFacts().callId;
     if (run !== undefined) return run;
   }
-  const { context } = requireExecution();
+  // Unreferenced process cleanup keeps its identity, but cannot start
+  // another durable operation under the closed owner.
+  const context = getCallContext() ?? requireExecution().context;
   return context.handle ?? context.callId;
 }
 
@@ -628,7 +640,7 @@ export async function linkedCall<TArgs, TResult>(
       // wire is: in under the module's own life, out under its caller's,
       // once (a replay that runs the link again counts nothing while it
       // replays).
-      if (execution.backend.replayMoment() === undefined) {
+      if (!execution.backend.isReplaying()) {
         if (moduleLife !== undefined) countTotals({ callsIn: 1 }, moduleLife);
         const callerLife = lifeOfAgent(context.agentId);
         if (callerLife !== undefined) countTotals({ callsOut: 1 }, callerLife);
@@ -668,18 +680,17 @@ export async function linkedCall<TArgs, TResult>(
         { begin: true },
       );
       try {
-        // The module runs with the host's backend as itself: the whole
-        // host execution carries over, the context and the trace
-        // counter swapped; the host's owner ends it. It runs once the
-        // log holds the draws made so far: its code is not journaled
-        // and runs again on a replay, so a draw it is handed must
-        // replay as it was after the module acted on it.
         const run = (): Promise<TResult> =>
           runUnderExecution(
-            { ...execution, context: moduleContext, trace: moduleTrace },
+            {
+              ...execution,
+              context: moduleContext,
+              trace: moduleTrace,
+              linked: { name: functionName, host: execution.linked?.host ?? context },
+            },
             undefined,
-            async () => {
-              await execution.backend.drawsLanded();
+            () => {
+              execution.owner?.assertActive();
               return fn(args);
             },
           );
@@ -827,16 +838,19 @@ export async function boundInterface(binding: {
       message: `${binding.agent} may not bind itself through the ${binding.interface} interface`,
     });
   }
-  // A bind names its implementor. An id no agent is deployed under is
-  // refused here, in words, where a call to it would fail its attempts
-  // for an agent that may never come; a parked implementor is deployed
-  // (its order stands) and passes. A replay skips the question: the
-  // bind held when the call first ran.
-  if (execution.backend.replayMoment() !== undefined) return;
-  // A process with no store (a proof's, a foreign one) skips the
-  // question: the call that follows says so in its own words.
+  // A refusal is an input too. A different operation in the history
+  // says nothing about whether this particular bind succeeded.
   if (!storeConfigured()) return;
-  if (!(await agentDeployed(binding.agent))) {
+  const check = async (): Promise<boolean> => agentDeployed(binding.agent);
+  if (execution.backend.journaled)
+    sameShapeOrEnd('a named interface binding', RECORDED_OPERATIONS_SHAPE);
+  const deployed = execution.backend.journaled
+    ? await execution.backend.lane(
+        `bind ${JSON.stringify([binding.interface, binding.sha, binding.agent])}`,
+        check,
+      )
+    : await check();
+  if (!deployed) {
     throw new CernantoError({
       kind: 'terminal',
       message: `no agent "${binding.agent}" is deployed to bind through the ${binding.interface} interface`,

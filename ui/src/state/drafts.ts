@@ -32,8 +32,10 @@ import {
 // other agents, reloads the window or closes it, and the draft is there
 // at the return. A draft is this browser's: another browser, another
 // machine and another reader do not see it, and clearing the browser's
-// data loses it. Nothing of a draft is on the plane, and a draft
-// compiles nothing: a compile starts when the reader presses Deploy.
+// data loses it. A draft is on the plane only in the folder of a
+// conversation with the coding assistant, where a message carries it,
+// and it compiles nothing: a compile starts when the reader presses
+// Deploy, or when the coding assistant deploys it.
 //
 // Each draft is kept under a key of its own. A window that saves one
 // draft writes that draft and no other, so two windows that edit two
@@ -225,6 +227,82 @@ function claimed<T>(agentId: string, act: (alone: boolean) => T): Promise<T | un
         }
       });
   });
+}
+
+/**
+ * WRITES A DRAFT BY A TURN'S RESULT UNDER THE BROWSER'S LOCK OF ITS ID,
+ * WAITED FOR, and hands the write the draft as it stands at that
+ * moment: the look and the write are one step, with nothing waited for
+ * between them, so two windows never write one draft by a result at
+ * once, and a placing of a draft under the id waits for it. Where the
+ * browser offers the page no lock the write is made as it is.
+ */
+export function draftLocked<T>(agentId: string, act: (draft: Draft | undefined) => T): Promise<T> {
+  const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
+  const now = (): T => act(currentDraft(agentId));
+  if (claims.has(agentId) || locks === undefined) return Promise.resolve(now());
+  return new Promise<T>((resolve, reject) => {
+    let answered = false;
+    const answer = (): void => {
+      try {
+        resolve(now());
+      } catch (failure) {
+        reject(failure instanceof Error ? failure : new Error(String(failure)));
+      }
+    };
+    locks
+      .request(lockOf(agentId), {}, () => {
+        answered = true;
+        answer();
+      })
+      .catch(() => {
+        // The browser refused the asking itself: the write is made as it is.
+        if (!answered) answer();
+      });
+  });
+}
+
+/**
+ * Sets a draft aside by a turn's result, as "Discard changes" does, only
+ * where it is as expected at the write. Its files are read into this
+ * window first, as a discard reads them; the draft is then looked at
+ * again under its id's lock, and set aside only where it holds no file
+ * that was not read and is still what was expected.
+ *
+ * @param expected - Whether the draft as it stands is the one to set aside.
+ * @returns Whether it was set aside.
+ */
+export async function setAsideIf(
+  agentId: string,
+  expected: (draft: Draft) => boolean,
+): Promise<boolean> {
+  const taken = new Set<string>();
+  for (;;) {
+    const before = currentDraft(agentId);
+    if (before?.discarded !== undefined || before === undefined || !expected(before)) {
+      releaseBytes([...taken]);
+      return false;
+    }
+    const fresh = (before.files ?? []).map((file) => file.key).filter((key) => !taken.has(key));
+    for (const key of fresh) taken.add(key);
+    if (fresh.length > 0) await withholdBytes(fresh);
+    const done = await draftLocked(agentId, (draft) => {
+      if (draft === undefined || draft.discarded !== undefined || !expected(draft)) return false;
+      const keys = (draft.files ?? []).map((file) => file.key);
+      // A file chosen meanwhile is read first, and the draft looked at again.
+      if (keys.some((key) => !taken.has(key))) return undefined;
+      releaseBytes([...taken].filter((key) => !keys.includes(key)));
+      forgetAside(agentId);
+      aside.set(agentId, draft);
+      dropDraft(agentId);
+      tellAside();
+      return true;
+    });
+    if (done !== undefined) {
+      if (!done) releaseBytes([...taken]);
+      return done;
+    }
+  }
 }
 
 /** How a draft's move to another id came out: it was moved; it stands

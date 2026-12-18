@@ -12,11 +12,23 @@ It covers the ground of both, as a language. Like a multi-agent framework, it gi
 
 ## Is it a low-code or no-code tool?
 
-There is no canvas, and no code for you to write, but it is a developer's tool: a terminal, git, Node.js and a coding assistant, with a [web UI](UI.md) on the plane to try an agent and watch its calls. It is code-first with the code written by the compiler: what runs is plain TypeScript in a package you commit, and what you maintain is the source it was compiled from.
+Cernanto is a programming language. You write what the agent should do in English, in a `.cern.md` file. You can edit that file in your IDE or in the browser. The compiler turns your instructions into TypeScript and tests the result.
+
+## Do I need programming experience?
+
+You can start with the [Welcome notebook](../agents/notebooks/index.md) and run an agent one step at a time. After someone sets up the runtime, you can do this in a browser. To change a rule, you need to be able to say exactly what should happen. If a purchase requires approval above €500, should the agent ask at exactly €500? Try €500 and €501 and compare the answers.
 
 ## Is there a UI?
 
-Yes. Every plane serves a web UI at its gateway's address: `cernanto dev` prints the address, and `cernanto ui` opens it. It lists the agents as `cernanto ls` does, shows each call as a conversation, calls a function from a form, and shows an agent's source, contract, compiled code and tests beside its config, its accounts and its traces. Everything it does is something the cli does, and it serves the plane's own machine. It is a console for a plane and no canvas: an agent is still written in English. [The web UI](UI.md) has the rest.
+Yes. Run `cernanto ui` to open it. In [Agents](UI.md#an-agents-tabs), fill in a form and read the call as a conversation in Trace. Edit the English in Source. On [the Map](write/THE-MAP.md), draw a connection to add a dependency and watch calls travel along it. Each block represents a whole agent. The agent’s source describes its steps.
+
+## Can I use only my IDE and the CLI?
+
+Yes. Write the English yourself or work directly with a coding assistant such as Claude Code. Use `cernanto compile` to check a change, `cernanto deploy` to deploy it, `cernanto call` to run it and `cernanto trace` to investigate the answer. You can keep the source and package in Git and run the [CLI](run/CLI.md) in a pipeline. `cernanto dev` leaves the browser closed.
+
+## What can I do with a notebook?
+
+A [notebook](write/NOTEBOOKS.md) is Markdown with runnable Cernanto commands. Reproduce a bug, vary an input, walk a colleague through a decision or keep the checks you run after a deploy. Git can keep the steps and sample inputs alongside the agent. A shared file opens without running anything. Each call you run acts on the selected namespace.
 
 ## Is it an alternative to n8n, Zapier, Make or Power Automate?
 
@@ -44,7 +56,7 @@ The source is open: you can read it, change it and run it in production at any s
 
 ## Do I need an API key, and what does it cost?
 
-On your own machine, no. A compile and an agent's judgments run on the coding assistant you are already signed in to, Claude Code or Codex, with your own Claude or ChatGPT subscription and under its provider's terms; the provider's tool uses that sign-in where it lies, and Cernanto never reads or keeps it. An API key of the provider works instead, by [three settings](RUNTIME-AND-GUARANTEES.md#coding-assistants-model-access-and-local-services), and a plane on servers always runs on one. Cernanto itself is free on your own machines, with no fee per call or per task. A decision engine such as Jev, when you point the plane at one, answers on its own key, and an agent that reaches a service asks for its own account, such as a Slack bot token, on the first call that needs it.
+On your own machine, no. [OpenCode with Ollama](RUNTIME-AND-GUARANTEES.md#opencode-with-ollama) runs a local model without a subscription or key. With a hosted assistant, a compile and an agent's judgments run on the coding assistant you are already signed in to, Claude Code, Codex, Antigravity or Grok Build, with your own Claude, ChatGPT, Google AI or Grok subscription and under its provider's terms; the provider's tool uses that sign-in where it lies, and Cernanto never reads or keeps it. An API key of the provider works instead, by [three settings](RUNTIME-AND-GUARANTEES.md#coding-assistants-model-access-and-local-services), and a plane on servers always runs on one. Cernanto itself is free on your own machines, with no fee per call or per task. A decision engine such as Jev, when you point the plane at one, answers on its own key, and an agent that reaches a service asks for its own account, such as a Slack bot token, on the first call that needs it.
 
 ## Can I use Cernanto in a commercial application?
 

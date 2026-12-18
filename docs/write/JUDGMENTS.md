@@ -263,6 +263,8 @@ A judgment can still answer wrongly inside its branch, and no measured rate says
 
 ## Try it
 
+Change the reach of an incident in [Severity](../../agents/examples/notebooks/severity.md) or match three readings to the original receipt in [Expense desk](../../agents/examples/notebooks/expense-desk.md). In each notebook, find the line of compiled code that applies the policy to the model’s answers.
+
 You don't need a running plane to read compiled judgments. With the cli installed ([Quickstart](../../README.md#quickstart)), run this from `agents/` in a clone to print the helpdesk's code. In it, `decideFilter` keeps the handbook pages that answer a question, `decideRank` picks the one the answer comes from, `llmDetailed` writes the answer, and a `catch` answers that the handbook doesn't cover it:
 
 ```sh
@@ -271,7 +273,7 @@ cernanto compiled examples/workflows/.cern/helpdesk.cern
 
 From the repository's root, `tar -xOf cernanto/.cern/decision.cern contract.d.ts` prints the decision contract, with each function's rules and an example.
 
-To see the grants change the code, start `cernanto dev` with Claude Code or Codex signed in. In a new folder, save the source above four times, as `surf-plain.cern.md`, `surf-llm.cern.md`, `surf-decision.cern.md` and `surf-both.cern.md`. Give each its own title and the grants from its row of the table, and run `cernanto deploy` there. On a plane that has never held them, each compiles from scratch, as ours did, and the deploy prints the command that calls each. A plane that holds them from an earlier try hands their packages back with no compile, so to write them from their sources again, deploy with `--recompile`. `cernanto compiled surf-decision` then shows where its verdict comes from. Your results may differ from ours. Taking a grant off a source that's already compiled and deploying it again makes an amend of its code, which may keep more of the first code than a fresh compile would write.
+To see the grants change the code, start `cernanto dev` with Claude Code, Codex, Antigravity or Grok Build signed in. In a new folder, save the source above four times, as `surf-plain.cern.md`, `surf-llm.cern.md`, `surf-decision.cern.md` and `surf-both.cern.md`. Give each its own title and the grants from its row of the table, and run `cernanto deploy` there. On a plane that has never held them, each compiles from scratch, as ours did, and the deploy prints the command that calls each. A plane that holds them from an earlier try hands their packages back with no compile, so to write them from their sources again, deploy with `--recompile`. `cernanto compiled surf-decision` then shows where its verdict comes from. Your results may differ from ours. Taking a grant off a source that's already compiled and deploying it again makes an amend of its code, which may keep more of the first code than a fresh compile would write.
 
 Without Cernanto, take an agent you run and list each choice its model makes on every run: which tool, which values, which branch, when to stop. Then ask of each one whether it needs the case read, like what a customer's message asks for, or already has a rule you could compute, like a total against a limit or which day is tomorrow at a beach.
 

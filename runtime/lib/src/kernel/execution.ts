@@ -78,6 +78,8 @@ export interface Execution {
   context: CallContext;
   kind?: 'task' | 'job' | 'service' | 'worker' | 'module';
   owner?: CallLifetime;
+  /** The current module call, for an explicit recorded operation. */
+  linked?: { name: string; host: CallContext };
   trace: TraceCounter;
 }
 
@@ -172,6 +174,14 @@ export function runInBoundary<T>(boundary: CallBoundary, fn: () => T): T {
 /** The boundary of the call out under way, when one is. */
 export function currentBoundary(): CallBoundary | undefined {
   return current().boundary;
+}
+
+export function supportedShape(taken: number | undefined): boolean {
+  return taken === RECORDING_SHAPE;
+}
+
+export function checkReplayShape(taken: number): void {
+  if (!supportedShape(taken)) throw otherShapeError('journal operations', taken);
 }
 
 /** The failure a body of another recording shape is ended with. */

@@ -28,11 +28,8 @@ const RESPONSE_RESEND_FOR_MS = 300_000;
  * a live log still owes its caller is kept as long. */
 export const DEAD_LOG_RETENTION_MS = 24 * 60 * 60 * 1000;
 
-/** How long a log remembers a request it answered and owes to nobody,
- * one nobody waits for or one whose caller acked the answer: a post of
- * it that comes late within that time is acked and runs nothing. A
- * sender that lives posts again every ten seconds, so the time holds
- * several of its posts. */
+/** Retain an acknowledged caller's id for several resend intervals.
+ * A confirmed publish uses the longer dead-log retention window. */
 export const CLOSED_KEPT_FOR_MS = 60_000;
 
 /** The logical destination of a request: the one copy chosen before
@@ -114,13 +111,15 @@ export interface RecordedError {
   /** The call was cancelled: a replay of a program ends the body at
    * this record, as it was ended live. */
   cancelled?: true;
+  /** Refusal before the destination durably took the request. */
+  refused?: true;
   /** The version that held the call is replaced: a replay of a program
    * ends the body at this record, as it was ended live. */
   replaced?: true;
   /** The kind the code is handed, where the record's own kind is final:
    * an answer of the road, which stands in the log and reads to the
-   * code as the road said it. Written in the caller's journal alone,
-   * never on the wire. */
+   * code as the road said it. A final application failure also carries its
+   * original kind here when that kind would instruct a transport retry. */
   said?: string;
 }
 
@@ -154,9 +153,56 @@ export interface Binding {
   sha: string;
 }
 
+/** A prepared call requires an exact match. The package digest proves
+ * the match at a receiver that predates this check. */
+export interface PreparedCall {
+  contractHash: string;
+  digest: string;
+  interface?: string | undefined;
+}
+
+// What the caller asked, independently of the chosen copy and request nonce.
+export interface CallParameters {
+  service: string;
+  function: string;
+  args?: unknown;
+  invalid?: true;
+  waits: boolean;
+  host?: string;
+  bound?: Binding;
+  prepared?: PreparedCall;
+  key?: string;
+  notify?: true;
+}
+
+export interface AcceptanceCopy {
+  key: string;
+  epoch?: number;
+  address: { host: string; port: number };
+}
+
+export function callParametersOf(sent: RequestSent): CallParameters {
+  return {
+    service: sent.to.service,
+    function: sent.function,
+    waits: sent.replyTo !== undefined,
+    ...(sent.args === undefined ? {} : { args: sent.args }),
+    ...(sent.host === undefined ? {} : { host: sent.host }),
+    ...(sent.bound === undefined ? {} : { bound: sent.bound }),
+    ...(sent.prepared === undefined ? {} : { prepared: sent.prepared }),
+    ...(sent.keyed ? { key: callIdOfRequest(sent.request) } : {}),
+    ...(sent.notify ? { notify: true } : {}),
+  };
+}
+
 /** `request sent`, the caller's: the request as it leaves, written
  * before the post. A request nobody waits for carries no `replyTo`. */
 export interface RequestSent {
+  keyed?: true;
+  /** A reply alone proves acceptance, including before the caller resumes. */
+  notify?: AcceptanceCopy;
+  /** Carried with an outstanding request at the checkpoint cut. */
+  notified?: true;
   request: string;
   parent: string;
   ordinal: number;
@@ -171,16 +217,18 @@ export interface RequestSent {
   caller?: CallerIdentity;
   credentials?: string[];
   bound?: Binding;
+  prepared?: PreparedCall;
   at: number;
-  /** The moment the code resumed after the command before this one
-   * settled live: a replay's clock resumes there. */
-  r?: number;
 }
 
 /** `request ack`, the called agent's: the request as it arrived, the caller's
  * inbox in `from` (empty for one nobody waits for). It is the take: the
  * body runs under it, and a replay runs it again from here. */
 export interface RequestAck {
+  /** The sender confirmed acceptance before this open publish was checkpointed. */
+  publishConfirmed?: true;
+  /** Folded from a cancellation into an open take at a checkpoint. */
+  cancelled?: true;
   request: string;
   from: string;
   function: string;
@@ -189,6 +237,7 @@ export interface RequestAck {
   caller?: CallerIdentity;
   credentials?: string[];
   bound?: Binding;
+  prepared?: PreparedCall;
   /** A pointer, not an acceptance: the log of the live sibling that
    * took the request as its own when it was named to this log and
    * never taken here (a service's road, program.ts), so the next
@@ -207,8 +256,15 @@ export interface RequestAck {
  * caller's inbox the response is posted to (absent for a request nobody
  * waits for, which is posted to nobody). */
 export interface ResponseSent {
+  /** Replacing a published service call transfers delivery in the
+   * same write that ends it here. The normal resend owns this request. */
+  forward?: RequestSent;
   request: string;
   outcome: ResponseOutcome;
+  /** How many commands the body had asked when it came to this answer
+   * by itself: the end of the body's path, which a replay is held to.
+   * An answer given from outside the body says none. */
+  asked?: number;
   replyTo?: string;
   at: number;
 }
@@ -222,41 +278,44 @@ export type Acceptance = { accepted: true } | { accepted: false; error: Recorded
  * took it. `request` names the request completed, and is empty for a
  * call that ended for good before it made one. */
 export interface ResponseAck {
+  /** Only a refusal before destination selection has no request row. */
+  call?: CallParameters;
   request: string;
   parent: string;
   ordinal: number;
   outcome: ResponseOutcome | Acceptance;
   at: number;
-  r?: number;
 }
 
 /** What the copy observes of its own: a random draw (one record, the
  * value), a timer in two phases (armed with its due moment, then fired
- * or cleared), an operation of a wire dependency (`lane`: an openapi
- * operation, an mcp tool call, its answer or its failure), and the
- * cancellation it asked for (`cancel`). Never sent, never acked, never
- * resent. */
+ * or cleared), an external operation (a write intent where required,
+ * then the result or failure), the
+ * cancellation it asked for (`cancel`), or consecutive clock samples. */
 export interface Observed {
   parent: string;
   ordinal: number;
-  kind: 'random' | 'timer' | 'lane' | 'cancel';
-  /** The code site of a draw or a timer: matched by its order at that
-   * site alone. */
+  kind: 'random' | 'timer' | 'lane' | 'cancel' | 'clock' | 'cancelled' | 'accepted';
+  /** A synchronous read must match the site at its operation number. */
   site?: string;
-  phase?: 'armed' | 'fired' | 'cleared';
+  phase?: 'armed' | 'fired' | 'cleared' | 'started';
+  /** Identity committed before an external mutation is dispatched. */
+  operationId?: string;
   ask?: unknown;
   answer?: unknown;
   error?: RecordedError;
   at: number;
-  r?: number;
+  /** The place in the code that armed a timer numbered among its
+   * body's commands: a replay holds the timer it arms at that number to
+   * it, and another timer there is a body off the path of its log. */
+  place?: string;
 }
 
-/** A request a log answered and owes to nobody, as a mark carries it:
- * its id, and the moment it was owed to nobody from (its answer's, or
- * the moment its caller's ack was heard). */
+// Closed calls expire after a grace period. A publish stays protected
+// until the sender confirms it has stopped retrying this request.
 export interface Closed {
   request: string;
-  at: number;
+  expiresAt: number | null;
 }
 
 /** What a mark carries of everything a log still remembers: every
@@ -398,10 +457,10 @@ export interface LogState {
   /** The requests taken here, by request. */
   taken: Map<string, Taken>;
   /** The requests answered here that the boundary's mark carries by
-   * their id alone, each with the moment it was owed to nobody from:
+   * their id alone, each with the moment its retention ends:
    * what it was asked and what it answered are gone, and a post of it
    * that comes late is known. */
-  closed: Map<string, number>;
+  closed: Map<string, number | null>;
   /** The requests sent from here, by request. */
   sent: Map<string, Sent>;
   /** The newest request of each command, by its key. */
@@ -445,7 +504,7 @@ export function stateOf(entries: readonly Entry[]): LogState {
   };
   if (boundary !== undefined) {
     for (const closed of boundary.data.open.closed ?? [])
-      state.closed.set(closed.request, closed.at);
+      state.closed.set(closed.request, closed.expiresAt ?? null);
     for (const ack of boundary.data.open.acked)
       state.taken.set(ack.request, {
         ack,
@@ -497,6 +556,8 @@ export function applyEntry(state: LogState, entry: Entry): void {
     }
     case 'response sent': {
       const known = state.taken.get(entry.data.request);
+      if (known?.response === undefined && entry.data.forward !== undefined)
+        noteSent(state, entry.data.forward, entry.seq);
       if (known === undefined)
         state.taken.set(entry.data.request, {
           ack: undefined,
@@ -535,8 +596,19 @@ export function applyEntry(state: LogState, entry: Entry): void {
       if (state.mark !== undefined && of.seq === state.mark.seq) state.done = true;
       return;
     }
-    case 'observed':
+    case 'observed': {
+      if (entry.data.kind === 'accepted') {
+        const request = state.current.get(commandKey(entry.data.parent, entry.data.ordinal));
+        const sent = request === undefined ? undefined : state.sent.get(request);
+        if (sent) sent.sent = { ...sent.sent, notified: true };
+      }
+      if (entry.data.kind === 'cancelled') {
+        const take = state.taken.get(entry.data.parent);
+        if (take?.ack !== undefined && take.response === undefined)
+          take.ack = { ...take.ack, cancelled: true };
+      }
       return;
+    }
   }
 }
 
@@ -559,17 +631,10 @@ function noteSent(state: LogState, sent: RequestSent, seq: number): void {
     });
 }
 
-/** Whether a body has ended in this log: its response was sent. A body
- * the log never took (the plane's own, a worker's run under another
- * name, a program's) never ends. */
-function bodyEnded(state: LogState, parent: string): boolean {
-  return state.taken.get(parent)?.response !== undefined;
-}
-
-/** Whether a request sent is still posted: no response ack, the newest
- * of its command, its body not ended here. */
-function stillUnacked(state: LogState, entry: Sent): boolean {
-  return entry.ack === undefined && !entry.superseded && !bodyEnded(state, entry.sent.parent);
+// A durable request remains owed until acknowledged. The parent's
+// lifetime controls local delivery, not the outgoing WAL.
+function stillUnacked(entry: Sent): boolean {
+  return entry.ack === undefined && !entry.superseded;
 }
 
 /** Whether a response is still posted: its caller's ack not heard, a
@@ -585,18 +650,17 @@ function stillOwed(
 }
 
 /** THE UNACKED, the requests' half: every request sent with no
- * response ack, the newest of its command, whose body has not ended
- * here. */
+ * response ack, the newest of its command. */
 export function unackedRequests(state: LogState): RequestSent[] {
   const due: RequestSent[] = [];
-  for (const entry of state.sent.values()) if (stillUnacked(state, entry)) due.push(entry.sent);
+  for (const entry of state.sent.values()) if (stillUnacked(entry)) due.push(entry.sent);
   return due;
 }
 
 /** Whether one request is among THE UNACKED now. */
 export function requestUnacked(state: LogState, request: string): boolean {
   const entry = state.sent.get(request);
-  return entry !== undefined && stillUnacked(state, entry);
+  return entry !== undefined && stillUnacked(entry);
 }
 
 /** The responses whose caller's ack was heard, each with the moment it
@@ -661,37 +725,45 @@ export function knownOf(state: LogState, request: string): Known | undefined {
  * newest of its command, each whole. Of a request answered: its
  * response whole while its caller is owed it (a caller named, its ack
  * not heard), for as long as a dead log is kept for a caller away, a
- * day; and its id alone once it is owed to nobody (nobody waits for
- * it, or its caller acked), for a minute from that moment, so a post
- * of it that comes late is known and runs nothing. Past those times
- * the log knows the request no more, and a post of it is a new one. */
+ * day. A caller's acknowledgement starts the short retention for a
+ * closed id. A publish stays until its sender confirms acceptance,
+ * plus a day for delayed posts. Losing a confirmation only delays GC. */
 export function openOf(state: LogState, acked: Heard, now: number): OpenState {
   const open: OpenState = { acked: [], owed: [], sent: [] };
   const closed: Closed[] = [];
-  for (const [request, at] of state.closed)
-    if (now - at < CLOSED_KEPT_FOR_MS) closed.push({ request, at });
+  function remember(request: string, expiresAt: number | null): void {
+    if (expiresAt === null || now < expiresAt) closed.push({ request, expiresAt });
+  }
+  for (const [request, expiresAt] of state.closed) {
+    const heard = acked.get(request);
+    remember(request, expiresAt ?? (heard === undefined ? null : heard + DEAD_LOG_RETENTION_MS));
+  }
   for (const entry of state.taken.values()) {
     const response = entry.response;
     if (response === undefined) {
-      if (entry.ack !== undefined) open.acked.push(entry.ack);
+      const ack = entry.ack;
+      if (ack)
+        open.acked.push(
+          ack.replyTo === undefined && acked.has(ack.request)
+            ? { ...ack, publishConfirmed: true }
+            : ack,
+        );
+
       continue;
     }
     const heard = acked.get(response.request);
-    if (heard === undefined && response.replyTo !== undefined) {
-      if (now - response.at < DEAD_LOG_RETENTION_MS) open.owed.push(response);
-      continue;
-    }
-    const at = heard ?? response.at;
-    if (now - at < CLOSED_KEPT_FOR_MS) closed.push({ request: response.request, at });
+    if (response.replyTo === undefined) {
+      const confirmed = entry.ack?.publishConfirmed || heard !== undefined;
+      remember(
+        response.request,
+        confirmed ? Math.max(response.at, heard ?? 0) + DEAD_LOG_RETENTION_MS : null,
+      );
+    } else if (heard !== undefined) {
+      remember(response.request, heard + CLOSED_KEPT_FOR_MS);
+    } else if (now - response.at < DEAD_LOG_RETENTION_MS) open.owed.push(response);
   }
   if (closed.length > 0) open.closed = closed;
-  for (const entry of state.sent.values()) {
-    if (entry.ack !== undefined || entry.superseded) continue;
-    // A child of a body that ended here is sent no more (the rule of
-    // the unacked), and the mark carries it no further.
-    if (bodyEnded(state, entry.sent.parent)) continue;
-    open.sent.push(entry.sent);
-  }
+  open.sent = unackedRequests(state);
   return open;
 }
 
@@ -717,6 +789,14 @@ export function lostSnapshotWords(service: string, functionName: string, request
  * mid-body. */
 export function deadJobWords(agentId: string, functionName: string, request: string): string {
   return `the process running "${functionName}" of ${agentId} ended before it answered (call ${callIdOfRequest(request)}); a job's call is not run again`;
+}
+
+export function cancelledOutcome(request: string, service: string, fn: string): RecordedError {
+  return {
+    kind: 'terminal',
+    message: `the call ${callIdOfRequest(request)} of ${service}/${fn} was cancelled`,
+    cancelled: true,
+  };
 }
 
 /** The words a call that waited on a replaced version's memory is
@@ -750,7 +830,7 @@ export function saysReplaced(error: RecordedError, service: string, request: str
 
 /** Whether a log holds work unfinished: a request taken and not
  * answered (a pointer to a taker's log is not work of this log's), or
- * a request sent and not acked by a body still running. */
+ * an unacknowledged outgoing request. */
 export function unfinishedWork(state: LogState): boolean {
   for (const taken of state.taken.values())
     if (taken.ack !== undefined && taken.ack.takenBy === undefined && taken.response === undefined)

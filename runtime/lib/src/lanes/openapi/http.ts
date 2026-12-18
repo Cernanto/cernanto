@@ -126,18 +126,42 @@ export function openApiRequestOf(
     path = path.replaceAll(`{${parameter.name}}`, encodeURIComponent(queryValueOf(value)));
   }
 
-  const query = new URLSearchParams();
+  const query: string[] = [];
+  const pair = (name: string, value: string) => new URLSearchParams([[name, value]]).toString();
   for (const parameter of binding.parameters) {
     if (parameter.in !== 'query') continue;
     const value = args.query?.[parameter.name];
     if (value === undefined) continue;
     if (Array.isArray(value)) {
-      for (const entry of value) query.append(parameter.name, queryValueOf(entry));
+      if (value.length === 0) continue;
+      const style = parameter.style ?? 'form';
+      const explode = parameter.explode ?? style === 'form';
+      if (explode) {
+        for (const entry of value) query.push(pair(parameter.name, queryValueOf(entry)));
+      } else {
+        // Encode each element separately so a comma in the data is
+        // distinguishable from a comma separating two elements.
+        const separator =
+          style === 'spaceDelimited' ? '%20' : style === 'pipeDelimited' ? '%7C' : ',';
+        const items = value.map((entry) => {
+          const encoded = encodeURIComponent(queryValueOf(entry));
+          // A space or pipe in the data would have the same wire spelling
+          // as the delimiter. Refuse before changing the array's meaning.
+          if (encoded.includes(separator)) {
+            throw new CernantoError({
+              kind: 'terminal',
+              message: `The query parameter "${parameter.name}" uses ${style}. An item contains its separator.`,
+            });
+          }
+          return encoded;
+        });
+        query.push(pair(parameter.name, '') + items.join(separator));
+      }
     } else {
-      query.append(parameter.name, queryValueOf(value));
+      query.push(pair(parameter.name, queryValueOf(value)));
     }
   }
-  if (auth.query !== undefined) query.append(auth.query.name, auth.query.value);
+  if (auth.query !== undefined) query.push(pair(auth.query.name, auth.query.value));
 
   const headers: Record<string, string> = { accept: 'application/json' };
   for (const parameter of binding.parameters) {
@@ -152,7 +176,7 @@ export function openApiRequestOf(
   if (auth.header !== undefined) headers[auth.header.name.toLowerCase()] = auth.header.value;
 
   const base = binding.baseUrl.replace(/\/$/, '');
-  const queryString = query.toString();
+  const queryString = query.join('&');
   return {
     url: `${base}${path}${queryString.length === 0 ? '' : `?${queryString}`}`,
     method: binding.method.toUpperCase(),

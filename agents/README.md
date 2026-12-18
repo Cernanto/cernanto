@@ -1,9 +1,13 @@
 # Cernanto agents: the examples
 
-Agents written in plain English and compiled into verified TypeScript,
-each source beside the package the compile wrote from it, so the whole
-tree lands on a plane without a compile and at no cost. This folder is
-the workspace: run every command from here, and an agent's id is its
+For a guided first run, start the local plane with `cernanto dev`,
+then open `cernanto ui`. In the default namespace, choose
+**Notebooks → [Welcome](notebooks/index.md)**. The
+[Examples index](examples/notebooks/index.md) lists the individual lessons
+and shows which need a model or a test account.
+
+For the terminal walkthroughs, this folder is the workspace.
+Run every command from here. An agent's id is its
 path (`examples/basics/counter`, `examples/workflows/refund-desk`,
 `examples/connections/slack`, `interfaces/chat`).
 
@@ -29,8 +33,8 @@ $ cernanto deploy examples/basics/ examples/sandbox/ examples/workflows/   # lan
 | shortlist the articles that answer a question                 | `examples/basics/shortlist`                                      | the items that pass and the best of them, two decisions over a list                | a coding assistant |
 | rate an incident and page at a threshold                      | `examples/basics/severity`                                       | a degree on a scale the code compares, two degrees weighed in arithmetic           | a coding assistant |
 
-"A coding assistant" is Claude Code or Codex installed on this machine and
-signed in with your own Claude or ChatGPT subscription, or an API key
+"A coding assistant" is Claude Code, Codex, Antigravity or Grok Build installed on this machine and
+signed in with your own Claude, ChatGPT, Google AI or Grok subscription, or an API key
 set in its place, which the plane's judgments run on; every example here runs on the sandbox company in
 `examples/sandbox/`, so none needs an account with an outside service. The
 precompiled packages land without a compile, so nothing else is needed

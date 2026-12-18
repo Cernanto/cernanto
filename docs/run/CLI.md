@@ -9,7 +9,7 @@ this page lists their arguments and options.
 
 ## Commands
 
-`deploy` · `call` · `trace` · `ls` · `contract` · `compiled` · `tests` · `source` · `calls` · `delete` · `restart` · `skill` · `search` · `auth` · `config` · `traces` · `git` · `dev` · `ui` · `login` · `context` · `token` · `compile` · `registry` · `cancel` · `cluster` · `namespace` · `completion`
+`deploy` · `call` · `trace` · `ls` · `contract` · `compiled` · `tests` · `source` · `calls` · `delete` · `restart` · `crash` · `skill` · `search` · `auth` · `config` · `traces` · `git` · `dev` · `doctor` · `ui` · `login` · `context` · `token` · `compile` · `registry` · `cancel` · `cluster` · `namespace` · `notebook` · `completion`
 
 ## `cernanto deploy`
 
@@ -19,9 +19,9 @@ compile an agent from its source, prove it live, and run it on the plane
 cernanto deploy [targets...] [options]
 ```
 
-| Argument  | What it is                                                                                                                                      |
-| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `targets` | agents by id, source file or folder (every source under it), registry packages by name or name@version, .cern files (none: the whole workspace) |
+| Argument  | What it is                                                                                                                                                                                                            |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `targets` | agents by id, source file or folder (every source under it), registry packages by name or name@version, .cern files, public .cern.md URLs (HTTP or HTTPS) or .cern URLs (HTTPS only). No target deploys the workspace |
 
 | Option                   | What it does                                                                                                                                                                                       |
 | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -30,7 +30,6 @@ cernanto deploy [targets...] [options]
 | `-q, --quiet`            | the quiet form: what the compile read from each source, a dot per record while it works, one verdict line per agent                                                                                |
 | `--utc`                  | times in utc instead of local time                                                                                                                                                                 |
 | `--recompile`            | compile the named agents again from their sources (every agent when none is named): the package beside each, the previous compile and the resume seed ignored; a current dependency lands as it is |
-| `--dry-run`              | read the change since the previous compile and stop: the plan of each agent is printed, nothing is written, verified or shipped                                                                    |
 | `--fail-fast`            | fail at the first failing test run, no triage and no fix                                                                                                                                           |
 | `--no-ask`               | never wait for a login: when an agent asks for an account, end at once, name the login it needs and exit 3                                                                                         |
 | `--contract <file>`      | use this declaration file as the one agent's contract, whether or not a previous package or a deployed agent exists, with no judgment                                                              |
@@ -54,15 +53,17 @@ cernanto call <agent-id> <function> [args...] [options]
 | `function` |                                                                                                                                   |
 | `args`     | key=value pairs naming the arguments, each read by its declared type (key:=<json> for a list or a record), or the values in order |
 
-| Option                   | What it does                                                                                                                                                      |
-| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--args <json>`          | the arguments as one json document: a record naming them, or a list of them in order                                                                              |
-| `--in <agent-id>`        | for a module's function: the agent to run it inside, one of those that link the module (none: the module by itself, which the call starts when it is not started) |
-| `-o, --output <format>`  | compact or json                                                                                                                                                   |
-| `-q, --quiet`            | print the result only, without the call as it goes                                                                                                                |
-| `-d, --details`          | expand the details of the call as it goes                                                                                                                         |
-| `--debug`                | include the agent's own debug lines                                                                                                                               |
-| `-n, --namespace <name>` | the namespace to act in (the context's own, else default)                                                                                                         |
+| Option                       | What it does                                                                                                                                                      |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--args <json>`              | the arguments as one json document: a record naming them, or a list of them in order                                                                              |
+| `--from <path-or-url>`       | the arguments as one json document read from a file or an HTTP(S) URL, - for standard input: a record naming them, or a list of them in order                     |
+| `--file <place=path-or-url>` | read a file or an HTTP(S) URL as the declared argument type, including attachments. Use dotted paths for fields and list items. Repeat for more files.            |
+| `--in <agent-id>`            | for a module's function: the agent to run it inside, one of those that link the module (none: the module by itself, which the call starts when it is not started) |
+| `-o, --output <format>`      | compact or json                                                                                                                                                   |
+| `-q, --quiet`                | print the result only, without the call as it goes                                                                                                                |
+| `-d, --details`              | expand the details of the call as it goes                                                                                                                         |
+| `--debug`                    | include the agent's own debug lines                                                                                                                               |
+| `-n, --namespace <name>`     | the namespace to act in (the context's own, else default)                                                                                                         |
 
 ## `cernanto trace`
 
@@ -223,6 +224,22 @@ cernanto restart <agent-id> [options]
 | Argument   | What it is                                      |
 | ---------- | ----------------------------------------------- |
 | `agent-id` | the service, the worker or the job to run again |
+
+| Option                   | What it does                                              |
+| ------------------------ | --------------------------------------------------------- |
+| `-n, --namespace <name>` | the namespace to act in (the context's own, else default) |
+
+## `cernanto crash`
+
+end a process without warning and wait for recovery on the same version
+
+```text
+cernanto crash <agent-id> [options]
+```
+
+| Argument   | What it is                            |
+| ---------- | ------------------------------------- |
+| `agent-id` | a running agent with exactly one copy |
 
 | Option                   | What it does                                              |
 | ------------------------ | --------------------------------------------------------- |
@@ -540,7 +557,7 @@ cernanto git switch <branch-tag-or-commit> [options]
 
 ### `cernanto git commit`
 
-one commit of agents as they run, pushed at once
+one commit of agents as they run and of notebooks as the namespace holds them, pushed at once
 
 ```text
 cernanto git commit [agents...] [options]
@@ -550,12 +567,13 @@ cernanto git commit [agents...] [options]
 | -------- | -------------------------------------------------------- |
 | `agents` | the agents to commit (every agent that is not committed) |
 
-| Option                    | What it does                                                         |
-| ------------------------- | -------------------------------------------------------------------- |
-| `-m, --message <message>` | the commit's message                                                 |
-| `--prune`                 | take out of the repository the files that no agent names any more    |
-| `--replace <path...>`     | let an agent's file take the place of one the repository holds there |
-| `-n, --namespace <name>`  | the namespace to act in (the context's own, else default)            |
+| Option                    | What it does                                                                                                          |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `-m, --message <message>` | the commit's message                                                                                                  |
+| `--prune`                 | take out of the repository the files that no agent names any more                                                     |
+| `--replace <path...>`     | let an agent's file take the place of one the repository holds there                                                  |
+| `--notebook <name...>`    | a notebook name or independent file:<workspace-path> to commit. With no agent named, only these entries are committed |
+| `-n, --namespace <name>`  | the namespace to act in (the context's own, else default)                                                             |
 
 ### `cernanto git branch`
 
@@ -596,25 +614,26 @@ cernanto git merge [branch] [options]
 
 ### `cernanto git restore`
 
-bring one agent to another version, or settle one changed here and in the repository
+bring one agent to another version, settle one changed here and in the repository, or bring a notebook back to what the commit holds
 
 ```text
-cernanto git restore <agent> [options]
+cernanto git restore [agent] [options]
 ```
 
 | Argument | What it is |
 | -------- | ---------- |
 | `agent`  |            |
 
-| Option                   | What it does                                                         |
-| ------------------------ | -------------------------------------------------------------------- |
-| `--source <commit>`      | deploy what that commit held of the agent                            |
-| `--discard`              | throw away a change made here                                        |
-| `--ours`                 | settle an agent changed here and in the repository: what runs stands |
-| `--theirs`               | settle it the other way: the repository's version is deployed        |
-| `--merge`                | merge the agent's text three ways, and settle nothing                |
-| `--to <folder>`          | with --merge: the folder the merged texts are laid in                |
-| `-n, --namespace <name>` | the namespace to act in (the context's own, else default)            |
+| Option                   | What it does                                                             |
+| ------------------------ | ------------------------------------------------------------------------ |
+| `--notebook <name>`      | throw away what was changed here of a notebook, in the place of an agent |
+| `--source <commit>`      | deploy what that commit held of the agent                                |
+| `--discard`              | throw away a change made here                                            |
+| `--ours`                 | settle an agent changed here and in the repository: what runs stands     |
+| `--theirs`               | settle it the other way: the repository's version is deployed            |
+| `--merge`                | merge the agent's text three ways, and settle nothing                    |
+| `--to <folder>`          | with --merge: the folder the merged texts are laid in                    |
+| `-n, --namespace <name>` | the namespace to act in (the context's own, else default)                |
 
 ### `cernanto git deploy`
 
@@ -656,7 +675,7 @@ cernanto git log [agent] [options]
 
 ### `cernanto git diff`
 
-what was changed here, as git prints a diff of each source
+what was changed here, as git prints a diff of each source and of each notebook
 
 ```text
 cernanto git diff [agent] [options]
@@ -670,12 +689,13 @@ cernanto git diff [agent] [options]
 | ------------------------ | -------------------------------------------------------------- |
 | `--to-pull`              | what waits to be pulled, in the place of what was changed here |
 | `--commit <commit>`      | what one commit changed: a branch, a tag or a commit           |
+| `--notebook <name>`      | one notebook's change alone, in the place of the agents'       |
 | `-o, --output <format>`  | text or json                                                   |
 | `-n, --namespace <name>` | the namespace to act in (the context's own, else default)      |
 
 ## `cernanto dev`
 
-the local plane: start it, park it, or wipe it and start fresh
+start and check the local runtime, UI and model access (uses provider quota), or stop or reset it
 
 ```text
 cernanto dev [verb] [options]
@@ -685,9 +705,18 @@ cernanto dev [verb] [options]
 | -------- | ------------------------------- |
 | `verb`   | up (the default), down or reset |
 
-| Option               | What it does                                                                                                                 |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `--assistant <name>` | the coding assistant this plane compiles on (claude or codex): this machine's own login, signed in right here when it is not |
+| Option               | What it does                                                                                                                         |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `--assistant <name>` | verify and select claude, codex, agy, grok or opencode. Selecting agy or grok accepts your personal rules for judgments and searches |
+| `--purge`            | with reset: remove the settings and the logins too                                                                                   |
+
+## `cernanto doctor`
+
+check the local runtime, UI and configured assistant without changing settings (uses provider quota)
+
+```text
+cernanto doctor
+```
 
 ## `cernanto ui`
 
@@ -790,7 +819,6 @@ cernanto compile [agent-ids...] [options]
 | Option                   | What it does                                                                                                                                                                     |
 | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `--recompile`            | compile again from the source: the package beside it, the previous compile and the resume seed ignored                                                                           |
-| `--dry-run`              | read the change since the previous compile and stop: the plan of each agent is printed, nothing is written                                                                       |
 | `--contract <file>`      | use this declaration file as the one agent's contract, whether or not a previous package or a deployed agent exists, with no judgment                                            |
 | `--contracts <file>`     | a JSON map of agent id to declaration file: the contract each named agent keeps, as --contract hands one                                                                         |
 | `--new-contract`         | skip the compatibility judgment and the anchor: the session writes a new contract from the source, and the consumers whose pinned contract breaks are recompiled in the same run |
@@ -1080,7 +1108,7 @@ cernanto namespace create <name>
 
 ### `cernanto namespace delete`
 
-delete a namespace and everything in it: its agents, its settings and its logins
+delete a namespace and everything in it: its agents, notebooks, workspace files, settings and its logins
 
 ```text
 cernanto namespace delete <name>
@@ -1089,6 +1117,78 @@ cernanto namespace delete <name>
 | Argument | What it is              |
 | -------- | ----------------------- |
 | `name`   | the namespace to delete |
+
+## `cernanto notebook`
+
+the notebooks of a namespace: walkthroughs that run, each a markdown file of commands
+
+```text
+cernanto notebook [command]
+```
+
+### `cernanto notebook ls`
+
+the notebooks of a namespace: its own, and in default the release's before them
+
+```text
+cernanto notebook ls [options]
+```
+
+| Option                   | What it does                                              |
+| ------------------------ | --------------------------------------------------------- |
+| `-o, --output <format>`  | table or json                                             |
+| `--no-headers`           | omit the header row                                       |
+| `-n, --namespace <name>` | the namespace to act in (the context's own, else default) |
+
+### `cernanto notebook get`
+
+bring a notebook into this workspace, as notebooks/<name>.md and print the revision that was read
+
+```text
+cernanto notebook get <name> [options]
+```
+
+| Argument | What it is          |
+| -------- | ------------------- |
+| `name`   | the notebook's name |
+
+| Option                   | What it does                                                 |
+| ------------------------ | ------------------------------------------------------------ |
+| `--release`              | the release's notebook of that name, not the namespace's own |
+| `-n, --namespace <name>` | the namespace to act in (the context's own, else default)    |
+
+### `cernanto notebook put`
+
+save Markdown in this namespace. A URL imports one notebook using its filename. Without --over the save creates
+
+```text
+cernanto notebook put <target> [options]
+```
+
+| Argument | What it is                                                                              |
+| -------- | --------------------------------------------------------------------------------------- |
+| `target` | a notebook Markdown file, a folder of notebooks, or a public HTTP or HTTPS Markdown URL |
+
+| Option                   | What it does                                                                                 |
+| ------------------------ | -------------------------------------------------------------------------------------------- |
+| `--over <revision>`      | write over the namespace's own notebook of that name at this revision, the one `get` printed |
+| `-n, --namespace <name>` | the namespace to act in (the context's own, else default)                                    |
+
+### `cernanto notebook rm`
+
+remove a notebook of the namespace's own; what its cells did stays done
+
+```text
+cernanto notebook rm <name> [options]
+```
+
+| Argument | What it is          |
+| -------- | ------------------- |
+| `name`   | the notebook's name |
+
+| Option                   | What it does                                              |
+| ------------------------ | --------------------------------------------------------- |
+| `-n, --namespace <name>` | the namespace to act in (the context's own, else default) |
 
 ## `cernanto completion`
 

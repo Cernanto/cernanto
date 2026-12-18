@@ -34,7 +34,7 @@ its PDF, and a meetup invitation:
 
 ```
 $ cernanto call examples/sandbox/inbox deliverMail --args '{"address":"office@acmeledgers.example","mail":{"from":{"address":"lena.fischer@example.com","name":"Lena Fischer"},"subject":"Where is my order?","text":"Hi, could you tell me where order A-1003 is? Thanks, Lena"}}'
-$ cernanto call examples/sandbox/inbox deliverMail --args '{"address":"office@acmeledgers.example","mail":{"from":{"address":"accounts@nordwind-supplies.example","name":"Nordwind Supplies"},"subject":"Invoice NW-2026-0912","text":"Please find attached our invoice for September.","attachments":[{"name":"NW-2026-0912.pdf","contentType":"application/pdf","contentBase64":"JVBERi0xLjQKMSAwIG9iajw8L1R5cGUvQ2F0YWxvZz4+ZW5kb2JqCnRyYWlsZXI8PC9Sb290IDEgMCBSPj4KJSVFT0YK"}]}}'
+$ cernanto call examples/sandbox/inbox deliverMail --args '{"address":"office@acmeledgers.example","mail":{"from":{"address":"invoices@nordwind-paper.example","name":"Nordwind Paper GmbH"},"subject":"Invoice NP-2026-0417","text":"Please find attached our invoice NP-2026-0417."}}' --file mail.attachments.0=examples/sandbox/purchasing/data/invoices/NP-2026-0417.pdf
 $ cernanto call examples/sandbox/inbox deliverMail --args '{"address":"office@acmeledgers.example","mail":{"from":{"address":"sam.ortiz@example.org","name":"Sam Ortiz"},"subject":"Speaking opportunity","text":"Would someone from Acme Ledgers speak at our bookkeeping meetup in November?"}}'
 ```
 
@@ -45,9 +45,9 @@ and the triage post:
 ```
 $ cernanto call examples/sandbox/inbox listMails
 {"received":[...],"sent":[... {"to":[{"address":"lena.fischer@example.com"}],"subject":"Re: Where is my order?","text":"Your order A-1003 was delivered on 2026-08-14."},
-                             {"to":[{"address":"billing@acmeledgers.example"}],"subject":"Fwd: Invoice NW-2026-0912","text":"Forwarded mail from Nordwind Supplies <accounts@nordwind-supplies.example>\n\nPlease find attached our invoice for September.", ...}]}
+                             {"to":[{"address":"billing@acmeledgers.example"}],"subject":"Fwd: Invoice NP-2026-0417","text":"Forwarded mail from Nordwind Paper GmbH <invoices@nordwind-paper.example>\n\nPlease find attached our invoice NP-2026-0417.", ...}]}
 $ cernanto call examples/sandbox/inbox listMails account=billing
-{"received":[... {"from":{"address":"office@acmeledgers.example"},"subject":"Fwd: Invoice NW-2026-0912","attachments":[{"name":"NW-2026-0912.pdf","contentType":"application/pdf","size":68}]}],"sent":[]}
+{"received":[... {"from":{"address":"office@acmeledgers.example"},"subject":"Fwd: Invoice NP-2026-0417","attachments":[{"name":"NP-2026-0417.pdf","contentType":"application/pdf","size":1283}]}],"sent":[]}
 $ cernanto call examples/sandbox/chat read chat="#triage"
 [... {"from":{"name":"acme"},"text":"Mail needs a person. From: Sam Ortiz <sam.ortiz@example.org>. Subject: Speaking opportunity"}]
 ```

@@ -1,13 +1,28 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
 import {
+  base64Length,
+  callOverBound,
   docSections,
+  fileAttachment,
+  textOfFile,
+  takesAttachment,
+  GATEWAY_BODY_BYTES,
+  isOmitted,
+  omittedNote,
+  omittedPlaces,
   parameterFields,
   parseContract,
+  placeWords,
   plainTypeOf,
   wordOf,
 } from '@cernanto/package-format/browser';
-import type { PlainField, PlainType } from '@cernanto/package-format/browser';
+import type {
+  ParameterReading,
+  PlaceStep,
+  PlainField,
+  PlainType,
+} from '@cernanto/package-format/browser';
 
 import { spoken } from './agent.js';
 
@@ -29,6 +44,8 @@ export interface FunctionCard {
   description: string[];
   /** What it takes, a field a parameter. */
   fields: PlainField[];
+  /** The same parameters, with the CLI's names and rest information. */
+  parameters: ParameterReading[];
   /** Whether what it takes was not read from the contract, the plane
    * serving a function the contract declares none of that name for:
    * no field is then not a function that takes nothing. */
@@ -58,12 +75,17 @@ export function functionCards(contract: string, served?: readonly string[]): Fun
   );
   return parsed.functions.map((fn) => {
     const sections = docSections(fn.doc);
+    const fields = parameterFields(fn, parsed.declared);
     return {
       name: fn.name,
       spoken: spoken(fn.name),
       summary: firstSentence(sections.description),
       description: sections.description,
-      fields: parameterFields(fn, parsed.declared),
+      fields,
+      parameters: fields.flatMap((field, index) => {
+        const parameter = fn.parameters[index];
+        return parameter ? [{ ...parameter, plain: field.type }] : [];
+      }),
       unread: fn.unread === true,
       answers: plainTypeOf(fn.resultType, parsed.declared, [], 0),
       returns: sections.returns,
@@ -117,13 +139,55 @@ export function typeWord(type: PlainType): string {
   return type.kind === 'fields' ? 'fields' : wordOf(type);
 }
 
+/** How a held file is sent: as the bytes its place is declared as, or
+ * as an attachment, or as text for the declared field to interpret. */
+export type HeldReading = 'bytes' | 'attachment' | 'content';
+
+/** A file held in a field. It was read once, when it was attached, and
+ * its bytes ride as the wire spells bytes, base64 text. A file a
+ * recorded call carried knows no name. */
+export class HeldFile {
+  readonly name: string;
+  readonly size: number;
+  readonly reading: HeldReading;
+  readonly base64: string;
+  constructor(name: string, size: number, reading: HeldReading, base64: string) {
+    this.name = name;
+    this.size = size;
+    this.reading = reading;
+    this.base64 = base64;
+  }
+}
+
+/** A place whose value the box does not have: the trace cut it, or a
+ * held file was not kept. It holds what stands for the value, the
+ * trace's note, and the box sends nothing while it stands. */
+export class Missing {
+  readonly stands: unknown;
+  constructor(stands: unknown) {
+    this.stands = stands;
+  }
+}
+
 /** What a field holds while it is typed: a text as typed, a yes or no,
- * the items of a list, the fields of a record. */
-export type Draft = string | boolean | Draft[] | { [name: string]: Draft } | undefined;
+ * the items of a list, the fields of a record, a file it holds, or a
+ * value that is not there. */
+export type Draft =
+  string | boolean | Draft[] | { [name: string]: Draft } | HeldFile | Missing | undefined;
+
+/** Whether a draft is the fields of a record. */
+export function isFieldsDraft(draft: Draft): draft is { [name: string]: Draft } {
+  return (
+    typeof draft === 'object' &&
+    !Array.isArray(draft) &&
+    !(draft instanceof HeldFile) &&
+    !(draft instanceof Missing)
+  );
+}
 
 /** How a plain type is typed. */
 export type Entry =
-  'text' | 'number' | 'switch' | 'choice' | 'list' | 'fields' | 'json' | 'nothing';
+  'text' | 'number' | 'switch' | 'choice' | 'list' | 'fields' | 'json' | 'bytes' | 'nothing';
 
 /** The kind of field a plain type takes. */
 export function entryOf(type: PlainType): Entry {
@@ -140,9 +204,77 @@ export function entryOf(type: PlainType): Entry {
       if (type.word === 'text' || type.word === 'a date') return 'text';
       if (type.word === 'number') return 'number';
       if (type.word === 'yes or no') return 'switch';
+      if (type.word === 'bytes') return 'bytes';
       if (type.word === 'nothing') return 'nothing';
       return 'json';
   }
+}
+
+/** How a file given to a field is read: its bytes, for a field declared
+ * as bytes; its text, which fills the field (`content`); or as an
+ * attachment. The bytes are the agent's to take: a field never takes a
+ * file as base64 text. */
+export type FileTake = 'bytes' | 'content' | 'attachment';
+
+/**
+ * How a field takes a file, one way for each kind of field, so that
+ * Attach opens the chooser at once and a drop is taken as it lands: a
+ * field declared as bytes takes the file itself; a text, and a value
+ * typed as JSON, take its text; an open value, a model's context among
+ * them, takes it as an attachment. A field that holds no file of its
+ * own (a number, a date, a switch, a choice, a list, a group of fields)
+ * takes none; its items and its fields do.
+ */
+export function takeOf(type: PlainType): FileTake | undefined {
+  if (takesAttachment(type)) return 'attachment';
+  if (type.kind === 'map') {
+    return type.of.kind === 'word' && type.of.word === 'anything' ? 'attachment' : 'content';
+  }
+  if (type.kind !== 'word') return undefined;
+  switch (type.word) {
+    case 'bytes':
+      return 'bytes';
+    case 'text':
+      return 'content';
+    case 'number':
+    case 'yes or no':
+    case 'yes':
+    case 'no':
+    case 'nothing':
+    case 'a date':
+      return undefined;
+    default:
+      // A type the form cannot lay out is typed as JSON, and a file's
+      // text fills that.
+      return 'content';
+  }
+}
+
+/** The most a file's text is that fills a field, since it stands there to be read. */
+export const CONTENT_BYTES = 256 * 1024;
+
+/** A number of bytes in words: `900 bytes`, `1.3 KB`, `35.4 MB`. */
+export function sizeWords(bytes: number): string {
+  if (bytes < 1024) return `${String(bytes)} bytes`;
+  const mb = 1024 * 1024;
+  const n = bytes >= mb ? bytes / mb : bytes / 1024;
+  return `${n.toFixed(1).replace(/\.0$/, '')} ${bytes >= mb ? 'MB' : 'KB'}`;
+}
+
+/** A held file in words: its name, its size, and how it is sent where
+ * that is not by the place's own type. */
+export function heldWords(file: HeldFile): string {
+  return [
+    ...(file.name === '' ? [] : [file.name]),
+    sizeWords(file.size),
+    ...(file.reading === 'bytes' ? [] : [file.reading]),
+  ].join(' · ');
+}
+
+/** The bytes base64 text stands for. */
+function bytesOfBase64(text: string): number {
+  const padding = text.endsWith('==') ? 2 : text.endsWith('=') ? 1 : 0;
+  return Math.max(0, Math.floor((text.length * 3) / 4) - padding);
 }
 
 /** An empty field of a type. */
@@ -154,30 +286,131 @@ export function emptyDraft(type: PlainType): Draft {
       return [];
     case 'fields':
       return {};
+    case 'bytes':
+      return undefined;
     default:
       return '';
   }
 }
 
-/** Whether nothing was typed into a field. */
+/** Whether nothing was typed into a field. A held file and a value that
+ * is not there are something: the box that holds one is not empty. */
 export function isUnset(draft: Draft): boolean {
   if (draft === undefined || draft === '') return true;
+  if (draft instanceof HeldFile || draft instanceof Missing) return false;
   if (Array.isArray(draft)) return draft.length === 0;
   if (typeof draft === 'object') return Object.values(draft).every(isUnset);
   return false;
+}
+
+/** Whether a field, or any field or item inside it, holds a file. */
+export function holdsFile(draft: Draft): boolean {
+  if (draft instanceof HeldFile) return true;
+  if (Array.isArray(draft)) return draft.some(holdsFile);
+  if (isFieldsDraft(draft)) return Object.values(draft).some(holdsFile);
+  return false;
+}
+
+/** One step into a form: a field's name, or an item's number. */
+export type DraftStep = string | number;
+
+/**
+ * The drafts with one place set, every record and list on the way
+ * copied: a value that arrives later than the form was laid out (a file
+ * read a while after it was given) goes into the form as it stands
+ * then, and nothing filled meanwhile is lost.
+ *
+ * @param drafts - The form as it stands.
+ * @param path - The steps to the place: a field's name, an item's number.
+ * @param value - What the place holds now.
+ * @returns The form with the place set.
+ */
+export function draftsWithAt(
+  drafts: { [name: string]: Draft },
+  path: readonly DraftStep[],
+  value: Draft,
+): { [name: string]: Draft } {
+  const put = (holder: Draft, at: number): Draft => {
+    if (at === path.length) return value;
+    const step = path[at];
+    if (typeof step === 'number') {
+      const items: Draft[] = Array.isArray(holder) ? [...holder] : [];
+      items[step] = put(items[step], at + 1);
+      return items;
+    }
+    const record: { [name: string]: Draft } = isFieldsDraft(holder) ? { ...holder } : {};
+    record[step ?? ''] = put(record[step ?? ''], at + 1);
+    return record;
+  };
+  return put(drafts, 0) as { [name: string]: Draft };
+}
+
+/** The held files a form holds, anywhere in it. */
+export function heldFiles(drafts: { [name: string]: Draft }): HeldFile[] {
+  const found: HeldFile[] = [];
+  const walk = (draft: Draft): void => {
+    if (draft instanceof HeldFile) found.push(draft);
+    else if (Array.isArray(draft)) draft.forEach(walk);
+    else if (isFieldsDraft(draft)) Object.values(draft).forEach(walk);
+  };
+  Object.values(drafts).forEach(walk);
+  return found;
 }
 
 /** A value read from what was typed, or the words of what is wrong with it. */
 export type Read = { ok: true; value: unknown } | { ok: false; error: string };
 
 /**
+ * What a form is read for, which decides what a held file and a value
+ * that is not there read as:
+ * - `send`: the call itself. A held file is its value, and a value
+ *   that is not there refuses the send.
+ * - `compare`: whether the form says a call back. A held file is its
+ *   value, and a value that is not there is what stood for it.
+ * - `carry`: what the form is carried as when it cannot stay a form.
+ *   A held file is not kept: its place holds the note of a value that
+ *   is not there, as a value that is not there does.
+ * - `show`: the message drawn while the call is sent. A held file is
+ *   its words, never its bytes.
+ */
+export type ReadFor = 'send' | 'compare' | 'carry' | 'show';
+
+/** What a held file reads as, for what the form is read for. */
+function heldValue(file: HeldFile, readFor: ReadFor): unknown {
+  if (readFor === 'show') return heldWords(file);
+  if (readFor === 'carry') return omittedNote(base64Length(file.size));
+  return file.reading === 'attachment' ? fileAttachment(file.name, file.base64) : file.base64;
+}
+
+/**
  * The value a field's draft says, by the field's type.
  *
  * @param name - The field as the form labels it, for the words of what is wrong.
+ * @param readFor - What the form is read for (`send` when not said).
  */
-export function readDraft(type: PlainType, draft: Draft, name: string): Read {
+export function readDraft(
+  type: PlainType,
+  draft: Draft,
+  name: string,
+  readFor: ReadFor = 'send',
+): Read {
+  if (draft instanceof Missing) {
+    return readFor === 'send'
+      ? { ok: false, error: `${name} is not here: give it again.` }
+      : { ok: true, value: draft.stands };
+  }
+  if (draft instanceof HeldFile) {
+    if (draft.reading === 'content' && (readFor === 'send' || readFor === 'compare')) {
+      const text = textOfFile(Uint8Array.from(atob(draft.base64), (char) => char.charCodeAt(0)));
+      return text === undefined
+        ? { ok: false, error: `${name} needs a text file.` }
+        : readDraft(type, text, name, readFor);
+    }
+    return { ok: true, value: heldValue(draft, readFor) };
+  }
   const entry = entryOf(type);
   if (entry === 'nothing') return { ok: true, value: undefined };
+  if (entry === 'bytes') return { ok: false, error: `${name} takes a file.` };
   if (entry === 'switch') return { ok: true, value: draft === true };
   if (entry === 'text' || entry === 'choice') {
     return { ok: true, value: typeof draft === 'string' ? draft : '' };
@@ -201,25 +434,29 @@ export function readDraft(type: PlainType, draft: Draft, name: string): Read {
     const items = Array.isArray(draft) ? draft : [];
     const out: unknown[] = [];
     for (const [index, item] of items.entries()) {
-      const read = readDraft(type.of, item, `${name}, item ${String(index + 1)}`);
+      const read = readDraft(type.of, item, `${name}, item ${String(index + 1)}`, readFor);
       if (!read.ok) return read;
       out.push(read.value);
     }
     return { ok: true, value: out };
   }
   if (type.kind === 'fields') {
-    return readFields(type.fields, typeof draft === 'object' && !Array.isArray(draft) ? draft : {});
+    return readFields(type.fields, isFieldsDraft(draft) ? draft : {}, readFor);
   }
   return { ok: true, value: draft };
 }
 
 /** The record a group of fields says; an optional field with nothing typed is left out. */
-export function readFields(fields: PlainField[], drafts: { [name: string]: Draft }): Read {
+export function readFields(
+  fields: PlainField[],
+  drafts: { [name: string]: Draft },
+  readFor: ReadFor = 'send',
+): Read {
   const out: Record<string, unknown> = {};
   for (const field of fields) {
     const draft = drafts[field.name];
     if (field.optional && isUnset(draft)) continue;
-    const read = readDraft(field.type, draft, labelOf(field.name));
+    const read = readDraft(field.type, draft, labelOf(field.name), readFor);
     if (!read.ok) return read;
     if (read.value !== undefined) out[field.name] = read.value;
   }
@@ -230,16 +467,114 @@ export function readFields(fields: PlainField[], drafts: { [name: string]: Draft
  * The arguments of a call as the wire carries them: none for a function
  * that takes nothing, one parameter as itself, several as one record
  * keyed by their names.
+ *
+ * @param readFor - What the form is read for (`send` when not said).
  */
-export function readArguments(card: FunctionCard, drafts: { [name: string]: Draft }): Read {
+export function readArguments(
+  card: FunctionCard,
+  drafts: { [name: string]: Draft },
+  readFor: ReadFor = 'send',
+): Read {
   const [only] = card.fields;
   if (only === undefined) return { ok: true, value: undefined };
   if (card.fields.length === 1) {
     const draft = drafts[only.name];
     if (only.optional && isUnset(draft)) return { ok: true, value: undefined };
-    return readDraft(only.type, draft, labelOf(only.name));
+    return readDraft(only.type, draft, labelOf(only.name), readFor);
   }
-  return readFields(card.fields, drafts);
+  return readFields(card.fields, drafts, readFor);
+}
+
+/**
+ * The words that refuse a call that is not whole, or nothing for one
+ * that is: a value the trace no longer holds stands somewhere in its
+ * arguments, typed as JSON or laid in from a recorded call.
+ *
+ * @param args - The arguments as they would be sent.
+ * @returns The refusal, or undefined.
+ */
+export function notWhole(args: unknown, recorded?: RecordedInput): string | undefined {
+  const evidence = recorded?.afterJsonEdit(args);
+  const first = omittedPlaces(args, 'input').find((path) => !evidence?.literal(path, args));
+  if (first === undefined) return undefined;
+  return `${placeWords(first, 'The arguments')} is not here: give it again.`;
+}
+
+/** A recalled literal that looks like an omission is safe only at its
+ * original position, with its original value and explicit trace evidence. */
+export class RecordedInput {
+  readonly value: unknown;
+  readonly cuts: PlaceStep[][] | undefined;
+  constructor(value: unknown, cuts?: PlaceStep[][]) {
+    this.value = value;
+    this.cuts = cuts;
+  }
+
+  /** Without a deletion index, a resized list containing a cut loses
+   * positional evidence for the whole list. Keep that shorter path even
+   * if another edit later restores the original length. */
+  afterJsonEdit(next: unknown): RecordedInput {
+    if (!this.cuts?.length) return this;
+    const cuts = this.cuts.map((cut) => {
+      let before = this.value;
+      let after = next;
+      for (const [depth, key] of cut.entries()) {
+        if (
+          typeof key === 'number' &&
+          (!Array.isArray(before) || !Array.isArray(after) || before.length !== after.length)
+        )
+          return cut.slice(0, depth);
+        before = member(before, key);
+        after = member(after, key);
+      }
+      return cut;
+    });
+    return cuts.some((cut, i) => cut !== this.cuts?.[i])
+      ? new RecordedInput(this.value, cuts)
+      : this;
+  }
+
+  literal(path: readonly PlaceStep[], current: unknown): boolean {
+    if (
+      !this.cuts ||
+      this.cuts.some(
+        (cut) =>
+          cut.length <= path.length && cut.every((key, i) => String(key) === String(path[i])),
+      )
+    )
+      return false;
+    let previous = this.value;
+    for (const key of path) {
+      previous = member(previous, key);
+      current = member(current, key);
+    }
+    return previous !== undefined && sameValue(previous, current);
+  }
+}
+
+function member(value: unknown, key: PlaceStep): unknown {
+  return value && typeof value === 'object' && Object.hasOwn(value, key)
+    ? (value as Record<string, unknown>)[key]
+    : undefined;
+}
+
+/**
+ * The words that refuse a call the gateway would refuse whole, or
+ * nothing for one it takes. The bytes are counted as the wire sends
+ * them where the text could come near the bound.
+ *
+ * @param args - The arguments as they would be sent.
+ * @returns The refusal, or undefined.
+ */
+export function overBound(args: unknown): string | undefined {
+  const text = JSON.stringify({ args });
+  // A character is one to three bytes of the wire: only a text a third
+  // of the bound long can pass it.
+  if (text.length * 3 < GATEWAY_BODY_BYTES) return undefined;
+  const refused = callOverBound(new TextEncoder().encode(text).length);
+  return refused === undefined
+    ? undefined
+    : `${refused[0]?.toUpperCase() ?? ''}${refused.slice(1)}.`;
 }
 
 /**
@@ -247,12 +582,20 @@ export function readArguments(card: FunctionCard, drafts: { [name: string]: Draf
  * into the box. A value the call did not carry leaves its field as one
  * nobody typed in, so the call read back from the form carries what the
  * first one carried and no more: a yes or no that was left out is not
- * sent as a no, over the function's own default.
+ * sent as a no, over the function's own default. A value the trace no
+ * longer holds is laid in as one that is not there, and a field
+ * declared as bytes holds what the call carried as a file of no name.
  */
 export function draftOf(type: PlainType, value: unknown): Draft {
   if (value === undefined) return undefined;
+  if (isOmitted(value)) return new Missing(value);
   if (value === null) return emptyDraft(type);
   const entry = entryOf(type);
+  if (entry === 'bytes') {
+    return typeof value === 'string'
+      ? new HeldFile('', bytesOfBase64(value), 'bytes', value)
+      : JSON.stringify(value);
+  }
   if (entry === 'switch') return value === true;
   if (entry === 'text' || entry === 'choice') {
     return typeof value === 'string' ? value : JSON.stringify(value);
@@ -307,7 +650,7 @@ export function sameValue(a: unknown, b: unknown): boolean {
  * as its own JSON.
  */
 export function formHolds(card: FunctionCard, args: unknown): boolean {
-  const back = readArguments(card, draftsOf(card, args));
+  const back = readArguments(card, draftsOf(card, args), 'compare');
   return back.ok && sameValue(back.value, args);
 }
 
@@ -342,6 +685,8 @@ function shellWord(text: string): string {
  * itself. A call made in a namespace other than `default` names it
  * after the verb, so the line acts where the call was made; a platform
  * agent's id is the platform's from every namespace and names none.
+ * Arguments a shell could not take in one word are read from a file
+ * the line names, `--from`, which the reader is handed beside it.
  */
 export function cliLine(
   agentId: string,
@@ -349,6 +694,8 @@ export function cliLine(
   args: unknown,
   inside?: string,
   namespace?: string,
+  /** The file the arguments were saved to, when they ride in one. */
+  fromFile?: string,
 ): string {
   const named =
     namespace === undefined || namespace === 'default' || agentId.startsWith('cernanto/')
@@ -356,6 +703,23 @@ export function cliLine(
       : ` -n ${shellWord(namespace)}`;
   const head = `cernanto --context <the-plane-you-mean> call${named} ${shellWord(agentId)} ${shellWord(fn)}`;
   const placed = inside === undefined ? head : `${head} --in ${shellWord(inside)}`;
+  if (fromFile !== undefined) return `${placed} --from ${shellWord(fromFile)}`;
   if (args === undefined) return placed;
   return `${placed} --args ${shellWord(JSON.stringify(args))}`;
+}
+
+/** The most bytes one word of a command carries: what Linux takes in
+ * one argument, the least of the systems a line is pasted into. */
+export const ONE_WORD_BYTES = 128 * 1024;
+
+/**
+ * Whether a call's arguments fit the cli's line as one word under
+ * `--args`, or ride in a file the line names under `--from`.
+ *
+ * @param args - The call's arguments.
+ * @returns Whether they fit one word.
+ */
+export function argsFitOneWord(args: unknown): boolean {
+  if (args === undefined) return true;
+  return new TextEncoder().encode(shellWord(JSON.stringify(args))).length < ONE_WORD_BYTES;
 }

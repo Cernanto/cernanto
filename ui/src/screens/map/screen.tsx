@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
-import { getRouteApi, Link, useNavigate } from '@tanstack/react-router';
+import { getRouteApi, useNavigate } from '@tanstack/react-router';
 import {
   Activity,
   Check,
@@ -24,6 +24,7 @@ import type { MapSearch } from '../../app/search.js';
 import { wordsOf } from '../../api/plane.js';
 import { PlaneMark } from '../../components/plane.js';
 import { Button, Chip, cx, IconButton, Menu, MenuItem, Quiet } from '../../components/ui.js';
+import { WelcomeLink } from '../../components/welcome-link.js';
 import type { LineFacts } from '../../model/map/calls.js';
 import { drawMap, placeInputOf } from '../../model/map/drawn.js';
 import type { DrawnLine } from '../../model/map/drawn.js';
@@ -1160,13 +1161,7 @@ export default function MapScreen(): ReactNode {
                 <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
                   <Quiet>
                     {holderWords()} holds no agent yet.
-                    {/* The three steps to a first reply stand on the Agents screen, where they end. */}
-                    <Link
-                      to="/agents"
-                      className="pointer-events-auto mt-1 block font-medium text-accent-text hover:underline"
-                    >
-                      Three steps to a first reply
-                    </Link>
+                    <WelcomeLink className="pointer-events-auto mt-1 block" />
                   </Quiet>
                 </div>
               )}

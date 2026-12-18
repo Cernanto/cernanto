@@ -23,7 +23,8 @@ import { rm } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 import { linkFolder } from '@cernanto/runtime-lib/machine';
-import type { AgentEntry } from '@cernanto/runtime-lib/serve';
+import { compatiblePins } from '@cernanto/runtime-lib/serve';
+import type { AgentEntry, InterfaceStamp } from '@cernanto/runtime-lib/serve';
 
 import { RUNTIME_LIB_DIR, zodOfRuntimeLib } from '../release-layout.js';
 
@@ -70,6 +71,7 @@ import {
 } from './lanes.js';
 import { readPackage } from './manifest.js';
 import type { AgentType, PackageTests, ReadPackage } from './manifest.js';
+import { bindInputs } from './inputs.js';
 import { javaScriptNameOf, stripToJavaScript } from './strip.js';
 
 /** What the glue needs of a dependency: its type, its functions, the
@@ -318,7 +320,11 @@ function writeCode(pkg: ReadPackage, dist: string): void {
       writeBytes(insideOf(dist, name), bytes);
       continue;
     }
-    writeText(insideOf(dist, target), stripToJavaScript(bytes.toString('utf8'), name));
+    const code = stripToJavaScript(bytes.toString('utf8'), name);
+    writeText(
+      insideOf(dist, target),
+      target.endsWith('.cjs') ? code : bindInputs(code, `${pkg.manifest.name}/${name}`),
+    );
   }
 }
 
@@ -424,7 +430,11 @@ export async function dependencyStubSource(
         declared.secret,
         declared.shapes,
         declared.parameters,
-        { whole: agentId, namespace: ids.namespace },
+        {
+          whole: agentId,
+          namespace: ids.namespace,
+          ...compatiblePins(sha, facts.contractHash, facts.contractCompatibleWith),
+        },
       ),
       facts,
       declared,
@@ -596,7 +606,11 @@ function writeTests(pkg: ReadPackage, dist: string): void {
       writeBytes(insideOf(dist, name), bytes);
       continue;
     }
-    writeText(insideOf(dist, target), stripToJavaScript(bytes.toString('utf8'), name));
+    const code = stripToJavaScript(bytes.toString('utf8'), name);
+    writeText(
+      insideOf(dist, target),
+      target.endsWith('.cjs') ? code : bindInputs(code, `${pkg.manifest.name}/${name}`),
+    );
   }
 }
 
@@ -753,14 +767,36 @@ function writeStandaloneGlue(
 /** The wiring of a package laid out as itself, as the runtime is
  * handed it: every agent's id in it is whole. `links` are whole
  * already; `uses` are the ids the package wrote. */
-function wiringOf(
+async function wiringOf(
   pkg: ReadPackage,
   links: readonly string[],
   uses: readonly string[],
   ids: PackageIds,
-): Record<string, unknown> {
+  dependency: DependencyResolver,
+): Promise<Record<string, unknown>> {
   const { manifest } = pkg;
-  const stamps = manifest.implements.filter((entry) => entry.contractHash !== undefined);
+  const stamps: InterfaceStamp[] = [];
+  for (const entry of manifest.implements) {
+    const { contractHash } = entry;
+    if (contractHash === undefined) continue;
+    if (entry.id.startsWith('openapi:')) {
+      stamps.push({ id: entry.id, contractHash });
+      continue;
+    }
+    const id = ids.whole(entry.id);
+    const facts = await dependency(id);
+    // Remember the interface surface while this version is current.
+    // A later contract cannot attest to this provider's older methods.
+    if (
+      facts?.type === 'interface' &&
+      facts.contract &&
+      sha256Hex(Buffer.from(facts.contract)) === contractHash
+    ) {
+      stamps.push({ id, contractHash, methods: functionsOf(declaredSurfaceOf(facts.contract)) });
+    } else {
+      stamps.push({ id, contractHash });
+    }
+  }
   const implemented = manifest.implements.find(
     (entry) => entry.id.startsWith('openapi:') && !/^openapi:https?:/.test(entry.id),
   );
@@ -784,15 +820,7 @@ function wiringOf(
   return {
     agentId: ids.whole(manifest.name),
     type: manifest.type,
-    ...(stamps.length === 0
-      ? {}
-      : {
-          // A document's stamp names no agent and stands as it is.
-          implements: stamps.map((entry) => ({
-            id: entry.id.startsWith('openapi:') ? entry.id : ids.whole(entry.id),
-            contractHash: entry.contractHash,
-          })),
-        }),
+    ...(stamps.length === 0 ? {} : { implements: stamps }),
     ...(openapi === undefined ? {} : { openapi }),
     uses: uses.map((id) => ids.whole(id)),
     ...(links.length === 0 ? {} : { links: [...links] }),
@@ -893,7 +921,7 @@ export async function materializePackage(
         closures: input.closures,
         log,
       });
-      wiring = wiringOf(pkg, links, uses, ids);
+      wiring = await wiringOf(pkg, links, uses, ids, input.dependency);
     }
     writeText(join(staging, 'cernanto.json'), `${JSON.stringify(wiring, null, 2)}\n`);
     if (manifest.type !== 'interface' && input.composed !== true) {
@@ -985,7 +1013,7 @@ export function composedModuleDir(carrierDir: string, agentId: string): string {
 /** The interfaces a materialized package implements, each with the
  * contract hash its compile stamped, read off the folder's wiring; none
  * when the wiring names none or cannot be read. */
-export function stampsOf(dir: string): { id: string; contractHash: string }[] {
+export function stampsOf(dir: string): InterfaceStamp[] {
   let wiring: unknown;
   try {
     wiring = JSON.parse(readFileSync(join(dir, 'cernanto.json'), 'utf8'));
@@ -995,8 +1023,11 @@ export function stampsOf(dir: string): { id: string; contractHash: string }[] {
   const listed = (wiring as { implements?: unknown }).implements;
   if (!Array.isArray(listed)) return [];
   return listed.flatMap((entry: unknown) => {
-    const { id, contractHash } = (entry ?? {}) as { id?: unknown; contractHash?: unknown };
-    return typeof id === 'string' && typeof contractHash === 'string' ? [{ id, contractHash }] : [];
+    const { id, contractHash, methods } = (entry ?? {}) as Partial<InterfaceStamp>;
+    if (typeof id !== 'string' || typeof contractHash !== 'string') return [];
+    return Array.isArray(methods) && methods.every((name) => typeof name === 'string')
+      ? [{ id, contractHash, methods }]
+      : [{ id, contractHash }];
   });
 }
 
@@ -1037,7 +1068,7 @@ export function finishComposition(
   if (moduleIds.length === 0) return;
   // What each placed module implements, as its own wiring says: a bind
   // answers in process only for an implementor of its interface.
-  const stamps: Record<string, { id: string; contractHash: string }[]> = {};
+  const stamps: Record<string, InterfaceStamp[]> = {};
   for (const id of moduleIds) stamps[id] = stampsOf(composedModuleDir(carrierDir, id));
   const table = linkedTableModule(moduleIds, stamps);
   writeText(join(carrierDir, 'dist', 'linked.js'), table);

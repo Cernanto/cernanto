@@ -29,11 +29,15 @@ wrong by instinct.
 
 1. **The plane.** `cernanto dev` starts the local plane and installs
    the runtime the first time; any other verb starts a parked plane on
-   its own. A compile runs on the Claude Code or Codex login signed in on
+   its own. A compile runs on the Claude Code, Codex, Antigravity or Grok Build login signed in on
    this machine, or on an API key set under that coding assistant's agent
    (`cernanto config cernanto/assistant/claude-code api-key=<key>`, then
    `mode=api-key`, then
-   `cernanto config cernanto/assistant default=cernanto/assistant/claude-code`).
+   `cernanto config cernanto/assistant default=cernanto/assistant/claude-code`;
+   for the other three, `codex`, `antigravity` or `grok-build` in its place).
+   To use a local Ollama model, install OpenCode 2, start Ollama and run
+   `cernanto dev --assistant opencode`. Set `model=ollama/<tag>` and
+   `effort=default` under `cernanto/assistant/opencode`.
    A judgment at run time uses the same unless the plane is pointed at a
    decision engine.
 2. **Look first.** Read the sources already in the workspace, and the
@@ -69,8 +73,7 @@ wrong by instinct.
    They are the source's own labels read back. A label spelled nearly
    right is refused where it stands, with the spelling meant: `"uses:"
    is not a label; did you mean "Uses:"`, `did you mean "## Tests"`;
-   fix the spelling, never work around it. `cernanto deploy --dry-run
-   <id>` prints the plan alone. A warning that the agent compiles to a
+   fix the spelling, never work around it. A warning that the agent compiles to a
    large program, printed last with its count, is settled by a split
    alone: an agent for the part that moves, and a `Uses:` on the one
    that keeps the rest.
@@ -85,8 +88,11 @@ wrong by instinct.
    ends on the same card, and `cernanto contract <path>.cern` prints
    it for a compiled package before its deploy).
    `cernanto call <id> <function> key=value ...` calls one, the values
-   named or in order (`--args '<json>'` for a record or a list), and
-   prints the call as a conversation, then the answer. A module's
+   named or in order (`--args '<json>'` for a record or a list, `--from
+   <file>` for the same read from a file), a file at one place by
+   `--file <place>=<path-or-url>`, read by the declared type. Use a local
+   path or an HTTP or HTTPS file URL. For an attachment give its whole item.
+   The CLI prints the conversation, then the answer. A module's
    function is called where the module runs:
    `cernanto call <module> <function> --in <agent>` inside a task, a
    service or a job that uses it (a worker takes no call), or with no
@@ -121,6 +127,30 @@ agents (`cernanto deploy -n staging ops/greeter`); when none was
 named, add none. A source never names a namespace: an agent reaches
 its own namespace and the agents under `cernanto/`, by their ids.
 
+A public URL can supply one file through the gateway. Use
+`cernanto deploy https://example.org/name.cern.md` for a source or
+`cernanto deploy https://example.org/name.cern` for a trusted compiled
+package. The source ID comes from the filename. A URL-only deploy
+uses no local workspace inputs. Compiled packages require HTTPS.
+Use a Git connection for private repositories or a whole tree.
+
+A notebook is a walkthrough that the plane's web UI runs: a markdown
+file of `cernanto` commands, `notebooks/<name>.md`. Calls can reference
+independent files under `notebooks/` and public HTTP or HTTPS URLs.
+Use `cernanto notebook put https://example.org/name.md` for a single
+public notebook. When the user asks for a notebook or a change to one,
+work on the file: `cernanto notebook ls` lists
+the plane's, `cernanto notebook get <name>` brings one into the
+workspace and prints its revision (`--release` for one that came with
+the release), and `cernanto notebook put notebooks/<name>.md` saves it
+as the plane's own, with `--over <revision>` over the one you got. Write
+each command in a block with no tag, after a `$`, with what it should
+show on the lines under it; use `deploy`, `call`, `trace`, `source`,
+`contract`, `compiled`, `tests` and `config` alone, with no namespace,
+no pipe and no other program, since the page runs a cell itself; put a
+large argument in a file and give it with `--from`; and end a call that
+waits with ` &`. The guide is `docs/write/NOTEBOOKS.md`.
+
 Accounts and settings stay out of the source. An agent that needs an
 account asks for it on the first call that needs it, and
 `cernanto auth login <id>` answers the ask in the terminal. A value the
@@ -140,7 +170,7 @@ it is not the ordinary kind. A task is the default and needs no line.
 | --------- | ------------------------------------------------------------- |
 | service   | it keeps its own state between calls, or a call waits for one |
 | worker    | nobody calls it; it runs on its own time                      |
-| job       | one live run, started over on a failure, nothing recorded     |
+| job       | one live attempt, outcome may be unknown on interruption     |
 | module    | it runs inside the agents that use it, like a library         |
 | interface | it is only a contract that other agents implement             |
 

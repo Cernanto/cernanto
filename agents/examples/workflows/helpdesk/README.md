@@ -9,6 +9,10 @@ task cannot, tells the asker a person will follow up and posts the
 question to the support leads. The task carries the tests; a worker
 carries none, its trace is the proof.
 
+In the [Helpdesk notebook](../../notebooks/helpdesk.md), you can crash the
+bot between Noa’s two questions and compare the pages that reached the
+model. The terminal walkthrough below also shows how to change the policy.
+
 Deploy the top and the task comes with it:
 
 ```

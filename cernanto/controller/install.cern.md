@@ -61,6 +61,12 @@ a command below names an agent, as `<agentId>` or `<the standalone
 id>`, it carries the command's words in that place: `cernanto delete
 -n staging desk/router`.
 
+For `namespaces` read only namespace names and agent ids through
+the state module's `readAgentIds`. Its JSON is an agents record
+with `agents` of the form `[{agentId}]` and `namespaces`. Use
+`parseAgents(await state.readAgentIds())` and the usual counting
+logic. Creating and deleting still use the full record.
+
 `namespaces {}` answers `{namespaces}`: `default` first, then the
 listed names sorted, then `cernanto`, each `{name, agents, fixed?}`,
 `agents` the count of the record's entries whose namespace it is and
@@ -264,8 +270,9 @@ given packages, resolve every need that is neither in the closure, nor
 deployed, nor tried before, through THE INDEX: `GET
 <base>/index/v1/<id>.json`, the base `registry-index` read through the
 configuration agent once per landing (`https://packages.cernanto.com`
-when unset or empty, trailing slashes dropped). A 5xx answer is a
-retryable failure `the registry index answered <status> for <url>`. Any
+when unset or empty, trailing slashes dropped). A 5xx answer is retried within this
+read, at most three GETs in all, with short backoff. After those
+attempts it is a retryable failure `the registry index answered <status> for <url>`. Any
 other non-2xx answer, or a body that is not an index document
 (`versions` entries of `version`, `packageDigest`, `url`, `contractHash?`,
 `contractCompatibleWith?` and `yanked?`, beside `deprecated?`), reads as
@@ -273,7 +280,7 @@ no document. The fitting versions are those not yanked whose
 `contractHash` equals the wanted hash or whose compatible list holds it
 (every version when no hash is wanted); the highest by numeric triplet
 wins. Fetch its blob at `<base><url>` (a `/` put between when the url
-lacks one): a 5xx is a retryable failure `the registry answered <status>
+lacks one): a 5xx is retried within the same read as for the index, then reported as a retryable failure `the registry answered <status>
 for <the blob's whole url>`, and another non-2xx is refused
 `<id>@<version>: the registry answered <status> for <the blob's whole
 url>`. When the packages agent holds no package under the sha256 of the bytes,
@@ -286,6 +293,17 @@ unresolved: without `noDeps` refuse the landing `<the unresolved ids,
 sorted, joined ", "> <is|are> needed and not deployed, and the registry
 has no fitting version`; with `noDeps` add the warning `<id> is needed
 and not deployed; install it too` for each.
+
+Each registry GET is one recorded read. Use
+`operation('read', url, async address => ...)` from `./os.js`.
+Keep the whole fetch, each attempt's own 30-second AbortSignal
+timeout, retries with backoff and reading the response bytes in
+that callback. Record the HTTP status and the body as base64 text,
+including the final status after exhausting retries. Resolve the
+index and blob from that result. Keep the calls of the packages
+agent outside the callback. Replay uses the original status and
+bytes without a fresh HTTP request. A failed fetch answers in
+the registry's existing words.
 
 THE ADMISSION. The admission module decides over the closure against
 the deployed entries, in its words, and is handed the closure with every

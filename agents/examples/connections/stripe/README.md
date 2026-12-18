@@ -6,6 +6,11 @@ event (a payment that succeeded or failed, a refund made), delivered
 through a webhook endpoint the agent registers at its own url. The
 account is a restricted key of a Stripe account in test mode.
 
+The [Stripe source](../stripe.cern.md) also supports a separate refund
+by operation and retrieval of its original receipt. The [merchant refund
+provider](../../../solutions/returns-and-warranty/connections/stripe-refunds.cern.md) uses it
+when two units on one order need independent refunds.
+
 ## Connect
 
 Nothing is set up in advance: the first call asks for the key, in the
@@ -41,9 +46,10 @@ Stripe's words.
 The agent's own tests need one account and one fixture, a
 test-mode payment to refund: create a payment in the test dashboard
 (a payment intent, `pi_…`, paid with a test card) and name it in the
-configuration. Each run refunds one unit of its currency under a fresh
-order id, asks the same refund again and gets the same one back, and
-sees the refund's event arrive through the endpoint.
+configuration. Give the payment synthetic `order_id` metadata. Allow
+two minor units per test run. One tests the original order refund and
+its event. The other checks that a partial refund by operation is
+recoverable by receipt and reference. Each repeat has one result.
 
 ```
 $ cernanto config examples/connections/stripe/tests payment=pi_3Q...

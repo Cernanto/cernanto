@@ -91,6 +91,8 @@ export interface MapThing {
   /** The entry as written, or a platform agent's id. */
   entry: string;
   kind: ThingKind;
+  /** The original connection when filtering replaces its target with a circle. */
+  connection?: MapLine;
   /** A draft added it: it is not on the plane yet. */
   fresh: boolean;
   /** For a platform agent the agent uses: whether its tests replace it with a mock. */

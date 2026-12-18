@@ -39,6 +39,21 @@ api key", a 401, "unauthorized") fails the turn terminal, naming the
 engine, quoting the first line of what it said, and naming what heals
 it: `cernanto config cernanto/llm-prompt/openai token=<api key>`.
 
+A oneShot is one external operation. At entry call
+`operation('write', {prompt, settings}, async input => ...)` from
+`./os.js`. The runtime snapshots the inputs including all settings,
+schema and bytes. Input attachments arrive as Uint8Array. The snapshot
+preserves that type. Validate each with `z.instanceof(Uint8Array)`
+and pass its bytes through directly. Reject every other representation
+at validation. Use only the callback's `input.prompt` and
+`input.settings` for the entire request, including validation,
+configuration, retries, refusals, timeouts and usage reporting.
+Return a plain JSON object with the reply fields. For an optional
+structured result, validate it as JSON (z.json()) and include the
+field only when present. Keep all public types unchanged. A lost
+reply after dispatch reports an unknown outcome. A replay reuses
+the recorded response or refusal.
+
 ## Tests
 
 Uses: npm:jimp

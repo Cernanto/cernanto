@@ -40,6 +40,22 @@ order, and, on an interface's line alone, its `implementors`, each
 `{protocol: 0, role: 'plane-operator'}`. `need`, `copyReady` and
 `copyExited` are the plane's words, below.
 
+`agentCrash {agentId, namespace?}` is an operator's request through the
+gateway to interrupt a running agent without warning. Refuse platform
+agents in any namespace. Read the named agent and its versions through
+the status module. Refuse a missing agent, a module or interface, a
+verification pair and any agent without a single active version.
+Ask the execution module for the `crashTarget` of that whole id,
+port and version. Call `crash` once on `cernanto/host` by id, on the
+selected host, giving the whole id, port, copy, epoch and attempt.
+Wait at most forty seconds for `{crashed: true}`. Never select another
+attempt on failure. On confirmation, ask the execution module to
+`waitForRecovery` from the mark it took. Answer `{namespace, agentId,
+version, copy, elapsedMs}` when a replacement serves, with milliseconds
+since asking the host, or pass on the reason for failure.
+Change no entry, run or version. Recovery follows the usual `copyExited`
+and `copyReady` path.
+
 ## When a pass runs
 
 A pass runs when a call asked for one, when a word of the plane asked
@@ -148,6 +164,8 @@ the hosts is asked again once the last of them runs the release. The
 platform's packages reach a server's plane by this landing.
 
 ## Tests
+
+Refuse a crash of a platform agent even from the default namespace.
 
 Every function fronts the live plane the tests run on, so the tests
 exercise what mutates nothing: `describe`, the admission refusals,

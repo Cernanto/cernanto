@@ -80,7 +80,7 @@ export function unansweredWords(cause: string): string {
  * of a namespace's calls is one of them: it is followed in the
  * namespace the calls are read in. */
 const IN_A_NAMESPACE =
-  /^\/v1\/(?:(?:ls|agents|history|calls|calls\/stream|land|compile|deploy|config)$|agents\/|auth\/(?:accounts$|asks\/)|config\/(?:get|set)$|git\/)/;
+  /^\/v1\/(?:(?:ls|agents|history|calls|calls\/stream|land|compile|deploy|config|notebooks|notebook)$|agents\/|auth\/(?:accounts$|asks\/)|config\/(?:get|set)$|assistant\/(?:fill|stop|changes)$|notebook\/(?:write|remove)$|workspace\/(?:files|file|file\/(?:write|remove))$|git\/)/;
 
 /** The operations that list, which take every namespace at once. */
 const LISTS = /^\/v1\/(?:ls|agents|history|calls|auth\/accounts|config|git\/status)$/;
@@ -224,20 +224,69 @@ async function inNamespace(
   return address === asked ? input : address;
 }
 
+// A SCREEN'S FIRST READS LEAVE ALONE. Every page asks the plane, for its
+// bar, what it holds as a whole: its agents, the platform's, their
+// figures, the namespaces, where the namespace stands in git. On a plane
+// of many namespaces those reads take seconds, and while the plane works
+// on them it answers nothing else quickly: a read of a few milliseconds
+// asked beside them takes as long as they do. So a screen that knows
+// what it shows first asks for it through `planeFirst`, and tells the
+// seam: the page's other requests leave once those reads have answered,
+// or after a moment at most, so a read that hangs holds nothing up.
+
+/** What the page's other requests wait for: nothing, unless a screen's first reads are out. */
+let firstReads: Promise<void> = Promise.resolve();
+
+/** How long the page's other requests wait for a screen's first reads, at most. */
+const FIRST_READS_MOST_MS = 1500;
+
+/**
+ * Tells the seam that a screen's first reads are out: the page's other
+ * requests leave once they have answered, well or not, or once the wait
+ * has lasted its most.
+ * @param reads - The first reads, made through `planeFirst`.
+ */
+export function afterFirstReads(reads: Promise<unknown>): void {
+  const settled = reads.then(
+    () => undefined,
+    () => undefined,
+  );
+  const most = new Promise<void>((done) => {
+    globalThis.setTimeout(done, FIRST_READS_MOST_MS);
+  });
+  const before = firstReads;
+  firstReads = Promise.race([settled, most]).then(() => before);
+}
+
 /**
  * Asks the plane as `fetch` does, in the page's namespace, and hears
  * what came of it: an answer of any kind says the plane is reached, and
  * a request that got none says it is not. A request the page itself
  * gave up says nothing.
+ * @param first - Whether the request is one of a screen's first reads, which waits for no other.
  */
-export const askPlane: typeof fetch = async (asked, init) => {
-  // A page that stands in no one namespace is answered here for what
-  // would act in one: nothing leaves, and the plane's reach is untold.
-  const refused =
-    asked instanceof Request
-      ? refusedOfPage(asked.url, asked.method)
-      : refusedOfPage(typeof asked === 'string' ? asked : asked.toString(), init?.method ?? 'GET');
-  if (refused !== undefined) return refusedHere(refused);
+function asking(first: boolean): typeof fetch {
+  return async (asked, init) => {
+    // A page that stands in no one namespace is answered here for what
+    // would act in one: nothing leaves, and the plane's reach is untold.
+    const refused =
+      asked instanceof Request
+        ? refusedOfPage(asked.url, asked.method)
+        : refusedOfPage(
+            typeof asked === 'string' ? asked : asked.toString(),
+            init?.method ?? 'GET',
+          );
+    if (refused !== undefined) return refusedHere(refused);
+    if (!first) await firstReads;
+    return sendToPlane(asked, init);
+  };
+}
+
+/** Sends one request to the plane, in the page's namespace, and tells whether the plane was reached. */
+async function sendToPlane(
+  asked: Parameters<typeof fetch>[0],
+  init: Parameters<typeof fetch>[1],
+): Promise<Response> {
   const input = await inNamespace(asked, init);
   try {
     const response = await globalThis.fetch(input, init);
@@ -250,11 +299,19 @@ export const askPlane: typeof fetch = async (asked, init) => {
     }
     throw error;
   }
-};
+}
+
+/** Asks the plane as `fetch` does: the way of every request of the page but a screen's first reads. */
+export const askPlane: typeof fetch = asking(false);
 
 /** The client every generated function is called with. */
 export const plane: Client = createClient(
   createConfig({ baseUrl: PLANE_ORIGIN, throwOnError: false, fetch: askPlane }),
+);
+
+/** The client of a screen's first reads, which leave before the page's other requests. */
+export const planeFirst: Client = createClient(
+  createConfig({ baseUrl: PLANE_ORIGIN, throwOnError: false, fetch: asking(true) }),
 );
 
 /** A failure the plane answered, or the failure to reach it. */

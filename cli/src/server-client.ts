@@ -18,11 +18,14 @@ import { commandNamespace, namespaceQuery } from './namespace.js';
 import { localZone } from './output.js';
 import type {
   AgentCallStreamEvent,
+  AgentCrashResult,
   AgentDeleteResult,
   AgentEntry,
   AgentsResult,
   AgentStartResult,
   AgentTracesResult,
+  AssistantCheckBody,
+  InstallDefaultsResult,
   CancelResponse,
   CompileRequest,
   HistoryEntry,
@@ -42,6 +45,13 @@ import type {
   LsResult,
   AuthListResult,
   NamespaceLine,
+  Notebook,
+  NotebookListed,
+  ImportedFile,
+  FileImportRequest,
+  WorkspaceFile,
+  NotebookSaved,
+  NotebookWriteBody,
   VersionSummary,
 } from './gateway/types.gen.js';
 
@@ -149,6 +159,12 @@ export interface CallHeard {
   /** Hears the module's standalone agent when this call started the
    * module by itself: the plane says so, and nothing is guessed. */
   onStarted?: (standaloneId: string) => void;
+}
+
+interface StreamEvents extends CallHeard {
+  signal?: AbortSignal;
+  onAccepted?: (callId: string) => void;
+  onRecord?: (record: TraceRecord, lines?: string[]) => void;
 }
 
 /** The fields of a call's body that stand beside its arguments, each
@@ -418,6 +434,28 @@ export class ServerClient {
     return { configuration: body.configuration };
   }
 
+  /** Set the initial providers in the deploy's namespace, keeping existing choices. */
+  async installDefaults(
+    defaultImplementors: Record<string, string>,
+  ): Promise<InstallDefaultsResult> {
+    return unwrap(
+      await gateway.installDefaults({
+        client: this.gateways.longHaul,
+        query: this.named,
+        body: { defaultImplementors },
+      }),
+      '/v1/config/defaults',
+    );
+  }
+
+  /** Check a coding assistant without changing the plane's choice. */
+  async assistantCheck(
+    body: AssistantCheckBody,
+    events: StreamEvents,
+  ): Promise<{ result: unknown; callId?: string }> {
+    return this.streamAnswer('/v1/assistant/check', body, events);
+  }
+
   /** Calls one exported function and answers its result. */
   async callAgent(
     agentId: string,
@@ -472,10 +510,8 @@ export class ServerClient {
       details?: boolean;
       debug?: boolean;
       utc?: boolean;
-      onAccepted?: (callId: string) => void;
-      onRecord?: (record: TraceRecord, lines?: string[]) => void;
     } & CallBeside &
-      CallHeard,
+      StreamEvents,
   ): Promise<{ result: unknown; callId?: string }> {
     const query = new URLSearchParams();
     if (options.view !== undefined) {
@@ -485,11 +521,20 @@ export class ServerClient {
       const zone = zoneQuery(options).zone;
       if (zone !== undefined) query.set('zone', zone);
     }
-    const suffix = this.suffixOf(query);
     const path = `/v1/agents/${enc(agentId)}/call/${enc(fn)}/stream`;
+    return this.streamAnswer(path, { args, ...besideArgs(options) }, options, this.suffixOf(query));
+  }
+
+  private async streamAnswer(
+    path: string,
+    json: unknown,
+    options: StreamEvents,
+    suffix = '',
+  ): Promise<{ result: unknown; callId?: string }> {
     const response = await planeFetch(this.plane, `${this.plane.baseUrl}${path}${suffix}`, {
       longHaul: true,
-      json: { args, ...besideArgs(options) },
+      ...(options.signal === undefined ? {} : { signal: options.signal }),
+      json,
     });
     if (!response.ok) {
       const text = await response.text().catch(() => '');
@@ -558,6 +603,18 @@ export class ServerClient {
         query: this.named,
       }),
       `/v1/agents/${enc(agentId)}/start`,
+    );
+  }
+
+  /** Ends a running copy without warning and waits for its replacement. */
+  async agentCrash(agentId: string): Promise<AgentCrashResult> {
+    return unwrap(
+      await gateway.agentCrash({
+        client: this.gateways.client,
+        path: { agentId },
+        query: this.named,
+      }),
+      `/v1/agents/${enc(agentId)}/crash`,
     );
   }
 
@@ -736,7 +793,7 @@ export class ServerClient {
    * compile removes the document as it is answered. */
   async compileProgress(
     compileId: string,
-    options: { take?: boolean; call?: string; timeoutMs?: number } = {},
+    options: { take?: boolean; call?: string; attemptId?: string; timeoutMs?: number } = {},
   ): Promise<CompileProgressResponse> {
     return unwrap(
       await gateway.compileProgress({
@@ -747,6 +804,7 @@ export class ServerClient {
         path: { compileId },
         query: {
           ...(options.take === true ? { take: 'true' as const } : {}),
+          ...(options.attemptId === undefined ? {} : { attemptId: options.attemptId }),
           ...(options.call === undefined ? {} : { call: options.call }),
         },
       }),
@@ -863,6 +921,81 @@ export class ServerClient {
       await gateway.packageExists({ client: this.gateways.client, path: { digest } }),
       `/v1/packages/${enc(digest)}/exists`,
     ).exists;
+  }
+
+  /** Prepare a single public URL on the platform. A package is staged for a separate landing. */
+  async importFile(url: string, target: FileImportRequest['target']): Promise<ImportedFile> {
+    return unwrap(
+      await gateway.importFile({ client: this.gateways.client, body: { url, target } }),
+      '/v1/files/import',
+    );
+  }
+
+  /** The notebooks of this client's namespace: its own, and in
+   * `default` the release's before them. */
+  async notebooks(): Promise<NotebookListed[]> {
+    return unwrap(
+      await gateway.notebooks({ client: this.gateways.client, query: { ...this.named } }),
+      '/v1/notebooks',
+    );
+  }
+
+  /** One notebook of this client's namespace whole, at the revision
+   * the plane holds it at. */
+  async notebook(origin: 'release' | 'namespace', name: string): Promise<Notebook> {
+    return unwrap(
+      await gateway.notebook({
+        client: this.gateways.client,
+        query: { origin, name, ...this.named },
+      }),
+      '/v1/notebook',
+    );
+  }
+
+  /** List independent files when removing a namespace. */
+  async workspaceFiles(): Promise<WorkspaceFile[]> {
+    return unwrap(
+      await gateway.workspaceFiles({ client: this.gateways.client, query: { ...this.named } }),
+      '/v1/workspace/files',
+    );
+  }
+
+  /** Remove one path at its expected hash. */
+  async workspaceFileRemove(path: string, expected: string): Promise<unknown> {
+    return unwrap(
+      await gateway.workspaceFileRemove({
+        client: this.gateways.client,
+        query: { ...this.named },
+        body: { path, expected },
+      }),
+      '/v1/workspace/file/remove',
+    );
+  }
+
+  /** Saves a notebook as this client's namespace's own: over none, or
+   * over the revision named. */
+  async notebookWrite(body: NotebookWriteBody): Promise<NotebookSaved> {
+    return unwrap(
+      await gateway.notebookWrite({
+        client: this.gateways.client,
+        body,
+        query: { ...this.named },
+      }),
+      '/v1/notebook/write',
+    );
+  }
+
+  /** Removes a notebook of this client's namespace's own, at the
+   * revision its remover read. */
+  async notebookRemove(name: string, expected: string): Promise<NotebookSaved> {
+    return unwrap(
+      await gateway.notebookRemove({
+        client: this.gateways.client,
+        body: { name, expected },
+        query: { ...this.named },
+      }),
+      '/v1/notebook/remove',
+    );
   }
 
   /** Mints a named operator token; the plaintext comes back once. */

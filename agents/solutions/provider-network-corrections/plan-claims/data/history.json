@@ -1,0 +1,34 @@
+{
+  "claims": [
+    {
+      "id": "CID00001",
+      "identifier": "CID00001",
+      "status": "active",
+      "facility": null,
+      "date": "2019-02-03",
+      "total": 1670,
+      "currency": "$",
+      "lineAmounts": [10, 400, 1250]
+    },
+    {
+      "id": "CIB00001",
+      "identifier": "CIB00001",
+      "status": "active",
+      "facility": null,
+      "date": "2019-02-04",
+      "total": 360,
+      "currency": "$",
+      "lineAmounts": [180, 180]
+    }
+  ],
+  "plans": [
+    {
+      "id": "plan-1",
+      "identifier": "PLAN-1",
+      "name": "Demo district cover",
+      "status": "active",
+      "periodStart": "2019-01-01",
+      "periodEnd": null
+    }
+  ]
+}

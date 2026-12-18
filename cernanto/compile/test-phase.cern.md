@@ -89,6 +89,17 @@ fetched through the package module into `<previousDirectory>/tester.cern`
 reader into `<previousDirectory>/tests`; a package the store does not
 hold, or a read that fails, means no deployed tests.
 
+THE FILES TO KEEP from the deployed tests are the ordinary test files
+and declarations, and only the mocks still granted under the same id
+and contract. For a file under `mocks/`, the current test prompt names
+its path under `src/` and its id. Keep it only when that full id and
+contract hash occur together in both the recorded and current mocks.
+Two different ids can have the same file name. A removed, replaced or
+changed mock and any unlisted file under `mocks/` stay out of the
+workspace before the session or checks begin. With no current mocks
+keep none of that folder. Count only the files kept when choosing and
+reporting the mode. Keep the original records for the change comparison.
+
 THE MODE: the section CHANGED when the deployed tests recorded the
 section's text and it differs from the Tests section text given, or,
 when they recorded only its sha256 (`testsSectionHash`: a package
@@ -118,7 +129,7 @@ new tests` (the plan's tests verdict), so the reason is never blank.
 THE TESTER IS MATERIALIZED by the workspace module's tester workspace
 over the description given, the tester's `npmPackages` (the names of
 its parsed source's `npm:` grants) handed in since that module reads no
-source, with the deployed files kept (none for GENERATE); its typeless npm names ride into the session prompt and
+source, with THE FILES TO KEEP (none for GENERATE); its typeless npm names ride into the session prompt and
 the answer. A checkpoint follows.
 
 - REUSE: note (`tests: 'reused'`) `reusing the deployed tests (<n>
@@ -146,8 +157,14 @@ THE TESTER'S GATES: record `check tests` begin `tsc, determinism,
 type-verify`; the gates module's code gates over the tester directory
 with the tester's id, its type, its source's npm grants,
 and the file grants, the implemented contracts and the contract to
-keep each when the battery's input carries it; the tester contract
-read (the gates module's); ok when every gate passed and a contract
+keep each when the battery's input carries it. When these gates pass,
+run the gates module's `runMocksGate` once over the tester directory
+with each current mocked id mapped to its contract path from the
+tester workspace description. Run it even with an empty map so a
+session that wrote an unlisted mock fails the checks. Include its
+result in the same history, verdict and failure reports on every
+path, including reuse, regate and repair. Read the tester contract
+(the gates module's); ok when every gate passed and a contract
 was read; with every gate passed and no contract, the history gains
 `{gate: 'tsc', ok: false, output: 'no contract declarations were
 emitted'}` and that gate alone counts as failed; record `check tests`
@@ -196,7 +213,9 @@ the workspace module, which answers them by name once it has read
 them, and each file of that answer is written under
 `<previousDirectory>/kept-tests` (emptied first) and handed to the
 materialization as the files to keep, so the kept set is every test
-file the tester held.
+file the tester held. These are this round's files. The comparison
+with deployed mocks applies only to the initial restore, so new and
+rewritten mocks survive a regate or repair.
 
 `regateTests` takes the phase's input, the prior result and the words
 that explain the regate: a checkpoint; record `check tests` note with

@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 
 import type { Command } from 'commander';
-import { CernantoError, sourceFileNameOf } from '@cernanto/package-format';
+import { CernantoError, ensureNamespace, sourceFileNameOf } from '@cernanto/package-format';
 import type { CernPackage } from '@cernanto/package-format';
 
 import { answerOnScreen } from '../asks.js';
@@ -14,6 +14,7 @@ import { planLaying, sourceFilesOf, writeLaying } from '../deploy/granted-files.
 import { currentPlane } from '../gateway-client.js';
 import type {
   AgentAsk,
+  CompileProgressResponse,
   GitPlanLine,
   GitPlanResult,
   GitRemote,
@@ -246,7 +247,7 @@ function printLines(lines: GitPlanLine[] | undefined, told: Set<string>): boolea
 function goesLine(status: GitStatus | GitRemote, plan: GitPlanResult): string {
   const span =
     plan.commit === undefined ? '' : `   ${short(plan.from) || 'no commit'}..${short(plan.commit)}`;
-  return `${repositoryName(status.place)}   ${standsOn(status)}${span}\nplan      ${planCount(plan.lines)}\n`;
+  return `${repositoryName(status.place)}   ${standsOn(status)}${span}\nplan      ${planCount(plan.lines, plan.notebooks)}\n`;
 }
 
 /** The removals a plan holds, each allowed by `--prune`. */
@@ -389,35 +390,43 @@ export function layMerged(
 
 /** Follows the compile of a deploy from source by its id, and prints
  * each step as a deploy's log prints it, until it is told to stop. */
-function followCompile(client: ServerClient, compileId: string): { stop: () => Promise<void> } {
+export function followCompile(
+  client: Pick<ServerClient, 'compileProgress'>,
+  compileId: string,
+): { stop: () => Promise<void> } {
   let shown = 0;
-  let busy = false;
-  let stopped = false;
+  let progress: CompileProgressResponse | undefined;
+  let pending: Promise<void> | undefined;
   const look = async (): Promise<void> => {
-    if (busy) return;
-    busy = true;
     try {
-      const progress = await client.compileProgress(compileId);
+      progress = await client.compileProgress(compileId);
       for (const record of progress.steps.slice(shown)) {
         if (showsInLog(record)) process.stdout.write(`${progressLine(record)}\n`);
       }
       shown = progress.steps.length;
     } catch {
       // No compile wrote under the id yet, or the plane hiccuped: the next look tries again.
-    } finally {
-      busy = false;
     }
   };
   const timer = setInterval(() => {
-    if (!stopped) void look();
+    pending ??= look().finally(() => {
+      pending = undefined;
+    });
   }, 2000);
   timer.unref();
   return {
     stop: async () => {
-      stopped = true;
       clearInterval(timer);
-      await look();
-      await client.compileProgress(compileId, { take: true }).catch(() => undefined);
+      await pending;
+      if (progress?.status !== 'done' && progress?.status !== 'failed') await look();
+      // A cancelled call can leave progress saying running. Only the
+      // compiler can check that the same attempt has actually ended.
+      if (progress?.attemptId) {
+        const { callId, attemptId } = progress;
+        await client
+          .compileProgress(compileId, { take: true, call: callId, attemptId })
+          .catch(() => undefined);
+      }
     },
   };
 }
@@ -503,7 +512,14 @@ export function registerGit(program: Command): Command {
           const given = options.from === undefined ? undefined : answersFromFile(options.from);
           const client = new GitClient();
           process.stdout.write(namespaceHeader());
-          await tracesOn(new ServerClient());
+          // ONE COMMAND BRINGS A REPOSITORY INTO A NAMESPACE: the one it
+          // names is made first where the plane has none of that name,
+          // by the client, with the operations a person has.
+          const plane = new ServerClient();
+          if ((await ensureNamespace(plane, commandNamespace())).made) {
+            process.stdout.write(`made the namespace ${commandNamespace()}\n`);
+          }
+          await tracesOn(plane);
           const screen = actScreen(client, { given });
           const cloned = await onScreen(screen, (heard) =>
             client.clone(
@@ -813,7 +829,7 @@ export function registerGit(program: Command): Command {
         }
         process.stdout.write(namespaceHeader());
         process.stdout.write(
-          `${repositoryName((await client.remote()).place)}   ${to}   ${short(plan.from) || 'no commit'}..${short(plan.commit)}\nplan      ${planCount(plan.lines)}\n`,
+          `${repositoryName((await client.remote()).place)}   ${to}   ${short(plan.from) || 'no commit'}..${short(plan.commit)}\nplan      ${planCount(plan.lines, plan.notebooks)}\n`,
         );
         const screen = actScreen(client);
         const switched = await onScreen(screen, (heard) =>
@@ -836,11 +852,17 @@ export function registerGit(program: Command): Command {
       '--replace <path...>',
       "let an agent's file take the place of one the repository holds there",
     )
-    .description('one commit of agents as they run, pushed at once')
+    .option(
+      '--notebook <name...>',
+      'a notebook name or independent file:<workspace-path> to commit. With no agent named, only these entries are committed',
+    )
+    .description(
+      'one commit of agents as they run and of notebooks as the namespace holds them, pushed at once',
+    )
     .action(
       async (
         agents: string[],
-        options: { message: string; prune?: boolean; replace?: string[] },
+        options: { message: string; prune?: boolean; replace?: string[]; notebook?: string[] },
       ) => {
         try {
           const client = new GitClient();
@@ -853,6 +875,7 @@ export function registerGit(program: Command): Command {
                 ...(agents.length === 0 ? {} : { agents }),
                 ...(options.prune === true ? { prune: true } : {}),
                 ...(options.replace === undefined ? {} : { replace: options.replace }),
+                ...(options.notebook === undefined ? {} : { notebooks: options.notebook }),
               },
               heard,
             ),
@@ -923,7 +946,7 @@ export function registerGit(program: Command): Command {
           process.stdout.write(namespaceHeader());
           const connected = await client.remote();
           process.stdout.write(
-            `${repositoryName(connected.place)}   ${branch} into ${standsOn(connected)}   ${short(plan.commit)}\nplan      ${planCount(plan.lines)}\n`,
+            `${repositoryName(connected.place)}   ${branch} into ${standsOn(connected)}   ${short(plan.commit)}\nplan      ${planCount(plan.lines, plan.notebooks)}\n`,
           );
           const screen = actScreen(client);
           const merged = await onScreen(screen, (heard) =>
@@ -965,7 +988,11 @@ export function registerGit(program: Command): Command {
 
   git
     .command('restore')
-    .argument('<agent>')
+    .argument('[agent]')
+    .option(
+      '--notebook <name>',
+      'throw away what was changed here of a notebook, in the place of an agent',
+    )
     .option('--source <commit>', 'deploy what that commit held of the agent')
     .option('--discard', 'throw away a change made here')
     .option('--ours', 'settle an agent changed here and in the repository: what runs stands')
@@ -973,12 +1000,13 @@ export function registerGit(program: Command): Command {
     .option('--merge', "merge the agent's text three ways, and settle nothing")
     .option('--to <folder>', 'with --merge: the folder the merged texts are laid in')
     .description(
-      'bring one agent to another version, or settle one changed here and in the repository',
+      'bring one agent to another version, settle one changed here and in the repository, or bring a notebook back to what the commit holds',
     )
     .action(
       async (
-        agentId: string,
+        named: string | undefined,
         options: {
+          notebook?: string;
           source?: string;
           discard?: boolean;
           ours?: boolean;
@@ -988,6 +1016,32 @@ export function registerGit(program: Command): Command {
         },
       ) => {
         try {
+          // A NOTEBOOK HAS ONE WAY BACK: what the level commit holds of
+          // it. It names no agent and takes no way of an agent's.
+          if (options.notebook !== undefined) {
+            if (
+              named !== undefined ||
+              options.source !== undefined ||
+              options.discard === true ||
+              options.ours === true ||
+              options.theirs === true ||
+              options.merge === true
+            ) {
+              throw new Error(
+                '--notebook NAME brings one notebook back to what the commit holds: it names no agent and takes no way',
+              );
+            }
+            process.stdout.write(namespaceHeader());
+            const back = await new GitClient().notebookRestore(options.notebook);
+            process.stdout.write(
+              `${back.name}   the notebook is as the commit holds it\n${threeAnswers(back.status)}\n`,
+            );
+            return;
+          }
+          if (named === undefined) {
+            throw new Error('restore names an agent, or a notebook with --notebook NAME');
+          }
+          const agentId = named;
           const ways = [
             ...(options.source === undefined ? [] : ['source']),
             ...(options.discard === true ? ['discard'] : []),
@@ -1154,18 +1208,20 @@ export function registerGit(program: Command): Command {
     .argument('[agent]')
     .option('--to-pull', 'what waits to be pulled, in the place of what was changed here')
     .option('--commit <commit>', 'what one commit changed: a branch, a tag or a commit')
+    .option('--notebook <name>', "one notebook's change alone, in the place of the agents'")
     .option('-o, --output <format>', 'text or json')
-    .description('what was changed here, as git prints a diff of each source')
+    .description('what was changed here, as git prints a diff of each source and of each notebook')
     .action(
       async (
         agentId: string | undefined,
-        options: OutputFlags & { toPull?: boolean; commit?: string },
+        options: OutputFlags & { toPull?: boolean; commit?: string; notebook?: string },
       ) => {
         try {
           const output: OutputOptions = outputOf(options);
           const diff = await new GitClient().diff(agentId, {
             ...(options.toPull === true ? { toPull: true } : {}),
             ...(options.commit === undefined ? {} : { commit: options.commit }),
+            ...(options.notebook === undefined ? {} : { notebook: options.notebook }),
           });
           process.stdout.write(diffText(diff, output));
         } catch (error) {

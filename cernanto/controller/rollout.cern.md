@@ -96,9 +96,10 @@ when that is one of the three words, and of its `moduleTraces` the
 entries that are `on` or `off`, anything else read as absent.
 
 THE AGENTS KEPT ON are the runnable agents whose id is `cernanto/compile`
-or `cernanto/llm` or begins `cernanto/decision/`: the plane reads their
-records back, so their traces are stored while nobody set them
-otherwise. WHAT AN AGENT'S TRACES STAND AT, given its entry and the
+or `cernanto/llm` or begins `cernanto/decision/`, and the coding
+assistant modules whose ids begin `cernanto/assistant/`. The plane
+and the compile screen read their records back. Store their traces
+unless a person has set them otherwise. WHAT AN AGENT'S TRACES STAND AT, given its entry and the
 release's agents, is the first of these that holds: `debug` for an entry
 of a verification pair, one whose `form` is `test` or `tester`; the
 entry's setting when it has one; `on` for an agent among THE AGENTS
@@ -110,7 +111,10 @@ verification pair, whose copies are traced in debug by their form;
 else the entry's setting when it has one; else `on` for an agent among
 THE AGENTS KEPT ON; else none. THE MODULES' SETTINGS of a composition:
 each module id of the composition whose entry has a setting, mapped
-to it, the keys sorted; none when no such entry has one.
+to it. A module among THE AGENTS KEPT ON with no explicit setting
+carries `on`. The same default applies in `tracesOf` for such a
+module. An explicit `off` wins. Keep the keys sorted and omit the
+map when empty.
 
 ## The plan
 

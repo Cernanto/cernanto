@@ -667,7 +667,11 @@ account)) as <Pascal>Result;` (secured) or `  return (await
 callThroughOpenApi(<the binding as json>, args)) as <Pascal>Result;`
 (open), `}` and a trailing newline. The BINDING is `{ module,
 operation: <fn>, baseUrl, method, path, parameters: [{ name, in,
-required }, ...], hasBody, security? }` in that key order, the
+required, style?, explode? }, ...], hasBody, security? }` in that key
+order. For a query parameter carry the dereferenced parameter's
+explicit string `style` and boolean `explode`, including false. Leave
+absent fields absent, including on an operation override, and keep
+path and header bindings unchanged. The
 `method` in lower case as the document keys it (`get`, `post`), which
 is how the runtime lane reads it, the security present when the
 operation resolved one.

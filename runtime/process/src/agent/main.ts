@@ -27,6 +27,7 @@
 // records, the controller among them.
 
 import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import {
   chownSync,
   closeSync,
@@ -44,6 +45,7 @@ import { setTimeout as pause } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 
+import { isCernantoError } from '@cernanto/runtime-lib';
 import type { Definition } from '@cernanto/runtime-lib';
 import {
   endRecorded,
@@ -161,6 +163,9 @@ async function askingAgain<T>(what: string, ms: number, ask: () => Promise<T>): 
     try {
       return await within(what, ASK_PATIENCE_MS, ask());
     } catch (error) {
+      // A store that answered with a terminal refusal (including an
+      // incompatible format) cannot be made ready by another attempt.
+      if (isCernantoError(error) && error.kind === 'terminal') throw error;
       const text = error instanceof Error ? error.message : String(error);
       if (wallElapsedMs() > deadline)
         throw new Error(
@@ -546,6 +551,7 @@ async function serve(options: {
     );
   });
   const agentDir = join(folder, 'work', 'agent');
+  const contractFile = join(agentDir, 'contract.d.ts');
   const requireFromPackage = createRequire(join(agentDir, 'package.json'));
   const runtimeUrl = pathToFileURL(requireFromPackage.resolve('@cernanto/runtime-lib/serve')).href;
   const runtime = (await import(runtimeUrl)) as {
@@ -603,6 +609,9 @@ async function serve(options: {
     ...(facts.moduleTraces === undefined ? {} : { moduleTraces: facts.moduleTraces }),
     ...(options.releaseAgents === undefined ? {} : { releaseAgents: options.releaseAgents }),
     implements: stampsOf(agentDir),
+    contractHash: createHash('sha256')
+      .update(existsSync(contractFile) ? readFileSync(contractFile) : '')
+      .digest('hex'),
   });
   // The commands the served agent will spawn are the calls' own
   // (kernel/commands.ts), owned before the agent's code loads.
@@ -954,6 +963,9 @@ export async function detach(words: string[]): Promise<void> {
       identity = await identityHeld(started);
       told = identity;
       await recordProcess(machine.store, version, copy, attempt, { pid, ...identity });
+      // The parent may already have gone away. A failed handoff is a
+      // failed launch, so keep the child handle until the line is sent.
+      writeFileSync(1, `${launchedLine({ attempt, pid, ...identity, epoch })}\n`);
     } catch (error) {
       // A LAUNCH HANDS ITS PROCESS ON OR LEAVES NOTHING. The process is
       // started and nobody was told of it: a launch that fails here
@@ -980,13 +992,6 @@ export async function detach(words: string[]): Promise<void> {
     say(
       `started ${facts.agentId} ${String(version)}/${String(copy)} as pid ${String(pid)} under the attempt ${attempt}`,
     );
-    // THE LAUNCH SAYS WHAT IT STARTED AND UNDER WHICH TENURE, to whoever
-    // asked for it: the record may be gone or another's by the time
-    // anybody reads it (a version retired in the moment of its launch),
-    // and the process started here is then named by nothing else; and
-    // the record was read here, later than by whoever asked, so the
-    // epoch the copy runs under is this launch's to say.
-    process.stdout.write(`${launchedLine({ attempt, pid, ...identity, epoch })}\n`);
     return;
   }
   hostJobAlone(first);

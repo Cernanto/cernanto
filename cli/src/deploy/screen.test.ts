@@ -384,6 +384,7 @@ test("the sessions' activity prints under the agent and step running now, as the
     startedAt: new Date(T0).toISOString(),
     now: () => T0 + 200_000,
     callId: 'inv-1',
+    assistant: 'cernanto/assistant/claude-code',
     activity: {
       callsStream: (agentId, onRecord) => {
         watched.push({ agentId, onRecord });
@@ -491,11 +492,7 @@ test("the sessions' activity prints under the agent and step running now, as the
     '15:04:42  ops/greeter  write code   ok attempt 1\n',
   ]);
   screen.finish({ totalMs: 200_000 });
-  assert.deepEqual(stopped, [
-    'cernanto/assistant/claude-code',
-    'cernanto/assistant/codex',
-    'cernanto/assistant/fake',
-  ]);
+  assert.deepEqual(stopped, ['cernanto/assistant/claude-code', 'cernanto/compile']);
 });
 
 test('a session line is labelled with the step running at its own time, not at its arrival', () => {
@@ -514,6 +511,7 @@ test('a session line is labelled with the step running at its own time, not at i
     startedAt: new Date(T0).toISOString(),
     now: () => T0 + 200_000,
     callId: 'inv-1',
+    assistant: 'cernanto/assistant/claude-code',
     activity: {
       callsStream: (agentId, onRecord) => {
         watched.push({ agentId, onRecord });
@@ -2562,4 +2560,77 @@ test('the dots line names the agents compiling now and closes on each verdict', 
       '',
     ].join('\n'),
   );
+});
+
+test('#78 compile narration recognizes both call IDs and their attempt-qualified request IDs', () => {
+  const callId = 'cernanto/compile:20001:c-7';
+  const assistant = 'cernanto/assistant/claude-code';
+  const now = Date.now();
+  const lines: string[] = [];
+  const streams = new Map<string, (record: TraceRecord) => void>();
+  const screen = new CompileScreen({
+    write: (line) => lines.push(line),
+    utc: true,
+    compileId: 'compile-1',
+    verify: true,
+    startedAt: new Date(now).toISOString(),
+    now: () => now + 2000,
+    callId,
+    assistant,
+    activity: {
+      callsStream(id, callback) {
+        streams.set(id, callback);
+        return () => {};
+      },
+    },
+  });
+  screen.start();
+  try {
+    const deliver = streams.get(assistant);
+    const linked = streams.get('cernanto/compile');
+    assert.ok(deliver && linked);
+    const request = callId + ':5f2a9c1e0b3d4a6f';
+    const turn = assistant + ':20002:c-9';
+    deliver({
+      kind: 'begin',
+      of: 'function',
+      function: 'openSession',
+      agentId: assistant,
+      callId: turn,
+      parentCallId: request,
+      seq: 0,
+      at: new Date(now + 1000).toISOString(),
+    });
+    const variants = [
+      callId + '~1',
+      request + '~session:2~turn:1',
+      'cernanto/compile:20001:c-8~1',
+      turn,
+      turn + ':ead84cb12c6b35e0~1',
+    ];
+    for (const [i, id] of variants.entries()) {
+      const line: TraceRecord = {
+        kind: 'log',
+        level: 'info',
+        message: 'narration-' + String(i),
+        agentId: assistant,
+        callId: id,
+        seq: i + 1,
+        at: new Date(now + 1000).toISOString(),
+      };
+      if (i === 1) linked(line);
+      else deliver(line);
+      if (i === 0) linked(line);
+      linked({ ...line, agentId: 'cernanto/compile', message: 'unrelated output', seq: 100 + i });
+    }
+  } finally {
+    screen.finish({});
+  }
+  const text = lines.join('');
+  assert.equal(text.match(/narration-0/g)?.length, 1);
+  assert.doesNotMatch(text, /unrelated output/);
+  assert.doesNotMatch(text, /narration-2/);
+  assert.match(text, /narration-1/);
+  assert.match(text, /narration-3/);
+  assert.match(text, /narration-4/);
 });

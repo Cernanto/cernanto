@@ -22,7 +22,6 @@ import {
   cancelCompile,
   dismissCompile,
   followAgain,
-  installedOnTheWay,
   shipped,
   useKeptCompile,
 } from '../../../state/compiles.js';
@@ -31,9 +30,7 @@ import { useClock } from '../../../state/prefs.js';
 import { AskVibe } from '../../vibe/ask.js';
 import { Running } from '../trace/message.js';
 
-/** What the area says it shows. A plan-only compile goes by the cli's name for it, the dry run. */
 const KIND_WORDS: Record<CompileRun['kind'], string> = {
-  plan: 'Dry run',
   deploy: 'Deploy',
   compile: 'Compile',
 };
@@ -136,10 +133,10 @@ function Verdict({ line }: { line: string }): ReactNode {
 }
 
 /** What a compile says of one agent at its end, in words. */
-function reportWords(report: CompileAgentReport, plan: boolean): string {
+function reportWords(report: CompileAgentReport): string {
   const parts: string[] = [];
   const result: Record<CompileAgentReport['status'], string> = {
-    compiled: plan ? 'would compile' : 'compiled',
+    compiled: 'compiled',
     current: 'current: nothing to compile',
     failed: 'failed',
     skipped: 'skipped',
@@ -153,10 +150,10 @@ function reportWords(report: CompileAgentReport, plan: boolean): string {
       compatible: 'its contract moves in a way its users can live with',
       breaking: 'its contract moves in a way that breaks its users',
     };
-    parts.push(plan ? `expected: ${moved[report.contractChange]}` : moved[report.contractChange]);
+    parts.push(moved[report.contractChange]);
   }
   if (report.verification === 'live') parts.push('its tests proved it');
-  if (report.verification === 'none' && !plan) parts.push('not verified');
+  if (report.verification === 'none') parts.push('not verified');
   if (report.verification === 'waiting') {
     parts.push(`its tests wait for ${(report.waitingFor ?? []).join(', ') || 'a person'}`);
   }
@@ -179,14 +176,12 @@ export function CompileArea({
   const [trouble, setTrouble] = useState<string | undefined>(undefined);
   const kept = useKeptCompile(run.agentId);
   const ended = run.endedAt !== undefined;
-  const plan = run.kind === 'plan';
   const answer = run.answer;
   const failed =
     run.status === 'failed' ||
     (answer !== undefined && answer.status !== 'ok') ||
     run.error !== undefined;
   const lines = logLines(run.steps, !ended);
-  const installed = installedOnTheWay(run.steps);
   // What the cli ends a compile on, once this one ended: its agents' table and its verdict.
   const state = ended && lines.length > 0 ? foldCompile(run.steps) : undefined;
   const issues = answer?.issues ?? [];
@@ -250,20 +245,10 @@ export function CompileArea({
             // The compile did not fail: this window stopped reading it.
             'Not followed in this window'
           ) : failed ? (
-            plan ? (
-              'The dry run failed'
-            ) : run.kind === 'deploy' ? (
+            run.kind === 'deploy' ? (
               'Deploy failed'
             ) : (
               'The compile failed'
-            )
-          ) : plan ? (
-            installed.length === 0 ? (
-              'Nothing was written, verified or shipped'
-            ) : (
-              `Installed from the registry on the way: ${installed
-                .map((entry) => `${entry.agentId} ${entry.version}`)
-                .join(', ')}. Nothing else was written, verified or shipped`
             )
           ) : shipped(run) ? (
             'Shipped'
@@ -400,7 +385,7 @@ export function CompileArea({
               <div key={report.agentId} className="text-[13px]">
                 <span className="mono mr-2 text-xs text-ink">{report.agentId}</span>
                 <span className={report.status === 'failed' ? 'text-bad' : 'text-ink-secondary'}>
-                  {reportWords(report, plan)}
+                  {reportWords(report)}
                 </span>
                 {report.detail !== undefined && report.detail !== '' && (
                   <div className="text-xs break-words whitespace-pre-wrap text-ink-muted">

@@ -68,7 +68,9 @@ in the controller's words, with nothing compiled.
   list when absent), and `type`, `contract`, `sourceHash`,
   `usesContracts`, `implements`, `contractCompatibleWith` each when
   present and as the entry carries them, `verified` (the `at` of the
-  entry's stamp, a string) when the entry carries one: a compile reads it
+  entry's stamp, a string) and `verifiedMocks` (the same stamp's
+  `mocks` list, when present, including an empty list). Keep them
+  together and omit both without a stamp. A compile reads the time
   to know whether the previous compile passed its live tests, and
   `package` (the entry's `{digest, version?, publisher?}`, the digest a
   string) when the entry carries one: an installed agent's entry names the package

@@ -2,7 +2,7 @@
 
 Type: module
 
-Uses: cernanto/config, cernanto/controller/placement, cernanto/controller/forwarding, cernanto/host, cernanto/documents, cernanto/naming
+Uses: cernanto/config, cernanto/controller/placement, cernanto/controller/forwarding, cernanto/controller/waits, cernanto/host, cernanto/documents, cernanto/naming
 
 Acts on the plane's records for the controller. Given a version the
 controller wants, write its order with its copy count; given the
@@ -483,6 +483,27 @@ starts again a copy found gone, and one that does not take the word is
 a host gone, as above. Answer `{told, gone}`: the count of words the
 host jobs took, and the hosts found gone this way.
 
+## Crash one copy
+
+`crashTarget {agentId, port, version}` takes the whole id and the controller's
+active version. Refuse platform agents, an order that has changed,
+retired or begun draining, and a version without exactly one live,
+ready copy. Refuse a parked, draining or stale attempt. Take a mark
+from the waits service before reading the copies. Answer the controller
+`{host, copy, epoch, attempt, after}` for its one call of the host job.
+The attempt is that of the process, and `after` is the mark.
+Neither this read nor the wait changes the order or marks a host gone.
+
+`waitForRecovery {agentId, port, version, copy, attempt, after}` waits
+up to 45 seconds after confirmation for a new process of that
+same version and copy to serve. Read the slot after the end, when
+`waitForCopies` reports that slot since the mark and once at timeout.
+Advance the mark past the arrivals already seen. Require a ready entry
+for a different process attempt that agrees with the slot's process,
+agent and version. Answer `{ready: true}`. If recovery was not confirmed,
+say that the process was ended and where to check the agent. Never
+ask for another crash to find out what happened.
+
 ## The plane's words
 
 `upgrade` takes `{release}`: the hosts upgrade to the release named
@@ -599,7 +620,30 @@ that pass, and one without it reads the configuration afresh. That
 configuration carries these values alone; a credential is read at the
 reach that needs it.
 
+ONE VIEW PER PASS. Each answer of `settings` gives its caller a
+fresh configuration object. Register that exact object in a private
+WeakMap before returning it. Only objects issued by `settings`
+participate. An ordinary configuration supplied by a caller can be
+reused across calls and always reads fresh.
+
+The first `status` or `copies` with the registered object starts one
+listing each of `hosts/`, `copies/` and `control/`. Parse the records
+and evaluate heartbeat expiry once at the time of the read. Store
+the promise of the resulting Plane in the map immediately, so the
+entire pass uses the same parsed view.
+All version checks in that pass share it, including a failure to
+read the view. Use the original object as the key before validation
+copies its fields. Keep the view out of the configuration and the
+traces of the arguments.
+
+Each version still reads its own order. A call without the pass's
+object, including a call with a fresh copy of its fields, reads the
+plane afresh. Placement, removal and every other operation keep
+their own reads. The next pass starts with a new object and view.
+
 ## Tests
+
+Crashing a platform agent is refused before reaching its host.
 
 The tests run on the live plane the tests run on, whose one host job
 runs the controller this module is linked into, and leave its records

@@ -11,6 +11,9 @@ picture attached in the expenses mailbox. The expenses mailbox is the
 account the configuration names under `email`, `expenses`
 when it names none, on the plane's mail provider, with the sandbox inbox, `examples/sandbox/inbox`, as the fallback when the plane binds none.
 
+Pass the original native file bytes with the picture's name and type.
+An unavailable or empty attachment requires a readable copy.
+
 Read the receipt off the picture itself, one reading each: the
 merchant, the date of purchase and the total paid. The date is the day
 the receipt shows, written YYYY-MM-DD. The picture is the

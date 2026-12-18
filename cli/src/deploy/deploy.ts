@@ -7,7 +7,11 @@ import type { Command } from 'commander';
 
 import {
   CernantoError,
+  AGENT_PATH_PATTERN,
+  fileURL,
+  importAddress,
   PACKAGE_EXTENSION,
+  isPlatformAgent,
   parsePackageRef,
   parseSourceLabels,
   readCernPackage,
@@ -45,6 +49,7 @@ import {
   resolveAgentSelector,
   treePackages,
   workspaceAgentIds,
+  workspaceDefaults,
   workspaceSourceOf,
 } from './landing.js';
 import { afterShip, formatReport, workerNextStep, writtenLines } from './afterword.js';
@@ -85,10 +90,6 @@ export function deployOptions(command: Command): Command {
       '--recompile',
       'compile the named agents again from their sources (every agent when none is named): the package beside each, the previous compile and the resume seed ignored; a current dependency lands as it is',
     )
-    .option(
-      '--dry-run',
-      'read the change since the previous compile and stop: the plan of each agent is printed, nothing is written, verified or shipped',
-    )
     .option('--fail-fast', 'fail at the first failing test run, no triage and no fix')
     .option(
       '--no-ask',
@@ -119,7 +120,6 @@ export interface DeployFlags {
   quiet?: boolean;
   utc?: boolean;
   recompile?: boolean;
-  dryRun?: boolean;
   failFast?: boolean;
   /** False under `--no-ask`: nobody is here to log an account in. */
   ask?: boolean;
@@ -173,7 +173,12 @@ export function classifyTarget(
 ):
   | { kind: 'own'; agentId: string }
   | { kind: 'registry'; ref: string }
+  | { kind: 'url'; url: string; file: string; package: boolean }
   | { kind: 'file'; path: string } {
+  if (fileURL(argument)) {
+    const { url, file, kind } = importAddress(argument, 'agent');
+    return { kind: 'url', url, file, package: kind === 'package' };
+  }
   if (argument.endsWith('.cern')) return { kind: 'file', path: argument };
   if (argument.includes('@')) return { kind: 'registry', ref: argument };
   const agentId = resolveAgentSelector(argument);
@@ -220,9 +225,9 @@ function foreignLanding(agentsRoot: string, agentId: string): string {
  * agent compiled from its source. */
 function compilerFlags(options: DeployFlags): string[] {
   return [
-    options.dryRun === true ? '--dry-run' : undefined,
     options.recompile === true ? '--recompile' : undefined,
     options.contract === undefined ? undefined : '--contract',
+    options.contracts === undefined ? undefined : '--contracts',
     options.newContract === true ? '--new-contract' : undefined,
   ].filter((flag): flag is string => flag !== undefined);
 }
@@ -236,7 +241,13 @@ function refuseCompilerFlagsOnPackages(
 ): void {
   const flags = compilerFlags(options);
   const packages = classified.flatMap((one) =>
-    one.kind === 'registry' ? [one.ref] : one.kind === 'file' ? [one.path] : [],
+    one.kind === 'registry'
+      ? [one.ref]
+      : one.kind === 'file'
+        ? [one.path]
+        : one.kind === 'url' && one.package
+          ? [one.file]
+          : [],
   );
   if (flags.length === 0 || packages.length === 0) return;
   const one = packages.length === 1;
@@ -308,12 +319,18 @@ export async function fetchIntoTree(
  * which the plane refuses for a namespace it does not have. A plane
  * that could not be read just now (it is starting, a front answered in
  * its place) refuses nothing here, and what follows meets it. */
-async function refusedNamespace(client: { entries?(): Promise<unknown> }): Promise<void> {
-  if (client.entries === undefined) return;
+async function emptyNamespace(
+  client: Pick<LandingPlane, 'entries'>,
+  requireListing: boolean,
+): Promise<boolean> {
+  if (client.entries === undefined) return false;
   try {
-    await client.entries();
+    // The deploy client includes the platform's entries in the listing.
+    return (await client.entries()).every((entry) => isPlatformAgent(entry.agentId));
   } catch (error) {
-    if (error instanceof CernantoError && error.kind === 'terminal') throw error;
+    if (requireListing || (error instanceof CernantoError && error.kind === 'terminal'))
+      throw error;
+    return false;
   }
 }
 
@@ -323,7 +340,8 @@ async function refusedNamespace(client: { entries?(): Promise<unknown> }): Promi
 export type DeployPlane = CompileClient &
   LandingPlane &
   ShipPlane &
-  Pick<ServerClient, 'callsStream' | 'call'> & {
+  Pick<ServerClient, 'callsStream' | 'call'> &
+  Partial<Pick<ServerClient, 'installDefaults' | 'importFile'>> & {
     /** The plane's versions, to tell a worker whose entry the ship
      * did not roll; a plane without them reads every worker as rolled. */
     versions?(): Promise<{ agentId?: string; version: number }[]>;
@@ -381,10 +399,12 @@ export async function deployAction(
   const write = json ? stderr : stdout;
   const startedAt = Date.now();
   const agentsRoot = seams.agentsRoot ?? agentsRootOf();
-  // A deploy reads the workspace and keeps what it pulls in it: a
-  // folder that can be none is refused before either.
-  assertWorkspace(agentsRoot);
-  const classified = expandFolders(targets).map((target) => classifyTarget(target, agentsRoot));
+  // A URL-only deploy does not upload or write back the current directory.
+  const remoteOnly = targets.length > 0 && targets.every((t) => fileURL(t) !== undefined);
+  if (!remoteOnly) assertWorkspace(agentsRoot);
+  const classified = targets
+    .flatMap((t) => (fileURL(t) ? [t] : expandFolders([t])))
+    .map((target) => classifyTarget(target, agentsRoot));
   refuseCompilerFlagsOnPackages(classified, options);
   const client: DeployPlane = seams.client ?? ServerClient.ofDeploy();
   // A deploy changes the plane, so it says the namespace it lands in
@@ -393,17 +413,66 @@ export async function deployAction(
   const header = seams.client === undefined ? namespaceHeader() : '';
   if (header !== '') write(header);
   let agentIds: string[] = [];
-  // The registry's hosts are the plane's settings, read once when a
-  // target needs them.
+  // Only a registry target needs the plane's registry settings.
   let endpoints: RegistryEndpoints | undefined;
+  const sources = new Map<string, string>();
+  const staged = new Map<string, string>();
+  const remoteWorkers = new Set<string>();
   for (const one of classified) {
+    if (one.kind === 'url') {
+      if (!client.importFile) throw new Error('This client cannot import agent URLs.');
+      const imported = await client.importFile(one.url, 'agent');
+      if (imported.file !== one.file)
+        throw new Error('The platform returned an unexpected filename.');
+      const id = one.package ? imported.manifest?.['name'] : one.file.replace(/\.cern\.md$/i, '');
+      if (
+        typeof id !== 'string' ||
+        !AGENT_PATH_PATTERN.test(id) ||
+        isPlatformAgent(id) ||
+        id === 'cernanto'
+      ) {
+        throw new Error(
+          'The remote agent needs a valid non-platform id. Use a lowercase filename with single hyphens for a source.',
+        );
+      }
+      refuseReplacing(agentsRoot, id);
+      if (one.package) {
+        if (
+          imported.kind !== 'package' ||
+          !imported.digest ||
+          !/^sha256:[a-f0-9]{64}$/.test(imported.digest)
+        )
+          throw new Error('The platform did not return a verified package.');
+        staged.set(id, imported.digest);
+        if (imported.manifest?.['type'] === 'worker') remoteWorkers.add(id);
+      } else {
+        if (imported.kind !== 'source' || !imported.text)
+          throw new Error('The platform did not return an agent source.');
+        sources.set(id, imported.text);
+        if (parseSourceLabels(imported.text).type === 'worker') remoteWorkers.add(id);
+      }
+      agentIds.push(id);
+      continue;
+    }
     if (one.kind === 'own') {
       agentIds.push(one.agentId);
       continue;
     }
-    endpoints ??= await registryEndpoints(client);
+    if (one.kind === 'registry') endpoints ??= await registryEndpoints(client);
     agentIds.push(await fetchIntoTree(one, agentsRoot, write, endpoints));
   }
+  const local = (id: string): boolean => !sources.has(id) && !staged.has(id);
+  for (const id of [...sources.keys(), ...staged.keys()]) {
+    if (agentIds.indexOf(id) !== agentIds.lastIndexOf(id))
+      throw new Error(`Agent "${id}" was given more than once.`);
+  }
+  const workersFor = (ids: string[]): string[] => {
+    const own = ids.filter(local);
+    return [
+      ...(own.length ? workersAmong(agentsRoot, own) : []),
+      ...ids.filter((id) => remoteWorkers.has(id)),
+    ];
+  };
   // The agents the deploy was asked for by name: a deploy with no
   // target names none.
   const named = [...new Set(agentIds)];
@@ -461,7 +530,7 @@ export async function deployAction(
     return open;
   };
   if (options.follow === true) {
-    for (const agentId of workersAmong(agentsRoot, agentIds)) follow(agentId);
+    for (const agentId of workersFor(agentIds)) follow(agentId);
     await Promise.all([...follows.values()].map((open) => open.opened));
   }
   const stopFollows = (): void => {
@@ -528,6 +597,7 @@ export async function deployAction(
     ...(seams.asks ?? (options.ask === false ? askWatcher() : { ...inlineAsk(), ...askWatcher() })),
     ...(options.ask === false ? { noAsk: true } : {}),
     agentsRoot,
+    ...(sources.size ? { importedSources: sources } : {}),
     verify: options.verify !== false,
     deploy: true,
     ...(options.newContract === true ? { newContract: true } : {}),
@@ -537,7 +607,6 @@ export async function deployAction(
     ...(options.quiet === undefined ? {} : { quiet: options.quiet }),
     ...(options.utc === undefined ? {} : { utc: options.utc }),
     ...(options.recompile === undefined ? {} : { recompile: options.recompile }),
-    ...(options.dryRun === undefined ? {} : { dryRun: options.dryRun }),
     ...(options.failFast === undefined ? {} : { failFast: options.failFast }),
     ...(contracts === undefined ? {} : { contracts }),
     write,
@@ -546,30 +615,58 @@ export async function deployAction(
   try {
     // The road: a target whose package in the tree is current for its
     // source lands as it is, with its current workspace dependencies,
-    // through the plane's landing; the rest is the compiler's. A dry run,
-    // a recompile, a given contract and a new contract are the compiler's
-    // business whole.
+    // through the plane's landing. The compiler handles a recompile,
+    // a given contract or a new contract.
     // THE NAMESPACE IS THE PLANE'S TO REFUSE, BEFORE ANYTHING LANDS OR
     // COMPILES. The plane's agents of the command's namespace are read
     // first: a namespace the plane does not have is refused there, in
     // the plane's own words, and that refusal is the command's. A
     // landing the plane refused for its namespace would otherwise be
     // handed to the compile, which compiles and is refused at its ship.
-    await refusedNamespace(client);
+    const defaults = targets.length === 0 ? workspaceDefaults(agentsRoot, agentIds) : {};
+    const hasDefaults = Object.keys(defaults).length > 0;
+    const fresh = await emptyNamespace(client, hasDefaults);
+    const initialize = async (): Promise<void> => {
+      if (!hasDefaults || !fresh) return;
+      if (!client.installDefaults)
+        throw new Error('This client cannot install workspace defaults.');
+      try {
+        const { added, kept } = await client.installDefaults(defaults);
+        if (!options.quiet && !json) {
+          write(
+            `initial interface providers: ${String(added)} set, ${String(kept)} already configured\n`,
+          );
+        }
+      } catch (error) {
+        throw new Error(
+          `The workspace landed, but its initial providers could not be set: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    };
     // The plane's agents before the ship tell whether a named worker rolled.
-    if (workersAmong(agentsRoot, named).length > 0) {
+    if (workersFor(named).length > 0) {
       versionsBefore = await newestVersions(client);
     }
+    // Remote packages remain on the plane. Only their verified digests are handed to land.
+    const external = staged.size
+      ? await client.land({
+          targets: [...staged.values()],
+          installed: true,
+          ...(options.deps === false ? { noDeps: true } : {}),
+        })
+      : undefined;
+    for (const warning of external?.warnings ?? []) write(`warning: ${warning}\n`);
+    const ownIds = agentIds.filter(local);
     const landing =
-      options.dryRun === true ||
+      !ownIds.length ||
       options.recompile === true ||
       contracts !== undefined ||
       options.newContract === true
         ? {
             landed: [],
-            toCompile: agentIds.map((agentId) => ({ agentId, reason: '' })),
+            toCompile: ownIds.map((agentId) => ({ agentId, reason: '' })),
           }
-        : await landPackages(client, agentIds, {
+        : await landPackages(client, ownIds, {
             agentsRoot,
             verify: options.verify !== false,
             ...(options.deps === false ? { noDeps: true } : {}),
@@ -589,36 +686,49 @@ export async function deployAction(
               write(line);
             },
           });
-    const compileTargets = landing.toCompile.map((one) => one.agentId);
+    const landed = [...landing.landed, ...(external?.landed ?? [])];
+    const compileTargets = [...landing.toCompile.map((one) => one.agentId), ...sources.keys()];
     // The named agents that landed as they were, in the order they
     // were named: each ends as a compiled one does. One that went on to
     // the compile is the compile's; a dependency that came along, and every
     // agent of a deploy that named none, keeps its landed line.
-    const landedIds = new Set(landing.landed.map((landed) => landed.agentId));
+    const landedIds = new Set(landed.map((landed) => landed.agentId));
     const landedTargets = named.filter(
       (agentId) => landedIds.has(agentId) && !compileTargets.includes(agentId),
     );
     let report: PlaneCompileResponse | undefined;
     if (compileTargets.length === 0) {
+      await initialize();
       if (json) {
-        stdout(
-          `${JSON.stringify({ status: 'ok', landed: landing.landed, agents: [] }, null, 2)}\n`,
-        );
+        stdout(`${JSON.stringify({ status: 'ok', landed, agents: [] }, null, 2)}\n`);
       } else {
         write(
-          `landed ${String(landing.landed.length)} package${landing.landed.length === 1 ? '' : 's'}; nothing to compile
+          `landed ${String(landed.length)} package${landed.length === 1 ? '' : 's'}; nothing to compile
 `,
         );
       }
     } else {
-      await (seams.assistant ?? ((): Promise<void> => ensureAssistant(currentPlane())))();
-      const watched = await watchedCompile(client, compileTargets, compileOptions);
+      // The guard answers the coding assistant the plane binds, whose
+      // stream the screen follows; a seam standing in for it names none.
+      let bound: string | undefined;
+      if (seams.assistant === undefined) bound = await ensureAssistant(currentPlane());
+      else await seams.assistant();
+      const watched = await watchedCompile(client, compileTargets, {
+        ...compileOptions,
+        ...(bound === undefined ? {} : { assistant: `cernanto/assistant/${bound}` }),
+      });
       report = watched.response;
       testsByAgent = watched.tests;
       diagnostics = watched.diagnostics;
+      if (
+        report.status === 'ok' &&
+        !report.agents.some((agent) => agent.verification === 'waiting')
+      ) {
+        await initialize();
+      }
       if (json) {
         stdout(
-          `${JSON.stringify(landing.landed.length === 0 ? report : { ...report, landed: landing.landed }, null, 2)}\n`,
+          `${JSON.stringify(landed.length === 0 ? report : { ...report, landed }, null, 2)}\n`,
         );
       } else {
         write(formatReport(report));
@@ -636,11 +746,6 @@ export async function deployAction(
         process.exitCode = report.status === 'source-gate-failure' ? 2 : 1;
         return;
       }
-      // A dry run ends at its plan, which the compile's log printed.
-      if (options.dryRun === true) {
-        stopFollows();
-        return;
-      }
       // An agent left waiting on the operator has not passed: the deploy
       // ships what was compiled (an `auth login` resumes the parked call) and
       // exits with a failure, because its tests did not run.
@@ -654,10 +759,7 @@ export async function deployAction(
       options.follow === true
         ? [
             ...new Set([
-              ...workersAmong(
-                agentsRoot,
-                landing.landed.map((landed) => landed.agentId),
-              ),
+              ...workersFor(landed.map((landed) => landed.agentId)),
               ...(report?.entries ?? [])
                 .filter((entry) => entry.type === 'worker')
                 .map((entry) => entry.agentId),
@@ -668,8 +770,8 @@ export async function deployAction(
     // unchanged package lands as it is) runs its program again: for a
     // program, deploy means run. A worker the ship brought along is
     // left as it is.
-    const namedWorkers = workersAmong(agentsRoot, named).filter((agentId) =>
-      landing.landed.some((landed) => landed.agentId === agentId),
+    const namedWorkers = workersFor(named).filter((agentId) =>
+      landed.some((landed) => landed.agentId === agentId),
     );
     if (namedWorkers.length > 0 && client.agentStart !== undefined) {
       const versionsAfter = await newestVersions(client);
@@ -685,16 +787,17 @@ export async function deployAction(
     }
     // What the plane pulled from the registry for these agents is kept
     // in the workspace, as a package deployed from a file is.
-    await keepPulledPackages(
-      client,
-      agentsRoot,
-      [
-        ...named,
-        ...landing.landed.map((landed) => landed.agentId),
-        ...(report?.entries ?? []).map((entry) => entry.agentId),
-      ],
-      write,
-    );
+    if (!remoteOnly)
+      await keepPulledPackages(
+        client,
+        agentsRoot,
+        [
+          ...named,
+          ...landed.map((landed) => landed.agentId),
+          ...(report?.entries ?? []).map((entry) => entry.agentId),
+        ],
+        write,
+      );
     // One ending for everything the deploy shipped, compiled or landed.
     const { shipped, linkedOnly } = await afterShip(
       client,
@@ -735,7 +838,7 @@ export function registerDeploy(program: Command): void {
       .command('deploy')
       .argument(
         '[targets...]',
-        'agents by id, source file or folder (every source under it), registry packages by name or name@version, .cern files (none: the whole workspace)',
+        'agents by id, source file or folder (every source under it), registry packages by name or name@version, .cern files, public .cern.md URLs (HTTP or HTTPS) or .cern URLs (HTTPS only). No target deploys the workspace',
       )
       .description('compile an agent from its source, prove it live, and run it on the plane'),
   ).action(async (targets: string[], options: DeployFlags) => {

@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
-import { parsePackageRef } from '@cernanto/package-format/browser';
+import { excludedFromUpload, parsePackageRef } from '@cernanto/package-format/browser';
 import { useQuery } from '@tanstack/react-query';
 import { Check, ChevronDown, Undo2 } from 'lucide-react';
 import { DropdownMenu } from 'radix-ui';
@@ -20,6 +20,7 @@ import { Button, cx, Field, Sheet, Tag } from '../../../components/ui.js';
 import { useFileView } from '../../../components/view-switch.js';
 import {
   entryOf,
+  excludedFile,
   filesTrouble,
   isFileGrantPath,
   linesOfPicked,
@@ -64,6 +65,7 @@ import { drawFileKey, dropBytes, keepBytes, keepLines } from '../../../state/fil
 import { copyText } from '../../../state/save.js';
 import { setIdTyped } from '../../../state/typing.js';
 import { gatherUploads } from '../../../state/uploads.js';
+import { AssistantMark } from './assistant-mark.js';
 import { CompileArea } from './compile.js';
 import { useCircleRefusal } from '../../map/graph.js';
 import {
@@ -79,7 +81,7 @@ import { Chip, GrantField } from './grants.js';
 import type { GrantKind } from './grants.js';
 import { PartHead, Row } from './parts.js';
 import { DeployLine, GitWords, InstalledWords, SourceStrip } from './strip.js';
-import { DEPLOY_WAYS, DRY_RUN } from './ways.js';
+import { DEPLOY_WAYS } from './ways.js';
 
 /** The licenses offered first; any SPDX expression can be typed. */
 const LICENSES = ['Apache-2.0', 'MIT', 'BSD-3-Clause', 'MPL-2.0', 'GPL-3.0-only', 'UNLICENSED'];
@@ -245,11 +247,13 @@ function Entries({
               trouble={
                 standing?.standing === 'missing'
                   ? 'No file is behind this entry: open it to choose its file.'
-                  : standing?.standing === 'outside'
-                    ? 'This path leaves the workspace.'
-                    : standing?.standing === 'unread'
-                      ? 'What the package the agent runs carries could not be read.'
-                      : undefined
+                  : standing?.standing === 'excluded'
+                    ? excludedFile(standing)
+                    : standing?.standing === 'outside'
+                      ? 'This path leaves the workspace.'
+                      : standing?.standing === 'unread'
+                        ? 'What the package the agent runs carries could not be read.'
+                        : undefined
               }
               onRemove={() => {
                 onChange(entries.filter((held) => held !== entry));
@@ -309,10 +313,7 @@ function Absent({ ids, drafts }: { ids: string[]; drafts: ReadonlySet<string> })
             {drafts.has(id) ? (
               <span className="text-bad">is a draft of this browser: deploy it first.</span>
             ) : latest !== undefined ? (
-              <>
-                is not on this plane: a deploy, or a dry run of one, installs it from the registry (
-                {latest}).
-              </>
+              <>is not on this plane: a deploy installs it from the registry ({latest}).</>
             ) : registry.data !== undefined ? (
               <span className="text-bad">
                 is not on this plane and the registry holds no package under that name: a deploy
@@ -320,8 +321,8 @@ function Absent({ ids, drafts }: { ids: string[]; drafts: ReadonlySet<string> })
               </span>
             ) : (
               <>
-                is not on this plane: a deploy, or a dry run of one, installs it from the registry,
-                where the registry holds it.
+                is not on this plane: a deploy installs it from the registry, where the registry
+                holds it.
               </>
             )}
           </li>
@@ -452,9 +453,7 @@ export type SourcePart = 'text' | 'tests' | { file: { scope: Scope; entry: strin
  * what a reader changes on it is a draft from its first change on: the
  * line under the page comes with the draft, to discard it, to read its
  * diff and to deploy it, and leaves with it. A reader who changes
- * nothing holds no draft and sees no such line. What a deploy would do,
- * asked and not done, is the cli's dry run, and stands among the ways
- * to deploy under the button's own menu.
+ * nothing holds no draft and sees no such line.
  */
 export function SourceEditor({
   draft,
@@ -496,7 +495,7 @@ export function SourceEditor({
   onPutBack?: () => void;
   /** Takes the source the plane runs now for the draft's ground, once the reader saw it moved. */
   onRebase: () => void;
-  /** Hears a deploy begin, or a dry run of one, before it is sent. */
+  /** Hears a deploy begin before it is sent. */
   onBegin?: () => void;
   /** The plane's listing could not be read, so whether an agent stands
    * under the draft's id is not known: the draft is written on, and a
@@ -733,7 +732,10 @@ export function SourceEditor({
     const { scope, label, entry, written } = line.named;
     if (to === written) return undefined;
     if (!isFileGrantPath(to)) return 'This is no path a source can name a file by.';
-    if (placeOf(draft.id, to) === undefined) return 'This path leaves the workspace.';
+    const place = placeOf(draft.id, to);
+    if (place === undefined) return 'This path leaves the workspace.';
+    if (excludedFromUpload(place))
+      return 'Choose a path without node_modules or dot-prefixed names.';
     const next = entryOf(label, to);
     if (labelEntries(text, scope, label).includes(next))
       return 'The source names this path already.';
@@ -1328,6 +1330,7 @@ export function SourceEditor({
           </Button>
         </div>
       )}
+      {held && <AssistantMark agentId={draft.id} text={text} simple={simple} />}
       {/* The line of a draft: it comes with the first change and leaves with the last. */}
       {held && (
         <div
@@ -1360,7 +1363,7 @@ export function SourceEditor({
                         : silent
                           ? 'The source does not say yet what the agent does: Deploy waits.'
                           : isNew
-                            ? 'Not deployed. Nothing of a draft is on the plane, and it is kept in this browser alone.'
+                            ? 'Not deployed. A draft is kept in this browser, and goes to the plane only in a message to the coding assistant.'
                             : collides
                               ? 'Written as a new agent, not as this one.'
                               : changed
@@ -1431,18 +1434,6 @@ export function SourceEditor({
                         <span className="text-xs text-ink-muted">{way.hint}</span>
                       </DropdownMenu.Item>
                     ))}
-                    {/* Not a way to deploy: what a deploy would do, asked and not done. */}
-                    <DropdownMenu.Separator className="my-1 h-px bg-line" />
-                    <DropdownMenu.Item
-                      title={DRY_RUN.more}
-                      onSelect={() => {
-                        begin('plan');
-                      }}
-                      className="flex cursor-pointer flex-col rounded-md px-2 py-1.5 outline-none data-[highlighted]:bg-hover"
-                    >
-                      <span>{DRY_RUN.word}</span>
-                      <span className="text-xs text-ink-muted">{DRY_RUN.hint}</span>
-                    </DropdownMenu.Item>
                   </DropdownMenu.Content>
                 </DropdownMenu.Portal>
               </DropdownMenu.Root>

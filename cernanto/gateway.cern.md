@@ -2,7 +2,7 @@
 
 Implements: openapi:./gateway/openapi.yaml
 
-Uses: cernanto/trace/view, cernanto/controller, cernanto/compile, cernanto/auth, cernanto/trace, cernanto/config, cernanto/packages, cernanto/documents, cernanto/ui, cernanto/ui/vibe, cernanto/ui/icons, cernanto/git, npm:fs-extra, npm:@prometheus-io/client, cernanto/controller/waits
+Uses: cernanto/gateway/workload, cernanto/trace/view, cernanto/controller, cernanto/compile, cernanto/auth, cernanto/trace, cernanto/config, cernanto/config-defaults, cernanto/packages, cernanto/documents, cernanto/ui, cernanto/ui/vibe, cernanto/ui/icons, cernanto/remote-file, cernanto/notebooks, cernanto/git, npm:fs-extra, npm:@prometheus-io/client, cernanto/controller/waits
 
 The plane's public API: outside callers speak the document's
 operations here, and the document says what each takes, answers and
@@ -79,8 +79,30 @@ controller pass, asked by an awaited
 call that does not wait for the answer (`wait: false`): the request
 answers once the pass is on its way, and the pass outlives it.
 
+## Workspace files and calls
+
+Hand workspace files to `cernanto/notebooks` with the parameters the document declares.
+A Markdown save carries text alone. Answer the public URL download
+operation with the bytes of `cernanto/remote-file`'s `remoteFile`.
+Hand `importFile` the body's url and target and return the result as
+it is. Neither the download nor the import starts a deployment or
+saves a notebook. A compiled package can be installed by digest
+through `land` after review.
+
+Call arguments already carry the values that the files provided.
+
 ## Behind the operations
 
+- Keep the existing call gate and stream inputs unchanged. For the
+  initial `callAgent` check keep `readOne(id, ns)` passing
+  `controller.agents(id, ns)`. The one value `ns` already includes
+  the document's default where the query supplied none. Pass it
+  even for a platform id. The controller validates it and resolves
+  the id. For a listing omit the agent argument. Only modules and
+  interfaces need the wider reading to find composing agents or
+  implementors. Keep the full reading for that decision and its
+  retries, the existing refusals and handling of an unavailable
+  controller. No second query value or change to the gate is needed.
 - `callAgent` refuses an id nothing is deployed as in the document's
   words. A CALL IS REFUSED WHERE THE CONTRACT IT WAS PREPARED AGAINST
   IS NOT THE ONE DEPLOYED: a body's `contractHash` is the sha256 hex of
@@ -92,8 +114,28 @@ answers once the pass is on its way, and the pass outlives it.
   call, whatever the entry says it is compatible with; a body whose
   `contractHash` the entry does not fit is answered the document's 409,
   in its words, before anything else of the entry is judged. It is
-  judged against the entry the request names, whatever its kind. A MODULE IS
-  CALLED WHERE IT RUNS: a module's function is
+  judged against the entry the request names, whatever its kind.
+
+  Hold the same check at dispatch for `callAgent` and
+  `callAgentStream`. Pass one optional `prepared` value from the plan
+  to the os call's options. For a prepared direct call it carries
+  `contractHash` from the body and `digest` from that entry. For a
+  prepared interface call, after checking the stamp, use the same
+  body's interface contract hash, the named interface's id as
+  `interface` and the chosen implementor's `digest` from that reading.
+  The receiving copy checks the actual interface stamp. Two copies
+  with identical own contracts may implement different interfaces.
+  A module already names its digest in the function it calls. Omit
+  `prepared` for a module and for any call without a hash.
+  Never include the called function's result in the dispatch debug
+  log. It can contain a secret.
+
+  For a pinned dispatch refused by the runtime with the kind
+  `contract-violation` and status 409, give the same 409, words and
+  remedy as for the initial contract mismatch, naming the original
+  agent. Share the error construction. Do not retry that refusal.
+
+  A MODULE IS CALLED WHERE IT RUNS: a module's function is
   called inside an agent that links the module, the one the body's
   `in` names, else the module's standalone agent, as one call of that
   agent's function named `<the module's id>.<function>@<the mark>`,
@@ -275,10 +317,12 @@ answers once the pass is on its way, and the pass outlives it.
   trace agent is asked the same of THE CALL THE DOCUMENT IS OF, the
   `callId` the compiler's answer names: a document another call claimed
   under the same compile id is that call's, and the end of the call the
-  query named says nothing of it. The query's `take` rides on the ask
-  whose answer is given back and on no other, so no take is spent on an
-  answer the read goes on to replace. ONCE THE CALL ASKED ABOUT IS OVER, THE
-  COMPILER IS ASKED ONCE MORE, with the same request, and that second
+  query named says nothing of it. A take carries the query's original
+  `attemptId` and `call` as the compiler's `attemptId` and `callId`.
+  Never substitute an id from a later answer. Return the attempt id
+  on every progress answer that has it. Send `take` only on the final
+  ask. ONCE THE CALL ASKED ABOUT IS OVER, THE COMPILER IS ASKED ONCE
+  MORE, with the original ids and the query's `take`. That second
   answer is the one judged: a compile writes its end before its call
   ends, so an end it wrote between the two asks stands, and a `done` or
   a `failed` it answers then is answered as it is. A second answer
@@ -292,16 +336,30 @@ answers once the pass is on its way, and the pass outlives it.
   steps as they
   stand, with `status` `failed` and `error` `{kind: 'terminal', message:
   'the compile ended with its call, before it wrote an end'}`, so
-  whoever follows the compile stops following; the compiler's own
-  document is left as it stands.
+  whoever follows the compile stops following. An ordinary read leaves
+  the document untouched. Even in this case an explicit take reaches
+  the compiler exactly once, on the second ask, before forming the
+  failed answer. The compiler alone checks the claim and removes it.
 - `authLogin` answers the ask with the request's operator as the one
   who answered it.
+- `installDefaults` calls the granted `cernanto/config-defaults`
+  function of that name once with the query value the document
+  declares (its default when absent) and the body's
+  `defaultImplementors` map. Return its counts unchanged. Leave
+  validation and conditional writes to that agent. Never log the
+  supplied map. Use `fail(error, { fallback: 400 })` for invalid
+  choices and preserve the store's retryable failures.
+- `assistantCheck` checks a selected coding assistant before it
+  becomes the default. Use the same internal streamCall as
+  `assistantAsk`, with the request signal and no view options. It
+  targets only `cernanto/assistant/<assistant>` in `cernanto/compile`,
+  at the platform, calling `oneShot` with the fixed prompt
+  `Reply with only the word OK.` and settings `web: false` plus
+  `model` only when supplied. Pass the accepted call id and final
+  answer or failure through the stream. Never take a prompt, target
+  function or workspace from the caller. Do not change any setting.
 - `assistantView` and `assistantSet` read and write the plane's coding assistant in
-  the shape `{assistant, mode}`: a set of the mode `bedrock` for an
-  assistant other than `claude-code` is refused before anything is
-  written, 400, in the words `<assistant> is not credentialed by
-  Bedrock: Bedrock is Claude Code's alone; choose plan or api-key`;
-  every other set writes, one after another and each awaited, the coding assistant's
+  the shape `{assistant, mode}`: a set writes, one after another and each awaited, the coding assistant's
   own setting `cernanto/assistant/<assistant>/mode`
   through the operator's road of config (`configSet`), and the default of
   the interface `cernanto/assistant`, `cernanto/assistant/default`, to
@@ -436,19 +494,40 @@ entered once; under a view the view module renders the records, and
 the conversation's closing lines ride after them.
 
 The agent stream (`callsStream`) merges the streams of the agent's
-copies that serve when it opens, the copies of its active versions,
-each copy's stream for everything it runs, as their lines arrive, each
-copy's in its own order. With `since`, it first tells the agent's
-records stored at or after that moment (the trace agent's records of
-the agent since it, oldest first), each record told once by its key
-(the view module's); once each of its copies' streams has answered its
-first line or ended, as a request's follow waits for its copy's, it
-holds what they send, reads the stored records once more for what
-landed in the meantime and tells those first, then each held and arriving record
-whose key was not told, so a record a copy made before its stream
-opened is told before the ones after it; and while no copy of the agent serves it reads
-the stored records again for what is new after a pause that doubles
-from a quarter second to five seconds, until the client goes. With
+copies, the copies of its versions WHATEVER A VERSION'S STATUS (a copy
+serves, and its start is told, before its version is activated), each
+copy's stream for everything it runs, as their lines arrive, each
+copy's in its own order. IT LEARNS OF THE AGENT'S COPIES BY BEING TOLD, AS THE DOCUMENT'S
+STREAM OF EVERY AGENT'S CALLS LEARNS OF ITS OWN, AND NEVER BY A LOOK
+ON A CLOCK: a mark is taken before the
+copies that serve are found, and they are found once; for as long as
+the client stays one wait is held where the agent stands, after the
+mark at first and then after the highest stamp a wait answered, each
+wait given five minutes and asked again when it timed out. A copy a
+wait answers is the agent's when its port is the port of one of the
+agent's versions: the ports are those of the versions the finding at
+the opening was answered, and a port met for the first time has the
+agent's versions asked for once more, that one time, so that a version
+born since is known and a port of another agent that stands beside it
+is asked about once and never again. A copy of the agent's is followed by
+its record `copies/<port>/<copy>` when its `state` is `live`, it names
+an address and it is not followed already. A mark that fails refuses
+the request before the stream opens, as that other stream is
+refused, and a wait that fails ends the stream,
+so that whoever reads it takes it up again. With `since`, it first
+tells the agent's records stored at or after that moment (the trace
+agent's records of the agent since it, oldest first), each record told
+once by its key (the view module's). Each time it begins to follow
+copies, at its opening and after a wait's answer alike, once each of
+them has answered its first line or ended, as a request's follow waits
+for its copy's, it holds what the copies send, reads the stored records
+once more for what landed in the meantime and tells those first, then
+each held and arriving record whose key was not told, so a record a
+copy made before its stream opened is told before the ones after it.
+When a copy's stream ends, the stored records are read once more for
+what that copy left. Between those moments nothing stored is read and
+no copy is looked for: while no copy of the agent serves, the stream
+waits to be told of the next one, until the client goes. With
 `backlog` and no `since`, it first tells the newest `backlog` of the
 agent's stored records (the trace agent's latest records of the agent,
 that many, none for zero), oldest first, each told once by its key,
@@ -464,25 +543,11 @@ now, which each copy answers for itself. `ls` asks the copies first
 and the controller after, so the calls the listing itself makes
 further down the plane are in no count.
 
-The copies are the plane's records under `copies/`, listed once
-through cernanto/documents (the binding A COPY'S STREAM reads one
-by). A record's key is `copies/<port>/<n>`, the port its version's,
-and its JSON names its `state`, its `address`
-`{host, port}` and its `epoch`. A copy is asked when its `state` is
-`live` and it names an address. A COPY'S WORKLOAD is an HTTP POST
-with the fetch the language offers to `http://<host>:<port>/workload`
-(an IPv6 host in brackets), with the headers a copy's stream is asked
-with (`content-type: application/json`, `x-cernanto-key` the record's
-key and `x-cernanto-epoch` its epoch) and the body `{}`; the copy
-answers JSON `{calls: {incomingActive, outgoingActive}, modules}`:
-`calls` the two counts of the copy's own agent, and `modules` a
-mapping from the id of each module linked into the copy, as the
-listing's line of that module names it, that holds a
-call now to that module's two counts there (a module the mapping does
-not name holds none in that copy). Every copy is asked at the same
-time, and one that has not answered a 2xx status carrying `calls`
-with its two numbers within 300 milliseconds is let go and counts as
-not answered.
+Ask `activeCalls()` of cernanto/gateway/workload once for the
+copies' counts. The module reads the plane's live slots and owns
+the parallel, bounded workload requests. The gateway uses its
+answers for the sums below. The streaming connections remain the
+gateway's own.
 
 Every line of the controller's listing gains four numbers,
 `copiesAsked`, `copiesAnswered`, `incomingActive` and
@@ -496,12 +561,20 @@ Every line of the controller's listing gains four numbers,
   request that asks is itself a call this agent holds: one is taken
   off the `incomingActive` of this agent's own line
   (`cernanto/gateway`) when the listing carries it, never below zero.
+  The listing's own call into `cernanto/gateway/workload` is also
+  in flight when the gateway measures itself. When an answering copy
+  of this gateway reports a positive incoming count for that module,
+  subtract one from the gateway line's outgoingActive, once across
+  the whole line, floored at zero.
 - A `module`: its copies are the copies whose record's key names one
   of the line's `ports` as its port, the copies that link it.
   `copiesAsked` counts the copies asked among them, `copiesAnswered`
   those of them that answered, and the two sums add, over every copy
   that answered, what its answer's `modules` holds under the line's
-  `agentId`.
+  `agentId`. On the `cernanto/gateway/workload` line subtract one
+  from the incomingActive sum for the listing's own module call,
+  once across the line, floored at zero. Other modules and other
+  calls keep their counts.
 - An `interface`: each of the four is the sum of that number over the
   lines of its implementors in the listing, computed after theirs; with
   none of them in the listing the line stays as the controller gave
@@ -533,6 +606,16 @@ exercised by its refusals alone, a function the module has not (the
 that is refused, asked with a function the module's entry lists, read
 from `describe` when the test runs. The plane's own tier proves the
 rest of the surface.
+
+For the two setup operations exercise these two refusals through
+the exported functions. Call `assistantCheck` with a well-formed
+name of an absent assistant and expect 404 before any model runs.
+Call `installDefaults` with a missing interface and expect 400
+without writing any choice. A name containing a slash belongs in an
+HTTP validation test only. The HTTP reader alone checks the
+document's path and query patterns. Keep the existing call gate
+tests unchanged. An unavailable first reading does not by itself
+refuse an ordinary call without a hash or `in`.
 
 ## License
 
