@@ -225,7 +225,7 @@ curl -i -X POST -H 'content-type: application/json' --data '{"event":"payment.su
 
 curl prints `HTTP/1.1 200 OK` and the body `payment.succeeded`. The second terminal shows the call as it runs and ends with the same `payment.succeeded`, and `cernanto trace examples/basics/hook` shows the call again afterwards. You can also post first: if you open the wait within thirty seconds, the post waits for it. If you wait longer, curl prints the 503 with the relay's message, `{"error":"the channel did not answer, retry later"}`.
 
-With Claude Code or Codex signed in, change `"unknown"` to `"no event"` in the source and deploy again. The compile amends the code, a body with no `event` field now answers `no event`, and the URL stays the same, because the agent's id hasn't changed. With no plane and no account, `cernanto compiled examples/connections/.cern/stripe.cern` prints all the code the compile wrote for Stripe, including the registration and the signature check.
+With Claude Code, Codex, Antigravity or Grok Build signed in, change `"unknown"` to `"no event"` in the source and deploy again. The compile amends the code, a body with no `event` field now answers `no event`, and the URL stays the same, because the agent's id hasn't changed. With no plane and no account, `cernanto compiled examples/connections/.cern/stripe.cern` prints all the code the compile wrote for Stripe, including the registration and the signature check.
 
 ## Where to go next
 

@@ -1,0 +1,282 @@
+[
+  {
+    "mailbox": "care",
+    "sender": "customer-1001@example.test",
+    "reference": "care-A-1001",
+    "subject": "Item inquiry",
+    "text": "Could you check whether my return passed inspection? Order A-1001."
+  },
+  {
+    "mailbox": "care",
+    "sender": "customer-1002@example.test",
+    "reference": "care-A-1002",
+    "subject": "Item inquiry",
+    "text": "I sent my item back. Where is the money? Order A-1002."
+  },
+  {
+    "mailbox": "care",
+    "sender": "customer-1003@example.test",
+    "reference": "care-A-1003",
+    "subject": "Inspection status",
+    "text": "Could you check whether my return passed inspection? Order A-1003."
+  },
+  {
+    "mailbox": "care",
+    "sender": "customer-1004@example.test",
+    "reference": "care-A-1004",
+    "subject": "Item inquiry",
+    "text": "I sent my item back. Where is the money? Order A-1004."
+  },
+  {
+    "mailbox": "care",
+    "sender": "customer-1005@example.test",
+    "reference": "care-A-1005",
+    "subject": "Item inquiry",
+    "text": "Could you check whether my return passed inspection? Order A-1005."
+  },
+  {
+    "mailbox": "care",
+    "sender": "customer-1006@example.test",
+    "reference": "care-A-1006",
+    "subject": "Inspection status",
+    "text": "I sent my item back. Where is the money? Order A-1006."
+  },
+  {
+    "mailbox": "care",
+    "sender": "grace@example.test",
+    "reference": "care-A-1007",
+    "subject": "Blue desk pad",
+    "text": "I returned the blue desk pad. Can you refund return 7?"
+  },
+  {
+    "mailbox": "care",
+    "sender": "customer-1008@example.test",
+    "reference": "care-A-1008",
+    "subject": "Item inquiry",
+    "text": "I sent my item back. Where is the money? Order A-1008."
+  },
+  {
+    "mailbox": "care",
+    "sender": "customer-1009@example.test",
+    "reference": "care-A-1009",
+    "subject": "Inspection status",
+    "text": "Could you check whether my return passed inspection? Order A-1009."
+  },
+  {
+    "mailbox": "care",
+    "sender": "customer-1010@example.test",
+    "reference": "care-A-1010",
+    "subject": "Item inquiry",
+    "text": "I sent my item back. Where is the money? Order A-1010."
+  },
+  {
+    "mailbox": "care",
+    "sender": "customer-1011@example.test",
+    "reference": "care-A-1011",
+    "subject": "Item inquiry",
+    "text": "Could you check whether my return passed inspection? Order A-1011."
+  },
+  {
+    "mailbox": "care",
+    "sender": "customer-1012@example.test",
+    "reference": "care-A-1012",
+    "subject": "Inspection status",
+    "text": "I sent my item back. Where is the money? Order A-1012."
+  },
+  {
+    "mailbox": "care",
+    "sender": "customer-1013@example.test",
+    "reference": "care-A-1013",
+    "subject": "Item inquiry",
+    "text": "Could you check whether my return passed inspection? Order A-1013."
+  },
+  {
+    "mailbox": "care",
+    "sender": "customer-1014@example.test",
+    "reference": "care-A-1014",
+    "subject": "Item inquiry",
+    "text": "I sent my item back. Where is the money? Order A-1014."
+  },
+  {
+    "mailbox": "care",
+    "sender": "customer-1015@example.test",
+    "reference": "care-A-1015",
+    "subject": "Inspection status",
+    "text": "Could you check whether my return passed inspection? Order A-1015."
+  },
+  {
+    "mailbox": "care",
+    "sender": "customer-1016@example.test",
+    "reference": "care-A-1016",
+    "subject": "Item inquiry",
+    "text": "I sent my item back. Where is the money? Order A-1016."
+  },
+  {
+    "mailbox": "care",
+    "sender": "customer-1017@example.test",
+    "reference": "care-A-1017",
+    "subject": "Item inquiry",
+    "text": "Could you check whether my return passed inspection? Order A-1017."
+  },
+  {
+    "mailbox": "care",
+    "sender": "customer-1018@example.test",
+    "reference": "care-A-1018",
+    "subject": "Inspection status",
+    "text": "I sent my item back. Where is the money? Order A-1018."
+  },
+  {
+    "mailbox": "care",
+    "sender": "customer-1019@example.test",
+    "reference": "care-A-1019",
+    "subject": "Item inquiry",
+    "text": "Could you check whether my return passed inspection? Order A-1019."
+  },
+  {
+    "mailbox": "care",
+    "sender": "customer-1020@example.test",
+    "reference": "care-A-1020",
+    "subject": "Item inquiry",
+    "text": "I sent my item back. Where is the money? Order A-1020."
+  },
+  {
+    "mailbox": "care",
+    "sender": "customer-1021@example.test",
+    "reference": "care-A-1021",
+    "subject": "Inspection status",
+    "text": "Could you check whether my return passed inspection? Order A-1021."
+  },
+  {
+    "mailbox": "care",
+    "sender": "customer-1022@example.test",
+    "reference": "care-A-1022",
+    "subject": "Item inquiry",
+    "text": "I sent my item back. Where is the money? Order A-1022."
+  },
+  {
+    "mailbox": "care",
+    "sender": "customer-1023@example.test",
+    "reference": "care-A-1023",
+    "subject": "Item inquiry",
+    "text": "Could you check whether my return passed inspection? Order A-1023."
+  },
+  {
+    "mailbox": "care",
+    "sender": "customer-1024@example.test",
+    "reference": "care-A-1024",
+    "subject": "Inspection status",
+    "text": "I sent my item back. Where is the money? Order A-1024."
+  },
+  {
+    "mailbox": "care",
+    "sender": "customer-1025@example.test",
+    "reference": "care-A-1025",
+    "subject": "Item inquiry",
+    "text": "Could you check whether my return passed inspection? Order A-1025."
+  },
+  {
+    "mailbox": "care",
+    "sender": "customer-1026@example.test",
+    "reference": "care-A-1026",
+    "subject": "Item inquiry",
+    "text": "I sent my item back. Where is the money? Order A-1026."
+  },
+  {
+    "mailbox": "care",
+    "sender": "customer-1027@example.test",
+    "reference": "care-A-1027",
+    "subject": "Inspection status",
+    "text": "Could you check whether my return passed inspection? Order A-1027."
+  },
+  {
+    "mailbox": "care",
+    "sender": "customer-1028@example.test",
+    "reference": "care-A-1028",
+    "subject": "Item inquiry",
+    "text": "I sent my item back. Where is the money? Order A-1028."
+  },
+  {
+    "mailbox": "care",
+    "sender": "customer-1029@example.test",
+    "reference": "care-A-1029",
+    "subject": "Item inquiry",
+    "text": "Could you check whether my return passed inspection? Order A-1029."
+  },
+  {
+    "mailbox": "care",
+    "sender": "customer-1030@example.test",
+    "reference": "care-A-1030",
+    "subject": "Inspection status",
+    "text": "I sent my item back. Where is the money? Order A-1030."
+  },
+  {
+    "mailbox": "care",
+    "sender": "customer-1031@example.test",
+    "reference": "care-A-1031",
+    "subject": "Item inquiry",
+    "text": "Could you check whether my return passed inspection? Order A-1031."
+  },
+  {
+    "mailbox": "care",
+    "sender": "customer-1032@example.test",
+    "reference": "care-A-1032",
+    "subject": "Item inquiry",
+    "text": "I sent my item back. Where is the money? Order A-1032."
+  },
+  {
+    "mailbox": "care",
+    "sender": "customer-1033@example.test",
+    "reference": "care-A-1033",
+    "subject": "Inspection status",
+    "text": "Could you check whether my return passed inspection? Order A-1033."
+  },
+  {
+    "mailbox": "care",
+    "sender": "customer-1034@example.test",
+    "reference": "care-A-1034",
+    "subject": "Item inquiry",
+    "text": "I sent my item back. Where is the money? Order A-1034."
+  },
+  {
+    "mailbox": "care",
+    "sender": "customer-1035@example.test",
+    "reference": "care-A-1035",
+    "subject": "Item inquiry",
+    "text": "Could you check whether my return passed inspection? Order A-1035."
+  },
+  {
+    "mailbox": "care",
+    "sender": "customer-1036@example.test",
+    "reference": "care-A-1036",
+    "subject": "Inspection status",
+    "text": "I sent my item back. Where is the money? Order A-1036."
+  },
+  {
+    "mailbox": "care",
+    "sender": "customer-1037@example.test",
+    "reference": "care-A-1037",
+    "subject": "Item inquiry",
+    "text": "Could you check whether my return passed inspection? Order A-1037."
+  },
+  {
+    "mailbox": "care",
+    "sender": "customer-1038@example.test",
+    "reference": "care-A-1038",
+    "subject": "Item inquiry",
+    "text": "I sent my item back. Where is the money? Order A-1038."
+  },
+  {
+    "mailbox": "care",
+    "sender": "customer-1039@example.test",
+    "reference": "care-A-1039",
+    "subject": "Inspection status",
+    "text": "Could you check whether my return passed inspection? Order A-1039."
+  },
+  {
+    "mailbox": "care",
+    "sender": "mira@example.test",
+    "reference": "care-A-1100",
+    "subject": "Return for A-1100",
+    "text": "I sent the shoes back. Can you refund me?"
+  }
+]

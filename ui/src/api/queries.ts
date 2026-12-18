@@ -37,6 +37,7 @@ import {
   wholeLs,
 } from '../model/namespaces.js';
 import { readCallStory, tellsInput } from '../model/call-story.js';
+import { RecordedInput } from '../model/contract.js';
 import type { CallStoryRead, StoryPage } from '../model/call-story.js';
 import { ALL_NAMESPACES, HERE } from '../state/namespace.js';
 import { onPlaneReach, plane, planeReach, unwrap } from './plane.js';
@@ -66,6 +67,27 @@ export const queryClient: QueryClient = new QueryClient({
     },
   },
 });
+
+export const notebookKeys = {
+  list: ['notebooks'] as const,
+  documents: ['notebook'] as const,
+  one: (origin: 'release' | 'namespace', name: string) => ['notebook', origin, name] as const,
+  files: ['workspace-files'] as const,
+  contracts: ['notebook-contract'] as const,
+  previews: ['input-preview', 'workspace'] as const,
+};
+
+/** Git can replace every document and input in the current namespace. */
+export function refreshWorkspace(client: QueryClient): void {
+  for (const queryKey of [
+    notebookKeys.list,
+    notebookKeys.documents,
+    notebookKeys.files,
+    notebookKeys.previews,
+  ]) {
+    void client.invalidateQueries({ queryKey });
+  }
+}
 
 export const keys = {
   ls: ['ls'] as const,
@@ -152,7 +174,7 @@ export function useAgents(): UseQueryResult<AgentsResult> {
  * by. An agent of the page's own namespace is named by its id there, a
  * platform agent by its id, and an agent of another namespace, which a
  * platform agent's page shows, by its whole id. */
-export function useEveryAgent(): UseQueryResult<AgentsResult> {
+export function useEveryAgent(enabled = true): UseQueryResult<AgentsResult> {
   return useQuery({
     queryKey: ['agents', 'every-namespace'] as const,
     queryFn: async () =>
@@ -161,6 +183,7 @@ export function useEveryAgent(): UseQueryResult<AgentsResult> {
         'the agents of every namespace',
       ),
     staleTime: 30_000,
+    enabled,
   });
 }
 
@@ -278,8 +301,9 @@ function storyPages(
  * call's own records, on to the page that says it, so what a list shows
  * of a call and what is loaded of it are one reading.
  */
-export async function readCallInput(callId: string): Promise<unknown> {
-  return (await readCallStory(storyPages(callId), tellsInput)).input;
+export async function readCallInput(callId: string): Promise<RecordedInput> {
+  const story = await readCallStory(storyPages(callId), tellsInput);
+  return new RecordedInput(story.input, story.inputOmissions);
 }
 
 /**
@@ -420,6 +444,31 @@ function removalPlane(): NamespaceDeletePlane {
           await gateway.authLogout({ client: plane, query: { agent, name, namespace } }),
           'the login',
         ),
+      workspaceFiles: async () =>
+        unwrap(
+          await gateway.workspaceFiles({ client: plane, query: { namespace } }),
+          'workspace files',
+        ),
+      workspaceFileRemove: async (path, expected) =>
+        unwrap(
+          await gateway.workspaceFileRemove({
+            client: plane,
+            query: { namespace },
+            body: { path, expected },
+          }),
+          'workspace file removal',
+        ),
+      notebooks: async () =>
+        unwrap(await gateway.notebooks({ client: plane, query: { namespace } }), 'the notebooks'),
+      notebookRemove: async (name, expected) =>
+        unwrap(
+          await gateway.notebookRemove({
+            client: plane,
+            query: { namespace },
+            body: { name, expected },
+          }),
+          `the removal of the notebook ${name}`,
+        ),
     }),
   };
 }
@@ -540,6 +589,7 @@ export function useAskAfterCall(): () => void {
 export function useAskAgain(): () => void {
   const client = useQueryClient();
   return useCallback(() => {
+    void client.invalidateQueries({ queryKey: notebookKeys.contracts });
     void client.invalidateQueries({ queryKey: keys.ls });
     void client.invalidateQueries({ queryKey: keys.agents });
     void client.invalidateQueries({ queryKey: keys.auth });

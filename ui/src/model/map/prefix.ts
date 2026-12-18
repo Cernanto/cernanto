@@ -267,6 +267,7 @@ export function narrowed(
         part,
         entry: line.to,
         kind: 'agent',
+        connection: line,
         fresh: line.standing === 'draft',
         mock: line.mock,
       };

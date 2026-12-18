@@ -183,8 +183,11 @@ const BARE_VALUE = /^[A-Za-z0-9_.:/+=-]+$/;
 
 /** One named argument as `call` reads a pair: a text, a number or
  * a yes or no after `=`, read by the declared type; a list or a record
- * as json after `:=`. */
-function pairOf(name: string, value: unknown, shell: CommandShell): string {
+ * as json after `:=`. A place declared as bytes takes a file, by the
+ * option that reads one by its declared type. */
+function pairOf(name: string, value: unknown, shell: CommandShell, type?: PlainType): string {
+  if (type !== undefined && type.kind === 'word' && type.word === 'bytes')
+    return `--file ${name}=...`;
   const json = typeof value === 'object' && value !== null;
   const text = typeof value === 'string' ? value : JSON.stringify(value);
   const word = BARE_VALUE.test(text) ? text : shellArgument(text, shell);
@@ -213,7 +216,9 @@ function argumentWords(
     if (args.kind === 'fields') {
       const required = args.fields.filter((field) => !field.optional);
       if (required.every((field) => PLAIN_NAME.test(field.name))) {
-        return required.map((field) => pairOf(field.name, skeletonOf(field.type, shell), shell));
+        return required.map((field) =>
+          pairOf(field.name, skeletonOf(field.type, shell), shell, field.type),
+        );
       }
       return [`--args ${shellArgument(JSON.stringify(skeletonOf(args, shell)), shell)}`];
     }
@@ -221,7 +226,7 @@ function argumentWords(
     // One value, named as the call verb reads a pair.
     if (shell === 'windows' && !PLAIN_NAME.test(only.name))
       return ['--args <the argument as json>'];
-    return [pairOf(only.name, skeletonOf(args, shell), shell)];
+    return [pairOf(only.name, skeletonOf(args, shell), shell, args)];
   }
   // Several: pairs naming the required ones, as the call verb reads them.
   const required = parameters.filter((parameter) => !parameter.optional && !parameter.rest);
@@ -229,7 +234,12 @@ function argumentWords(
     return ['--args <the arguments as json>'];
   }
   return required.map((parameter) =>
-    pairOf(parameter.name, skeletonOf(plainParameter(parameter, declared), shell), shell),
+    pairOf(
+      parameter.name,
+      skeletonOf(plainParameter(parameter, declared), shell),
+      shell,
+      plainParameter(parameter, declared),
+    ),
   );
 }
 

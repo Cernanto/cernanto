@@ -12,7 +12,6 @@ import { admissionState, isDraining, onRoom } from './admission.js';
 import { outsideExecution } from './execution.js';
 import { serviceNameOf } from '../language/naming.js';
 import { ownInbox, storeClosed } from './connection.js';
-import { CallLifetime } from './lifetime.js';
 import { recordedError } from './journal.js';
 import { declaredAnswerOf } from '../language/declared-answer.js';
 import type { Journal } from './journal.js';
@@ -63,6 +62,14 @@ export function failureRecord(error: unknown): RecordedError {
   if (error instanceof Error && error.name === 'ZodError') {
     return { ...recorded, kind: 'contract-violation' };
   }
+  // These kinds are transport instructions on the wire. Only the
+  // kernel may issue them. Reissuing a completed application request
+  // can repeat effects under a new request id.
+  if (
+    declaredAnswerOf(error) === undefined &&
+    (recorded.kind === 'retryable' || recorded.kind === 'target-unavailable')
+  )
+    return { ...recorded, kind: 'terminal', said: recorded.kind };
   return recorded;
 }
 
@@ -180,9 +187,7 @@ export class ServedUnit {
   readonly taken = new Map<string, Journal>();
   /** The bodies in this process's keeping, by request: each with its
    * log and what lets it go. */
-  readonly bodies = new Map<string, { log: string; end: () => void }>();
-  readonly cancelled = new Set<string>();
-  readonly owners = new Map<string, CallLifetime>();
+  readonly bodies = new Map<string, { journal: Journal; end: () => void }>();
   /** A worker's run: the request it runs under once this process
    * started it or found it, and whether it is over. */
   runRequest: string | undefined;

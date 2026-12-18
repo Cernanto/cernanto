@@ -85,7 +85,8 @@ export function incomingActiveOf(state: LogState, hostJob = false): number {
 export function outgoingActiveOf(state: LogState, own: string): Map<string, number> {
   const active = new Map<string, number>();
   for (const sent of unackedRequests(state)) {
-    if (sent.replyTo === undefined) continue;
+    if (sent.replyTo === undefined || state.taken.get(sent.parent)?.response !== undefined)
+      continue;
     const agentId = sent.caller?.agentId ?? own;
     active.set(agentId, (active.get(agentId) ?? 0) + 1);
   }

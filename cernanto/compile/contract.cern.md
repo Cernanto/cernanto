@@ -25,8 +25,16 @@ readers that use a pattern are named below.
 
 A contract's AGENT FUNCTIONS are its exported functions that return a
 promise: an `export declare function` whose return type is
-`Promise<...>`, and an exported const whose type is a function type
-returning one. A declaration with no return annotation at all is read
+`Promise<...>`, and an exported variable whose type is a function
+type returning one. Resolve a variable's annotation through parentheses
+and local, non-generic type aliases to a function type or to a single
+call signature in an interface or an object type. Only a signature
+on its own qualifies. Skip inherited interfaces, imported names,
+type arguments and cycles. Use that signature for all readings,
+including helpers, stubs and stream checks. Index local types once
+per contract, reusing the index across variables. The stream check
+already has the TypeScript checker and the names of the agent
+functions. Keep the variable's exported name and documentation. A declaration with no return annotation at all is read
 as a promise-returning one. A synchronous exported function is a
 HELPER: consumers call it directly. Each agent function is answered with its name, its signature text verbatim (type
 parameters included), the name of its first parameter when it has
@@ -143,6 +151,30 @@ counts for nothing); and `compatible` otherwise: additions, and a
 change of the comments or the whitespace alone, are compatible.
 
 ## Coverage, clashes and the anchor
+
+When the interface uses the shared global `Secret<T>` in a function
+signature or a type it reaches, check the implementor's binding of
+`Secret` even though the interface emits no declaration of that name.
+A local class, object alias, or other non-identity type by that name
+cannot cover the global marker. Use the same identity and type
+binding checks as for a legacy interface. Reuse the bind module's
+`carriesSecret` with the interface's agent functions and type map.
+Avoid a second reference walker. An unrelated declaration such as
+a constant with type `Secret<string>` outside the functions and
+their types does not affect coverage.
+
+The shared Secret mark satisfies a legacy interface's exported
+identity alias `Secret<T> = T` when an implementor uses the global
+mark. This exception is only for that exact generic identity alias
+with a single unconstrained parameter. Treat the mark as global
+only when the implementor has no local type binding named `Secret`.
+Include private type declarations, classes and type imports.
+A variable or function named `Secret` alone binds a value and
+leaves the global type in scope. Share the check for a local
+Secret type with the existing `declaresSecret` predicate, including
+the import check. Allow identity aliases to name their parameter
+differently. A distinct local type or a different function signature
+is still a gap. Keep normal coverage for all other names.
 
 An implementor's COVERAGE of an interface (`coverageGaps`, the family
 gate's question) answers one sentence per gap, in this order: for
@@ -335,6 +367,47 @@ sibling's declaration privately when the root imported it without
 re-exporting it, and an exported signature may still name it),
 separated by blank lines, then the functions.
 
+The embedded types in a stub or either kind of interface bind must
+also bring their private declarations. Index the parsed declarations
+by name. Follow references transitively from the emitted types and
+signatures, including `typeof` queries, computed keys such as
+`[brand]` for a unique symbol, and qualified names like `Box.Shape`.
+Use the existing reference collector and one work list, visiting
+each statement once. Include the reached private ambient constants,
+functions, classes, namespaces and types once in source order,
+retaining overloads. An implementor bind needs only what its
+exported types reach. Keep private names private. Omit unrelated
+private values and never duplicate a stubbed value. A value may
+be public in the contract but have no top-level value in the
+generated file. When a type reaches such a declaration, include it
+as a private ambient declaration, omitting its `export`. For example,
+`export declare const LIST: readonly string[];` is needed by
+`export type Item = (typeof LIST)[number];`. A module stub already
+emits LIST. A task's inline stub and both binds need `declare const
+LIST` for the type alone. Use the same reference walk, excluding
+names for which the generator supplies a value. Select variables
+by individual declarator even in a grouped declaration. When only
+`LIST` is needed from `export declare const LIST: readonly [1, 2],
+get: (key: string) => Promise<string>;`, embed only
+`declare const LIST: readonly [1, 2];`. The generated function
+already supplies `get`. Keep the original type, declaration kind
+and documentation. Follow references from the selected declarators.
+Use the declarator node as the unit of selection for variables,
+and the statement node for other declarations. A single set of
+selected nodes suffices. At emission, filter the statement's
+declarators by this set. No parallel per-statement maps.
+Never create a runtime constant or a new export for the dependency. Reserve the
+names of embedded declarations when choosing generated locals and
+imports, including `wireCall` and `linked`. Collect the names
+and text in the same traversal. When embedding a block, add its
+declared names to the set of taken names before choosing locals.
+Use a single set of included declarations and a work list. Enqueue
+each declaration once. Computed names and base classes share one
+reference check. Strip parentheses and property accesses in a
+single loop with the single statement `cur = cur.expression;`.
+Both kinds have the same member.
+Keep package-import stubs unchanged.
+
 For a MODULE dependency the stub is the compile's stand-in for code
 that links on the plane, and it holds the module's contract alone:
 its types INLINE as any dependency's (the contract self-contained,
@@ -458,8 +531,11 @@ header line is `// Generated by the platform; this agent's durable
 powers. Do not edit.`; every function it declares carries a
 documentation block above it, written by this module in its own words
 to teach what 'The os documentation' below lists for that function,
-one `@example` each. An INTERFACE gets the empty text. A MODULE gets
-`usage` and the two call functions ALONE (`call` and `cancel`: a
+one `@example` each. An INTERFACE gets only `export {};` and the global
+`declare global { type Secret<T> = T; }`. This is type information,
+with no runtime imports or powers. Return the two declarations
+directly. Do not generate or parse another agent type's os module. A MODULE gets
+`operation`, `usage` and the two call functions (`call` and `cancel`: a
 module calls an agent and ends a call through the execution of the agent that links it,
 exactly as it calls a granted agent), without `caller` and without
 `agentId`. A SERVICE or a TASK gets `agentId`, `digest`,
@@ -472,14 +548,20 @@ callId as callIdImpl, caller as callerImpl, cancel as cancelImpl,
 composition as compositionImpl, digest as digestImpl, storeUrl as
 storeUrlImpl, usage as usageImpl } from '@cernanto/runtime-lib';`, for a worker the
 same line without `caller`, for a module the same line without
-`caller`, `agentId`, `digest` and `composition`, a blank line, THE
+`caller`, `agentId`, `digest` and `composition` and with
+`operation as operationImpl` before the storeUrl import, a blank line, THE
 SECRET MARK every os module declares for the whole workspace, a type
 alone and global so a contract names it bare, a dependency's copied
 twin included: `declare global { type Secret<T> = T; }` under its
 documentation, a blank line, THE LIFETIME BLOCK every executable os
 module carries, modules included (the call id stays stable through
 linked traces): `export function callId(): string { return
-callIdImpl(); }` under its documentation, a blank line, THE STORE
+callIdImpl(); }` under its documentation, a blank line, then for a
+module alone a documented type for JSON results, exactly
+`export type OperationValue = null | boolean | number | string | readonly OperationValue[] | { readonly [key: string]: OperationValue };`
+then the documented generic function, exactly
+`export function operation<I, T extends OperationValue | void>(mode: 'read' | 'write' | 'recoverable' | 'local', input: I, run: (input: I, attempt: { id: string | undefined; recovering: boolean; unconfirmed: (cause: unknown) => never }) => Promise<T>): Promise<T> { return operationImpl(mode, input, run); }`
+and a blank line, THE STORE
 every executable os module carries, modules included: `export function
 storeUrl(): string { return storeUrlImpl(); }` under its
 documentation, a blank line, THE USAGE every executable os module
@@ -499,7 +581,7 @@ that have it, then the two call declarations in that order, `export
 const call: { (agentId: string, functionName: string, args: unknown):
 Promise<unknown>; (agentId: string, functionName: string, args: unknown,
 options: { idempotencyKey?: string; wait?: boolean; host?: string;
-namespace?: string; accepted?: (call: { callId: string; requestId: string; copy: { key:
+namespace?: string; prepared?: { contractHash: string; digest: string; interface?: string }; accepted?: (call: { callId: string; requestId: string; copy: { key:
 string; epoch?: number; address: { host: string; port: number } } })
 => void }): Promise<{ callId: string; requestId?: string; result?:
 unknown }> } = callImpl;` (one declaration with two call signatures,
@@ -554,6 +636,20 @@ these powers; the block teaches, for each function, these facts:
   modules, the same through every linked trace, and the call's own
   id as `cancel` takes it; the id to deduplicate business work by;
   the example keys an idempotent write on it.
+- `operation` (module only) records one external operation. Pass
+  its mode, complete input and an async callback. The runtime
+  takes a private snapshot at entry. Use the callback's first
+  argument for the work and its second for the attempt. The callback
+  returns an OperationValue (plain JSON) or void. Convert bytes and dates
+  explicitly. A recorded callback is a single boundary. Other module
+  operations belong outside it. A `read` can repeat. A `write` with a
+  missing result reports an unknown outcome. A `recoverable` write
+  checks the stable `attempt.id` on every try. The id is undefined
+  for reads and live work. When `attempt.recovering` is true the
+  original outcome must be established before answering. Use
+  `attempt.unconfirmed(cause)` to leave an ambiguous intent open.
+  A `local` operation requires a live caller.
+  Example: `const page = await operation('read', url, async address => readPage(address));`
 - `caller`: the agent and call that called this function, when one
   did (an operator's direct call or a plain wire call arrives with
   neither); AN AGENT IS TWO VALUES, its namespace and its id, and the
@@ -601,8 +697,13 @@ these powers; the block teaches, for each function, these facts:
   `cernanto/` being a platform agent's whatever it names; an agent of
   any other namespace calls its own namespace and the platform's,
   leaves `namespace` out, and is refused a call that names another.
-  `accepted` is
-  told the moment a copy took the call, before its answer, with the
+  For a call prepared from a deployed contract, `prepared` carries
+  its exact SHA256 hex `contractHash` and the called agent's package
+  `digest` from the same reading. For an interface call include the
+  `interface` id, its contract hash and the implementor's package
+  digest. The receiving copy checks its own contract or interface
+  stamp. A copy from an older release must run that exact package.
+  `accepted` is told the moment a copy took the call, before its answer, with the
   call's `callId`, its `requestId` (the id of the request the call's
   records are kept under: the call's id with its request in it) and the
   `copy` that took it (its record's key, its epoch and its address), for
@@ -722,6 +823,12 @@ escaping the call.
 
 ## Tests
 
+Prove the interface has the global Secret marker and no runtime powers,
+and check both an identity alias and a non-identity alias for coverage.
+Check inline stubs and both kinds of binds over an exported type
+using `typeof` on a private declared constant. Its declaration must
+be present once, unexported.
+
 Uses: npm:fs-extra, npm:typescript
 
 Reading a contract's closure from disk and telling a text file from a
@@ -756,6 +863,11 @@ remark; and so does one that answers `Promise<any>`. One that answers
 and a contract with a function `__cernantoStreamAnswer1` that answers
 a stream beside a function `count` that answers `Promise<number>`
 leaves `count` its answer, whatever a function beside it is called.
+The module os text declares OperationValue and the operation
+function between callId and storeUrl. Test the exact new declarations
+and the one operation example with a separate input and callback.
+Only modules receive this API.
+
 THE OS MODULE SPEAKS THIS SOURCE'S WORDS: the doc of `storeUrl` says
 the store's client url and a connection of its own to the store, and
 the doc of `call` says, word for word once its line breaks are joined,

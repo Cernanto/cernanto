@@ -49,7 +49,7 @@ A namespace name is one segment of at most 63 characters. Use lowercase letters 
 no namespace "stagin" on this plane: cernanto namespace create stagin
 ```
 
-When you're finished with the staging copy, `cernanto namespace delete staging` removes everything in it. The cli prints a line for each item as it removes the agents and their settings and logins. It removes the namespace name last. If the namespace is connected to a git repository, disconnect it first with `cernanto git remote remove -n staging`.
+When you're finished with the staging copy, `cernanto namespace delete staging` removes everything in it. The cli prints a line for each item as it removes the agents, their settings and logins, and the namespace's notebooks. It removes the namespace name last. If the namespace is connected to a git repository, disconnect it first with `cernanto git remote remove -n staging`.
 
 ## Namespaces in the web UI
 

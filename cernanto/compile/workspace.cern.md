@@ -344,8 +344,9 @@ links onto what the judge may read and the files the compile writes
 for it. `judgeRoot` takes `dir`, `links` and `files`: `dir` is
 removed whole and made; each entry of `links`, `{name, target}`, makes
 a link at `<dir>/<name>` (its parent made) whose target is the
-absolute path given, a directory, a target that does not exist still
-linked (the judge finds nothing there); each entry of `files`, `{path,
+absolute path given, linked as what the target is, a directory or a
+file, and a target that does not exist linked as a directory (the
+judge finds nothing there); each entry of `files`, `{path,
 text}`, is written to `<dir>/<path>` (its parent made) as utf8. A name
 or a path that is absolute or climbs with `..` fails with `the judge
 root refuses the path <the path>` before anything is written. The
@@ -388,8 +389,10 @@ tester's workspace holds the os module's twin `src/os.d.ts` and no
 `src/secret.d.ts`, and a kept test file named `os.d.ts` handed in
 does not replace the twin, nor count among the test files. The
 judge root is proven fresh: a root made twice holds only the second
-call's links and files, a link onto a missing target still exists,
-and a climbing or absolute name is refused before anything is written.
+call's links and files, a link onto a missing target still exists, a
+link onto a file reads the file's text through it and one onto a
+directory reads a file of the directory through it, and a climbing or
+absolute name is refused before anything is written.
 
 ## License
 

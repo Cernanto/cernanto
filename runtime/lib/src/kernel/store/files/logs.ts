@@ -105,6 +105,10 @@ export class SqliteLogs implements Logs {
     return Promise.resolve();
   }
 
+  head(log: string): Promise<LogHead | undefined> {
+    return settled(() => this.existingFile()?.walHead(log));
+  }
+
   issue(log: string): Promise<number> {
     return settled(() => this.file().walIssue(log));
   }
@@ -123,9 +127,16 @@ export class SqliteLogs implements Logs {
     });
   }
 
-  append(log: string, attempt: string, seq: number, type: LogType, text: string): Promise<void> {
+  append(
+    log: string,
+    attempt: string,
+    seq: number,
+    type: LogType,
+    text: string,
+    shape?: number,
+  ): Promise<void> {
     return settled(() => {
-      const refused = this.file().walAppend(log, attempt, seq, type, text);
+      const refused = this.file().walAppend(log, attempt, seq, type, text, shape);
       if (refused === undefined) return;
       if (refused.refused === 'owner')
         throw new LogRefusal(
@@ -141,8 +152,14 @@ export class SqliteLogs implements Logs {
     });
   }
 
-  read(log: string, from: number): Promise<{ head: LogHead | undefined; rows: LogRow[] }> {
-    return settled(() => this.existingFile()?.walRead(log, from) ?? { head: undefined, rows: [] });
+  scan(log: string, from: number, visit: (row: LogRow) => void): Promise<LogHead | undefined> {
+    return settled(() => this.existingFile()?.walScan(log, from, visit));
+  }
+
+  async read(log: string, from: number): Promise<{ head: LogHead | undefined; rows: LogRow[] }> {
+    const rows: LogRow[] = [];
+    const head = await this.scan(log, from, (row) => rows.push(row));
+    return { head, rows };
   }
 
   truncate(log: string, attempt: string, below: number): Promise<void> {

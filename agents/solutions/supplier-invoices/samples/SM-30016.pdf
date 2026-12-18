@@ -1,0 +1,47 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Count 1 /Kids [3 0 R] >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
+endobj
+6 0 obj
+<< /Length 856 >>
+stream
+0.20 0.22 0.39 rg 0 692 612 100 re f
+BT 1 1 1 rg /F2 24 Tf 42 746 Td (INVOICE SM-30016) Tj ET
+BT 1 1 1 rg /F1 12 Tf 42 718 Td (Supplier V-117   Ridgeway Shelving) Tj ET
+BT 0.20 0.22 0.39 rg /F2 10 Tf 42 635 Td (BILL TO) Tj ET
+BT 0.09 0.15 0.22 rg /F1 13 Tf 42 608 Td (Entity Acme   /   PO-1064   /   GR-2223) Tj ET
+BT 0.09 0.15 0.22 rg /F1 12 Tf 42 574 Td (Acme Manufacturing & Distribution) Tj ET
+0.20 0.22 0.39 rg 42 532 528 2 re f
+BT 0.20 0.22 0.39 rg /F2 10 Tf 42 507 Td (Line  |  Description  |  Quantity  |  Unit price  |  Amount) Tj ET
+BT 0.09 0.15 0.22 rg /F1 11 Tf 42 469 Td (1  |  Packaging sleeves  |  2  |  13.72  |  27.44) Tj ET
+0.94 0.96 0.97 rg 42 293 528 55 re f
+BT 0.20 0.22 0.39 rg /F2 18 Tf 58 315 Td (Total EUR 27.44) Tj ET
+BT 0.20 0.22 0.39 rg /F2 9 Tf 42 73 Td (ACME TRAINING COMPANY   /   TAX INCLUDED   /   ALL PRICES IN EUR) Tj ET
+endstream
+endobj
+xref
+0 7
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000251 00000 n 
+0000000321 00000 n 
+0000000396 00000 n 
+trailer
+<< /Size 7 /Root 1 0 R >>
+startxref
+1302
+%%EOF

@@ -22,6 +22,15 @@ The operations:
 - READ a key: the document's string and its revision, or null and the
   revision a later write resting on absence honours, when there is
   none.
+- READ ROWS of one JSON document in the same single consistent
+  read. The caller names the top-level arrays, the field whose
+  string value identifies a row (`by`), and the root fields to keep
+  whole (`topLevel`). With `equals`, keep complete rows matching
+  that string exactly. Without it, list just the key of each row as
+  a one-field object. Answer that JSON text or null for an absent key.
+  Missing arrays give empty arrays. Keep the original order.
+  Missing fields stay absent. This
+  projection is read-only. Never use it as the basis for a write.
 - WRITE a key compare-and-set: `expected` is the exact current string
   the write rests on (null for "must not exist yet") and `value` the
   whole new string (null removing the document); the answer says

@@ -20,10 +20,12 @@ import { registerContract } from './contract.js';
 import { registerCompile } from './deploy/compile.js';
 import { registerBareFileForm, registerDeploy } from './deploy/deploy.js';
 import { registerDev } from './dev.js';
+import { registerDoctor } from './doctor.js';
 import { registerCall } from './call.js';
 import { registerLogin } from './login.js';
 import { registerRegistry } from './registry.js';
 import { registerRestart } from './restart.js';
+import { registerCrash } from './crash.js';
 import { registerSearch } from './search.js';
 import { registerSkill } from './skill.js';
 import { registerTests } from './tests.js';
@@ -57,6 +59,7 @@ const LAYOUT: Module[] = [
       registerDev(p);
     },
   },
+  { file: 'doctor.ts', verbs: ['doctor'], register: registerDoctor },
   {
     file: 'ui.ts',
     verbs: ['ui'],
@@ -191,6 +194,13 @@ const LAYOUT: Module[] = [
     verbs: ['restart'],
     register: (p) => {
       registerRestart(p);
+    },
+  },
+  {
+    file: 'crash.ts',
+    verbs: ['crash'],
+    register: (p) => {
+      registerCrash(p);
     },
   },
   {

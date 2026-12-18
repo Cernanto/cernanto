@@ -591,7 +591,13 @@ export function ThingBlock({ id, data }: NodeProps<ThingNode>): ReactNode {
       : thingName(thing.entry);
   return (
     <div
-      title={mock ? `${thing.entry}: the tests replace it with a mock` : thing.entry}
+      title={
+        drawn.serving
+          ? `${thing.entry} is the default for ${thing.owner}`
+          : mock
+            ? `${thing.entry}: the tests replace it with a mock`
+            : thing.entry
+      }
       className={cx(
         'relative flex flex-col items-center font-sans',
         inRow ? 'gap-[3px]' : 'gap-1',
@@ -658,6 +664,12 @@ export function ThingBlock({ id, data }: NodeProps<ThingNode>): ReactNode {
           <Avatar agentId={thing.entry} size={inRow ? 22 : 30} />
         ) : kind === 'agent' ? null : (
           <KindMark kind={kind} size={inRow ? 16 : 20} />
+        )}
+        {drawn.serving && (
+          <span className="absolute -top-[7px] left-1/2 inline-flex items-center gap-1 rounded-sm border border-line-strong bg-ground px-[3px] text-[9px] leading-[12px] font-medium text-ink-secondary">
+            {inRow && <span aria-hidden="true" className="size-[5px] rotate-45 bg-current" />}
+            default
+          </span>
         )}
         {/* A PLATFORM AGENT THE TESTS REPLACE says so on its circle, as the
             line to an agent says it beside itself. */}

@@ -6,14 +6,15 @@
 // with its journal kept, started again when a call comes) and
 // `draining` (a newer version serves: no new call lands, the calls
 // held finish, then the exit). Each is a drain of the process with its
-// own words for why. Nothing here watches the plane: a word reaches
-// the copy as a post from the host job, and the copy reads its record
-// once, at its boot, for a word said before it could be posted and for
-// a place that is no longer its own, which fences it: the listeners
-// closed at once, the calls in flight finished within a lease, the
-// exit.
+// own words for why. The boot check catches a word issued before the
+// server opened. After boot the host sends stop to a displaced tenure.
+// An idle copy can miss that word and never try another journal write.
+// WAL writes are conditional on the owner throughout the drain.
 
 import { copyRecordAt, stopStandsFor } from './copy-record.js';
+import { planeStore } from './connection.js';
+import type { Journal } from './journal.js';
+import { serviceOfLog } from './log.js';
 import { LEASE_MS, processFacts } from './facts.js';
 import type { HolderFacts } from './facts.js';
 import { closeListeners } from './listeners.js';
@@ -107,6 +108,50 @@ export function takeWord(word: Word, why: string): boolean {
   kernelSay(`${word}: ${why}\n`);
   listener(word, why);
   return true;
+}
+
+/** A takeover is durable even when the old host was unreachable. Read
+ * only the log head once per lease, also after a slot has disappeared.
+ * A missing answer or a drain alone says nothing about ownership. */
+export function watchOwnership(
+  journal: Pick<Journal, 'log' | 'life' | 'launch' | 'attempt'>,
+): () => void {
+  const holder = processFacts().holder;
+  if (!holder) return () => {};
+  const { log, life } = journal;
+  const service = serviceOfLog(log);
+  let stopped = false;
+  let timer: NodeJS.Timeout;
+  const check = async (): Promise<void> => {
+    const { attempt, launch } = journal;
+    try {
+      const head = await (await planeStore()).logsOf(service, life).head(log);
+      if (
+        !stopped &&
+        head &&
+        head.launch > launch &&
+        head.owner !== attempt &&
+        journal.attempt === attempt &&
+        journal.launch === launch
+      ) {
+        fence(`another copy has taken over the journal ${log}`);
+        return;
+      }
+    } catch {
+      // Store outages are inconclusive. Try again after the next lease.
+    }
+    if (!stopped) schedule();
+  };
+  const schedule = (): void => {
+    timer = setTimeout(() => {
+      void check();
+    }, holder.leaseMs).unref();
+  };
+  schedule();
+  return () => {
+    stopped = true;
+    clearTimeout(timer);
+  };
 }
 
 /** Fences the copy: the listeners closed first, the reason said, and

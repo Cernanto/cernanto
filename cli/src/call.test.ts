@@ -36,7 +36,10 @@ test('the arguments read the httpie way: key=value a string, key:=json anything 
   // No pairs are no arguments, for a function that may take one value as itself.
   assert.equal(argsOf([], undefined), undefined);
   assert.deepEqual(argsOf([], '{"text":"hello"}'), { text: 'hello' });
-  assert.throws(() => argsOf(['name=Ada'], '{}'), /key=value pairs or as --args, not both/);
+  assert.throws(
+    () => argsOf(['name=Ada'], '{}'),
+    /as pairs, as --args or as --from, one of the three/,
+  );
 });
 
 test('argsOf reads the arguments by the parameters the contract declares: one record, one value, several in order, a list under --args', () => {

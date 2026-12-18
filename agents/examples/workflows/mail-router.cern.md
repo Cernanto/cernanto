@@ -11,15 +11,20 @@ Uses:
 - cernanto/config
 - cernanto/decision
 
-Given a mail from the company's mailbox, send it where it belongs and
-answer where it went. Two rules come first, then one judgment, and no
-judgment when a rule decided:
+Route a mail from the company's mailbox and answer where it went.
+The mail given to the router takes the received files exactly as
+interfaces/email supplies them. Each attachment has name, contentType,
+size and either bytes as native bytes (Uint8Array) or unavailableReason.
+The router accepts no encoded string for file content. Two rules come
+first, then one judgment, and no judgment when a rule decided:
 
 - A mail that is for another agent, a reply to one a desk sent or a
   mail from someone a desk wrote to, is that desk's: leave it alone.
 - A mail with a PDF attached is a vendor's invoice: forward it, with
   its attachments, to the billing mailbox, where the invoice desk
-  picks it up.
+  picks it up. Keep the original names, types and native bytes of
+  every file. If any file is unavailable, refer the mail to a person
+  without forwarding a partial invoice.
 - Otherwise judge once what the mail asks for. A customer asking for
   a refund, a return or an exchange goes to the refund desk, with the
   order found in the shop by the sender's address, the one they name
@@ -63,6 +68,12 @@ the helpdesk's answer received as replies, the triage post on the
 channel, and a reply to a mail another agent sent left untouched. The
 handbook covers holidays and time off, expenses, security, the tools
 and the office; a question it answers asks about those.
+
+Pass the attachments returned by the mail wait directly into the
+router, without converting them. Require the original PDF and a
+second binary file byte for byte on the billing side. If one
+attachment has only metadata and an unavailableReason, verify
+referral without forwarding any of the files.
 
 ## License
 

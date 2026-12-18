@@ -9,6 +9,7 @@
 
 <p align="center">
   <a href="#quickstart">Quickstart</a> ·
+  <a href="#where-you-work">CLI and web UI</a> ·
   <a href="#examples">Examples</a> ·
   <a href="#how-it-works">How it works</a> ·
   <a href="#safe-by-construction">Safety</a> ·
@@ -28,9 +29,9 @@ If a crash has cost you a run that was half done, if your agent took a different
 - **Use models where the work needs them.** Read a receipt, classify a request, or write an answer. Compiled code handles the procedure around those judgments.
 - **Keep progress through a restart.** The runtime records calls, timers and model results, then uses that journal to recover interrupted work.
 
-The compiler runs your coding assistant, Claude Code or Codex, on your machine. You maintain the source; the generated TypeScript, tests and contracts are available to inspect.
+The compiler runs your coding assistant, Claude Code, Codex, Antigravity, Grok Build or OpenCode, on your machine. You maintain the source; the generated TypeScript, tests and contracts are available to inspect.
 
-You work on that source where you work already: in a terminal, with your editor, git and your coding assistant, or in the runtime's web UI, which writes and deploys a source and draws every agent and what it uses on one screen.
+Write `.cern.md` files in your IDE or work directly with your coding assistant. The CLI lets you compile, deploy and trace calls without ever opening the web UI. Once the runtime is set up, you can also work entirely in the [browser](#where-you-work). Edit the English, connect agents on a live map and try a change in a notebook.
 
 ## An agent in English
 
@@ -55,20 +56,56 @@ handbook does not answer it, say so instead of guessing.
 
 The same agent can answer a command-line call, serve your application, or sit behind the included [chat bot](agents/examples/workflows/helpdesk/README.md). Replace the handbook with your own files and deploy.
 
+## What’s holding up the €1,860 invoice?
+
+All 60 kilos of coffee arrived. The purchase order says €28.50 a kilo. The invoice says €31. The [invoice desk](agents/examples/workflows/invoice-approval.cern.md) checked the delivery and asked Lior to approve the extra €150.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/cernanto-ui-map-invoice-dark.webp" />
+  <img src="docs/pictures/cernanto-ui-map-invoice-light.webp" alt="The invoice approval agent has an open call through the chat interface to sandbox chat. The Map also shows the Gmail and Slack providers and the available connections to Stripe, HubSpot and PostgreSQL." width="1000" />
+</picture>
+
+Follow the orange line on [the Map](docs/write/THE-MAP.md) to `sandbox/chat`. The desk is waiting for Lior. When he approved the price change, the desk posted the €1,860 bill as `AP-3004`.
+
+This run used simulated mail, chat and purchasing with scripted model replies. [Try the invoice yourself](agents/examples/notebooks/invoice-approval.md#4-an-invoice-that-does-not-match) or see [how to use Gmail, Slack and PostgreSQL](agents/examples/workflows/invoice-approval/README.md#the-real-form).
+
 ## Quickstart
 
-You need **Node.js 26 or later** on macOS, Linux or Windows. Linux also needs `bubblewrap` and `socat`. Start it as an ordinary user: the local plane refuses to run as root, so where your shell is root, as on a fresh cloud machine, make a user of your own first.
+You need **Node.js 26 or later** on macOS, Linux or Windows. Claude Code on Linux also needs `bubblewrap` and `socat`. Run as an ordinary user. The local runtime refuses to start as root.
 
-**First, check the runtime without a model sign-in.** Install Cernanto, start its local runtime, and deploy the precompiled examples:
+[Set up Claude Code, Codex, Antigravity, Grok Build or OpenCode with Ollama](docs/RUNTIME-AND-GUARANTEES.md#coding-assistants-model-access-and-local-services). OpenCode can use a local model without a subscription.
+
+Install Cernanto and verify your setup. The check sends one short test prompt that can use provider quota.
 
 ```bash
 npm install -g cernanto
 cernanto dev
 ```
 
-Run that block on its own. If an assistant is already signed in, `cernanto dev` detects it and returns. Otherwise it asks `connect which? [1]`: choose an assistant to sign in, or press **Ctrl-C at that question** to continue without one. The runtime is already running; Enter selects Claude Code rather than skipping the question.
+When you see `Cernanto is ready!`, choose [the terminal](#start-in-the-terminal) or [the browser](#start-in-the-browser). Both run the same counter. If setup fails, follow the printed instructions and run `cernanto dev` again. Use `cernanto doctor` to repeat the checks.
 
-Once you are back at the shell prompt, deploy the examples:
+### Start in the browser
+
+No checkout is needed. Open the UI before deploying anything.
+
+<!-- lab manual: it opens a browser on the reader's own machine -->
+
+```bash
+cernanto ui
+```
+
+On a fresh installation, [Welcome](agents/notebooks/index.md) opens automatically. You can also find it under **default → Notebooks → Welcome**. Press **Shift+Enter** to step through the cells. Read the counter’s three sentences of English, call it, then inspect the TypeScript and tests the compiler produced.
+
+Run the call twice. On a fresh counter you’ll get `1`, then `2`. Now [crash the counter](agents/notebooks/counter.md#crash-the-counter). When a new process takes over, your next call gets `3`. [Explore the notebooks](#examples) or [write your own](docs/write/NOTEBOOKS.md#reproduce-a-bug).
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/cernanto-ui-notebook-welcome-dark.webp" />
+  <img src="docs/pictures/cernanto-ui-notebook-welcome-light.webp" alt="In the Welcome notebook the counter’s English source appears above the Next call and its answer, 1" width="840" />
+</picture>
+
+### Start in the terminal
+
+Start with a fresh local runtime. Deploy the collection once. Orders and Refund desk listen on ports 8080 and 8085 on every network interface, so use a trusted network.
 
 ```bash
 git clone https://github.com/cernanto/cernanto
@@ -77,34 +114,9 @@ cernanto deploy examples/basics/ examples/sandbox/ examples/workflows/
 cernanto call examples/basics/counter next
 ```
 
-A fresh counter returns `1`; call it again and it returns `2`. Its count survives a process restart. [Try the interruption](docs/RUNTIME-AND-GUARANTEES.md#check-recovery-with-the-counter) with no model account needed.
+A fresh counter returns `1`. Run `cernanto crash examples/basics/counter`, then call `next` again. The new process answers `2`. [Try the interruption](docs/RUNTIME-AND-GUARANTEES.md#check-recovery-with-the-counter).
 
-**See it in your browser.** The runtime serves its own web UI. One command opens it:
-
-<!-- lab manual: it opens a browser on the reader's own machine -->
-
-```bash
-cernanto ui
-```
-
-Select `examples/basics/counter` in the list of agents. The call you just made is there, read as a conversation. Press **Next** in the box under it, and it answers the next number. [The web UI](docs/UI.md) shows what else is on that screen.
-
-Press **Map** in the rail, and every agent you deployed is a block, with a line to each agent it uses and the calls painted on the lines as they run. Below is the Map of a small namespace, the helpdesk with its chat bot. [The Map](docs/write/THE-MAP.md) is its guide.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/cernanto-ui-map-dark.webp" />
-  <img src="docs/pictures/cernanto-ui-map-light.webp" alt="The Map of a namespace with five agents: the helpdesk's bot, the helpdesk, the chat interface and its two implementors, with the call the bot holds painted on its lines" width="840" />
-</picture>
-
-**Then ask the helpdesk.** Have Claude Code or Codex installed and signed in with your Claude or ChatGPT subscription, or [configure an API key](docs/RUNTIME-AND-GUARANTEES.md#coding-assistants-model-access-and-local-services). Model usage is through that provider. The included handbook and sandbox need no Slack, CRM or email account.
-
-If you skipped sign-in or signed in separately afterwards, run this command on its own and finish any sign-in prompt. It records the login for the runtime before the helpdesk call:
-
-```bash
-cernanto dev
-```
-
-Then ask:
+**Ask the helpdesk.** It uses the assistant you verified during setup. The included handbook and sandbox need no Slack, CRM or email account.
 
 ```bash
 cernanto call examples/workflows/helpdesk ask question="Who approves expenses over 5000 euros?"
@@ -142,11 +154,35 @@ cernanto deploy examples/workflows/helpdesk
 
 The compiler edits the code it already tested and checks it again. You commit the source and the compiled package beside it.
 
-Prefer to work through your coding assistant? Run `cernanto skill` in your workspace to install the language guide for Claude Code, Codex and other assistants that read Agent Skills. Then describe the agent you want. [Writing agents](docs/WRITING-AGENTS.md) explains the language and development loop.
+Prefer to work through your coding assistant? Run `cernanto skill` in your workspace to install the language guide for Claude Code, Codex, Antigravity, Grok Build and other assistants that read Agent Skills. Then describe the agent you want. [Writing agents](docs/WRITING-AGENTS.md) explains the language and development loop.
 
 The web UI offers the same loop. Press **Coding assistant**, describe the agent, and the coding assistant the runtime compiles with writes it, deploys it and calls it there, by itself. [The coding assistant](docs/UI.md#the-coding-assistant) says what it can reach and how each step is checked.
 
 Ready to write an agent of your own? [Start with one file](docs/RUNTIME-AND-GUARANTEES.md#one-file-of-your-own), then add its dependencies. The setup guide also covers [workspace and global skill installation](docs/RUNTIME-AND-GUARANTEES.md#use-your-coding-assistant).
+
+## Where you work
+
+Who approves a €6,000 expense? The helpdesk can point to `expenses.md`. Ask for the Berlin office’s Wi-Fi password and the handbook has nothing to say. If you’re changing how the helpdesk answers, you’ll want to keep both questions.
+
+**In your IDE and terminal**, read the call with `cernanto trace`. Edit `helpdesk.cern.md` yourself or work with Claude Code. Check the change with `cernanto compile`. Commit the source and its compiled package together so CI can run `cernanto deploy`.
+
+**In [Agents](docs/UI.md#an-agents-tabs)**, select the helpdesk, type the question into the form and press **Ask**. Trace reads like a chat. Open a call to see what went into the answer. You can edit the English on the Source tab and deploy it there. To bring that change back to your checkout, [keep the agents in Git](docs/run/GIT.md#the-daily-loop).
+
+**On [the Map](docs/write/THE-MAP.md)**, follow the helpdesk bot’s call through the chat interface to the agent answering it. Click a line to inspect the contract. Draw a new connection and you’ll see the change on the `Uses:` line of the agent’s draft.
+
+<details>
+<summary>See the helpdesk bot waiting for a message on the Map</summary>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/cernanto-ui-map-dark.webp" />
+  <img src="docs/pictures/cernanto-ui-map-light.webp" alt="The helpdesk bot waiting for a message through the chat interface, with the active connection to the sandbox chat highlighted" width="840" />
+</picture>
+
+</details>
+
+**In a [notebook](docs/write/NOTEBOOKS.md)**, put each question in its own cell and write down the result you expect. Commit that Markdown file with the agent. A colleague can run both calls against your change and try a different wording.
+
+[Try both questions in the Helpdesk notebook](agents/examples/notebooks/helpdesk.md#5-which-pages-did-the-model-see).
 
 ## How it works
 
@@ -289,6 +325,11 @@ An account is never written in a source. The first call that needs one waits and
 
 ## Examples
 
+[Welcome](agents/notebooks/index.md) comes with the runtime. Two optional collections take you further.
+
+- [34 example notebooks](agents/examples/notebooks/index.md) group lessons by what you need to run them. Try [crashing an agent while it waits for your approval](agents/examples/notebooks/approval.md#4-crash-the-service-while-it-waits). Can you still approve the original request?
+- [Ten business solutions](agents/solutions/notebooks/index.md) come with simulated companies. [Mira sent back her shoes](agents/solutions/notebooks/solutions/returns.md). The payment service refunded €20, but the shop lost the reply. Find the receipt before anyone pays her twice. [Set up a fresh simulation](agents/solutions/README.md#local-setup).
+
 Each workflow includes its source, its compiled package and a walkthrough. The sandbox supplies the business services; workflows that make judgments need model access.
 
 | You want to…                                 | Start here                                                                                                                                                        |
@@ -310,12 +351,12 @@ With their recorded runs on the site: [the refund desk](https://cernanto.com/exa
 
 Cernanto combines a programming language with a durable workflow engine for AI agents, integrations and human-in-the-loop workflows. It is an alternative to maintaining the procedure as application code or a visual workflow.
 
-| If you are considering…                                       | The distinction                                                                                                                                                                                                                                                                                                                                                                               |
-| ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **LangGraph, LangChain, CrewAI, Mastra or an agent SDK**      | Those provide ways to implement agents and workflows in code. Cernanto generates the implementation from the source you maintain.                                                                                                                                                                                                                                                             |
-| **n8n, Zapier, Make or Power Automate**                       | Cernanto expresses the procedure as text, with typed contracts and tests. A service is connected by naming its OpenAPI document, MCP server or npm package, so no catalog decides what you can reach. Its web UI writes and deploys a source and draws your agents and what each one uses. Choose a visual tool when you want a canvas of steps, ready-made integrations or a hosted service. |
-| **Temporal, Inngest, Restate or AWS Step Functions**          | Durable execution is shared ground. Cernanto adds compilation from a specification in natural language, and its verification; other engines let you maintain workflow code or state-machine definitions directly.                                                                                                                                                                             |
-| **Spec Kit, Kiro or a coding assistant with a specification** | Cernanto provides a compiler, package and runtime around the coding session, keeping the source authoritative through later changes.                                                                                                                                                                                                                                                          |
+| If you are considering…                                       | The distinction                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **LangGraph, LangChain, CrewAI, Mastra or an agent SDK**      | Those provide ways to implement agents and workflows in code. Cernanto generates the implementation from the source you maintain.                                                                                                                                                                                                                                                                                                      |
+| **n8n, Zapier, Make or Power Automate**                       | Cernanto expresses the procedure as text, with typed contracts and tests. A service is connected by naming its OpenAPI document, MCP server or npm package, so no catalog decides what you can reach. On the Map you can connect whole agents and watch calls move between them. A notebook lets you run a case one step at a time. Choose a visual tool when you want a canvas of steps, ready-made integrations or a hosted service. |
+| **Temporal, Inngest, Restate or AWS Step Functions**          | Durable execution is shared ground. Cernanto adds compilation from a specification in natural language, and its verification; other engines let you maintain workflow code or state-machine definitions directly.                                                                                                                                                                                                                      |
+| **Spec Kit, Kiro or a coding assistant with a specification** | Cernanto provides a compiler, package and runtime around the coding session, keeping the source authoritative through later changes.                                                                                                                                                                                                                                                                                                   |
 
 LangGraph and Mastra also support predefined workflows; a model choosing every step is a particular agent-loop design, not a requirement of those frameworks.
 

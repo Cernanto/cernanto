@@ -21,7 +21,7 @@ The compiler uses a model too, the coding assistant, and it decides once, at the
 
 ## The steps, and the module behind each
 
-The compiler is a platform agent, `cernanto/compile`, compiled from English sources like any agent. It's a front over modules in [`cernanto/compile/`](../../cernanto/compile/), each a source you can open, and its coding assistant is the plane's binding of [`cernanto/assistant`](../../cernanto/assistant.cern.md), Claude Code or Codex. Every line of a deploy's log names its step, and each step is the work of the modules beside it:
+The compiler is a platform agent, `cernanto/compile`, compiled from English sources like any agent. It's a front over modules in [`cernanto/compile/`](../../cernanto/compile/), each a source you can open, and its coding assistant is the plane's binding of [`cernanto/assistant`](../../cernanto/assistant.cern.md), Claude Code, Codex, Antigravity or Grok Build. Every line of a deploy's log names its step, and each step is the work of the modules beside it:
 
 ```text
 step         what happens                                           modules
@@ -249,7 +249,7 @@ cernanto tests examples/workflows/.cern/helpdesk.cern
 
 The first command prints the helpdesk's manifest, `provenance` and all. The second prints the tests the second session wrote. Read them against `examples/workflows/helpdesk.cern.md`, the way the 7-day line reads against late-fee's two sentences.
 
-To repeat our experiment, start `cernanto dev` with Claude Code or Codex signed in ([Coding assistants, model access and local services](../RUNTIME-AND-GUARANTEES.md#coding-assistants-model-access-and-local-services)). In an empty folder outside the clone, save the source above as `late-fee.cern.md`, then run:
+To repeat our experiment, start `cernanto dev` with Claude Code, Codex, Antigravity or Grok Build signed in ([Coding assistants, model access and local services](../RUNTIME-AND-GUARANTEES.md#coding-assistants-model-access-and-local-services)). In an empty folder outside the clone, save the source above as `late-fee.cern.md`, then run:
 
 ```sh
 cernanto deploy late-fee

@@ -28,6 +28,10 @@ tags:
     description: "The pipeline: the landing of packages, the compile, the packages themselves."
   - name: auth
     description: "The agents' accounts: what is logged in, what is waiting for the operator, the answers and the logouts."
+  - name: files
+    description: "Explicit public downloads and single-file imports through cernanto/remote-file."
+  - name: notebooks
+    description: "Markdown documents and independent workspace paths belong to one namespace. The gateway delegates storage to `cernanto/notebooks` and remote downloads to `cernanto/remote-file`."
   - name: ingress
     description: "The oauth landing: an open path."
   - name: documents
@@ -489,6 +493,35 @@ paths:
           $ref: "#/components/responses/Unexpected"
         "503":
           $ref: "#/components/responses/Unavailable"
+  /v1/agents/{agentId}/crash:
+    post:
+      operationId: agentCrash
+      tags:
+        - agents
+      summary: Ends one agent process without warning and waits for its replacement on the same version.
+      description: "For a recovery exercise. The agent must have one running copy in this namespace. The controller leaves its version, journal and snapshot in place. A job loses its in-flight call. If confirmation fails, check the agent before issuing another crash."
+      parameters:
+        - $ref: "#/components/parameters/agentId"
+        - $ref: "#/components/parameters/namespace"
+      responses:
+        "200":
+          description: A new process serves the same copy of the same version.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentCrashResult"
+        "400":
+          description: "The controller's refusal, including a platform agent, no single ready copy, a changed attempt or a crash whose recovery could not be confirmed."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/Unexpected"
+        "503":
+          $ref: "#/components/responses/Unavailable"
   /v1/agents/{agentId}/traces:
     post:
       operationId: agentTraces
@@ -724,6 +757,11 @@ paths:
         - $ref: "#/components/parameters/compileId"
         - $ref: "#/components/parameters/take"
         - $ref: "#/components/parameters/call"
+        - name: attemptId
+          in: query
+          description: "The attemptId the reader finished reading. Pass it unchanged to compileProgress. A take requires this and the matching call."
+          schema:
+            type: string
       responses:
         "200":
           description: The compile's progress.
@@ -1006,6 +1044,340 @@ paths:
           $ref: "#/components/responses/Unexpected"
         "503":
           $ref: "#/components/responses/Unavailable"
+  /v1/notebooks:
+    get:
+      operationId: notebooks
+      tags:
+        - notebooks
+      summary: "The notebooks of a namespace: its own, and in `default` the ones that came with the release, each by where it comes from and its name, with its title, what it shows in one paragraph, its revision, and the hash of its text. A notebook is of one namespace, and no other namespace lists it."
+      parameters:
+        - $ref: "#/components/parameters/namespace"
+      responses:
+        "200":
+          description: "The notebooks: in `default` the release's first and then the namespace's own, elsewhere the namespace's own, each group in the order of its names. A namespace that holds none answers an empty list."
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/NotebookListed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/Unexpected"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /v1/notebook:
+    get:
+      operationId: notebook
+      tags:
+        - notebooks
+      summary: "One notebook at the state it is in: its text and revision."
+      parameters:
+        - name: origin
+          in: query
+          required: true
+          description: "Where the notebook comes from: `release` for one that came with the release, which is the namespace `default`'s, `namespace` for one of the namespace's own. Two notebooks of one name are told apart by it."
+          schema:
+            type: string
+            enum:
+              - release
+              - namespace
+        - name: name
+          in: query
+          required: true
+          description: "The notebook's name: its path under the folder `notebooks/` without `.md`, written as an agent's id is written (`sandbox`, `solutions/returns`)."
+          schema:
+            type: string
+        - $ref: "#/components/parameters/namespace"
+      responses:
+        "200":
+          description: The notebook.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Notebook"
+        "400":
+          description: "A parameter the document's validator refuses, naming it, before the operation runs: an origin that is neither `release` nor `namespace`, a namespace that is no namespace's name."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NoSuchNotebook"
+        "500":
+          $ref: "#/components/responses/Unexpected"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /v1/workspace/files:
+    get:
+      operationId: workspaceFiles
+      tags:
+        - notebooks
+      summary: "List independent files under notebooks/ in this namespace, including release files in default."
+      parameters:
+        - $ref: "#/components/parameters/namespace"
+      responses:
+        "200":
+          description: "The requested files, metadata or bytes."
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/WorkspaceFile"
+        "400":
+          description: "Invalid path, namespace or URL, denied or failed download, size limit, or a conflicting upload."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/Unexpected"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /v1/workspace/file:
+    get:
+      operationId: workspaceFile
+      tags:
+        - notebooks
+      summary: "Read an independent workspace file by path in this namespace."
+      parameters:
+        - $ref: "#/components/parameters/namespace"
+        - name: path
+          in: query
+          required: true
+          description: "File path from the workspace root under notebooks/."
+          schema:
+            type: string
+      responses:
+        "200":
+          description: "The requested files, metadata or bytes."
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "400":
+          description: "Invalid path, namespace or URL, denied or failed download, size limit, or a conflicting upload."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: "The namespace has no file at this path."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          $ref: "#/components/responses/Unexpected"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /v1/workspace/file/write:
+    post:
+      operationId: workspaceFileWrite
+      tags:
+        - notebooks
+      summary: "Upload a file under notebooks/. Repeating identical bytes is safe. Replacing a different file requires its current hash."
+      parameters:
+        - $ref: "#/components/parameters/namespace"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkspaceFileWriteBody"
+      responses:
+        "200":
+          description: "The requested files, metadata or bytes."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceFile"
+        "400":
+          description: "Invalid path, namespace or URL, denied or failed download, size limit, or a conflicting upload."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/Unexpected"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /v1/workspace/file/remove:
+    post:
+      operationId: workspaceFileRemove
+      tags:
+        - notebooks
+      summary: "Remove a workspace path only at its current hash, for example when deleting a namespace. Removing a notebook or a call argument never removes files."
+      parameters:
+        - $ref: "#/components/parameters/namespace"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkspaceFileRemoveBody"
+      responses:
+        "200":
+          description: "The requested files, metadata or bytes."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceFileRemoved"
+        "400":
+          description: "Invalid path, namespace or URL, denied or failed download, size limit, or a conflicting upload."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/Unexpected"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /v1/files/import:
+    post:
+      operationId: importFile
+      tags:
+        - files
+      summary: "Prepare a public notebook, agent source or compiled agent by URL for review."
+      description: "Download one public file, including a GitHub file link. No credentials, private addresses, linked downloads, saving or execution. HTTP and HTTPS are accepted for Markdown. Compiled packages require HTTPS. The platform checks and stores the archive and returns its manifest and digest. Install that digest separately with land. Limit 64 MiB and 30 seconds."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FileImportRequest"
+      responses:
+        "200":
+          description: "A draft's text or a staged package, ready to review."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportedFile"
+        "400":
+          description: "Invalid URL, unsupported filename, failed or denied download, invalid Markdown or invalid package."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/Unexpected"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /v1/files/fetch:
+    post:
+      operationId: remoteFile
+      tags:
+        - files
+      summary: "Download a public HTTP or HTTPS file on demand, up to 64 MiB. Sends no credentials and stores no workspace file."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RemoteFileBody"
+      responses:
+        "200":
+          description: "The requested files, metadata or bytes."
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "400":
+          description: "Invalid path, namespace or URL, denied or failed download, size limit, or a conflicting upload."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/Unexpected"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /v1/notebook/write:
+    post:
+      operationId: notebookWrite
+      tags:
+        - notebooks
+      summary: "Saves a notebook of a namespace's own, its Markdown text as one revision. A save names what it writes over, or it only creates: `expected` is the revision that the writer's copy was made from, and a save over a notebook that was saved since is refused."
+      parameters:
+        - $ref: "#/components/parameters/namespace"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NotebookWriteBody"
+      responses:
+        "200":
+          description: The notebook as it was saved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotebookSaved"
+        "400":
+          description: "A body the document's validator refuses, naming the field, or the save's refusal in its words: a name that is no notebook's name; a save that carries more than 64 MiB of bytes; a save with no `expected` where the plane holds a notebook of that name; and a save whose `expected` is not the revision the plane holds, the notebook saved by someone else since or not there."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/Unexpected"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /v1/notebook/remove:
+    post:
+      operationId: notebookRemove
+      tags:
+        - notebooks
+      summary: "Removes a notebook of a namespace's own, at the revision its remover read. A notebook that came with the release is no notebook of a namespace's own, and stays."
+      parameters:
+        - $ref: "#/components/parameters/namespace"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NotebookRemoveBody"
+      responses:
+        "200":
+          description: The notebook that was removed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotebookSaved"
+        "400":
+          description: "A body the document's validator refuses, naming the field, or the removal's refusal in its words: an `expected` that is not the revision the plane holds, the notebook saved by someone else since."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NoSuchNotebook"
+        "500":
+          $ref: "#/components/responses/Unexpected"
+        "503":
+          $ref: "#/components/responses/Unavailable"
   /v1/auth/accounts:
     get:
       operationId: authList
@@ -1132,6 +1504,7 @@ paths:
   /v1/tokens:
     post:
       operationId: tokenCreate
+      x-cernanto-secret: true
       tags:
         - plane
       summary: Mints a named operator token; the plaintext comes back once.
@@ -1249,13 +1622,52 @@ paths:
               schema:
                 $ref: "#/components/schemas/AssistantSetResult"
         "400":
-          description: "An assistant or a mode off the list, refused by the document's validator naming the field before the operation runs; or Bedrock asked for an assistant other than Claude Code, refused in words with nothing written."
+          description: "An assistant that is not a name of one segment, refused by the document's validator naming the field before the operation runs."
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/Unexpected"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /v1/assistant/check:
+    post:
+      operationId: assistantCheck
+      tags:
+        - assistant
+      summary: Checks model access through the compiler's coding assistant without changing its settings.
+      description: Sends a fixed request for the word OK to the chosen assistant. This uses provider quota. The caller can cancel by the accepted call id.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssistantCheckBody"
+      responses:
+        "200":
+          description: The accepted call, its records and the assistant's answer or failure.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+                description: Each data event is one AgentCallStreamEvent as JSON. The result is the assistant's oneShot answer.
+        "400":
+          description: Invalid assistant or model.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: The selected assistant is unavailable on the plane.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "500":
           $ref: "#/components/responses/Unexpected"
         "503":
@@ -1333,6 +1745,109 @@ paths:
                 $ref: "#/components/schemas/AssistantModelsResult"
         "400":
           description: "The coding assistant's refusal, in its words: the folder its turns work in is not there."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/Unexpected"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /v1/assistant/fill:
+    post:
+      operationId: assistantFill
+      x-cernanto-secret: true
+      tags:
+        - assistant
+      summary: "Makes a conversation's folder ready for a turn of the plane's coding assistant at the web UI: every agent of the namespace as it runs, with the browser's drafts in their places. The drafts are secret, so no record keeps them."
+      description: "Before it takes the conversation's folder, a fill answers `held` where a turn of the conversation ended after `after`, naming those turns, and `missing` where a draft names a file of a result that is no longer there; in both it takes nothing. It answers `stale` where its turn's number is not above the one the conversation's record holds, `held` where another turn holds the folder, and `own` where the folder is the person's own, for the namespace `default` with the setting `folder`. Otherwise it answers what it made: how many agents the workspace holds, the agents left out with their words, and how each draft was left."
+      parameters:
+        - $ref: "#/components/parameters/namespace"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssistantFillBody"
+      responses:
+        "200":
+          description: "How the fill left the folder, or why it took nothing."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AssistantFillResult"
+        "400":
+          description: "A body the document's validator refuses, naming the field, or the fill's refusal in its words: an id that is not letters, digits, `-` and `_`, one to sixty-four of them; a namespace that is no namespace's name, or one the plane does not list; drafts that carry more than 64 MiB; a conversation of another namespace; the folder the setting names not being there."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/Unexpected"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /v1/assistant/stop:
+    post:
+      operationId: assistantStop
+      tags:
+        - assistant
+      summary: "Stops a turn of the plane's coding assistant at the web UI: the turn is marked stopped, and the call in which its coding assistant runs is asked to end; the turn ends once that call answered. With `leave`, a turn that runs and will not end is left: its result is made from the folder as it lies, and the conversation's folder is never filled again."
+      parameters:
+        - $ref: "#/components/parameters/namespace"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssistantStopBody"
+      responses:
+        "200":
+          description: "The turn's state after the stop, and whether the call was reached."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AssistantStopResult"
+        "400":
+          description: "A body the document's validator refuses, naming the field, or the stop's refusal in its words: an id that is not letters, digits, `-` and `_`, one to sixty-four of them; a namespace that is no namespace's name, or one the plane does not list."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/Unexpected"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /v1/assistant/changes:
+    post:
+      operationId: assistantChanges
+      x-cernanto-secret: true
+      tags:
+        - assistant
+      summary: "What a turn of the plane's coding assistant at the web UI left: the outcome of every draft its fill was sent, and every edit of the folder, with the bytes of their files. A turn that has not ended answers its state alone. The answer is secret, so no record keeps it."
+      description: "A turn's result is made once, at its end, and kept with the conversation: every asking of it answers the same, whichever turn it is. An answer carries at most 64 MiB of bytes, leaves out the bytes of the files whose sha256 are among `have`, and names under `left` the files whose bytes it left out, to be asked again with them among `have`."
+      parameters:
+        - $ref: "#/components/parameters/namespace"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssistantChangesBody"
+      responses:
+        "200":
+          description: "The turn's state, or its result."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AssistantChangesResult"
+        "400":
+          description: "A body the document's validator refuses, naming the field, or the refusal in its words: an id that is not letters, digits, `-` and `_`, one to sixty-four of them; a namespace that is no namespace's name, or one the plane does not list; a turn the conversation does not know."
           content:
             application/json:
               schema:
@@ -1753,6 +2268,36 @@ paths:
           $ref: "#/components/responses/Unexpected"
         "503":
           $ref: "#/components/responses/Unavailable"
+  /v1/git/notebook/restore:
+    post:
+      operationId: gitNotebookRestore
+      tags:
+        - git
+      summary: "Throws away what was changed here of one notebook: it is written again as the commit the namespace is level with holds it."
+      description: "A notebook that was removed here is written again. A notebook that is new here is refused, `<name> was never the repository's: cernanto notebook rm <name>`, and one that is not changed here with `<name> is not changed here`. It is no act: the record of the connection is not written. A notebook that was changed in the repository too then stands as to pull, and the next pull brings what the repository holds."
+      parameters:
+        - $ref: "#/components/parameters/namespace"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GitNotebookRestoreBody"
+      responses:
+        "200":
+          description: "The notebook that was brought back, and where the namespace stands now."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GitNotebookRestored"
+        "400":
+          $ref: "#/components/responses/GitBodyRefused"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/Unexpected"
+        "503":
+          $ref: "#/components/responses/Unavailable"
   /v1/git/deploy:
     post:
       operationId: gitDeploy
@@ -1819,6 +2364,7 @@ paths:
         - $ref: "#/components/parameters/gitAgentId"
         - $ref: "#/components/parameters/gitToPull"
         - $ref: "#/components/parameters/gitDiffCommit"
+        - $ref: "#/components/parameters/gitNotebook"
         - $ref: "#/components/parameters/namespace"
       responses:
         "200":
@@ -1859,6 +2405,39 @@ paths:
                 $ref: "#/components/schemas/GitPlanResult"
         "400":
           $ref: "#/components/responses/GitRefused"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/Unexpected"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /v1/config/defaults:
+    post:
+      operationId: installDefaults
+      tags:
+        - plane
+      summary: Installs the initial interface providers of a workspace without overwriting existing choices.
+      parameters:
+        - $ref: "#/components/parameters/namespace"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InstallDefaultsBody"
+      responses:
+        "200":
+          description: Counts of newly installed and existing choices.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InstallDefaultsResult"
+        "400":
+          description: Invalid workspace, interface or provider.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "500":
@@ -2213,7 +2792,7 @@ components:
         type: string
         enum:
           - "true"
-      description: "Removes an ended compile's progress as it is answered: the deploy's last read."
+      description: "Remove only the ended attempt identified by call and attemptId from the previous answer. Without both, read only."
     call:
       name: call
       in: query
@@ -2329,6 +2908,12 @@ components:
       schema:
         type: string
       description: "One agent's id, as the request's namespace writes it, which is its path in the repository: the answer is of that agent alone."
+    gitNotebook:
+      name: notebook
+      in: query
+      schema:
+        type: string
+      description: "One notebook, by its name: the answer then holds that notebook alone, and no agent. With an `agentId` and no `notebook` it holds no notebook; with neither, every notebook that the status lists as not committed or as in both, and with `toPull` every one that it lists as to pull or as in both."
     gitToPull:
       name: toPull
       in: query
@@ -2375,6 +2960,12 @@ components:
           - "true"
       description: "Answers git's own drawing of the page beside the list, as `drawing`."
   responses:
+    NoSuchNotebook:
+      description: "A notebook that the namespace does not hold, where the notebooks agent answers null, carrying no kind. For one that was asked for, exactly `no notebook \"<name>\" of the <origin>`, the origin as it was asked, `release` or `namespace`: a name that the origin holds no notebook under in that namespace, a notebook of the release asked for outside `default`, and a text that is no notebook's name among them. For one to remove, exactly `no notebook \"<name>\" of the namespace`: a name that the namespace holds no notebook of its own under."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
     BadRequest:
       description: A terminal or contract-violation failure.
       content:
@@ -2603,6 +3194,25 @@ components:
         - agents
         - versions
         - conditions
+    AgentCrashResult:
+      type: object
+      required: [namespace, agentId, version, copy, elapsedMs]
+      properties:
+        namespace:
+          type: string
+          description: The agent's namespace.
+        agentId:
+          type: string
+          description: The agent id in that namespace.
+        version:
+          type: integer
+          description: The same version before and after the crash.
+        copy:
+          type: integer
+          description: The copy whose process was replaced.
+        elapsedMs:
+          type: integer
+          description: Milliseconds from the request to the host until a new process was observed ready.
     AgentStartResult:
       description: "An agent program's start."
       type: object
@@ -2840,8 +3450,7 @@ components:
             - fresh
             - regated
             - refreshed
-            - planned
-          description: "How the code came to be: amended, regated, refreshed, fresh, or planned for a plan-only compile."
+          description: "How the code came to be: amended, regated, refreshed or fresh."
         amendedFrom:
           type: string
           description: The digest of the previous compile this one descends from.
@@ -2892,6 +3501,9 @@ components:
         callId:
           type: string
           description: "The compile's own call id: the id its trace is filed under, which a cancellation takes. For a waiting compile, the id the query named, which names no version yet."
+        attemptId:
+          type: string
+          description: "The claim that owns this progress. Absent while waiting for the first claim."
         status:
           type: string
           enum:
@@ -3358,29 +3970,37 @@ components:
       properties:
         assistant:
           type: string
-          description: "The coding assistant: claude-code, codex or openai."
+          description: "The coding assistant: the name of the implementor of cernanto/assistant the plane binds, its agent cernanto/assistant/<the name>."
         mode:
           type: string
-          description: "How it is credentialed: plan (the machine's own login), api-key, or bedrock."
+          description: "How it is credentialed, a word the coding assistant takes: plan (the machine's own login), api-key, or bedrock."
       required:
         - assistant
         - mode
+    AssistantCheckBody:
+      type: object
+      additionalProperties: false
+      properties:
+        assistant:
+          type: string
+          pattern: "^[a-z0-9][a-z0-9-]*$"
+          description: The coding assistant's name, a single segment.
+        model:
+          type: string
+          minLength: 1
+          description: The model to check when overriding the assistant's default.
+      required:
+        - assistant
     AssistantSetBody:
       type: object
       properties:
         assistant:
           type: string
-          enum:
-            - claude-code
-            - codex
-          description: The coding assistant to compile on.
+          pattern: "^[a-z0-9][a-z0-9-]*$"
+          description: "The coding assistant to compile on: The name of an implementor of cernanto/assistant deployed on the plane, a name of one segment, whose agent is cernanto/assistant/<the name>."
         mode:
           type: string
-          enum:
-            - plan
-            - api-key
-            - bedrock
-          description: "How the coding assistant is credentialed: plan (the machine's own login), api-key, or bedrock."
+          description: "How the coding assistant is credentialed, a word it takes: plan (the machine's own login) or api-key for every coding assistant, bedrock for Claude Code. A coding assistant refuses at its first turn, in words, a mode it does not take."
       required:
         - assistant
         - mode
@@ -3400,10 +4020,10 @@ components:
       properties:
         assistant:
           type: string
-          description: "The coding assistant: claude-code, codex or openai."
+          description: "The coding assistant: the name of the implementor of cernanto/assistant the plane binds, its agent cernanto/assistant/<the name>."
         mode:
           type: string
-          description: "How it is credentialed: plan, api-key or bedrock."
+          description: "How it is credentialed, a word the coding assistant takes: plan, api-key or bedrock."
         origin:
           type: string
           description: Whether it was chosen from a machine login or connected.
@@ -3411,6 +4031,29 @@ components:
         - assistant
         - mode
         - origin
+    InstallDefaultsBody:
+      type: object
+      additionalProperties: false
+      properties:
+        defaultImplementors:
+          type: object
+          description: Local interface ids mapped to local provider ids in this workspace.
+          additionalProperties:
+            type: string
+      required:
+        - defaultImplementors
+    InstallDefaultsResult:
+      type: object
+      properties:
+        added:
+          type: integer
+          description: The number of providers newly selected.
+        kept:
+          type: integer
+          description: The number of existing choices preserved.
+      required:
+        - added
+        - kept
     ConfigGetBody:
       type: object
       properties:
@@ -3635,6 +4278,516 @@ components:
         - description
         - efforts
         - auto
+    AssistantFillBody:
+      description: "The turn a fill makes the conversation's folder ready for, and the browser's drafts of the namespace."
+      type: object
+      properties:
+        conversation:
+          type: string
+          description: "The conversation's id: letters, digits, `-` and `_`, one to sixty-four of them."
+        turn:
+          type: string
+          description: "The turn's id, made as the conversation's."
+        number:
+          type: integer
+          minimum: 1
+          description: "The turn's place in its conversation."
+        after:
+          type: integer
+          minimum: 0
+          description: "The number of the last turn of the conversation whose result the browser took; absent at a first."
+        drafts:
+          type: array
+          items:
+            $ref: "#/components/schemas/AssistantDraft"
+          description: "The browser's drafts of the namespace, each as the browser's own deploy gathers it. Their bytes weigh at most 64 MiB."
+        left:
+          type: array
+          items:
+            $ref: "#/components/schemas/AssistantDraftKept"
+          description: "The drafts the browser keeps out of the folder, each with the words of why, handed to the fill beside the drafts it carries: nothing of them is written, the folder's note names each with its words, and the fill answers each `unresolved` with them."
+      required:
+        - conversation
+        - turn
+        - number
+        - drafts
+    AssistantDraftKept:
+      description: "A draft the browser keeps out of the folder, with the words."
+      type: object
+      properties:
+        agentId:
+          type: string
+          description: "The draft's agent."
+        why:
+          type: string
+          description: "Why the browser keeps it."
+      required:
+        - agentId
+        - why
+    AssistantDraft:
+      description: "A draft as the browser holds it."
+      type: object
+      properties:
+        agentId:
+          type: string
+          description: "The agent's id, as the namespace writes it."
+        base:
+          type: string
+          description: "The digest of the package the draft was made over; absent for an agent never deployed."
+        text:
+          type: string
+          description: "The draft's source."
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/AssistantDraftLine"
+          description: "Each line of the source that names a file or a folder."
+      required:
+        - agentId
+        - text
+        - lines
+    AssistantDraftLine:
+      description: "A line of a draft's source that names a file or a folder, with every file the browser holds for it."
+      type: object
+      properties:
+        place:
+          type: string
+          description: "The line's place: its path from the workspace's root."
+        folder:
+          type: boolean
+          description: "True where the line names a folder."
+        files:
+          type: array
+          items:
+            $ref: "#/components/schemas/AssistantDraftFile"
+          description: "Every file of the line."
+      required:
+        - place
+        - folder
+        - files
+    AssistantDraftFile:
+      description: "A file of a draft's line: with its bytes where the plane holds it nowhere, with the result that holds it, or with neither where it is a file of the package the draft was made over."
+      type: object
+      properties:
+        path:
+          type: string
+          description: "Its path under the line's place; empty for the file the line names itself."
+        sha256:
+          type: string
+          description: "The sha256 hex of its bytes."
+        bytes:
+          type: string
+          description: "Its bytes, in base64."
+        from:
+          $ref: "#/components/schemas/AssistantResultRef"
+      required:
+        - path
+        - sha256
+    AssistantResultRef:
+      description: "The turn whose result holds a file."
+      type: object
+      properties:
+        conversation:
+          type: string
+          description: "The conversation's id."
+        turn:
+          type: string
+          description: "The turn's id."
+      required:
+        - conversation
+        - turn
+    AssistantTurnRef:
+      description: "A turn of a conversation, by its id and its number."
+      type: object
+      properties:
+        turn:
+          type: string
+          description: "The turn's id."
+        number:
+          type: integer
+          description: "The turn's place in its conversation."
+      required:
+        - turn
+        - number
+    AssistantHeld:
+      description: "The turn that holds the conversation's folder, and the turns that ended after the browser's `after`."
+      type: object
+      properties:
+        turn:
+          type: string
+          description: "The id of the turn that holds the folder."
+        number:
+          type: integer
+          description: "Its number."
+        state:
+          type: string
+          enum:
+            - filling
+            - ready
+            - running
+            - ended
+            - left
+          description: "Its state: `left` where the conversation was left, and its folder is never filled again."
+        call:
+          type: string
+          description: "The id of the turn's own call, once it is known."
+        run:
+          type: string
+          description: "The id of the call in which the turn's coding assistant runs, once it is known."
+        stop:
+          type: boolean
+          description: "True where a stop was asked of the turn."
+        ended:
+          type: array
+          items:
+            $ref: "#/components/schemas/AssistantTurnRef"
+          description: "Every turn of the conversation that ended after `after`, in order."
+      required:
+        - turn
+        - number
+        - state
+        - stop
+        - ended
+    AssistantMissing:
+      description: "A file that a draft names by a result that no longer holds it."
+      type: object
+      properties:
+        namespace:
+          type: string
+          description: "The draft's namespace."
+        agentId:
+          type: string
+          description: "The draft's agent."
+        path:
+          type: string
+          description: "The file's path under its line's place."
+        sha256:
+          type: string
+          description: "The file's sha256 hex."
+      required:
+        - namespace
+        - agentId
+        - path
+        - sha256
+    AssistantLeftOut:
+      description: "An agent left out of the folder, with the words."
+      type: object
+      properties:
+        namespace:
+          type: string
+          description: "The agent's namespace."
+        agentId:
+          type: string
+          description: "The agent's id."
+        why:
+          type: string
+          description: "Why it is not in the folder."
+      required:
+        - namespace
+        - agentId
+        - why
+    AssistantDraftLeft:
+      description: "How a fill left a draft."
+      type: object
+      properties:
+        namespace:
+          type: string
+          description: "The draft's namespace."
+        agentId:
+          type: string
+          description: "The draft's agent."
+        left:
+          type: string
+          enum:
+            - written
+            - behind
+            - unresolved
+          description: "`written` into the folder; `behind`, its agent deployed again since it was made; `unresolved`, a draft the folder cannot hold."
+        why:
+          type: string
+          description: "Why it was not written."
+      required:
+        - namespace
+        - agentId
+        - left
+    AssistantFillResult:
+      description: "What a fill answers: one of `held`, `stale`, `missing` and `own`, or what it made."
+      type: object
+      properties:
+        held:
+          $ref: "#/components/schemas/AssistantHeld"
+        stale:
+          $ref: "#/components/schemas/AssistantTurnRef"
+        missing:
+          type: array
+          items:
+            $ref: "#/components/schemas/AssistantMissing"
+          description: "The files that a result no longer holds, with their drafts; the fill took nothing."
+        own:
+          type: boolean
+          description: "True where the folder is the person's own: the fill laid nothing."
+        agents:
+          type: integer
+          description: "How many agents the folder holds."
+        notLaid:
+          type: array
+          items:
+            $ref: "#/components/schemas/AssistantLeftOut"
+          description: "The agents left out of the folder."
+        drafts:
+          type: array
+          items:
+            $ref: "#/components/schemas/AssistantDraftLeft"
+          description: "How the fill left each draft."
+    AssistantStopBody:
+      description: "The turn a stop is asked of."
+      type: object
+      properties:
+        conversation:
+          type: string
+          description: "The conversation's id."
+        turn:
+          type: string
+          description: "The turn's id."
+        leave:
+          type: boolean
+          description: "True to leave a turn that runs: its result is made from the folder as it lies, and the conversation's folder is never filled again."
+      required:
+        - conversation
+        - turn
+    AssistantStopResult:
+      description: "What a stop did."
+      type: object
+      properties:
+        state:
+          type: string
+          enum:
+            - filling
+            - ready
+            - running
+            - ended
+            - left
+          description: "The turn's state after the stop; absent where the conversation's record does not name the turn."
+        reached:
+          type: boolean
+          description: "True where the stop reached the call in which the coding assistant runs."
+      required:
+        - reached
+    AssistantChangesBody:
+      description: "The turn whose result is asked, and the files the browser holds already."
+      type: object
+      properties:
+        conversation:
+          type: string
+          description: "The conversation's id."
+        turn:
+          type: string
+          description: "The turn's id."
+        have:
+          type: array
+          items:
+            type: string
+          description: "The sha256 hex of the files the browser holds already, whose bytes the answer leaves out."
+      required:
+        - conversation
+        - turn
+    AssistantOutcome:
+      description: "What became of a draft that the turn's fill was sent."
+      type: object
+      properties:
+        namespace:
+          type: string
+          description: "The draft's namespace."
+        agentId:
+          type: string
+          description: "The draft's agent."
+        outcome:
+          type: string
+          enum:
+            - behind
+            - unresolved
+            - removed
+            - deployed
+            - discarded
+            - changed
+            - unchanged
+          description: "The first of these that holds, in this order."
+        why:
+          type: string
+          description: "The words, where there are any."
+      required:
+        - namespace
+        - agentId
+        - outcome
+    AssistantDeployedEdit:
+      description: "A source that the coding assistant changed or made and deployed in the turn."
+      type: object
+      properties:
+        namespace:
+          type: string
+          description: "The agent's namespace."
+        agentId:
+          type: string
+          description: "The agent's id."
+        digest:
+          type: string
+          description: "The digest its entry names now."
+      required:
+        - namespace
+        - agentId
+        - digest
+    AssistantUnresolvedEdit:
+      description: "A source of the folder that no agent can be read from."
+      type: object
+      properties:
+        path:
+          type: string
+          description: "The source's path from the folder's root."
+        why:
+          type: string
+          description: "The words."
+      required:
+        - path
+        - why
+    AssistantResultFile:
+      description: "A file of a line of a draft that a turn left."
+      type: object
+      properties:
+        path:
+          type: string
+          description: "Its path under the line's place."
+        sha256:
+          type: string
+          description: "The sha256 hex of its bytes."
+        size:
+          type: integer
+          description: "Its size in bytes."
+        carried:
+          type: boolean
+          description: "True where the package its agent ran at the turn's start carries this very file for this line."
+        bytes:
+          type: string
+          description: "Its bytes, in base64, where its sha256 was not among `have` and the answer had room."
+      required:
+        - path
+        - sha256
+        - size
+        - carried
+    AssistantResultLine:
+      description: "A line of a draft that a turn left, with every file under its place."
+      type: object
+      properties:
+        place:
+          type: string
+          description: "The line's place from the folder's root."
+        folder:
+          type: boolean
+          description: "True where the line names a folder."
+        files:
+          type: array
+          items:
+            $ref: "#/components/schemas/AssistantResultFile"
+          description: "Every file under the place."
+        emptied:
+          type: boolean
+          description: "True where the place holds no file."
+      required:
+        - place
+        - folder
+        - files
+    AssistantResultDraft:
+      description: "A source that a turn left as a draft."
+      type: object
+      properties:
+        namespace:
+          type: string
+          description: "The agent's namespace."
+        agentId:
+          type: string
+          description: "The agent's id, by the tree's reading."
+        path:
+          type: string
+          description: "The source's path from the folder's root."
+        text:
+          type: string
+          description: "The source."
+        kind:
+          type: string
+          enum:
+            - changed
+            - new
+          description: "`changed` for an agent that ran at the turn's start, `new` for one that did not."
+        base:
+          type: string
+          description: "The digest its agent's entry named at the turn's start; absent where it did not run then."
+        moved:
+          type: boolean
+          description: "True where its agent's entry names another digest by now."
+        beside:
+          type: boolean
+          description: "True where it lies at the place of a draft that the fill did not write."
+        unread:
+          type: boolean
+          description: "True where the source does not read as a source; its lines are then absent."
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/AssistantResultLine"
+          description: "Every line of the source that names a file or a folder."
+      required:
+        - namespace
+        - agentId
+        - path
+        - text
+        - kind
+    AssistantChangesResult:
+      description: "A turn's state where it has not ended, or its result."
+      type: object
+      properties:
+        state:
+          type: string
+          enum:
+            - filling
+            - ready
+            - running
+          description: "The state of a turn that has not ended; nothing else is answered with it but its calls and its stop."
+        call:
+          type: string
+          description: "The id of the turn's own call, once it is known."
+        run:
+          type: string
+          description: "The id of the call in which its coding assistant runs, once it is known."
+        stop:
+          type: boolean
+          description: "True where a stop was asked of the turn."
+        outcomes:
+          type: array
+          items:
+            $ref: "#/components/schemas/AssistantOutcome"
+          description: "The outcome of every draft the turn's fill was sent."
+        deployed:
+          type: array
+          items:
+            $ref: "#/components/schemas/AssistantDeployedEdit"
+          description: "The sources the coding assistant changed or made and that run now."
+        unresolved:
+          type: array
+          items:
+            $ref: "#/components/schemas/AssistantUnresolvedEdit"
+          description: "The sources of the folder that no agent can be read from."
+        drafts:
+          type: array
+          items:
+            $ref: "#/components/schemas/AssistantResultDraft"
+          description: "Every source the turn left as a draft."
+        left:
+          type: array
+          items:
+            type: string
+          description: "The sha256 hex of each file whose bytes this answer left out, to be asked again with them among `have`."
+        own:
+          type: boolean
+          description: "True where the folder is the person's own: there is no result."
     Healthz:
       type: object
       properties:
@@ -3864,6 +5017,194 @@ components:
       required:
         - kind
         - data
+    WorkspaceFile:
+      type: object
+      description: "An independent workspace file, addressable by path in this namespace."
+      properties:
+        path:
+          type: string
+          description: "A path under notebooks/ from the workspace root."
+        sha256:
+          type: string
+          description: "SHA-256 of the current bytes, in hex."
+        size:
+          type: integer
+          description: "Size in bytes."
+        origin:
+          type: string
+          enum: [namespace, release]
+      required: [path, sha256, size, origin]
+    WorkspaceFileWriteBody:
+      type: object
+      properties:
+        path:
+          type: string
+          description: "Plain workspace path under notebooks/ for a data file."
+        bytes:
+          type: string
+          description: "Base64 encoded bytes, at most 64 MiB decoded."
+        expected:
+          type: string
+          description: "Current sha256 for an intentional replacement. Omit to create."
+      required: [path, bytes]
+    WorkspaceFileRemoveBody:
+      type: object
+      properties:
+        path:
+          type: string
+        expected:
+          type: string
+          description: "SHA-256 of the current file in the namespace."
+      required: [path, expected]
+    WorkspaceFileRemoved:
+      type: object
+      properties:
+        removed:
+          type: boolean
+          description: "Whether the path existed."
+      required: [removed]
+    FileImportRequest:
+      type: object
+      properties:
+        url:
+          type: string
+          description: "A public HTTP(S) file URL. Use HTTPS for a .cern package."
+        target:
+          type: string
+          enum: [notebook, agent]
+          description: "Notebook accepts .md or .markdown. Agent accepts .cern.md or .cern."
+      required: [url, target]
+    ImportedFile:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum: [notebook, source, package]
+        file:
+          type: string
+          description: "Decoded filename without folders, query or fragment."
+        text:
+          type: string
+          description: "UTF-8 Markdown for a source or notebook."
+        digest:
+          type: string
+          description: "For a package, the SHA-256 of the staged bytes, prefixed with sha256:."
+        manifest:
+          type: object
+          additionalProperties: true
+          description: "For a package, its verified cernanto.json manifest."
+      required: [kind, file]
+    RemoteFileBody:
+      type: object
+      properties:
+        url:
+          type: string
+          description: "A public HTTP or HTTPS URL without credentials."
+      required: [url]
+    NotebookListed:
+      type: object
+      description: "One notebook of the list."
+      properties:
+        origin:
+          type: string
+          enum:
+            - release
+            - namespace
+          description: "Where the notebook comes from: the release, or the namespace's own."
+        name:
+          type: string
+          description: "The notebook's name."
+        title:
+          type: string
+          description: "The text of the notebook's first heading; its name where it has none."
+        description:
+          type: string
+          description: "The first paragraph under that heading, its lines joined, 240 characters at the most; absent where the notebook has none."
+        revision:
+          type: string
+          description: "The revision the notebook is at: the sha256, in hex, of its origin, its name, the hash of its text, written one way."
+        text:
+          type: string
+          description: "The sha256 of the notebook's text, in hex."
+        writtenAt:
+          type: string
+          description: "When a notebook of the namespace's own was saved, an ISO moment; absent for one of the release."
+      required:
+        - origin
+        - name
+        - title
+        - revision
+        - text
+    Notebook:
+      type: object
+      description: "One notebook at one revision."
+      properties:
+        origin:
+          type: string
+          enum:
+            - release
+            - namespace
+        name:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+        revision:
+          type: string
+          description: "The revision: what a save over this notebook names as `expected`."
+        text:
+          type: string
+          description: "The notebook's markdown text."
+        writtenAt:
+          type: string
+      required:
+        - origin
+        - name
+        - title
+        - revision
+        - text
+    NotebookWriteBody:
+      type: object
+      description: "A notebook to save as a namespace's own."
+      properties:
+        name:
+          type: string
+          description: "The notebook's name: lowercase letters and digits with single hyphens inside, in parts joined by `/`."
+        text:
+          type: string
+          description: "The notebook's markdown text, whole."
+        expected:
+          type: string
+          description: "The revision that the writer's copy was made from, where it was made from a notebook of the namespace's own. Absent, the save creates, and is refused where the namespace holds a notebook of that name."
+      required:
+        - name
+        - text
+    NotebookRemoveBody:
+      type: object
+      description: "A notebook of a namespace's own to remove."
+      properties:
+        name:
+          type: string
+          description: "The notebook's name."
+        expected:
+          type: string
+          description: "The revision the remover read."
+      required:
+        - name
+        - expected
+    NotebookSaved:
+      type: object
+      description: "A notebook of a namespace's own as a save left it, or as a removal found it."
+      properties:
+        name:
+          type: string
+        revision:
+          type: string
+          description: "The notebook's revision."
+      required:
+        - name
+        - revision
     PackageStored:
       type: object
       properties:
@@ -3875,6 +5216,7 @@ components:
     CompileRequest:
       description: "One compile inside the plane's compiler: the uploaded workspace files (agents-root relative, base64), the targets, the switches. The plane owns everything else: sessions, judgments, gates, packages, the ship."
       type: object
+      additionalProperties: false
       properties:
         protocol:
           type: number
@@ -3895,15 +5237,10 @@ components:
           description: Agents-root-relative path to base64 content.
         assistant:
           type: string
-          enum:
-            - claude-code
-            - codex
+          description: "The coding assistant to compile on: The name of an implementor of cernanto/assistant deployed on the plane, a name of one segment, whose agent is cernanto/assistant/<the name>. Absent, the plane's binding."
         runtimeAssistant:
           type: string
-          enum:
-            - claude-code
-            - codex
-            - openai
+          description: "The coding assistant the plane runs, a name as assistant is; absent, the compile's."
         verify:
           type: boolean
           description: "Run the live tester on the plane after the compile; it means something on a deploy, since a verified package needs a live run and a compile alone never verifies."
@@ -3915,9 +5252,6 @@ components:
         recompile:
           type: boolean
           description: Ignore the compile cache for every agent of this compile.
-        planOnly:
-          type: boolean
-          description: "Stop after the change step of every target and answer the plans: nothing is written, verified or shipped."
         maxLiveCycles:
           type: number
           description: Fix rounds a failing test run may take; zero fails fast.
@@ -4681,7 +6015,12 @@ components:
           type: array
           items:
             type: string
-          description: "The ids of the agents the commit takes, each as the namespace writes it. Absent or empty, every agent that is not committed."
+          description: "The ids of the agents the commit takes, each as the namespace writes it. Absent or empty, every agent that is not committed, unless `notebooks` names some, where the commit takes no agent."
+        notebooks:
+          type: array
+          items:
+            type: string
+          description: "Selected Markdown names and independent workspace file keys such as `file:notebooks/data/invoice.pdf`. With neither `agents` nor `notebooks`, every agent and every notebook that is not committed; with `agents` alone, no notebook. The commit of a merge takes none."
         prune:
           type: boolean
           description: "True to take out of the repository the files that no agent names any more: a file that a chosen agent named and names no more, and a file that a removed agent had named. A commit otherwise keeps such a file and names it under `kept`. A file that an agent which is not chosen still names stays."
@@ -4948,6 +6287,125 @@ components:
         - policy
         - interval
         - status
+    GitNotebookChange:
+      description: "One notebook and how it stands against a commit."
+      type: object
+      properties:
+        name:
+          type: string
+          description: "The notebook's name."
+        change:
+          type: string
+          description: "`changed`, `new` or `removed`."
+      required:
+        - name
+        - change
+    GitNotebooksStanding:
+      description: "Where a namespace's own notebooks stand against its repository. Each Markdown document at `notebooks/<name>.md` and workspace file at `file:<path>` stands independently."
+      type: object
+      properties:
+        notCommitted:
+          type: array
+          items:
+            $ref: "#/components/schemas/GitNotebookChange"
+          description: "The notebooks that were changed, made or removed here since the commit the namespace is level with."
+        toPull:
+          type: array
+          items:
+            $ref: "#/components/schemas/GitNotebookChange"
+          description: "The notebooks that the fetched commit would bring, change or take out."
+        inBoth:
+          type: array
+          items:
+            type: string
+          description: "The names of the notebooks that were changed here and in the repository. A pull leaves each as the namespace holds it; it is settled by committing it or by bringing it back with `gitNotebookRestore`."
+      required:
+        - notCommitted
+        - toPull
+        - inBoth
+    GitNotebookLine:
+      description: "One line of an act's notebooks: what the act does with one notebook."
+      type: object
+      properties:
+        name:
+          type: string
+          description: "The notebook's name."
+        does:
+          type: string
+          enum:
+            - write
+            - remove
+            - leave
+          description: "`write` saves the commit's notebook in the namespace, `remove` takes the notebook out, `leave` keeps it as the namespace holds it."
+        change:
+          type: string
+          description: "`new`, `changed` or `removed`, by what the repository holds against the commit the namespace was level with; `back` for a notebook of a sync that the commit brings back over what was done here."
+        why:
+          type: string
+          description: "Why the notebook is left, on a `leave` line and on a line that was not made: `changed here and in the repository`, or the notebooks agent's own words."
+        done:
+          type: boolean
+          description: "True where the line was made; absent in a plan."
+      required:
+        - name
+        - does
+    GitNotebookDiff:
+      description: "What was changed here of one notebook; with `toPull`, what waits to be pulled of it."
+      type: object
+      properties:
+        name:
+          type: string
+          description: "The notebook's name."
+        change:
+          type: string
+          description: "`changed`, `new` or `removed`, by the two sides."
+        diff:
+          type: string
+          description: "The diff of the notebook's text, `notebooks/<name>.md`, as git prints one: between the commit the namespace is level with and the namespace, or with `toPull` between that commit and the fetched one."
+        files:
+          type: array
+          description: "The files of the notebook that differ between the two."
+          items:
+            type: object
+            properties:
+              path:
+                type: string
+                description: "The file's path from the repository's root."
+              change:
+                type: string
+                description: "`changed`, `new` or `removed`."
+            required:
+              - path
+              - change
+      required:
+        - name
+        - change
+        - diff
+        - files
+    GitNotebookRestoreBody:
+      description: "A notebook to bring back to what the commit the namespace is level with holds."
+      type: object
+      properties:
+        name:
+          type: string
+          description: "The notebook's name."
+      required:
+        - name
+    GitNotebookRestored:
+      description: "A notebook that was brought back."
+      type: object
+      properties:
+        namespace:
+          type: string
+          description: "The namespace the answer is of."
+        name:
+          type: string
+          description: "The notebook that was brought back."
+        status:
+          $ref: "#/components/schemas/GitStatus"
+      required:
+        - name
+        - status
     GitStatus:
       description: "Where a namespace stands against its repository. Three answers stand apart: `level`, the commit; `clean`, whether nothing is changed here; and `ready`, whether what was landed has started."
       type: object
@@ -4985,7 +6443,9 @@ components:
             - at
         clean:
           type: boolean
-          description: "True when no agent is not committed and none is apart."
+          description: "True when no agent is not committed, none is apart, and no notebook is not committed."
+        notebooks:
+          $ref: "#/components/schemas/GitNotebooksStanding"
         ready:
           type: boolean
           description: "True when every agent of the namespace that runs a process runs its newest version."
@@ -5169,10 +6629,16 @@ components:
         connection:
           type: string
           description: "The connection's id."
+        notebooks:
+          type: array
+          items:
+            $ref: "#/components/schemas/GitNotebookLine"
+          description: "The lines of the notebooks that the clone brought into the namespace, each with `done`; empty for a repository with no commit."
         status:
           $ref: "#/components/schemas/GitStatus"
       required:
         - connection
+        - notebooks
         - status
     GitDisconnected:
       description: "What a disconnect answers: the `result` of the last event of `gitRemoteRemove`."
@@ -5244,10 +6710,16 @@ components:
           items:
             $ref: "#/components/schemas/GitPlanLine"
           description: "The plan's lines, sorted by agent. An agent that the act does not touch is on no line."
+        notebooks:
+          type: array
+          items:
+            $ref: "#/components/schemas/GitNotebookLine"
+          description: "The lines that the act would make of the namespace's notebooks, sorted by name: a `write` for one that the commit brings new or changed, a `remove` for one that it took out, a `leave` for one that was changed here too. A notebook that the act does not touch is on no line. Notebooks hold no act up, and are no part of the plan's id."
       required:
         - plan
         - connection
         - lines
+        - notebooks
     GitPullResult:
       description: "What a pull and a switch answer: the `result` of the last event of `gitPull` and of `gitSwitch`."
       type: object
@@ -5263,10 +6735,16 @@ components:
           items:
             $ref: "#/components/schemas/GitPlanLine"
           description: "The plan's lines, each with `done`."
+        notebooks:
+          type: array
+          items:
+            $ref: "#/components/schemas/GitNotebookLine"
+          description: "The lines of the notebooks, each with `done`, true where it was made, and for one that was not made its `why`; empty where the level did not move."
         status:
           $ref: "#/components/schemas/GitStatus"
       required:
         - lines
+        - notebooks
         - status
     GitSyncResult:
       description: "What a sync answers: the `result` of the last event of `gitSync`."
@@ -5288,11 +6766,17 @@ components:
           items:
             type: string
           description: "The ids of the agents that the sync brought back over what was changed here."
+        notebooks:
+          type: array
+          items:
+            $ref: "#/components/schemas/GitNotebookLine"
+          description: "The lines of the notebooks, each with `done`: a mirror's lines, which bring back a notebook that was changed or removed here."
         status:
           $ref: "#/components/schemas/GitStatus"
       required:
         - lines
         - back
+        - notebooks
         - status
     GitKeptFile:
       description: "A file that a commit keeps in the repository although its agent names it no more."
@@ -5325,6 +6809,11 @@ components:
           items:
             $ref: "#/components/schemas/GitAgentChange"
           description: "The agents the commit took."
+        notebooks:
+          type: array
+          items:
+            $ref: "#/components/schemas/GitNotebookChange"
+          description: "The notebooks the commit took, each with how it stood; empty for the commit of a merge."
         whole:
           type: boolean
           description: "True when every agent of the commit's tree is fit to land."
@@ -5350,6 +6839,7 @@ components:
         - commit
         - branch
         - agents
+        - notebooks
         - whole
         - notWhole
         - kept
@@ -5449,6 +6939,11 @@ components:
           items:
             type: string
           description: "The ids of the agents that both branches changed and that wait to be settled; empty where the merge ended in its commit."
+        notebooks:
+          type: array
+          items:
+            $ref: "#/components/schemas/GitNotebookLine"
+          description: "The lines of the notebooks, each with `done`, where the merge made its commit: what git merged of the notebooks is brought into the namespace then. Absent while the merge waits."
         merged:
           type: string
           description: "The commit of two parents that the merge made and pushed, where it ended at once."
@@ -5709,5 +7204,11 @@ components:
               - agentId
               - diff
               - files
+        notebooks:
+          type: array
+          description: "One for each notebook; empty with `commit`."
+          items:
+            $ref: "#/components/schemas/GitNotebookDiff"
       required:
         - diffs
+        - notebooks

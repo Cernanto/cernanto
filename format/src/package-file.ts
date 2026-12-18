@@ -83,6 +83,8 @@ export interface PackageContent {
 
 export interface CernPackageInput extends PackageContent {
   manifest: PackageManifestDraft;
+  /** Reproduce an existing platform compiler archive, including its tar headers. */
+  compilerHeaders?: boolean;
 }
 
 /** The parsed, record-verified contents of a package file. */
@@ -257,7 +259,7 @@ export function writeCernPackage(input: CernPackageInput): Buffer {
       content: toBuffer(input.signature),
     });
   }
-  return writeTar(entries);
+  return writeTar(entries, input.compilerHeaders);
 }
 
 /**

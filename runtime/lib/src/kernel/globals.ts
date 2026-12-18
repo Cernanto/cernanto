@@ -1,14 +1,9 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
 
-// The transparent globals: the agent's own timers, clock reads and
-// random draws are journaled, so a replay waits a timer's remainder,
-// reads the moment it read live and draws the value it drew, and the
-// coding assistant writes the TypeScript it knows. Everything else is real: a
-// library's timers and draws (the world's, told apart by the caller's
-// file), intervals, request deadlines, durations, and every call
-// outside an execution or inside a job's live body or a lane's action.
-// The network is left as it is.
+// Materialized packages bind their inputs to stable source positions.
+// Direct embedders use the transparent globals below. Libraries and the
+// inside of recorded operations use machine time and fresh entropy.
 
 import { createHash } from 'node:crypto';
 import { realpathSync } from 'node:fs';
@@ -18,11 +13,17 @@ import { debuglog } from 'node:util';
 
 import { CernantoError } from '../language/errors.js';
 import { freshBytes, freshUUID } from './entropy.js';
-import { endedByRecordedAnswer } from './journal.js';
-import { wallElapsedMs, wallNowIso } from './clock.js';
+import { wallElapsedMs, wallNowIso, wallNowMs } from './clock.js';
 import type { Execution } from './execution.js';
-import { currentExecution, liveActive, nextTraceSequence } from './execution.js';
+import {
+  currentExecution,
+  liveActive,
+  nextTraceSequence,
+  runLive,
+  runWithExecution,
+} from './execution.js';
 import { RECORDING_SHAPE, RECORD_BYTES_CAP, SITES_BY_PLACE_SHAPE } from './facts.js';
+import { LONGEST_TIMER_MS } from './lifetime.js';
 import { noteIdleChange } from './idle-signal.js';
 import { emitTrace } from '../traces/trace.js';
 
@@ -61,7 +62,7 @@ function askedByTheAgent(
   const own = ownCodeFile(file);
   debug('%s asked by %s: %s', skip.name, own ? 'the agent' : 'the world', path);
   if (!own) return undefined;
-  // The code site names the soft lane of its timers and draws: the
+  // The code site identifies timers and synchronous observations. The
   // file by its place in the agent's own folder, so the same code laid
   // in another version's folder, or under another plane's root,
   // names them the same, and a version that takes a log over finds
@@ -166,10 +167,12 @@ interface Asked {
 /** The execution a journaled operation belongs to: the current one,
  * outside a live body or a lane's action, asked for by the agent's
  * own code. */
-function journaling(skip: (...args: never[]) => unknown): Asked | undefined {
+type InputSite = string | ((...args: never[]) => unknown);
+
+function journaling(skip: InputSite): Asked | undefined {
   const execution = currentExecution();
   if (execution === undefined || liveActive()) return undefined;
-  const site = askedByTheAgent(skip, execution.context.shape);
+  const site = typeof skip === 'string' ? skip : askedByTheAgent(skip, execution.context.shape);
   return site === undefined ? undefined : { execution, site };
 }
 
@@ -178,52 +181,74 @@ function journaling(skip: (...args: never[]) => unknown): Asked | undefined {
 const RealDate = Date;
 const realNow = Date.now.bind(Date);
 
-/** The moment the agent's clock reads: the machine's on the original
- * run, the journal's replay moment on a replay. */
-function moment(skip: (...args: never[]) => unknown): number {
-  const execution = currentExecution();
-  if (execution === undefined || liveActive()) return realNow();
-  const replay = execution.backend.replayMoment();
-  if (replay === undefined) return realNow();
-  return askedByTheAgent(skip) === undefined ? realNow() : replay;
+function moment(skip: InputSite): number {
+  const asked = journaling(skip);
+  return asked === undefined ? realNow() : asked.execution.backend.clock(realNow, asked.site);
 }
 
-function patchedNow(): number {
-  return moment(patchedNow);
+const realElapsed = performance.now.bind(performance);
+function patchedElapsed(): number {
+  return elapsedAt(patchedElapsed);
+}
+function elapsedAt(site: InputSite): number {
+  const asked = journaling(site);
+  return asked === undefined
+    ? realElapsed()
+    : asked.execution.backend.clock(realElapsed, `elapsed:${asked.site}`);
 }
 
-// The traps are the frames the whose-call check skips, so they are
-// named functions and not arrows inside the proxy handler.
-function dateConstruct(target: DateConstructor, args: unknown[], newTarget: unknown): object {
-  const fill = args.length === 0 ? [moment(dateConstruct)] : args;
-  return Reflect.construct(target, fill, newTarget as new (...a: unknown[]) => object) as object;
+// Select the agent clock when the reference is read. A promise can call
+// Date or Date.now without a user frame. All aliases share one identity.
+function agentNow(): number {
+  return moment(askedByTheAgent(agentNow, currentExecution()?.context.shape) ?? 'Date.now');
 }
 
-function dateApply(target: DateConstructor, thisArg: unknown, args: unknown[]): unknown {
-  const execution = currentExecution();
-  if (execution === undefined || liveActive() || execution.backend.replayMoment() === undefined) {
-    return Reflect.apply(target, thisArg, args);
-  }
-  return new RealDate(moment(dateApply)).toString();
+const agentDate = new Proxy(RealDate, {
+  apply: () => new RealDate(moment('Date()')).toString(),
+  construct: (target, args, newTarget) =>
+    Reflect.construct(target, args.length === 0 ? [moment('new Date()')] : args, newTarget) as Date,
+  get: (target, key, receiver): unknown =>
+    key === 'now' ? agentNow : Reflect.get(target, key, receiver),
+});
+// A method selected through a global alias can later be called without
+// any JavaScript caller. Select the stable function while reading it.
+// The function looks up the current execution only when it runs.
+function exposeInput(target: object, key: string, machine: unknown, agent: unknown): void {
+  const enumerable = Object.prototype.propertyIsEnumerable.call(target, key);
+  Object.defineProperty(target, key, {
+    configurable: true,
+    enumerable,
+    get: function readInput() {
+      const caller = firstCallSite(readInput);
+      return caller !== undefined && ownCodeFile(caller.file) ? agent : machine;
+    },
+    set(this: object, value: unknown) {
+      Object.defineProperty(this, key, { value, configurable: true, writable: true, enumerable });
+    },
+  });
 }
 
-function dateGet(target: DateConstructor, property: string | symbol, receiver: unknown): unknown {
-  return property === 'now' ? patchedNow : Reflect.get(target, property, receiver);
+function agentElapsed(): number {
+  return elapsedAt(
+    askedByTheAgent(agentElapsed, currentExecution()?.context.shape) ?? 'performance.now',
+  );
 }
 
 function installClock(): void {
-  const patched = new Proxy(RealDate, {
-    construct: dateConstruct,
-    apply: dateApply,
-    get: dateGet,
-  });
-  globalThis.Date = patched;
+  exposeInput(globalThis, 'Date', RealDate, agentDate);
+  exposeInput(RealDate.prototype, 'constructor', RealDate, agentDate);
+  exposeInput(performance, 'now', patchedElapsed, agentElapsed);
 }
 
 // --- The timers ----------------------------------------------------
 
 const realSetTimeout = globalThis.setTimeout.bind(globalThis);
 const realClearTimeout = globalThis.clearTimeout.bind(globalThis);
+const realInterval = globalThis.setInterval.bind(globalThis);
+const realClearInterval = globalThis.clearInterval.bind(globalThis);
+const realImmediate = globalThis.setImmediate.bind(globalThis);
+const realClearImmediate = globalThis.clearImmediate.bind(globalThis);
+const realTimeoutSignal = AbortSignal.timeout.bind(AbortSignal);
 
 /** The library timers in flight, each with its due moment: the idle
  * report reads them, since a library's timer due within the hold is
@@ -287,10 +312,16 @@ async function journaledWait(
   asked: Asked,
   ms: number,
   cleared: Promise<void>,
+  deadline: (due: number) => void,
 ): Promise<'fired' | 'cleared'> {
   const { execution, site } = asked;
-  const outcome = await execution.backend.sleep(ms, cleared, site);
-  if (outcome === 'fired') {
+  const outcome = await execution.backend.sleep(ms, cleared, site, deadline);
+  if (
+    outcome === 'fired' &&
+    ms > 0 &&
+    !site.startsWith('signal:') &&
+    !site.startsWith('interval:')
+  ) {
     emitTrace({
       agentId: execution.context.agentId,
       callId: execution.context.callId,
@@ -304,83 +335,213 @@ async function journaledWait(
 }
 
 function patchedSetTimeout(
-  callback: (...args: unknown[]) => void,
+  callback: (...args: unknown[]) => unknown,
   ms?: number,
   ...args: unknown[]
 ): unknown {
   const delayMs = ms ?? 0;
-  // A zero-delay timer is a yield, not a wait.
-  const asked = Number.isFinite(delayMs) && delayMs > 0 ? journaling(patchedSetTimeout) : undefined;
-  if (asked === undefined) {
-    if (!(Number.isFinite(delayMs) && delayMs > 0)) return realSetTimeout(callback, ms, ...args);
-    // The runtime's own timer keeps real time and counts for nothing,
-    // and so does a library's timer set outside any call (a client's
-    // keepalive under a stream, armed at the copy's boot): the copy's
-    // work is what runs inside its calls.
-    if (currentExecution() === undefined || askedByTheRuntime(patchedSetTimeout))
-      return realSetTimeout(callback, ms, ...args);
-    // A library's timer set inside a call (an SDK's backoff under a
-    // function): noted with its due moment for the idle report, forgotten
-    // when it fires or is cleared; the report is told, so the idle file
-    // says what the books say now and not at the last call.
-    const timer: object = realSetTimeout(
-      (...fired: unknown[]) => {
-        libraryTimers.delete(timer);
-        noteIdleChange();
-        callback(...fired);
-      },
-      ms,
-      ...args,
-    );
-    libraryTimers.set(timer, wallElapsedMs() + delayMs);
-    noteIdleChange();
-    return timer;
-  }
-  const { execution } = asked;
-  const handle = timerHandle();
-  const ended = deferred();
-  handle.clear = () => {
-    handle.cleared = true;
-    ended.resolve();
-  };
-  // A timer asked for by an ended attempt waits its delay on the
-  // machine's own clock and then fires, so the body settles into the
-  // ended attempt at its own pace, every durable operation refused
-  // there. The delay is kept: fired at once, a body that retries its
-  // refusals would spin in a tight loop of refused calls.
-  if (execution.owner?.signal.aborted === true) {
-    realSetTimeout(() => {
-      if (!handle.cleared) callback(...args);
-    }, delayMs);
-    return handle;
-  }
-  debug('timer %d ms of %s begins', delayMs, execution.context.callId);
-  void journaledWait(asked, delayMs, ended.promise).then(
-    (outcome) => {
-      debug('timer of %s ended: %s', execution.context.callId, outcome);
-      if (outcome === 'fired' && !handle.cleared) callback(...args);
+  const waits = Number.isFinite(delayMs) && delayMs > 0;
+  if (!waits) return realSetTimeout(callback, ms, ...args);
+  // The runtime's own timer keeps real time and counts for nothing,
+  // and so does a library's timer set outside any call (a client's
+  // keepalive under a stream, armed at the copy's boot): the copy's
+  // work is what runs inside its calls.
+  if (currentExecution() === undefined || askedByTheRuntime(patchedSetTimeout))
+    return realSetTimeout(callback, ms, ...args);
+  // A library's timer set inside a call (an SDK's backoff under a
+  // function): noted with its due moment for the idle report, forgotten
+  // when it fires or is cleared; the report is told, so the idle file
+  // says what the books say now and not at the last call.
+  const timer: object = realSetTimeout(
+    (...fired: unknown[]) => {
+      libraryTimers.delete(timer);
+      noteIdleChange();
+      callback(...fired);
     },
-    (error: unknown) => {
-      debug('timer of %s failed: %s', execution.context.callId, String(error));
-      // A body ended by its recorded answer (a replay reaching a timer
-      // the life that answered never fired) runs no further: its
-      // callback never fires, so the memory stands as that life left
-      // it, and the attempt's end has let its caller go already.
-      if (endedByRecordedAnswer(error)) return;
-      // The wait failed: the attempt ended (a cancel, a drain, a
-      // divergence), or its record could not be written (another
-      // process fenced the journal, the store away). A failure the
-      // callback form cannot surface ends the attempt with it, as a
-      // call's would; the callback then runs so the body settles into
-      // the ended attempt, as above.
-      const owner = execution.owner;
-      if (owner !== undefined && !owner.signal.aborted) {
-        owner.abandon(error instanceof Error ? error : new Error(String(error)));
-      }
-      if (!handle.cleared) callback(...args);
+    ms,
+    ...args,
+  );
+  libraryTimers.set(timer, wallElapsedMs() + delayMs);
+  noteIdleChange();
+  return timer;
+}
+
+function agentTimeout(
+  callback: (...args: unknown[]) => unknown,
+  ms = 0,
+  ...args: unknown[]
+): unknown {
+  const asked = journalFor(agentTimeout, 'setTimeout');
+  if (asked === undefined) return realSetTimeout(callback, ms, ...args);
+  return timeout(asked, Number.isFinite(ms) && ms > 0 ? ms : 0, () => callback(...args));
+}
+
+function journalFor(fn: (...args: never[]) => unknown, fallback: string): Asked | undefined {
+  return journaling(askedByTheAgent(fn, currentExecution()?.context.shape) ?? fallback);
+}
+
+function timeout(asked: Asked, duration: number, fire: () => unknown): TimerHandle {
+  let due = wallNowMs() + duration;
+  let release: (() => void) | undefined;
+  let transferred: NodeJS.Timeout | undefined;
+  let finished = false;
+  const handle = schedule(
+    asked,
+    duration,
+    () => {
+      finished = true;
+      release?.();
+      return fire();
+    },
+    false,
+    (at) => {
+      due = at;
     },
   );
+
+  // Only an explicitly unreferenced one-shot can outlive a call. Its
+  // deadline stays in the journal while the call can observe it. Once
+  // the live function returns, any remainder belongs to this process.
+  const owner = asked.execution.owner;
+  if (owner !== undefined && !owner.signal.aborted) {
+    const clear = handle.clear;
+    handle.clear = () => {
+      release?.();
+      if (transferred !== undefined) realClearTimeout(transferred);
+      clear();
+    };
+    handle.hasRef = () => transferred?.hasRef() ?? release === undefined;
+    handle.ref = () => {
+      release?.();
+      release = undefined;
+      transferred?.ref();
+      return handle;
+    };
+    handle.unref = () => {
+      if (transferred !== undefined) transferred.unref();
+      if (!finished && !handle.cleared && !owner.signal.aborted) {
+        release ??= owner.afterReturn(() => {
+          if (asked.execution.backend.isReplaying()) return;
+          // Preserve the ended owner's guard on new durable commands.
+          // Recheck the recorded wall deadline on every chunk. Passing
+          // a larger delay directly to Node would fire it immediately.
+          const arm = (): void => {
+            const remaining = due - wallNowMs();
+            transferred = realSetTimeout(
+              () => {
+                if (wallNowMs() < due) arm();
+                else runLive(fire);
+              },
+              Math.max(0, Math.min(remaining, LONGEST_TIMER_MS)),
+            );
+            if (release !== undefined) transferred.unref();
+          };
+          runWithExecution(asked.execution, arm);
+        });
+      }
+      return handle;
+    };
+  }
   return handle;
+}
+
+/** All durable waits use the same arm, clear and fire commands. Clearing
+ * an interval cancels only its current tick. A failed wait ends its owner
+ * without running the timer's callback. */
+function schedule(
+  asked: Asked,
+  ms: number,
+  fire: () => unknown,
+  repeat = false,
+  deadline: (due: number) => void = () => undefined,
+): TimerHandle {
+  const handle = timerHandle();
+  const owner = asked.execution.owner;
+  const active = (): boolean => !handle.cleared && owner?.signal.aborted !== true;
+  function arm(): void {
+    if (!active()) return;
+    const ended = deferred();
+    handle.clear = () => {
+      handle.cleared = true;
+      ended.resolve();
+    };
+    const failed = (error: unknown): void => {
+      if (owner !== undefined && !owner.signal.aborted)
+        owner.abandon(error instanceof Error ? error : new Error(String(error)));
+    };
+    void journaledWait(asked, ms, ended.promise, deadline).then((outcome) => {
+      if (outcome !== 'fired' || !active()) return;
+      try {
+        // Intervals may overlap an asynchronous tick. Either kind of
+        // callback failure ends the owner and clears its outstanding tick.
+        const result = fire();
+        if (result !== undefined) void Promise.resolve(result).catch(failed);
+        if (repeat) arm();
+      } catch (error) {
+        failed(error);
+      }
+    }, failed);
+  }
+  arm();
+  return handle;
+}
+
+function patchedInterval(
+  callback: (...args: unknown[]) => unknown,
+  ms = 0,
+  ...args: unknown[]
+): unknown {
+  return interval(journalFor(patchedInterval, 'setInterval'), callback, ms, args);
+}
+function interval(
+  asked: Asked | undefined,
+  callback: (...args: unknown[]) => unknown,
+  ms: number,
+  args: unknown[],
+): unknown {
+  if (asked === undefined) return realInterval(callback, ms, ...args);
+  return schedule(
+    { ...asked, site: `interval:${asked.site}` },
+    Number.isFinite(ms) && ms > 0 ? ms : 1,
+    () => callback(...args),
+    true,
+  );
+}
+
+function patchedImmediate(callback: (...args: unknown[]) => unknown, ...args: unknown[]): unknown {
+  return immediate(journalFor(patchedImmediate, 'setImmediate'), callback, args);
+}
+function immediate(
+  asked: Asked | undefined,
+  callback: (...args: unknown[]) => unknown,
+  args: unknown[],
+): unknown {
+  if (asked === undefined) return realImmediate(callback, ...args);
+  return schedule({ ...asked, site: `immediate:${asked.site}` }, 0, () => callback(...args));
+}
+
+function patchedTimeoutSignal(ms: number): AbortSignal {
+  return deadlineSignal(journalFor(patchedTimeoutSignal, 'AbortSignal.timeout'), ms);
+}
+function deadlineSignal(asked: Asked | undefined, ms: number): AbortSignal {
+  // The kernel supports deadlines longer than the native uint32 limit.
+  if (
+    asked === undefined ||
+    !Number.isSafeInteger(ms) ||
+    ms < 0 ||
+    ms > Number.MAX_SAFE_INTEGER - wallNowMs()
+  )
+    return realTimeoutSignal(ms);
+  const controller = new AbortController();
+  schedule({ ...asked, site: `signal:${asked.site}` }, ms, () => {
+    controller.abort(new DOMException('The operation was aborted due to timeout', 'TimeoutError'));
+  });
+  // A deadline bounds work owned by this call. Closing its owner must
+  // also stop an outstanding fetch. Only actual expiry says TimeoutError.
+  const owner = asked.execution.owner;
+  return owner === undefined
+    ? controller.signal
+    : AbortSignal.any([controller.signal, owner.signal]);
 }
 
 function patchedClearTimeout(handle: unknown): void {
@@ -393,12 +554,22 @@ function patchedClearTimeout(handle: unknown): void {
   realClearTimeout(handle as Parameters<typeof realClearTimeout>[0]);
 }
 
-// The coding assistant's world offers the global setTimeout and no timers
-// module (the doctrine): the two globals are the patch, and a library's
-// timers are the world's by the frames rule.
+// Install only the global APIs used by agent code. Imported Node timers
+// and runtime deadlines keep their native implementations.
 function installTimers(): void {
-  globalThis.setTimeout = patchedSetTimeout as unknown as typeof globalThis.setTimeout;
+  exposeInput(globalThis, 'setTimeout', patchedSetTimeout, agentTimeout);
   globalThis.clearTimeout = patchedClearTimeout;
+  exposeInput(globalThis, 'setInterval', realInterval, patchedInterval);
+  globalThis.clearInterval = (handle) => {
+    if (isTimerHandle(handle)) handle.clear();
+    else realClearInterval(handle);
+  };
+  exposeInput(globalThis, 'setImmediate', realImmediate, patchedImmediate);
+  globalThis.clearImmediate = (handle) => {
+    if (isTimerHandle(handle)) handle.clear();
+    else realClearImmediate(handle);
+  };
+  exposeInput(AbortSignal, 'timeout', realTimeoutSignal, patchedTimeoutSignal);
 }
 
 // --- The randomness ------------------------------------------------
@@ -465,13 +636,13 @@ function libraryRandom(): number {
 
 /** One draw, recorded as its json value: a number, a uuid, or bytes
  * as base64. */
-function draw<T extends string | number>(skip: (...args: never[]) => unknown, live: () => T): T {
+function draw<T extends string | number>(skip: InputSite, live: () => T): T {
   const asked = journaling(skip);
   if (asked === undefined) return live();
   return asked.execution.backend.draw(live, asked.site);
 }
 
-function drawBytes(skip: (...args: never[]) => unknown, size: number): Buffer {
+function drawBytes(skip: InputSite, size: number): Buffer {
   if (size > RECORD_BYTES_CAP) {
     throw new CernantoError({
       kind: 'terminal',
@@ -488,22 +659,46 @@ function patchedMathRandom(): number {
   return draw(patchedMathRandom, libraryRandom);
 }
 
+function agentRandom(): number {
+  return draw(
+    askedByTheAgent(agentRandom, currentExecution()?.context.shape) ?? 'Math.random',
+    libraryRandom,
+  );
+}
+
 function patchedRandomUUID(): string {
   return draw(patchedRandomUUID, freshUUID);
 }
 
 function patchedGetRandomValues<T extends ArrayBufferView | null>(array: T): T {
+  return fill(patchedGetRandomValues, array);
+}
+function fill<T extends ArrayBufferView | null>(site: InputSite, array: T): T {
   if (array === null) return realGetRandomValues(array as never);
   const view = new Uint8Array(array.buffer, array.byteOffset, array.byteLength);
-  if (journaling(patchedGetRandomValues) === undefined) return freshValues(array);
-  view.set(drawBytes(patchedGetRandomValues, view.length));
+  if (journaling(site) === undefined) return freshValues(array);
+  view.set(drawBytes(site, view.length));
   return array;
 }
 
+function agentUUID(): string {
+  return draw(
+    askedByTheAgent(agentUUID, currentExecution()?.context.shape) ?? 'crypto.randomUUID',
+    freshUUID,
+  );
+}
+
+function agentValues<T extends ArrayBufferView | null>(array: T): T {
+  return fill(
+    askedByTheAgent(agentValues, currentExecution()?.context.shape) ?? 'crypto.getRandomValues',
+    array,
+  );
+}
+
 function installRandomness(): void {
-  Math.random = patchedMathRandom;
-  crypto.randomUUID = patchedRandomUUID as typeof crypto.randomUUID;
-  crypto.getRandomValues = patchedGetRandomValues;
+  exposeInput(Math, 'random', patchedMathRandom, agentRandom);
+  exposeInput(crypto, 'randomUUID', patchedRandomUUID, agentUUID);
+  exposeInput(crypto, 'getRandomValues', patchedGetRandomValues, agentValues);
 }
 
 let installed = false;
@@ -546,4 +741,79 @@ export function installTransparentGlobals(): void {
   installTimers();
   installRandomness();
   installFetch();
+}
+
+/**
+ * A materialized package gets its own input functions. Each captures a
+ * stable source position, never the call, so a reference taken at module
+ * scope works for every execution and survives passing through promises.
+ * The other properties of the native objects keep their native receivers.
+ */
+const captured = new Map<string, unknown>();
+export function agentInput(name: string, position: string): unknown {
+  if (position !== '') return inputAt(name, position);
+  // Capturing a built-in must not allocate a fresh object at each use.
+  if (name === 'Date') return agentDate;
+  if (name === 'Math') return Math;
+  if (name === 'setTimeout') return agentTimeout;
+  if (name === 'setInterval') return patchedInterval;
+  if (name === 'setImmediate') return patchedImmediate;
+  if (!captured.has(name)) captured.set(name, inputAt(name, name));
+  return captured.get(name);
+}
+
+function inputAt(name: string, position: string): unknown {
+  const site = createHash('sha256').update(position).digest('hex').slice(0, 16);
+  switch (name) {
+    case 'Date': {
+      const now = (): number => moment(site);
+      return new Proxy(RealDate, {
+        apply: () => new RealDate(now()).toString(),
+        construct: (target, args, newTarget) =>
+          Reflect.construct(target, args.length === 0 ? [now()] : args, newTarget) as Date,
+        get: (target, key, receiver): unknown =>
+          key === 'now' ? now : Reflect.get(target, key, receiver),
+      });
+    }
+    case 'Math':
+      return Object.create(Math, { random: { value: () => draw(site, libraryRandom) } }) as Math;
+    case 'performance':
+      return withMethods(performance, { now: () => elapsedAt(`elapsed:${site}`) });
+    case 'crypto':
+      return withMethods(crypto, {
+        randomUUID: () => draw(`uuid:${site}`, freshUUID),
+        getRandomValues: (view: ArrayBufferView | null) => fill(`bytes:${site}`, view),
+      });
+    case 'AbortSignal': {
+      const bound = (ms: number): AbortSignal => deadlineSignal(journaling(site), ms);
+      return new Proxy(AbortSignal, {
+        get: (target, key, receiver): unknown =>
+          key === 'timeout' ? bound : Reflect.get(target, key, receiver),
+      });
+    }
+    case 'setTimeout':
+      return (fn: (...args: unknown[]) => unknown, ms = 0, ...args: unknown[]) => {
+        const asked = journaling(site);
+        return asked === undefined
+          ? realSetTimeout(fn, ms, ...args)
+          : timeout(asked, Number.isFinite(ms) && ms > 0 ? ms : 0, () => fn(...args));
+      };
+    case 'setImmediate':
+      return (fn: (...args: unknown[]) => unknown, ...args: unknown[]) =>
+        immediate(journaling(site), fn, args);
+    case 'setInterval':
+      return (fn: (...args: unknown[]) => unknown, ms = 0, ...args: unknown[]) =>
+        interval(journaling(site), fn, ms, args);
+    default:
+      throw new Error(`Unknown agent input ${name}`);
+  }
+}
+function withMethods<T extends object>(target: T, methods: Record<string, unknown>): T {
+  return new Proxy(target, {
+    get(object, key): unknown {
+      if (typeof key === 'string' && Object.hasOwn(methods, key)) return methods[key];
+      const value: unknown = Reflect.get(object, key, object);
+      return typeof value === 'function' ? value.bind(object) : value;
+    },
+  });
 }

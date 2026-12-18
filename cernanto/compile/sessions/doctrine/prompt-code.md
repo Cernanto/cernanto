@@ -154,8 +154,8 @@ follows verbatim, the file tsc resolves for its import: read it HERE
 first and code against it. Below it, the map of the declaration files
 the entry reaches, each with what it exports: when the specification
 needs a type or a function the entry only names, open THAT file, once,
-with one `sed -n` (never ls, grep or the README), and never guess an
-API from memory: the type-check gate checks against exactly what is
+at the lines the map names (never a listing, a search or the README),
+and never guess an API from memory: the type-check gate checks against exactly what is
 installed.
 
 ## npm-entry
@@ -177,8 +177,8 @@ Entry declaration of {{name}} ({{path}}{{notes}}):
 ## npm-declaration-map
 
 Declaration files of {{name}}, under node_modules/{{name}}/, each name
-with the line its declaration starts on (read the one you need with a
-single `sed -n <from>,<to>p`, never the whole file):
+with the line its declaration starts on (read the one you need by its
+lines, from the line it starts on, never the whole file):
 
 ## npm-declaration-map-more
 

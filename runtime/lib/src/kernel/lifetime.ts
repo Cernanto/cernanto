@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { freshUUID } from './entropy.js';
 import { setTimeout as delay } from 'node:timers/promises';
 
@@ -13,7 +14,7 @@ const realSetTimeout = setTimeout;
 const realClearTimeout = clearTimeout;
 const realExit = process.exit.bind(process);
 /** The longest delay Node's timer takes: past it a timer fires at once. */
-const LONGEST_TIMER_MS = 2_147_483_647;
+export const LONGEST_TIMER_MS = 2_147_483_647;
 const owners = new Set<CallLifetime>();
 let retiring = false;
 
@@ -84,6 +85,8 @@ export class CallLifetime {
   readonly controller: AbortController = new AbortController();
   readonly signal: AbortSignal = this.controller.signal;
   private readonly cleanups = new Set<() => Promise<void>>();
+  private onReturn?: Set<() => void>;
+
   private closing: Promise<void> | undefined;
   private unlink: (() => void) | undefined;
 
@@ -91,7 +94,7 @@ export class CallLifetime {
     owners.add(this);
     if (parent !== undefined) {
       const abort = (): void => {
-        this.abort();
+        this.abort(parent.reason instanceof Error ? parent.reason : undefined);
       };
       if (parent.aborted) abort();
       else parent.addEventListener('abort', abort, { once: true });
@@ -99,6 +102,16 @@ export class CallLifetime {
         parent.removeEventListener('abort', abort);
       };
     }
+  }
+
+  // An external cancellation can arrive in the execution of another
+  // call. Dispatch synchronous signal listeners in their owner's scope.
+  private dispatchAbort = (reason: Error): void => {
+    this.controller.abort(reason);
+  };
+
+  bindAbort(): void {
+    this.dispatchAbort = AsyncLocalStorage.bind(this.dispatchAbort);
   }
 
   /** Refuses work after completion or abandonment: with the reason the
@@ -116,9 +129,9 @@ export class CallLifetime {
   }
 
   /** Ends cooperative work immediately and begins cleaning owned resources. */
-  abort(): void {
+  abort(reason?: Error): void {
     if (this.signal.aborted) return;
-    this.controller.abort(attemptEnded());
+    this.dispatchAbort(reason ?? attemptEnded());
     for (const cleanup of this.cleanups) void cleanup().catch(() => undefined);
     queueMicrotask(() => {
       void this.close().catch((error: unknown) => {
@@ -132,8 +145,17 @@ export class CallLifetime {
   /** Ends the attempt with the reason given (a replay that diverged
    * from the history); the body is let go, as after every end. */
   abandon(reason?: Error): void {
-    if (reason !== undefined && !this.signal.aborted) this.controller.abort(reason);
-    this.abort();
+    this.abort(reason);
+  }
+
+  /** Hand pending process work back only if the function returned.
+   * Cancellation, fencing and abandoned executions discard it. */
+  afterReturn(transfer: () => void): () => void {
+    const transfers = (this.onReturn ??= new Set());
+    transfers.add(transfer);
+    return () => {
+      transfers.delete(transfer);
+    };
   }
 
   /** Registers a resource cleanup, returning its release operation. */
@@ -155,6 +177,9 @@ export class CallLifetime {
   }
 
   private async finish(): Promise<void> {
+    if (!this.signal.aborted && this.onReturn !== undefined)
+      for (const transfer of this.onReturn) transfer();
+    this.onReturn?.clear();
     this.abort();
     const timeout = new AbortController();
     const budget = LIFETIME_CLOSE_MS;

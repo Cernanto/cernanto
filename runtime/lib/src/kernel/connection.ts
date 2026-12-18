@@ -16,7 +16,12 @@ import { declaredAnswerOf } from '../language/declared-answer.js';
 import { serviceNameOf } from '../language/naming.js';
 import { processFacts } from './facts.js';
 import { subjectToken } from './subjects.js';
-import { KERNEL_RECORD_PREFIXES, PLANE_FORMAT, PLANE_FORMAT_KEY } from './store.js';
+import {
+  KERNEL_RECORD_PREFIXES,
+  PLANE_FORMAT,
+  PLANE_FORMAT_KEY,
+  incompatiblePlane,
+} from './store.js';
 import type { Store, StoreName } from './store.js';
 import { openFilesStore } from './store/files/index.js';
 import { openDynamoStore } from './store/dynamodb/index.js';
@@ -146,6 +151,18 @@ export function storeTrouble(error: unknown): boolean {
   let current = error;
   for (let depth = 0; current instanceof Error && depth < 4; depth += 1) {
     const code = (current as { code?: unknown }).code;
+    if (code === 'ERR_SQLITE_ERROR') {
+      // Node uses this code for every SQLite failure. The low byte of
+      // the extended result identifies lock contention, I/O or protocol
+      // failures. FULL, corruption and invalid SQL need intervention.
+      const result = (current as { errcode?: number }).errcode;
+      if (result !== undefined) {
+        // Restrict extended IOERR to read, write, sync and lock failures.
+        // IOERR_DATA and IOERR_CORRUPTFS are never transient.
+        if ((result & 255) === 10) return [0, 1, 3, 4, 5, 8, 9, 14, 15].includes(result >>> 8);
+        return [5, 6, 15].includes(result & 255);
+      }
+    }
     if (typeof code === 'string' && TROUBLE_CODES.has(code)) return true;
     if (current.name === 'TimeoutError' || current.name === 'AbortError') return true;
     if (TROUBLE_NAMES.has(current.name)) return true;
@@ -175,11 +192,10 @@ const TROUBLE_NAMES: ReadonlySet<string> = new Set([
 ]);
 
 /** The codes of the store's and the network's passing troubles: the
- * files' store busy or out of room, a connection reset, refused or
+ * files' store busy, a connection reset, refused or
  * timed out, a name not resolved, a socket the client gave up on. */
 const TROUBLE_CODES: ReadonlySet<string> = new Set([
   'SQLITE_BUSY',
-  'ERR_SQLITE_ERROR',
   'EAGAIN',
   'EBUSY',
   'ENOSPC',
@@ -198,17 +214,9 @@ const TROUBLE_CODES: ReadonlySet<string> = new Set([
   'UND_ERR_BODY_TIMEOUT',
 ]);
 
-/** THE ONE RULE OF A FAILURE THAT SAYS AGAIN, read by all three that
- * ask it: the operation that tries again where it is, the journal that
- * keeps a failure for good, and the runner of a function. An answer
- * stands whatever its words read like: the road's own, and one that
- * carries a declared status. A failure that carries a kind is judged
- * by its kind alone, whatever carries it (an error of the kernel's, a
- * plain error with the tag, a plain value thrown with it) and whatever
- * else it carries: one tagged final is final, a code of the network or
- * the words of the store's trouble on it or not. A failure that
- * carries no kind is judged as it always was, by the wire's and the
- * store's own tests. */
+/** Only an individual operation can retry here. A declared answer or a
+ * transport response stands. A tagged failure takes precedence over the
+ * heuristics for untagged network and store errors. */
 export function repeatsAttempt(error: unknown): boolean {
   if (isRoadAnswer(error) || declaredAnswerOf(error) !== undefined) return false;
   const kind = kindCarried(error);
@@ -290,13 +298,10 @@ export function openStore(): Promise<Store> {
  * NO OTHER: one process may open the stores of two planes, and what
  * one of them answered says nothing of the other. */
 export async function assertPlaneFormat(handles: Store): Promise<void> {
-  const reset =
-    'its calls cannot be carried over; run `cernanto dev reset` to start the plane afresh (on servers, stop every host and empty the store first)';
   const refuse = (found: unknown): never => {
-    throw new CernantoError({
-      kind: 'terminal',
-      message: `the plane was written in another shape (format ${String(found)}; this release reads format ${String(PLANE_FORMAT)}): ${reset}`,
-    });
+    throw incompatiblePlane(
+      `format ${String(found)}; this release reads format ${String(PLANE_FORMAT)}`,
+    );
   };
   for (;;) {
     const read = await handles.records.read(PLANE_FORMAT_KEY);

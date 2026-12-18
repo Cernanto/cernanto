@@ -1,0 +1,3 @@
+version,purchasedAtMostDaysAgo,windowDays,automaticLimitCents,warrantyDays
+current,365,30,10000,365
+previous,9999,14,5000,180

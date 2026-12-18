@@ -17,6 +17,8 @@ import {
   wholeIdOf,
 } from '@cernanto/runtime-lib/serve';
 
+import type { InterfaceStamp } from '@cernanto/runtime-lib/serve';
+
 import { AGENT_ID_PATTERN } from './manifest.js';
 import type { AgentType } from './manifest.js';
 import type {
@@ -711,6 +713,7 @@ export function osModule(
   const names = [
     'call as callImpl',
     'callId as callIdImpl',
+    ...(type === 'module' ? ['operation as operationImpl'] : []),
     'cancel as cancelImpl',
     'storeUrl as storeUrlImpl',
     'usage as usageImpl',
@@ -778,6 +781,7 @@ export function osModule(
         ]
       : []),
     'export function callId() { return callIdImpl(); }',
+    ...(type === 'module' ? ['export const operation = operationImpl;'] : []),
     'export function storeUrl() { return storeUrlImpl(); }',
     'export const cancel = cancelImpl;',
     'export function call(agentId, functionName, args, options) {',
@@ -952,6 +956,10 @@ export function linkedStubModule(agentId: string, surface: DeclaredSurface): str
  * namespace an implementor's id the code hands the accessor is read
  * in. */
 export interface BindOnPlane {
+  /** The interface's other compatible pins, for linked implementors only. */
+  compatible?: readonly string[];
+  /** When the provider is older, only its own stamped surface is safe. */
+  requiresMethod?: boolean;
   /** The interface's whole id; the id made whole in the namespace when
    * absent. */
   whole?: string | undefined;
@@ -1035,13 +1043,18 @@ export function bindModule(
       picked: pickedFrom('wire', parameters.keys, parameters.rest),
     };
   };
+  const wrongContract = `throw new Error(\`agent "\${${agent}}" implements \${${binding}.interface} at its contract \${${stamp}.contractHash.slice(0, 12)}, not at \${${binding}.sha.slice(0, 12)}, the one its caller binds: a deploy recompiles the agent behind\`);`;
   const inProcess = members
     .map((name) => {
       const form = formOf(name);
       const options = secrets.includes(name) ? ', { secret: true }' : '';
       const target = `${linkedFunction}(${agent}, ${namespace}, ${JSON.stringify(name)})`;
       const run = form.arrayed ? `(wire) => ${target}(${form.picked})` : target;
-      return `      async ${name}(${form.declared}) { return ${revived(`await ${linkedCall}(${agent}, ${JSON.stringify(name)}, ${form.sent}, ${run}${options})`, shapes[name]?.result, reviveWire)}; },`;
+      const check =
+        plane.compatible?.length && plane.requiresMethod !== false
+          ? `if (${stamp}.contractHash !== ${binding}.sha && !${stamp}.methods?.includes(${JSON.stringify(name)})) ${wrongContract} `
+          : '';
+      return `      async ${name}(${form.declared}) { ${check}return ${revived(`await ${linkedCall}(${agent}, ${JSON.stringify(name)}, ${form.sent}, ${run}${options})`, shapes[name]?.result, reviveWire)}; },`;
     })
     .join('\n');
   const wired = members
@@ -1086,7 +1099,7 @@ export function bindModule(
       // the wire's implementor would refuse in.
       `    const ${stamp} = (${conformance}[${agent}] ?? []).find((entry) => entry.id === ${binding}.interface);`,
       `    if (${stamp} === undefined) throw new Error(\`agent "\${${agent}}" does not implement \${${binding}.interface}: a binding through \${${binding}.interface} reaches its implementors alone\`);`,
-      `    if (${binding}.sha !== '' && ${stamp}.contractHash !== ${binding}.sha) throw new Error(\`agent "\${${agent}}" implements \${${binding}.interface} at its contract \${${stamp}.contractHash.slice(0, 12)}, not at \${${binding}.sha.slice(0, 12)}, the one its caller binds: a deploy recompiles the agent behind\`);`,
+      `    if (${binding}.sha !== '' && ${stamp}.contractHash !== ${binding}.sha && !${JSON.stringify(plane.compatible ?? [])}.includes(${stamp}.contractHash)) ${wrongContract}`,
       `    const ${namespace} = await ${load}();`,
       '    return {',
       inProcess,
@@ -1346,9 +1359,7 @@ export function composedPackageNameOf(agentId: string): string {
 
 /** A composed module's conformance stamps: each interface it
  * implements with the contract hash its compile stamped. */
-export type ConformanceStamps = Readonly<
-  Record<string, readonly { id: string; contractHash: string }[]>
->;
+export type ConformanceStamps = Readonly<Record<string, readonly InterfaceStamp[]>>;
 
 /** The table of the modules composed into a version: each id with
  * a lazy import of its package, and beside it what each implements

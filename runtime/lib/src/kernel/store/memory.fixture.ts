@@ -10,7 +10,7 @@
 // the truncation to the floor, the retirement against the captured
 // head, the head never deleted.
 
-import { LogRefusal } from '../store.js';
+import { checkLogShape, LogRefusal } from '../store.js';
 import type { CapturedHead, LogHead, LogRow, LogType, Logs } from '../store.js';
 
 interface MemoryLog {
@@ -25,23 +25,30 @@ export class MemoryLogs implements Logs {
     return this.logs.get(log);
   }
 
-  issue(log: string): Promise<number> {
+  head(log: string): Promise<LogHead | undefined> {
+    const held = this.logOf(log);
+    return Promise.resolve(held && { ...held.head });
+  }
+
+  async issue(log: string): Promise<number> {
     let held = this.logs.get(log);
     if (held === undefined) {
       held = { head: { owner: '', launch: 0, issued: 0, last: 0, floor: 0 }, rows: new Map() };
       this.logs.set(log, held);
     }
+    checkLogShape(held.head);
     held.head.issued += 1;
     return Promise.resolve(held.head.issued);
   }
 
-  own(log: string, attempt: string, launch: number): Promise<LogHead> {
+  async own(log: string, attempt: string, launch: number): Promise<LogHead> {
     const held = this.logOf(log);
     if (held === undefined)
       return Promise.reject(
         new LogRefusal('grant', `the log ${log} issued no grant: nothing owns it`),
       );
     const { head } = held;
+    checkLogShape(head);
     if (head.owner === attempt && head.launch === launch) return Promise.resolve({ ...head });
     if (launch > head.launch && launch <= head.issued) {
       head.owner = attempt;
@@ -57,7 +64,14 @@ export class MemoryLogs implements Logs {
     );
   }
 
-  append(log: string, attempt: string, seq: number, type: LogType, text: string): Promise<void> {
+  append(
+    log: string,
+    attempt: string,
+    seq: number,
+    type: LogType,
+    text: string,
+    shape?: number,
+  ): Promise<void> {
     const held = this.logOf(log);
     if (held === undefined || held.head.owner !== attempt)
       return Promise.reject(
@@ -77,8 +91,19 @@ export class MemoryLogs implements Logs {
         ),
       );
     held.rows.set(seq, { seq, type, text });
+    if (shape !== undefined) head.shape = Math.max(head.shape ?? 0, shape);
     head.last = seq;
     return Promise.resolve();
+  }
+
+  async scan(
+    log: string,
+    from: number,
+    visit: (row: LogRow) => void,
+  ): Promise<LogHead | undefined> {
+    const { head, rows } = await this.read(log, from);
+    for (const row of rows) visit(row);
+    return head;
   }
 
   read(log: string, from: number): Promise<{ head: LogHead | undefined; rows: LogRow[] }> {

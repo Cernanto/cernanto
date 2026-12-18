@@ -47,7 +47,9 @@ life), `model`, `effort`, `turnTimeoutMs` (how long one turn may run
 before it is aborted), and `grantedMcpServers` (the mcp servers whose
 tools the session's policy admits). A resume carries `sessionId`,
 `workspacePath`, `input`, and the same options. A session that names
-no model or effort runs on the coding assistant's own defaults for the account.
+no model or effort runs on the coding assistant's own choice, fixed when
+the session opens and kept for its resumes, so a setting changed while
+a session lives never moves it.
 Three more options serve a judge's session, carried by an open and a
 resume alike: `readOnly` (true: a reading session, its
 policy denying every write anywhere, its shell the read-only toolbox,
@@ -61,7 +63,9 @@ turn that outruns it fails terminal saying the judge's budget of tool
 calls is spent). A turn answers the `sessionId`
 (reusable for a resume), `status` (`completed`, or `failed` when the
 coding assistant said so), `finalText` (the coding assistant's last words), usage and cost
-as in a one-shot, and `model`, `reasoningTokens` and `cli` (the
+as in a one-shot, `effort` (the reasoning effort the turn ran at, the
+one named else the coding assistant's own) when the turn ran at one,
+and `model`, `reasoningTokens` and `cli` (the
 version of the coding assistant that served the turn) when the coding assistant
 reports them. A turn that outruns `turnTimeoutMs` is aborted and
 fails terminal saying the coding assistant did not finish its work in time.

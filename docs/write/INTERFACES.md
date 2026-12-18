@@ -162,18 +162,46 @@ The id is left `undefined`, so the runtime asks for `interfaces/chat/default`. T
 
 Here are the interfaces you'll meet first, the two for authors and the platform's own. The same rule binds each one:
 
-| Interface                                                         | Implementors                                                                       | A bind that names none gets                                                               |
-| ----------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `interfaces/chat`                                                 | `examples/sandbox/chat`, `examples/connections/slack`                              | `interfaces/chat/default`, else the code's fallback                                       |
-| `interfaces/email`                                                | the sandbox inbox, `examples/connections/google/gmail`                             | `interfaces/email/default`, else the code's fallback                                      |
-| `cernanto/decision`                                               | `cernanto/decision/llm`, `cernanto/decision/jev`                                   | its default, `cernanto/decision/llm` from the host job where none stands                  |
-| `cernanto/llm-prompt`                                             | `cernanto/llm-prompt/assistant`, `cernanto/llm-prompt/openai`                      | its default, `cernanto/llm-prompt/assistant` from the host job where none stands          |
-| `cernanto/assistant`                                              | `cernanto/assistant/claude-code`, `cernanto/assistant/codex`                       | its default, set by `cernanto dev` from the login it finds, or by an operator on a server |
-| `cernanto/documents`, `cernanto/objects`, `cernanto/trace/reader` | `sqlite`, `files` and `sqlite` on a laptop; `dynamodb`, `s3` and `dynamodb` on AWS | the implementor the machine installed for the plane's place, with no setting              |
+| Interface                                                         | Implementors                                                                                                                    | A bind that names none gets                                                               |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `interfaces/chat`                                                 | `examples/sandbox/chat`, `examples/connections/slack`                                                                           | `interfaces/chat/default`, else the code's fallback                                       |
+| `interfaces/email`                                                | the sandbox inbox, `examples/connections/google/gmail`                                                                          | `interfaces/email/default`, else the code's fallback                                      |
+| `cernanto/decision`                                               | `cernanto/decision/llm`, `cernanto/decision/jev`                                                                                | its default, `cernanto/decision/llm` from the host job where none stands                  |
+| `cernanto/llm-prompt`                                             | `cernanto/llm-prompt/assistant`, `cernanto/llm-prompt/openai`                                                                   | its default, `cernanto/llm-prompt/assistant` from the host job where none stands          |
+| `cernanto/assistant`                                              | `cernanto/assistant/claude-code`, `cernanto/assistant/codex`, `cernanto/assistant/antigravity`, `cernanto/assistant/grok-build` | its default, set by `cernanto dev` from the login it finds, or by an operator on a server |
+| `cernanto/documents`, `cernanto/objects`, `cernanto/trace/reader` | `sqlite`, `files` and `sqlite` on a laptop; `dynamodb`, `s3` and `dynamodb` on AWS                                              | the implementor the machine installed for the plane's place, with no setting              |
 
 On our dev plane, `cernanto config cernanto/decision` answered with its default, `cernanto/decision/llm`. Once Jev's key is set, `cernanto config cernanto/decision default=cernanto/decision/jev` moves every decision that names no engine to Jev, and no consumer is compiled again ([How a judgment runs](JUDGMENTS.md#how-a-judgment-runs)). The host job writes its two defaults only where no setting exists yet, so your own choice survives a restart ([`host.cern.md`](../../cernanto/host.cern.md)).
 
 The prompt engine a fresh plane binds is itself a consumer. Its compiled code binds the coding assistant with empty parentheses, `await cernantoAssistant()` (`code/index.ts` in [`assistant.cern`](../../cernanto/llm-prompt/.cern/assistant.cern)). Its source says why that matters: "one binding, the coding assistant's, moves compiles, values and decisions together". [The platform in its own language](../inside/PLATFORM-IN-ITS-OWN-LANGUAGE.md#the-proof-one-platform-agent-read-whole) reads it whole.
+
+## Initial providers for a workspace
+
+A workspace can name the implementors it needs on the first run. Add `defaultImplementors` to `cernanto.json` at the repository root. Both sides are local agent ids. Here the same greeting interface could be answered by the formal greeting or by the usher.
+
+```json
+{
+  "version": 1,
+  "defaultImplementors": {
+    "examples/basics/greeting": "examples/basics/formal"
+  }
+}
+```
+
+A full `cernanto deploy` without targets, or a [Git clone](../run/GIT.md), applies these names after the first successful installation into a namespace with no agents. Each pair must name an installed interface and an implementor of its current contract. The plane checks the whole mapping before writing any default. A stored choice always wins, including a choice made during installation.
+
+A targeted deploy, dry run, Git pull or sync never initializes providers. In a namespace that already has agents, you can change or remove a choice without the next deploy putting it back. Keep credentials and all other settings out of the marker. Work that needs a provider during compilation, live verification or worker startup needs that setting before the deploy.
+
+You can inspect the selection, call the interface, change one setting and repeat exactly the same call.
+
+```sh
+cernanto config -n demo examples/basics/greeting default
+cernanto call -n demo examples/basics/greeting greet name=Ada
+cernanto config -n demo examples/basics/greeting default=examples/basics/usher
+cernanto call -n demo examples/basics/greeting greet name=Ada
+```
+
+If the installation reports a failure while applying defaults, inspect the existing settings in that namespace. The agents may already have landed. Correct the missing choices with `cernanto config` or install the corrected workspace in a new namespace. Only the initial values are in Git. The operator's settings stay on the plane.
 
 ## What holds the contract across the swap
 
@@ -207,6 +235,8 @@ Any change to an interface's contract, even a compatible one, recompiles its imp
 A setting is read at a bind. A client the code has already bound keeps its implementor, and the code's next bind reads the setting again. The support follow-up binds at every post, so a switch takes effect at its next post. That includes the reminder of a call that's already waiting, and the reminder goes to the channel that call read from `teams.json` when it began. The helpdesk's chat bot is a worker and binds once, when it starts (`code/index.ts` in [`bot.cern`](../../agents/examples/workflows/helpdesk/.cern/bot.cern)). So it picks up a new default only when its program runs again, for example after `cernanto restart examples/workflows/helpdesk/bot`.
 
 ## Try it
+
+In the [Greeting notebook](../../agents/examples/notebooks/greeting.md), call both greeters with Ada’s name. Trace the queue number back to the counter and find both providers on the Map. No model sign-in is needed.
 
 From `agents/` in a clone, with the cli installed and nothing running:
 

@@ -2,8 +2,8 @@
 
 What a session is told when the compile comes back to it: the failed
 gates' words, a triage verdict, a live failure with its trace. Each
-turn ends with one instruction, apply the report and stop; the toolbox
-rule (no node, npm or tsc in the shell) and the fix discipline (change
+turn ends with one instruction, apply the report and stop; the tools
+rule (no node, npm or tsc on any path) and the fix discipline (change
 the lines the report names, never rewrite) are the charter's, which
 rides every turn. The compile fills `{{report}}`, `{{analysis}}`,
 `{{failure}}` and the words with its own text. A blank line inside a

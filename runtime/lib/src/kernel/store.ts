@@ -16,6 +16,8 @@
 // its answer travel between copies over HTTP alone, whole, whatever
 // their size.
 
+import { RECORDING_SHAPE } from './facts.js';
+import { CernantoError } from '../language/errors.js';
 import { serviceNameOf } from '../language/naming.js';
 
 // The logs: a copy's journal is a write-ahead log as a database keeps
@@ -51,6 +53,8 @@ export function isLogType(word: unknown): word is LogType {
 
 /** The head of a log: its control row at `seq` 0. */
 export interface LogHead {
+  /** Highest recording shape committed, retained across cuts. */
+  shape?: number;
   /** The attempt of the process that owns the log; empty while nobody
    * ever owned it. */
   owner: string;
@@ -64,6 +68,13 @@ export interface LogHead {
    * row at it stays (the mark, with the open state it carries); 0 when
    * no mark was ever taken. */
   floor: number;
+}
+
+export function checkLogShape(head: LogHead | undefined): void {
+  if (head?.shape !== undefined && head.shape > RECORDING_SHAPE)
+    throw new Error(
+      `cannot own a journal of shape ${String(head.shape)} with recording shape ${String(RECORDING_SHAPE)}`,
+    );
 }
 
 /** One row of a log past its head. */
@@ -110,6 +121,8 @@ export interface CapturedHead {
 /** The logs: eight operations, each one write or one read on either
  * implementor. */
 export interface Logs {
+  /** Read ownership and positions without fetching the log itself. */
+  head(log: string): Promise<LogHead | undefined>;
   /** Moves the head's `issued` up by one and answers it, creating the
    * head when the log is new: asked by the launcher before a spawn or
    * a restore and by a taker before a takeover. */
@@ -124,10 +137,20 @@ export interface Logs {
    * write, conditioned on the head's owner being `attempt`, its `last`
    * being `seq - 1` and `seq` above its floor; refused `owner` or
    * `moved` otherwise, with the head. */
-  append(log: string, attempt: string, seq: number, type: LogType, text: string): Promise<void>;
+  append(
+    log: string,
+    attempt: string,
+    seq: number,
+    type: LogType,
+    text: string,
+    shape?: number,
+  ): Promise<void>;
   /** The head and the rows at and above a position (and above the
    * floor), in order; no head for a log never issued. */
   read(log: string, from: number): Promise<{ head: LogHead | undefined; rows: LogRow[] }>;
+  /** Visit rows in sequence without buffering their wire text. The
+   * reader may fail partway through a scan. Publish only after it ends. */
+  scan(log: string, from: number, visit: (row: LogRow) => void): Promise<LogHead | undefined>;
   /** Moves the head's floor to `below` and drops the rows beneath it,
    * for the owner alone; a floor already past it moves nothing. */
   truncate(log: string, attempt: string, below: number): Promise<void>;
@@ -352,7 +375,15 @@ export const KERNEL_RECORD_PREFIXES: readonly string[] = ['agents/', 'lives/', C
  * names and what each log holds, the traces' tables and the lives they
  * are kept under, and the names of the files a store of files keeps
  * them in, the bound of a name made from an agent's id among it. A
- * plane written by another shape is not read: it is reset. Kept under
- * `PLANE_FORMAT_KEY`, written at a plane's first boot. */
-export const PLANE_FORMAT = 7;
+ * plane of an incompatible format must be upgraded offline. Format 8
+ * permits document receipts and segment-local WAL payloads. */
+export const PLANE_FORMAT = 8;
 export const PLANE_FORMAT_KEY = 'plane/format';
+
+/** A known incompatibility cannot clear while a host waits for the store. */
+export function incompatiblePlane(reason: string): CernantoError {
+  return new CernantoError({
+    kind: 'terminal',
+    message: `the plane was written in another shape (${reason}): this release requires a fresh store. Back up the plane first. On a development machine, \`cernanto dev reset\` erases local data and starts fresh. On servers, stop all hosts and configure a fresh store.`,
+  });
+}

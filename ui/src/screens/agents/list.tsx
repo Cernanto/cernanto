@@ -40,6 +40,7 @@ import {
   Tag,
   Tip,
 } from '../../components/ui.js';
+import { WelcomeLink } from '../../components/welcome-link.js';
 import { dotOf, idParts } from '../../model/agent.js';
 import { activeWord, costWord } from '../../model/figures.js';
 import { notCommitted } from '../../model/git.js';
@@ -55,7 +56,6 @@ import { ALL_NAMESPACES, holderWords } from '../../state/namespace.js';
 import { useClock, useFavorites, usePref } from '../../state/prefs.js';
 import { useListBeside } from '../../state/vibe.js';
 import { AddMenu } from './add.js';
-import { FirstSteps } from './first-steps.js';
 
 const route = getRouteApi('/agents');
 
@@ -81,7 +81,7 @@ function compileWords(run: CompileRun | undefined): ReactNode {
     return (
       <span className="flex items-center gap-1 text-ink-secondary">
         <span className="ring text-[10px]" />
-        {run.kind === 'plan' ? 'dry run' : 'compiling'}
+        compiling
         {step !== undefined && `: ${step}`}
       </span>
     );
@@ -93,7 +93,7 @@ function compileWords(run: CompileRun | undefined): ReactNode {
   if (!failed) return undefined;
   return (
     <span className="font-semibold text-bad">
-      {run.kind === 'plan' ? 'dry run failed' : 'deploy failed'}
+      {run.kind === 'compile' ? 'compile failed' : 'deploy failed'}
     </span>
   );
 }
@@ -714,11 +714,11 @@ export function AgentList({
         {!planeAgents.loading && parts.length === 0 && shownUnborn.length === 0 && (
           <Quiet>{narrowed ? 'No agent matches.' : `${holderWords()} holds no agent yet.`}</Quiet>
         )}
-        {/* On a narrow window the list is the whole screen, so a newcomer's first steps stand
-            in it; on a wide one they stand beside it, where an agent would. */}
+        {/* On a narrow window the list is the whole screen, so the way to a newcomer's first
+            reply stands in it; on a wide one it stands beside it, where an agent would. */}
         {newcomer && !beside && (
-          <div className="p-3">
-            <FirstSteps />
+          <div className="px-6 text-center text-[13px]">
+            <WelcomeLink />
           </div>
         )}
         {shownUnborn.length > 0 && (

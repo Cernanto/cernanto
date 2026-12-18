@@ -7,7 +7,10 @@ account, the address it signed in with and the project it was set up
 with, and keeps the account signed in. `examples/connections/google/gmail`
 implements `interfaces/email` on a Gmail mailbox through it: send,
 reply, wait for mail by Gmail's push, the account's own address, a
-search, a mail by its Message-ID.
+search, a mail by its Message-ID. The [Gmail source](gmail.cern.md)
+also asks for the original thread, reply headers and mailbox labels.
+The [solution intake provider](../../../solutions/connections/gmail-intake.cern.md)
+uses that evidence to distinguish a reply from a new arrival.
 
 ## Connect
 
@@ -80,8 +83,9 @@ The Gmail example's tests need one Google account, the default, a
 test user of the consent screen; no fixture, since the agent
 answers the account's own address, and no further sign-in once the
 client's compile connected it. The scenario has the account write to
-itself: a mail with an attachment, a reply in the thread, a wait from
-a position, a batch and the agent a mail names:
+itself. It checks two attachments, a threaded reply with a different
+file, a wait from a position, a batch and the agent a mail names.
+Use an authorized test mailbox.
 
 ```
 $ cernanto deploy examples/connections/google/gmail
@@ -94,6 +98,21 @@ mailbox, renewed by a wait that finds it older than a day. A wait reads the mail
 arrives and every thirty seconds regardless, so where the push cannot
 be set up (an account without access to the project) the wait still
 answers, later.
+
+## Attach a file
+
+Use a test mailbox you control in place of `TEST_ADDRESS`. This sends
+real mail. Keep the combined original files within 10 MiB. A read or
+search keeps the size and an explanation when a file is unavailable.
+
+```sh
+cernanto call examples/connections/google/gmail send \
+  'mail:={"to":["TEST_ADDRESS"],"subject":"Receipt test","text":"Synthetic receipt."}' \
+  --file mail.attachments.0=examples/workflows/expense-desk/receipts/coffee.png
+```
+
+For a reply use the original Message-ID and `attachments.0`. For local
+testing use the [simulated providers](../../../interfaces/README.md#attach-a-file).
 
 ## Use it
 

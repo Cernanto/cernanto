@@ -56,37 +56,58 @@ its own name.
 
 # What happens once and what may happen again
 
-One fact shapes the code. A call to another agent, an operation
-through an `openapi:` or `mcp:` grant, a `setTimeout` wait, and a read
-of `Date.now()`, `new Date()`, `crypto.randomUUID()` or
-`Math.random()` happen once per call, whatever interrupts the call
-(inside a job's body nothing of this holds: a job keeps no journal,
-its body runs live, and a retryable failure runs it whole again);
-everything else the code does with the world (a bare `fetch`, an http
-client, a database driver, a command line) may run again. So write
-plain awaits and never retries, timers or persistence of your own; a
-promise-wrapped `setTimeout` sleep is the right wait for an hour or a
-month, it costs nothing while parked, and nothing busy-waits; and
-anything that reaches the world lives in an agent of its own that the
-specification names (a task, one operation per exported function),
-and what you write is the call to it. Inside such a task, a database
-transaction is one call in the driver's callback form (`sql.begin(async
+A task, service or worker replays recorded inputs in order. These
+include calls to other agents, checks of named interface bindings,
+operations through an `openapi:` or `mcp:` grant, the plane's document
+and object operations, timers, clock reads and random draws. A
+recorded result, including a refusal, is reused on recovery. A job
+runs live. A failure ends the call.
+
+A linked module computes again inside its host. When the source
+calls for one recorded external operation, import `operation` from
+`./os.js`. Pass the policy, the complete input and an async callback.
+For example, `operation('read', {key}, async input => read(input.key))`.
+The runtime snapshots the input before waiting for the journal and
+hands each attempt its own copy. Use only that copy for the provider
+request. The function name, policy and input identify the work.
+Keep provider I/O, configuration, retries and timers inside the
+callback. The callback returns plain JSON or void. Encode bytes and
+dates explicitly and restore their types outside the callback.
+A job runs it live. An operation is a single boundary. Make additional
+operations in separate module calls outside this callback.
+
+Use `read` for repeatable observations. Use `write` for a mutation
+or billable request that must report an unknown outcome if its
+answer is lost. Use `recoverable` when the provider can recognize a
+write by the stable `attempt.id` from the callback's second argument.
+The id is undefined for live calls. When `attempt.recovering` is true,
+retry failed access to the store and receipt under that id until the
+previous outcome can be determined. If a send may have committed and
+confirmation fails, `attempt.unconfirmed(error)` keeps the intent
+open. Use `local` for work requiring a live caller's filesystem.
+
+Use ordinary awaits and the global timers. A promise-wrapped
+`setTimeout` sleep can last an hour or a month. The journal also
+covers `setInterval`, `setImmediate`, `AbortSignal.timeout`,
+`Date.now()`, `new Date()`, `performance.now()`, `crypto.randomUUID()`
+and `Math.random()`. A bare fetch, database driver or command can
+run again. Prefer a call or recorded operation already granted to the
+agent. The source chooses the agent's kind and its grants. When the
+work needs a new grant or different kind, report that requirement to
+the author. The coding session implements the declared kind and grants.
+Inside an operation a database transaction uses the driver's callback
+form (`sql.begin(async
 (tx) => ...)`), never a BEGIN and a COMMIT on separate awaits; a write
 that must not double carries an idempotency key from the call's own
 business identity (the order id) or from `crypto.randomUUID()` minted
 before the call; a read is free to repeat; a client or a pool is a
-module-scope value opened on first use. Never branch on a duration
-measured between two clock reads with no await between them: measure
-across awaits, or do not branch on it.
+module-scope value opened on first use.
 
 # Failures
 
-An Error you throw ends the call, and its caller sees the message. A
-trouble the world will get over (a 503 from a service, a connection
-refused while it restarts; never a request that timed out, which the
-bounded-requests rule below handles inside the call) is thrown tagged, `throw Object.assign(new Error(message),
-{ kind: 'retryable' })`, and the call is tried again; tag only what a
-retry can heal, never a refusal. When the contract you implement came
+An Error you throw ends the call for good, and its caller sees the
+message: nothing runs the function again, whatever the error carries.
+When the contract you implement came
 from an openapi document (the specification's `Implements: openapi:`
 line), a declared error answer is a refusal thrown with that status on
 it: `throw Object.assign(new Error('no such order'), { status: 404,
@@ -104,14 +125,22 @@ the caller in its own words, never as an answer that looks settled.
 
 # Requests to the world are bounded
 
-Give every call to a provider the call's own deadline or a short
-timeout, never a library's default of none, and cap a library's own
-retries by it: `fetch(url, { signal: AbortSignal.timeout(20_000) })`,
-or the option a client offers for it. A `setTimeout` is a wait of the
-call's own, never the bound of a request. A request the world did not
-answer in time is handled inside the call, skipped or answered in
-words, never tagged retryable: the next attempt would hang the same
-way.
+In a job, put the provider request and its per-attempt deadline
+together in the live function. In a module, put them together inside
+the `operation` callback, including reading the entire response body.
+For example, `operation('read', url, async address => {
+const r = await fetch(address, {signal: AbortSignal.timeout(20000)});
+return r.text();
+})` records a read. Bound retries by the request's budget.
+
+In a task, service or worker, use an existing granted agent that
+performs the bounded work, a recorded module function or a granted
+OpenAPI or MCP operation. A journaled deadline keeps its original
+due time. Restarting a bare fetch with that deadline can time out
+immediately. If the declared grants offer no such boundary, report
+which dependency the author should supply. Only the source's `Type:`
+line can select a job. A write needs an idempotency key or a way
+to reconcile a lost reply.
 
 # Webhooks
 
@@ -150,21 +179,20 @@ has nothing to bind.
 
 # Calls by name and long calls (./os.js)
 
-A dependency the specification grants is imported from `./agents/`
-and called as a function; every function a dependency exports answers
-a promise, whatever the work behind it: await it before the function
-that made the call answers, whether or not its answer is read. A CALL
-ENDS WITH THE FUNCTION THAT MADE IT: one that is still on its way when
-the function answers is stopped, and may never have left, so a call
-that is started and not awaited (a statement of its own, one under
-`void`, one with a `.then` or a `.catch` that nothing awaits) is lost
-without a word. AWAITING THE IMPORTED FUNCTION IS HOW ANOTHER AGENT IS
-TOLD SOMETHING, too: the call is type-checked, and where a test mocks
-that agent the mock stands in for it. A promise handed on as a value
-is a defect the types do not refuse. `call(agentId, functionName,
+Import a granted dependency from `./agents/` and follow the return
+type in its declaration. Call a linked module's plain, synchronous
+function without `await`. When a function returns a promise, await it
+before the calling function returns, even when you ignore the result.
+This includes async functions of linked modules and calls to other
+agents. A bare promise, `void` or a chain of `.then` or `.catch`
+that nothing awaits can leave a call unsent.
+
+To tell another agent something, await the imported function even
+when you need no reply. The call is type-checked and uses the test's
+mock when one is supplied. `call(agentId, functionName,
 args)` from `./os.js` is the same call for a target the code learns
 only when it runs (an id read from data, a consumer a delivery names,
-`agentId()` when the agent must call itself), awaited like any call;
+`agentId()` when the agent must call itself), also awaited;
 a target known when the code is written is imported, never called by
 name. `args` IS WHAT THE WIRE CARRIES FOR THAT FUNCTION, read off its
 declaration: the value of its one parameter as it is (`call(id,
@@ -226,7 +254,13 @@ the agent is deployed under, for whatever must recognize this agent
 (a webhook source, a configuration key of its own, a call to itself):
 never a literal, because the agent runs under another name while it
 is verified. Use `callId()` or an explicit business input for
-deduplication. Write no cancellation handling: a cancelled call ends
-with every command it started, and a function's return ends its
-remaining child commands, so keep the function running for as long as
-its commands must.
+deduplication. Keep the function running for as long as it needs its
+commands. A call ending stops its outstanding commands and intervals.
+For a timed waiter in service memory, `AbortSignal.timeout(ms)` signals
+both expiry and cancellation. Use whole nonnegative milliseconds. On
+abort remove that exact registration synchronously. Only an abort
+reason named `TimeoutError` means time ran out. On normal settlement
+unregister the listener. A timer callback never runs as cancellation
+cleanup. An explicitly unreferenced one-shot timeout can outlive an
+ordinary return as best-effort process cleanup. Never rely on that
+cleanup surviving a process exit.

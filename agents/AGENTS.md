@@ -14,7 +14,7 @@ brief, for a coding assistant working here.
   not the ordinary kind: `service` when it keeps its own state between
   calls or a call waits for another, `worker` when nobody calls it and
   it runs on its own time, `job` when each call is one live run
-  started over on a failure, `module` when it runs inside the agents
+  whose outcome can be unknown after interruption, `module` when it runs inside the agents
   that use it like a library, `interface` when it only defines a
   contract others implement. The prose still says what the kind means
   for the work ("one count this agent keeps for everyone who calls

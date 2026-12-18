@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
 import { useNavigate } from '@tanstack/react-router';
-import { ChevronDown, ChevronRight } from 'lucide-react';
+import { ChevronDown, ChevronRight, NotebookPen } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
@@ -15,6 +15,7 @@ import {
   changeBlocks,
   changesCount,
   changesStamp,
+  changesToRead,
   diffCounts,
   diffRows,
   GROUP_WORDS,
@@ -102,13 +103,19 @@ function DiffLines({ rows }: { rows: DiffRow[] }): ReactNode {
   );
 }
 
-/** The files an agent names that changed with it. */
-function FilesNamed({ files }: { files: ChangePart['files'] }): ReactNode {
+/** A changed workspace path or the files an agent names. */
+function FilesNamed({
+  files,
+  notebook = false,
+}: {
+  files: ChangePart['files'];
+  notebook?: boolean;
+}): ReactNode {
   if (files.length === 0) return null;
   return (
     <div className="flex flex-col gap-0.5 border-t px-3 py-2 text-xs">
       <h4 className="pb-0.5 text-[11px] font-semibold tracking-wider text-ink-muted uppercase">
-        Files it names
+        {notebook ? 'Workspace file' : 'Files it names'}
       </h4>
       {files.map((file) => (
         <div key={file.path} className="flex gap-3">
@@ -137,6 +144,7 @@ function Block({
   anchor: (element: HTMLElement | null) => void;
 }): ReactNode {
   const navigate = useNavigate();
+  const workspaceFile = block.notebook === true && block.agentId.startsWith('file:');
   const [folded, setFolded] = useState(false);
   const parts = useMemo(
     () => block.parts.map((part) => ({ part, rows: diffRows(part.diff) })),
@@ -172,7 +180,22 @@ function Block({
             block.group === 'inBoth' ? 'in both' : block.group === 'notFit' ? 'not fit' : block.word
           }
         />
-        {runs ? (
+        {block.notebook === true ? (
+          <span className="flex min-w-0 items-center gap-1.5 text-[13px]">
+            <NotebookPen size={13} className="shrink-0 text-ink-muted" />
+            <span
+              className={cx(
+                'mono truncate font-semibold',
+                block.word === 'removed' && 'line-through decoration-ink-muted',
+              )}
+            >
+              {workspaceFile ? block.agentId.slice(5) : block.agentId}
+            </span>
+            <span className="shrink-0 text-xs text-ink-muted">
+              {workspaceFile ? 'file' : 'notebook'}
+            </span>
+          </span>
+        ) : runs ? (
           <button
             type="button"
             onClick={() => {
@@ -213,17 +236,23 @@ function Block({
               )}
               {rows.length > 0 ? (
                 <DiffLines rows={rows} />
-              ) : (
+              ) : workspaceFile ? null : (
                 <p className="px-3 py-2 text-[13px] text-ink-muted">
-                  Its source is the same: what changed is among the files it names.
+                  {block.notebook === true
+                    ? 'The Markdown is unchanged.'
+                    : 'Its source is the same: what changed is among the files it names.'}
                 </p>
               )}
-              <FilesNamed files={part.files} />
+              <FilesNamed files={part.files} notebook={block.notebook === true} />
             </div>
           ))}
           {parts.length === 0 && block.why === undefined && (
             <p className="px-3 py-2 text-[13px] text-ink-muted">
-              {loading ? '…' : 'Its source is the same: another package of it is what changed.'}
+              {loading
+                ? '…'
+                : block.notebook === true
+                  ? 'Nothing to show of its text.'
+                  : 'Its source is the same: another package of it is what changed.'}
             </p>
           )}
         </div>
@@ -308,10 +337,9 @@ export function ChangesShown({
   chosen: Chosen | undefined;
 }): ReactNode {
   const stamp = changesStamp(status);
-  const anyHere = (status.notCommitted?.length ?? 0) + (status.inBoth?.length ?? 0) > 0;
-  const anyThere = (status.toPull?.length ?? 0) + (status.inBoth?.length ?? 0) > 0;
-  const here = useGitChanged(stamp, anyHere);
-  const toPull = useGitToPull(stamp, anyThere);
+  const reads = changesToRead(status);
+  const here = useGitChanged(stamp, reads.here);
+  const toPull = useGitToPull(stamp, reads.there);
   const blocks = useMemo(
     () => changeBlocks(status, here.data, toPull.data),
     [status, here.data, toPull.data],

@@ -1,0 +1,161 @@
+/* Copyright (c) 2026 Cernanto. All rights reserved. */
+/* SPDX-License-Identifier: BUSL-1.1 */
+
+/* A notebook's own few colours, beside the window's: the mark of the
+   cell that is selected, the two numbers at a cell's left, a link of
+   the text, and the colours a command is written in. Everything else on
+   the sheet is the window's own ground, surface, line and ink. */
+:root {
+  --nb-select: #1976d2;
+  --nb-glow: #64b5f6;
+  --nb-in: #307fc1;
+  --nb-out: #bf5b3d;
+  --nb-dim: #616161;
+  --nb-link: #0d47a1;
+  --nb-keyword: #0000ff;
+  --nb-control: #af00db;
+  --nb-string: #a31515;
+  --nb-number: #098658;
+  --nb-function: #795e26;
+  --nb-variable: #001080;
+  --nb-meta: #6e7681;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --nb-select: #42a5f5;
+    --nb-glow: #1976d2;
+    --nb-in: #64b5f6;
+    --nb-out: #e58a6f;
+    --nb-dim: #9e9e9e;
+    --nb-link: #64b5f6;
+    --nb-keyword: #569cd6;
+    --nb-control: #c586c0;
+    --nb-string: #ce9178;
+    --nb-number: #b5cea8;
+    --nb-function: #dcdcaa;
+    --nb-variable: #9cdcfe;
+    --nb-meta: #808080;
+  }
+}
+
+:root[data-theme='dark'] {
+  --nb-select: #42a5f5;
+  --nb-glow: #1976d2;
+  --nb-in: #64b5f6;
+  --nb-out: #e58a6f;
+  --nb-dim: #9e9e9e;
+  --nb-link: #64b5f6;
+  --nb-keyword: #569cd6;
+  --nb-control: #c586c0;
+  --nb-string: #ce9178;
+  --nb-number: #b5cea8;
+  --nb-function: #dcdcaa;
+  --nb-variable: #9cdcfe;
+  --nb-meta: #808080;
+}
+
+/* A link in a notebook's text reads as a notebook's does: blue, and
+   underlined once the pointer is over it or the keys reach it. Every
+   link of the text takes the one look: a site, a place of the UI, a
+   heading, another notebook, a file, an agent named by its id. */
+.nb-text a {
+  color: var(--nb-link);
+  text-decoration-line: none;
+}
+
+.nb-text a:hover,
+.nb-text a:focus-visible {
+  text-decoration-line: underline;
+  text-decoration-color: currentcolor;
+  text-decoration-thickness: 1px;
+}
+
+.nb-text a code {
+  color: inherit;
+}
+
+/* The line under the sheet that adds a cell. It is unseen until the
+   pointer is over it or the keys reach it, as a notebook's is; a device
+   with no pointer to hover with shows it always. */
+@media (hover: hover) {
+  .nb-add-cell {
+    opacity: 0;
+  }
+
+  .nb-add-cell:hover,
+  .nb-add-cell:focus-visible {
+    opacity: 1;
+  }
+}
+
+/* What a cell answered stands at its full height, however long. A press
+   on the side of an output folds it into a box that scrolls, and a
+   second press opens it again. */
+.nb-output-scrolled {
+  max-height: 24em;
+  overflow-y: auto;
+}
+
+/* The side of an output: its mark shows under the pointer alone. */
+.nb-output-side svg {
+  display: none;
+}
+
+.nb-output-side:hover,
+.nb-output-side:focus-visible {
+  background: var(--hover);
+  box-shadow: inset 0 0 1px var(--ink);
+}
+
+.nb-output-side:hover svg,
+.nb-output-side:focus-visible svg {
+  display: initial;
+}
+
+/* A code view in a cell's output is as tall as its text. */
+.nb-code .cm-editor {
+  height: auto;
+}
+
+/* Selectable text over the rendered PDF. PDF.js supplies each run's
+   position and scale, including the page rotation and minimum font size. */
+.nb-pdf-text {
+  position: absolute;
+  inset: 0;
+  line-height: 1;
+  letter-spacing: normal;
+  word-spacing: normal;
+  text-align: start;
+  transform-origin: top left;
+  --scale-round-x: 1px;
+  --scale-round-y: 1px;
+}
+.nb-pdf-text[data-main-rotation='90'] {
+  transform: rotate(90deg) translateY(-100%);
+}
+.nb-pdf-text[data-main-rotation='180'] {
+  transform: rotate(180deg) translate(-100%, -100%);
+}
+.nb-pdf-text[data-main-rotation='270'] {
+  transform: rotate(270deg) translateX(-100%);
+}
+.nb-pdf-text .markedContent {
+  display: contents;
+}
+.nb-pdf-text :is(span, br):not(.markedContent) {
+  position: absolute;
+  color: transparent;
+  user-select: text;
+  pointer-events: auto;
+  cursor: text;
+  white-space: pre;
+  font-size: calc(var(--total-scale-factor) * var(--min-font-size) * var(--font-height, 0px));
+  transform-origin: top left;
+  transform: rotate(var(--rotate, 0deg)) scaleX(var(--scale-x, 1))
+    scale(calc(1 / var(--min-font-size)));
+}
+.nb-pdf-text ::selection {
+  color: transparent;
+  background: rgb(30 110 255 / 25%);
+}

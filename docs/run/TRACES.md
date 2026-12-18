@@ -224,6 +224,8 @@ A trace shows what a model was handed and what it answered, including the reason
 
 ## Try it
 
+The [DeepWiki notebook](../../agents/examples/notebooks/deepwiki.md) lets you compare the time taken by two MCP operations in one call. It needs internet access and no account.
+
 From the `agents/` folder of the [Quickstart](../../README.md#quickstart)'s clone, with no plane running, `cernanto compiled examples/connections/.cern/deepwiki.cern` prints the whole of the code. On the plane that `cernanto dev` starts, DeepWiki needs no account and no model sign-in, and its package lands with no compile. Make a namespace for it, land it there and set its traces to debug:
 
 ```sh

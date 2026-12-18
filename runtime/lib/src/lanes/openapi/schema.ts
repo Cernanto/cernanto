@@ -14,6 +14,8 @@ const openApiParameterSchema = z.object({
   name: z.string().min(1),
   in: z.enum(['path', 'query', 'header']),
   required: z.boolean(),
+  style: z.string().optional(),
+  explode: z.boolean().optional(),
 });
 
 /** How the operation authenticates, mapped from the document's security

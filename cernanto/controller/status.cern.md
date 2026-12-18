@@ -24,6 +24,13 @@ source once per answer. A source that is
 unavailable leaves every figure resting on it absent, with a notice in
 that source's words.
 
+For `agents`, `describe` and `history` with a specific agent,
+use the state module's focused read with its whole id instead of
+reading the full agents record. Resolve the id through the same
+namespace rules. Preserve the existing refusals, public shapes,
+empty results and conditions. A listing and `ls` still use their
+original reads.
+
 ## The views
 
 `agents {agent?, namespace?, allNamespaces?}` answers `{agents,
@@ -74,6 +81,10 @@ A RUNNABLE AGENT (neither a module nor an interface) has its
 versions' copies read through the execution module: the inventory and
 the metrics once, then the copies of every version, by the name
 the inventory lists or the execution module's name for the agent and port.
+Give every one of those copies reads the same configuration object
+from one reading of the execution settings for the answer, so the
+execution module reads the hosts and the slots once per answer; when
+the settings cannot be read, read the copies without it.
 `copies` is the copies read, `ready` those ready over all, `restarts`
 summed. Sum cpu and memory over the copies when every copy of
 every version was read and every one carries a measurement; each
@@ -120,7 +131,7 @@ carries it and `totalsSince` the earliest; with no implementor every
 optional figure is absent.
 
 THE TOTALS are asked of the trace agent once, in one call for every
-agent but the interfaces, parked agents included: the running totals of
+agent whose line is worked out but the interfaces, parked agents included: the running totals of
 each agent from its first call, kept as long as the agent. They supply each
 line's `incomingTotal` (its calls in), `outgoingTotal` (its calls out),
 `totalsSince` (the moment its totals count from, ISO, absent when it
@@ -207,9 +218,14 @@ item carries is written for the item's own namespace too:
   it.
 - a history entry: `namespace` added; its `agentId`.
 
-A view is worked out over the whole plane, as the sections above say,
-and what is answered is cut and written last, so a line's figures are
-the same whoever reads it. `agents` answers the plane's `conditions`
+A view is worked out over the whole agents record, as the sections
+above say, and what is answered is cut and written last, so a line's
+figures are the same whoever reads it. `ls` works out the lines it
+answers and, for an interface among them, its implementors' lines, of
+whatever namespace, and reads the copies and the totals for those
+lines alone; every count and list it takes over the agents record, a
+module's composing agents, an interface's implementors and a line's
+`ports` among them, stays over the whole record. `agents` answers the plane's `conditions`
 as they are. A NOTICE OF `ls` THAT NAMES AN AGENT, the one of a
 version whose copies could not be read, FOLLOWS THAT AGENT'S LINE: it
 is in the answer where the line is, and it names the agent as the
@@ -230,6 +246,14 @@ controller and `history` answer entries and versions with the fields
 named here; `hosts` answers at least one host, each with the fields
 named here; an agent nothing knows answers the words named here.
 
+Check every live answer on its own. A deploy between reads can change
+the agents, their versions and the history. Never compare ids, counts,
+digests, versions or statuses between separate live reads, even of
+the same view. Check the fields of every history entry, newest first
+with the version as tie breaker, and that a history for one agent
+contains only that agent's versions. Exact equivalence of queries is
+checked separately on a fixed record.
+
 A NAMESPACE'S READER: `ls` and `agents` asked with the `namespace`
 `cernanto` answer the controller's line and entry, each with the
 `namespace` `cernanto` and the id `cernanto/controller`, and no item
@@ -240,15 +264,17 @@ entry, under the `namespace` `cernanto`; each view asked with a
 `namespace` the plane does not have, a name of the right form made for
 the test, is refused in the exact words, and `ls` asked for every
 namespace at once beside the `agent` `cernanto/controller` is refused
-in its words; each view asked for every namespace at once with no `agent`, beside a
-`namespace` the plane does not have, answers as it does with none
-beside it; each view asked with a `namespace` of two segments, a name
+in its words; each view asked for every namespace at once with no `agent`,
+both beside a `namespace` the plane does not have and with none
+beside it, succeeds and carries the namespace of each item, including
+the controller's; each view asked with a `namespace` of two segments, a name
 of the right form, a slash and another, is refused as no namespace's
 name; and asked with an `agent`
 nothing knows, no entry and no version; `history` asked with the
 `namespace` `cernanto` answers entries that each carry it; each view
-asked with no namespace answers what it answers asked with the
-`namespace` `default`, every item carrying that `namespace`; and
+asked with no namespace and each asked with the `namespace` `default`
+carries `default` on every item. Check an empty `agent` as well,
+on its own, with the fields and scope of an unfiltered listing. And
 `describe` of `cernanto/controller` answers its entry under the
 `namespace` `cernanto`, asked with no namespace and with `default`
 alike.

@@ -208,14 +208,14 @@ agent grants of the uses, those with a non-empty text, by id.
 type, the source's whole text and its parsed form), what `resolveInputs`
 answered, the environment (the inputs folder, the compile folder, the
 doctrine version and the compiler family digest), the request (the
-recompile flag, whether the request gave the agent's code, the
-plan-only flag, whether it asks a new contract for the agent, the
+recompile flag, whether the request gave the agent's code, whether
+it asks a new contract for the agent, the
 contract it hands for the agent when one, the published resume seed
 location, the deployed entry of the agent (`{digest?, package?, type?,
 verified?}`), the held package and the unverified tester's failure
 evidence, each when there is one), the judge settings and the progress
-port. It answers the disposition (`generate`, `current`, `refreshed` or
-`planned`) with its detail, the code's origin, the previous compile and
+port. It answers the disposition (`generate`, `current` or
+`refreshed`) with its detail, the code's origin, the previous compile and
 its root, the change record and its entries rendered as prompt lines,
 the plan, the contract verdict, the amend provenance (`amendedFrom`,
 `amendDepth`), the seed, the write-code note, the previous
@@ -421,8 +421,8 @@ package's, else the entry's digest):
   projected the workspace's own package as the entry), else `current on
   the plane (<the digest's first 10 characters>)`, the previous
   digest (the entry's digest, else its package, else the digest) and
-  the previous contract, without a session. Otherwise, unless the
-compile is plan-only, an entry with a verified stamp answers `refreshed`
+  the previous contract, without a session. Otherwise, an entry
+with a verified stamp answers `refreshed`
 with the detail `refreshed: the package's notice lags the
 source's labels` when the text is the previous source's, else
 `refreshed: the source changed in whitespace, case or its
@@ -464,13 +464,6 @@ does an entry whose Tests section moved: the test phase updates the tests for th
   `fresh`; a judgment that fails (a checkpoint taken) notes `the
   change could not be planned (<message>); writing from the
   source` and makes the origin `fresh`.
-- PLAN ONLY answers `planned` with the detail `<the summary line>;
-  machine-checked at compile: no judgment` for a record that needs no
-  reading, else the plan's end words (the fresh note when the plan
-  failed or was not absorbable, the summary when neither), the plan
-  and the contract verdict when there are any, the digest as
-  `amendedFrom` and the usage; the compile agent reports it without a
-  digest or entry.
 - AN ORIGIN MADE FRESH notes (`write code`) the fresh note and answers
   `generate` with the fresh origin, the note as its detail, the
   previous compile and its root, the record and its entries, the plan

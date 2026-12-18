@@ -48,12 +48,49 @@ import {
   treePackages,
   unfitWorkspace,
   workspaceAgentIds,
+  workspaceDefaults,
   workspaceFolders,
   workspaceRootHint,
+  workspaceSourceOf,
 } from './landing.js';
 import { noticeOf } from './landing.js';
 import { fakeCompileClient } from './plane.fixture.js';
 import { packWorkspace } from './upload.js';
+
+test('a workspace can select only an implementor declared for its local interface', (t) => {
+  const folder = mkdtempSync(join(tmpdir(), 'initial-providers-'));
+  t.after(() => {
+    rmSync(folder, { recursive: true, force: true });
+  });
+  const marker = join(folder, WORKSPACE_MARKER);
+  writeFileSync(join(folder, 'mail.cern.md'), '# Mail\n\nType: interface\n\nSend a message.\n');
+  writeFileSync(
+    join(folder, 'inbox.cern.md'),
+    '# Mailbox\n\nImplements: mail\n\nRecord the message.\n',
+  );
+  writeFileSync(join(folder, 'other.cern.md'), '# Other\n\nCalculate a balance.\n');
+  const read = () => workspaceDefaults(folder, ['mail', 'inbox', 'other']);
+  writeFileSync(marker, '{"version":1}');
+  assert.deepEqual(read(), {});
+  writeFileSync(marker, '{"version":1,"defaultImplementors":{"mail":"inbox"}}');
+  assert.deepEqual(read(), { mail: 'inbox' });
+  for (const invalid of [
+    null,
+    [],
+    'inbox',
+    { mail: 1 },
+    { mail: 'missing' },
+    { mail: 'other' },
+    { other: 'inbox' },
+    { mail: 'cernanto/config' },
+    { 'cernanto/decision': 'inbox' },
+    { '../outside': 'inbox' },
+    { 'mail/tests': 'inbox' },
+  ]) {
+    writeFileSync(marker, JSON.stringify({ version: 1, defaultImplementors: invalid }));
+    assert.throws(read, /defaultImplementors|invalid default implementor/);
+  }
+});
 
 const sourceOf = (title: string): string => `# ${title}\n\n\n${title}.\n`;
 
@@ -81,6 +118,128 @@ function packageOf(name: string, source: string, uses: Record<string, string>): 
     mcp: {},
   });
 }
+
+test('a changed interface suite invalidates its implementor even with the same contract', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'cern-inherited-tests-'));
+  t.after(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+  mkdirSync(join(root, '.cern'));
+  const source = '# Mail\n\nImplements: primary, secondary\n\nSend a letter.\n';
+  const contract = 'export declare function send(): Promise<string>;\n';
+  const first = '# Primary\n\nType: interface\n\nSend.\n';
+  const second = '# Secondary\n\nType: interface\n\nSend.\n';
+  const suite = '## Tests\n\nUses: npm:@org/tool@1, file:private.txt\n\nCheck delivery.\n';
+  const digest = (text: string) => createHash('sha256').update(text).digest('hex');
+  const baseline =
+    'npm:@org/tool\nThe interface primary this agent implements states, for every implementor: Check delivery.';
+  const manifest = composePackageManifest({
+    name: 'mail',
+    type: 'task',
+    version: '1.0.0',
+    source,
+    contract,
+    functions: ['send'],
+    implements: ['primary', 'secondary'].map((id) => ({ id, contractHash: digest(contract) })),
+    tests: { testsSectionHash: digest(baseline), uses: [], npm: {} },
+    provenance: { verified: { at: '2026-01-01T00:00:00.000Z' } },
+  });
+  writeFileSync(join(root, 'mail.cern.md'), source);
+  writeFileSync(
+    join(root, '.cern/mail.cern'),
+    writeCernPackage({
+      manifest,
+      source,
+      contract,
+      code: { 'index.ts': 'export async function send(){return "ok";}' },
+      tests: { 'mail.test.ts': 'export {};' },
+    }),
+  );
+  const check = (left: string, right: string) => {
+    writeFileSync(join(root, 'primary.cern.md'), first + left);
+    writeFileSync(join(root, 'secondary.cern.md'), second + right);
+    return packageCurrency(root, 'mail', treePackages(root)).current;
+  };
+  assert.equal(check(suite, ''), true);
+  assert.equal(check(suite.replace('Check delivery', 'Check   delivery'), ''), true);
+  assert.equal(check(suite.replace('delivery', 'failure'), ''), false);
+  assert.equal(check(suite.replace('tool@1', 'other@1'), ''), false);
+  assert.equal(check(suite, suite), false);
+  assert.equal(check('', ''), false);
+  const putInterface = (id: string, text: string) => {
+    writeFileSync(
+      join(root, '.cern', id + '.cern'),
+      writeCernPackage({
+        manifest: composePackageManifest({
+          name: id,
+          type: 'interface',
+          version: '1.0.0',
+          source: text,
+          contract,
+          functions: [],
+          provenance: {},
+        }),
+        source: text,
+        contract,
+        code: {},
+      }),
+    );
+  };
+  const changed = suite.replace('delivery', 'failure');
+  const queued = async (id: string) => {
+    const client = fakeCompileClient({ callId: 'suite', stream: [], doneAfter: 1 });
+    const result = await landPackages(client, [id], { agentsRoot: root, verify: true });
+    return result.toCompile.map((item) => item.agentId);
+  };
+  putInterface('primary', first + suite);
+  putInterface('secondary', second);
+  check(changed, '');
+  assert.deepEqual(await queued('primary'), ['primary', 'mail']);
+  check(suite.replace('Check delivery', 'Check   delivery'), '');
+  assert.deepEqual(await queued('primary'), ['primary']);
+  // A draft test on another interface must not be deployed indirectly.
+  check(suite, suite);
+  writeFileSync(join(root, 'primary.cern.md'), first.replace('Send.', 'Send mail.') + suite);
+  assert.deepEqual(await queued('primary'), ['primary']);
+  rmSync(join(root, '.cern/secondary.cern'));
+  assert.deepEqual(await queued('primary'), ['primary']);
+  putInterface('secondary', second);
+  // Imported interfaces have only their packages in the workspace.
+  rmSync(join(root, 'primary.cern.md'));
+  rmSync(join(root, 'secondary.cern.md'));
+  assert.equal(packageCurrency(root, 'mail', treePackages(root)).current, true);
+  putInterface('primary', first + changed);
+  assert.deepEqual(await queued('mail'), ['mail']);
+  // A downloaded subset can have no local interfaces at all. In that
+  // case the workspace contains no change to the inherited tests.
+  rmSync(join(root, '.cern/primary.cern'));
+  assert.equal(packageCurrency(root, 'mail', treePackages(root)).current, false);
+  rmSync(join(root, '.cern/secondary.cern'));
+  assert.equal(packageCurrency(root, 'mail', treePackages(root)).current, true);
+});
+
+test('a package cannot depend on an explicitly granted file omitted from the upload', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'excluded-grant-'));
+  t.after(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+  mkdirSync(join(root, 'ops', '.cern'), { recursive: true });
+  for (const folder of ['node_modules', '.private', 'node_modules_data']) {
+    mkdirSync(join(root, 'ops', folder));
+    writeFileSync(join(root, 'ops', folder, 'input.txt'), 'fixture');
+  }
+  const files = packWorkspace(root);
+  assert.deepEqual(Object.keys(files), ['ops/node_modules_data/input.txt']);
+  for (const grant of ['node_modules/input.txt', './node_modules/', '/ops/.private/input.txt']) {
+    const source = `# Read\n\nUses: file:${grant}\n\nRead the text.\n`;
+    writeFileSync(join(root, 'ops/read.cern.md'), source);
+    writeFileSync(join(root, 'ops/.cern/read.cern'), packageOf('ops/read', source, {}));
+    assert.deepEqual(packageCurrency(root, 'ops/read', treePackages(root)), {
+      current: false,
+      reason: `the granted path ${grant} is excluded from workspace uploads`,
+    });
+  }
+});
 
 test('a package is current for the source it was compiled from, by its hash, and for the files the source grants', () => {
   const root = mkdtempSync(join(tmpdir(), 'plane-source-'));
@@ -909,6 +1068,42 @@ test("a marker's folders lie under the workspace root: any other folder refuses 
   mkdirSync(join(root, 'agents', 'deep'), { recursive: true });
   writeFileSync(join(root, WORKSPACE_MARKER), '{"version": 1, "folders": [".", "agents/deep"]}\n');
   assert.deepEqual(workspaceFolders(root), [root, join(root, 'agents', 'deep')]);
+});
+
+test('listed workspace folders obey the same exclusions as a walk from the root', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'root-exclusions-'));
+  t.after(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+  const marker = (folders: string[]) => {
+    writeFileSync(join(root, WORKSPACE_MARKER), JSON.stringify({ version: 1, folders }));
+  };
+  const allowed = 'ops/node_modules_data';
+  const excluded = ['ops/node_modules/example', 'ops/.private', '.hidden/data', 'node_modules'];
+  for (const folder of [allowed, ...excluded]) {
+    mkdirSync(join(root, folder), { recursive: true });
+    writeFileSync(join(root, folder, 'x.cern.md'), sourceOf('X'));
+  }
+  for (const folder of excluded) assert.equal(workspaceSourceOf(root, folder + '/x'), undefined);
+  if (makesLinks()) {
+    symlinkSync(join(root, 'ops', '.private'), join(root, 'alias'));
+    excluded.push('alias');
+  }
+  for (const folder of [...excluded, 'ops/../ops/.private', 'ops/.absent']) {
+    marker([allowed, folder]);
+    for (const read of [workspaceFolders, workspaceAgentIds, treePackages, packWorkspace]) {
+      assert.throws(() => read(root), /hidden folder or node_modules/, read.name + ' ' + folder);
+    }
+  }
+  for (const folder of ['.', './ops/../' + allowed]) {
+    marker([folder]);
+    assert.deepEqual(workspaceAgentIds(root), [allowed + '/x']);
+    assert.ok(packWorkspace(root)[allowed + '/x.cern.md']);
+    assert.deepEqual(
+      Object.keys(packWorkspace(root)).filter((path) => path.endsWith('.cern.md')),
+      [allowed + '/x.cern.md'],
+    );
+  }
 });
 
 test('a home folder, a folder that holds it and the root of a file system are no workspace until their author marks them', () => {

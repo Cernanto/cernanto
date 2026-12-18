@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
+import { excludedFromUpload } from '@cernanto/package-format/browser';
 import { labelEntries, scanSource, setLabel } from './source.js';
 import type { LabelName, Scope } from './source.js';
 
@@ -178,7 +179,7 @@ export interface StandingFile {
  */
 export interface FileStanding {
   named: NamedFile;
-  standing: 'waiting' | 'carried' | 'missing' | 'outside' | 'reading' | 'unread';
+  standing: 'waiting' | 'carried' | 'missing' | 'outside' | 'excluded' | 'reading' | 'unread';
   files: StandingFile[];
 }
 
@@ -209,6 +210,7 @@ export function fileStandings(
   return namedFiles(text, agentId).map((named): FileStanding => {
     const { place } = named;
     if (place === undefined) return { named, standing: 'outside', files: [] };
+    if (excludedFromUpload(place)) return { named, standing: 'excluded', files: [] };
     const at = (rel: string): string => (rel === '' ? place : `${place}/${rel}`);
     const chosen = waiting.filter(
       (file) => file.scope === named.scope && file.written === named.written,
@@ -293,8 +295,23 @@ export function leftWithNoLine(
   return waiting.filter((file) => namedBy(was, file) && !namedBy(is, file));
 }
 
+function excludedWords(place: string): string {
+  return `${place} is excluded from uploads. Choose a path without node_modules or dot-prefixed names.`;
+}
+
+/** A written grant or one of its files that a workspace upload would skip. */
+export function excludedFile(line: FileStanding): string | undefined {
+  if (line.standing === 'excluded') return excludedWords(line.named.written);
+  const file = line.files.find((one) => excludedFromUpload(one.place));
+  return file === undefined ? undefined : excludedWords(file.place);
+}
+
 /** Why a deploy of a source waits for its files, in words; none where every named file is at hand. */
 export function filesTrouble(standings: readonly FileStanding[]): string | undefined {
+  for (const line of standings) {
+    const excluded = excludedFile(line);
+    if (excluded) return excluded;
+  }
   const outside = standings.find((one) => one.standing === 'outside');
   if (outside !== undefined) {
     return `${outside.named.entry} names a place outside the workspace: Deploy waits.`;
@@ -364,6 +381,15 @@ export function sourceClaim(agentId: string, source: { sha256: string; size: num
   };
 }
 
+type PlaceTrouble = 'reading' | 'different' | 'folder' | 'file-and-folder' | 'excluded';
+
+/** Every ancestor that must be a directory for this file to exist. */
+function* parentsOf(place: string): Generator<string> {
+  for (let i = place.indexOf('/'); i !== -1; i = place.indexOf('/', i + 1)) {
+    yield place.slice(0, i);
+  }
+}
+
 /** What a deploy carries at one place, or why it can carry nothing there. */
 export type PlaceVerdict<C extends PlaceClaim = PlaceClaim> =
   | {
@@ -380,7 +406,7 @@ export type PlaceVerdict<C extends PlaceClaim = PlaceClaim> =
       place: string;
       /** `reading`: a file's bytes were not read yet. `different`: two files that cannot both
        * go. `folder`: a line puts a file under a folder that the folder's own line does not hold. */
-      trouble: 'reading' | 'different' | 'folder';
+      trouble: PlaceTrouble;
       claims: C[];
     };
 
@@ -407,7 +433,22 @@ export function placesOf<C extends PlaceClaim>(claims: readonly C[]): PlaceVerdi
     if (named === undefined) byPlace.set(claim.place, [claim]);
     else named.push(claim);
   }
+  // Check ancestors before choosing whose bytes to send. A file blocks
+  // every descendant, even when the two claims have identical bytes.
+  const blocked = new Map<string, C[]>();
+  for (const [place, named] of byPlace) {
+    for (const parent of parentsOf(place)) {
+      const file = byPlace.get(parent);
+      if (!file) continue;
+      const involved = blocked.get(parent) ?? [...file];
+      involved.push(...named);
+      blocked.set(parent, involved);
+    }
+  }
   const told: PlaceVerdict<C>[] = [...byPlace].map(([place, named]): PlaceVerdict<C> => {
+    if (excludedFromUpload(place)) return { place, trouble: 'excluded', claims: named };
+    const involved = blocked.get(place);
+    if (involved) return { place, trouble: 'file-and-folder', claims: involved };
     const [only] = named;
     if (only !== undefined && named.length === 1) {
       return { place, goes: only, claims: named, over: [] };
@@ -459,10 +500,14 @@ export function placesOf<C extends PlaceClaim>(claims: readonly C[]): PlaceVerdi
  */
 export function placeTroubleWords(
   place: string,
-  trouble: 'reading' | 'different' | 'folder',
+  trouble: PlaceTrouble,
   owners: readonly string[],
 ): string {
   const who = owners.length === 1 ? `two lines of ${owners[0] ?? ''}` : owners.join(' and ');
+  if (trouble === 'excluded') return excludedWords(place);
+  if (trouble === 'file-and-folder') {
+    return `${place} is both a file and a folder for ${owners.join(' and ')}. Rename one before deploying.`;
+  }
   if (trouble === 'folder') return `${place}/: ${who} name this folder with different files in it.`;
   return trouble === 'reading'
     ? `${place}: ${who} name it, and its files are being read.`
@@ -492,8 +537,11 @@ export function namesAPlaceTwice(standings: readonly FileStanding[], agentId: st
   const files = standings.flatMap((line) =>
     line.files.map((file) => ({ place: file.place, line })),
   );
-  const places = files.map((file) => file.place);
-  if (new Set(places).size < places.length || places.includes(sourcePlace(agentId))) return true;
+  const places = new Set([sourcePlace(agentId), ...files.map((file) => file.place)]);
+  if (places.size !== files.length + 1) return true;
+  for (const place of places) {
+    for (const parent of parentsOf(place)) if (places.has(parent)) return true;
+  }
   return standings.some((line) => {
     const folder = folderOfLine(line);
     return (
@@ -515,6 +563,10 @@ export function namesAPlaceTwice(standings: readonly FileStanding[], agentId: st
 export function ownPlacesTrouble(claims: readonly PlaceClaim[]): string | undefined {
   const found = placesOf(claims).find((one) => 'trouble' in one);
   if (found === undefined || !('trouble' in found)) return undefined;
+  if (found.trouble === 'excluded') return excludedWords(found.place);
+  if (found.trouble === 'file-and-folder') {
+    return `${found.place} is both a file and a folder. Rename one before deploying.`;
+  }
   if (found.trouble === 'folder') {
     return `${found.place}/ is named by two lines with different files in it, and a deploy carries one folder at a place: Deploy waits.`;
   }
@@ -579,6 +631,7 @@ export function offeredPath(agentId: string, name: string, folder = false): stri
  */
 export function nameTrouble(name: string): string | undefined {
   if (name.trim() === '' || name !== name.trim()) return `"${name}" is no name for an entry.`;
+  if (excludedFromUpload(name)) return excludedWords(name);
   if (/[,\\\0\n]/.test(name)) {
     return `"${name}" holds a character a label's line cannot carry: give the file another name.`;
   }
@@ -618,6 +671,8 @@ export function pickedRefusal(
 ): string | undefined {
   const named = names.map(nameTrouble).find((words) => words !== undefined);
   if (named !== undefined) return named;
+  const excluded = files.find((one) => excludedFromUpload(one.rel));
+  if (excluded) return excludedWords(excluded.rel);
   const heavy = files.find((one) => one.file.size > MAX_FILE_BYTES);
   return heavy === undefined
     ? undefined

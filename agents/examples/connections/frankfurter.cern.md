@@ -1,5 +1,7 @@
 # Frankfurter
 
+Type: job
+
 Given a currency and a date, answer how many euros one unit of it was
 worth on that date, by the European Central Bank's reference rates as
 Frankfurter publishes them at `https://api.frankfurter.dev/v1` (the

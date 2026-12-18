@@ -102,7 +102,7 @@ export function Line({ id, data }: EdgeProps<MapEdge>): ReactNode {
   // thing or to an implementor is of dashes.
   const dashes = gone
     ? '2 5'
-    : line.kind === 'thing'
+    : line.kind === 'thing' && !line.serving
       ? line.state === 'draft'
         ? '6 4'
         : '4 4'

@@ -61,6 +61,13 @@ const callEnvelopeSchema = z.object({
    * its contract's hash: the called agent answers only when it implements it
    * there. */
   bound: z.object({ interface: z.string().min(1), sha: z.string() }).optional(),
+  prepared: z
+    .object({
+      contractHash: z.string().min(1),
+      digest: z.string().min(1),
+      interface: z.string().min(1).optional(),
+    })
+    .optional(),
   /** Where the caller waits for the response; absent for a call nobody
    * waits for. */
   replyTo: z.string().min(1).optional(),

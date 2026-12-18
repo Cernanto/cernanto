@@ -1,8 +1,10 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
 import type {
+  GitCloneResult,
   GitDiffResult,
   GitLogCommit,
+  GitNotebookLine,
   GitPlanLine,
   GitPlanResult,
   GitRemote,
@@ -41,19 +43,114 @@ export function isConnected(status: GitStatus | undefined): boolean {
 /**
  * What the namespace's control in the bar says under the namespace's
  * name: the branch, or the tag or the commit it stands at, and how many
- * agents wait to be pulled. Nothing for a namespace with no repository.
+ * agents and notebooks wait to be pulled. Nothing for a namespace with
+ * no repository.
  * @param status - The namespace's status.
  * @returns The two parts of the line, or nothing.
  * @example barLine(status); // { on: 'main', toPull: 3 }
  */
 export function barLine(status: GitStatus | undefined): { on: string; toPull: number } | undefined {
   if (status === undefined || status.connected !== true) return undefined;
-  return { on: standsOn(status), toPull: status.toPull?.length ?? 0 };
+  return { on: standsOn(status), toPull: toPullCount(status) };
 }
 
-/** The count on the rail's button: what is not committed. */
+// A NOTEBOOK IS COUNTED AS AN AGENT IS. Every figure the screens show of
+// what is not committed and of what waits to be pulled is one of these
+// two, so the bar, the rail, the Pull button and the Changes view never
+// say two numbers of one namespace.
+
+/** How many things are not committed: the agents and the notebooks. */
+export function notCommittedCount(status: GitStatus | undefined): number {
+  return (status?.notCommitted?.length ?? 0) + (status?.notebooks?.notCommitted.length ?? 0);
+}
+
+/** How many things wait to be pulled: the agents and the notebooks. */
+export function toPullCount(status: GitStatus | undefined): number {
+  return (status?.toPull?.length ?? 0) + (status?.notebooks?.toPull.length ?? 0);
+}
+
+/**
+ * Which of the two readings of changes the Changes view asks for: what
+ * was changed here, and what the repository holds. One that is changed
+ * in both places is read in both, and a notebook is read as an agent is,
+ * so a namespace where a notebook alone waits to be pulled still shows
+ * what the pull would bring.
+ * @param status - The namespace's status.
+ * @returns Whether each reading is asked for.
+ * @example changesToRead(status); // { here: false, there: true }
+ */
+export function changesToRead(status: GitStatus): { here: boolean; there: boolean } {
+  const both = (status.inBoth?.length ?? 0) + (status.notebooks?.inBoth.length ?? 0);
+  return {
+    here: notCommittedCount(status) + both > 0,
+    there: toPullCount(status) + both > 0,
+  };
+}
+
+/**
+ * How many things of a repository a clone did not bring into the
+ * namespace: the agents that still wait to be pulled once it ended, each
+ * of which the act's own lines told with its reason, and the notebooks
+ * whose line was not made.
+ * @param result - The clone's answer.
+ * @returns The count, 0 for a clone that brought everything.
+ * @example cloneLeft(result); // 1
+ */
+export function cloneLeft(result: GitCloneResult): number {
+  return (
+    (result.status.toPull?.length ?? 0) +
+    result.notebooks.filter((line) => line.done !== true).length
+  );
+}
+
+/** The count on the rail's button: what is not committed, the agents
+ * and the notebooks. */
 export function railCount(status: GitStatus | undefined): number {
-  return status?.connected === true ? (status.notCommitted?.length ?? 0) : 0;
+  return status?.connected === true ? notCommittedCount(status) : 0;
+}
+
+// A NAMESPACE'S NOTEBOOKS ARE CARRIED WITH ITS AGENTS. A status tells
+// where each one stands, by the agents' own words, and the Changes view
+// lists them in a group of their own under the agents'.
+
+/** One notebook of the Changes view: its name and where it stands. */
+export interface NotebookStanding {
+  name: string;
+  /** Not committed, to pull, or changed both here and in the repository. */
+  group: 'notCommitted' | 'toPull' | 'inBoth';
+  /** `new`, `changed` or `removed`, where the group says one. */
+  change?: string;
+}
+
+/**
+ * The notebooks a status lists: the ones that are not committed, then
+ * the ones to pull, then the ones in both.
+ * @param status - The namespace's status.
+ * @returns The notebooks, in the order the list has them.
+ * @example notebooksOf(status)[0]; // { name: 'refunds', group: 'notCommitted', change: 'changed' }
+ */
+export function notebooksOf(status: GitStatus | undefined): NotebookStanding[] {
+  const standing = status?.notebooks;
+  if (standing === undefined) return [];
+  return [
+    ...standing.notCommitted.map((one) => ({
+      name: one.name,
+      group: 'notCommitted' as const,
+      change: one.change,
+    })),
+    ...standing.toPull.map((one) => ({
+      name: one.name,
+      group: 'toPull' as const,
+      change: one.change,
+    })),
+    ...standing.inBoth.map((name) => ({ name, group: 'inBoth' as const })),
+  ];
+}
+
+/** The name of a notebook's block among the blocks: its group and its
+ * name, told apart from an agent of the same words. */
+export function notebookKey(group: NotebookStanding['group'], name: string): string {
+  return `notebook:${group}:${name}`;
 }
 
 /**
@@ -155,13 +252,20 @@ export function intervalWords(seconds: number): string {
 }
 
 /** What a plan would do, counted in words. */
-export function planCount(lines: readonly GitPlanLine[]): string {
+export function planCount(
+  lines: readonly GitPlanLine[],
+  notebooks: readonly GitNotebookLine[] = [],
+): string {
+  const writes = notebooks.filter((line) => line.does === 'write').length;
+  const skips = notebooks.filter((line) => line.does === 'leave').length;
   const land = lines.filter((line) => line.does === 'land').length;
-  const remove = lines.filter((line) => line.does === 'remove').length;
+  const remove = [...lines, ...notebooks].filter((line) => line.does === 'remove').length;
   const left = lines.filter((line) => line.does === 'leave').length;
   const parts = [
     ...(land > 0 ? [`${String(land)} to deploy`] : []),
+    ...(writes ? [`${String(writes)} to write`] : []),
     ...(remove > 0 ? [`${String(remove)} to remove`] : []),
+    ...(skips ? [`${String(skips)} left unchanged`] : []),
     ...(left > 0 ? [`${String(left)} left as ${left === 1 ? 'it runs' : 'they run'}`] : []),
   ];
   return parts.length === 0 ? 'Nothing changes' : parts.join(', ');
@@ -449,7 +553,10 @@ export interface ChangeBlock {
   /** A block's name among the blocks: its group and its agent. */
   key: string;
   group: ChangeGroup | 'commit';
+  /** The agent's id; for a notebook's block, the notebook's name. */
   agentId: string;
+  /** A notebook's block: its diff is of the notebook's text. */
+  notebook?: true;
   /** `new`, `changed` or `removed`, where the group says one. */
   word?: string;
   /** Why an agent is not fit to land. */
@@ -525,23 +632,61 @@ export function changeBlocks(
       parts: [],
     });
   }
+  // The notebooks after the agents, each in the group it stands in.
+  const bookPart = (
+    answer: GitDiffResult | undefined,
+    name: string,
+    title?: string,
+  ): ChangePart | undefined => {
+    const one = answer?.notebooks.find((entry) => entry.name === name);
+    if (one === undefined || (one.diff === '' && one.files.length === 0)) return undefined;
+    return { ...(title === undefined ? {} : { title }), diff: one.diff, files: one.files };
+  };
+  for (const book of notebooksOf(status)) {
+    const parts =
+      book.group === 'inBoth'
+        ? [
+            bookPart(here, book.name, 'Changed here'),
+            bookPart(toPull, book.name, 'Changed in the repository'),
+          ]
+        : [bookPart(book.group === 'toPull' ? toPull : here, book.name)];
+    blocks.push({
+      key: notebookKey(book.group, book.name),
+      group: book.group,
+      agentId: book.name,
+      notebook: true,
+      ...(book.change === undefined ? {} : { word: book.change }),
+      parts: parts.filter((part): part is ChangePart => part !== undefined),
+    });
+  }
   return blocks;
 }
 
 /**
- * The blocks of one commit: every agent it changed, each with its diff.
+ * The changed agents, notebooks and input files in a commit, each with its diff.
  * @param answer - What the commit changed, as the plane answered it.
  * @returns The blocks, in the answer's order.
  * @example commitBlocks(answer)[0]?.word; // 'changed'
  */
 export function commitBlocks(answer: GitDiffResult | undefined): ChangeBlock[] {
-  return (answer?.diffs ?? []).map((one) => ({
+  const agents: ChangeBlock[] = (answer?.diffs ?? []).map((one) => ({
     key: blockKey('commit', one.agentId),
     group: 'commit' as const,
     agentId: one.agentId,
     ...(one.change === undefined ? {} : { word: one.change }),
     parts: one.diff === '' && one.files.length === 0 ? [] : [{ diff: one.diff, files: one.files }],
   }));
+  for (const entry of answer?.notebooks ?? []) {
+    agents.push({
+      key: `notebook:commit:${entry.name}`,
+      group: 'commit',
+      notebook: true,
+      agentId: entry.name,
+      word: entry.change,
+      parts: [{ diff: entry.diff, files: entry.files }],
+    });
+  }
+  return agents;
 }
 
 /** How many lines one agent's change adds and removes, over its parts. */
@@ -556,14 +701,17 @@ export function blockCounts(block: ChangeBlock): { added: number; removed: numbe
   return { added, removed };
 }
 
-/** How many agents differ between the namespace and its repository:
- * the count on the Changes tab. An agent that two groups list is one. */
+/** How many agents and notebooks differ between the namespace and its
+ * repository: the count on the Changes tab. One that two groups list
+ * is one. */
 export function changedAgents(status: GitStatus): number {
   return new Set([
     ...(status.notCommitted ?? []).map((one) => one.agentId),
     ...(status.toPull ?? []).map((one) => one.agentId),
     ...(status.inBoth ?? []),
     ...(status.notFit ?? []).map((one) => one.agentId),
+    // A notebook counts as an agent does: once, whatever groups list it.
+    ...notebooksOf(status).map((one) => `notebook:${one.name}`),
   ]).size;
 }
 
@@ -593,7 +741,7 @@ export function behind(status: GitStatus): boolean {
  */
 export function remoteAct(status: GitStatus, canPull: boolean): 'pull' | 'sync' | 'fetch' {
   if (!canPull || status.merging !== undefined) return 'fetch';
-  if ((status.toPull?.length ?? 0) === 0 && !behind(status)) return 'fetch';
+  if (toPullCount(status) === 0 && !behind(status)) return 'fetch';
   return status.sync?.policy === 'automated' ? 'sync' : 'pull';
 }
 
@@ -612,11 +760,13 @@ export function remoteAct(status: GitStatus, canPull: boolean): 'pull' | 'sync' 
 export function commitBody(
   message: string,
   ticked: readonly string[],
-  of: { merging?: boolean; prune?: boolean },
-): { message: string; agents?: string[]; prune?: true } {
+  of: { merging?: boolean; prune?: boolean; notebooks?: readonly string[] },
+): { message: string; agents?: string[]; notebooks?: string[]; prune?: true } {
   return {
     message: message.trim(),
-    ...(of.merging === true ? {} : { agents: [...ticked] }),
+    // The notebooks that were shown and ticked go with the agents that
+    // were. The commit of a merge takes none of either by a list.
+    ...(of.merging === true ? {} : { agents: [...ticked], notebooks: [...(of.notebooks ?? [])] }),
     ...(of.prune === true ? { prune: true as const } : {}),
   };
 }
@@ -632,9 +782,9 @@ export function calmWords(status: GitStatus): string {
  * says at its head. Nothing for a namespace where all four are empty. */
 export function changesCount(status: GitStatus): string {
   const counts: [number, string][] = [
-    [status.notCommitted?.length ?? 0, 'not committed'],
-    [status.toPull?.length ?? 0, 'to pull'],
-    [status.inBoth?.length ?? 0, 'in both'],
+    [notCommittedCount(status), 'not committed'],
+    [toPullCount(status), 'to pull'],
+    [(status.inBoth?.length ?? 0) + (status.notebooks?.inBoth.length ?? 0), 'in both'],
     [status.notFit?.length ?? 0, 'not fit to land'],
   ];
   return counts
@@ -653,5 +803,8 @@ export function changesStamp(status: GitStatus): string {
     (status.toPull ?? []).map((one) => `${one.agentId}=${one.change}`).join(','),
     (status.inBoth ?? []).join(','),
     (status.apart ?? []).map((one) => `${one.agentId}@${one.offered ?? ''}`).join(','),
+    notebooksOf(status)
+      .map((one) => `${one.group}:${one.name}=${one.change ?? ''}`)
+      .join(','),
   ].join('|');
 }

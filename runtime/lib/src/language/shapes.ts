@@ -11,11 +11,14 @@
 // argument before it runs, the stub's answer before it returns, on a
 // fresh call and on a replay from the journal alike.
 
+import { currentExecution } from '../kernel/execution.js';
+
 /** Where the dates and the bytes lie inside a value: a Date or a
  * Uint8Array itself, the fields of an object that carry one (the
  * places of a tuple, by their numbers), every item of a list, every
  * value of a record. A shape names only what carries one. */
 export type WireShape =
+  | 'signal'
   | 'date'
   | 'bytes'
   | { fields: Record<string, WireShape> }
@@ -41,6 +44,12 @@ export function reviveWire<T>(value: T, shape: WireShape | undefined): T {
   // A place with no shape is left as it came, whether it says so as
   // nothing or, through a JSON text of shapes, as `null`.
   if (shape === undefined || (shape as unknown) === null) return value;
+  // A remote AbortSignal has no meaningful JSON representation. The
+  // served operation can only observe cancellation of its own call.
+  if (shape === 'signal')
+    return value instanceof AbortSignal
+      ? value
+      : ((currentExecution()?.owner?.signal ?? new AbortController().signal) as T);
   if (shape === 'date') {
     if (typeof value !== 'string') return value;
     const date = new Date(value);

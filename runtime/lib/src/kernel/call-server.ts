@@ -109,9 +109,8 @@ export const DEFAULT_CALL_ADDRESS = '127.0.0.1';
  * wire whole, whatever their size, and a body past this is no call. */
 const BODY_LIMIT_BYTES = 256 * 1024 * 1024;
 
-/** What one message is: a call, the answer of a call, or a word to a
- * copy (a cancel). */
-type MessageKind = 'call' | 'answer' | 'word';
+/** A call, its answer, a control word or confirmation of a publish. */
+type MessageKind = 'call' | 'answer' | 'word' | 'publish confirmed';
 
 /** One message as the road carries it. */
 export interface CallMessage {
@@ -217,7 +216,7 @@ export function holdCallServer(): () => void {
   };
 }
 
-const MESSAGE_KINDS: readonly MessageKind[] = ['call', 'answer', 'word'];
+const MESSAGE_KINDS: readonly MessageKind[] = ['call', 'answer', 'word', 'publish confirmed'];
 
 /** The message a post's body carries, when it is one. */
 function messageOf(body: unknown): CallMessage | undefined {
@@ -422,7 +421,15 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
       return;
     }
     if (word !== undefined) {
-      const said = (await readJson(request)) as { why?: unknown };
+      const said = (await readJson(request)) as { why?: unknown; attempt?: unknown };
+      if (said.attempt !== undefined && said.attempt !== processFacts().attempt) {
+        answer(response, 410, {
+          acked: false,
+          stale: true,
+          error: 'this copy runs another attempt',
+        });
+        return;
+      }
       const why =
         typeof said.why === 'string' && said.why !== '' ? said.why : `the plane says ${word}`;
       if (!takeWord(word, why)) {

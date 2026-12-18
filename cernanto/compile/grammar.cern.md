@@ -22,13 +22,11 @@ alone.
 - `isSourcePath` answers whether a path ends with the source suffix.
 - `sourceFileNameOf` appends the source suffix to a base
   (`payments/payment-retry` is `payments/payment-retry.cern.md`);
-  `directorySourceFileNameOf` is `agent.cern.md`, the file that names its
-  directory's id.
+  `directorySourceFileNameOf` returns the literal `agent.cern.md`.
 - `agentIdOfSourcePath` takes a path relative to the agents root with
   forward slashes: nothing when it is not a source path; else the file
-  name minus its suffix is THE LEAF, and the id is the path's
-  directory when the leaf is `agent` (the directory names the agent),
-  else the directory and the leaf joined by `/` (the leaf alone at the
+  name minus its suffix is THE LEAF, and the id is always the
+  directory and the leaf joined by `/` (the leaf alone at the
   root); an empty id is nothing. A leaf is taken as written, a dot in
   it included: `digest.worker.cern.md` is the id `digest.worker`,
   which the agent path rule refuses.
@@ -322,6 +320,9 @@ one reader reads it in the source alone.
   anything else is nothing.
 
 ## Tests
+
+Every source keeps its leaf. The ids of `agent.cern.md` and
+`ops/agent.cern.md` are `agent` and `ops/agent` respectively.
 
 The scan is proved on sources. A label and a `## Tests` heading inside a
 fenced block grant nothing and split nothing, and the fence's lines

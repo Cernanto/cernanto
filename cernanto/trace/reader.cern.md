@@ -3,8 +3,9 @@
 Type: interface
 
 Read the traces the plane's agents stored. Every read names an agent's
-service, its id with every character that is not a letter or a digit
-written as `_`, and the life its traces are kept under; a life with
+service, the exact whole agent id including slashes, and the life
+its traces are kept under. For example, the service is `cernanto/config`. Only a
+storage implementation encodes it for a file name. A life with
 nothing stored reads as empty.
 
 What an agent's processes store under its life, each item with the

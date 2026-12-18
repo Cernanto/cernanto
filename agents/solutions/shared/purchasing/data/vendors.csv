@@ -1,0 +1,26 @@
+supplier,name,account,email,kind
+V-100,Nordwind Paper,verified-100,invoices@nordwind-paper.example,goods
+V-101,Hafen Kaffee Roesterei,verified-101,buchhaltung@hafenkaffee.example,goods
+V-102,Thames Lighting,verified-102,accounts@thameslighting.example,goods
+V-103,Berlin Buero Vermietung,verified-103,accounts103@suppliers.example.test,landlord
+V-104,Green Court Properties,verified-104,accounts104@suppliers.example.test,landlord
+V-105,Station Place Partners,verified-105,accounts105@suppliers.example.test,landlord
+V-106,Southgate Estates,verified-106,accounts106@suppliers.example.test,landlord
+V-107,River Mall North,verified-107,accounts107@suppliers.example.test,landlord
+V-108,The Warehouse Offices,verified-108,accounts108@suppliers.example.test,landlord
+V-109,Riverbend Services,verified-109,accounts109@suppliers.example.test,services
+V-110,Crest Packaging,verified-110,accounts110@suppliers.example.test,goods
+V-111,Foreland Foods,verified-111,accounts111@suppliers.example.test,goods
+V-112,Brookline Print,verified-112,accounts112@suppliers.example.test,goods
+V-113,Redwood Equipment,verified-113,accounts113@suppliers.example.test,goods
+V-114,Silverfish Books,verified-114,accounts114@suppliers.example.test,goods
+V-115,Prairie Water,verified-115,accounts115@suppliers.example.test,goods
+V-116,Harbour Freight Demo,verified-116,accounts116@suppliers.example.test,goods
+V-117,Ridgeway Shelving,verified-117,accounts117@suppliers.example.test,goods
+V-118,Lakefield Paper,verified-118,accounts118@suppliers.example.test,goods
+V-119,Oak Tree Coffee,verified-119,accounts119@suppliers.example.test,goods
+V-120,Piedmont Components,verified-120,accounts120@suppliers.example.test,goods
+V-121,Bloom Boxes,verified-121,accounts121@suppliers.example.test,goods
+V-122,Hilltop Safety,verified-122,accounts122@suppliers.example.test,goods
+V-123,Cool Storage,verified-123,accounts123@suppliers.example.test,goods
+V-124,Trinity Office Supplies,verified-124,accounts124@suppliers.example.test,goods

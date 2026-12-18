@@ -29,7 +29,8 @@ import {
 
 import { wallElapsedMs } from '../../clock.js';
 import { freshUUID } from '../../entropy.js';
-import { LifeEnded, LogRefusal, isLogType, lifeKey } from '../../store.js';
+import { RECORDING_SHAPE } from '../../facts.js';
+import { checkLogShape, LifeEnded, LogRefusal, isLogType, lifeKey } from '../../store.js';
 import type { CapturedHead, LogHead, LogRow, LogType, Logs } from '../../store.js';
 import {
   conditionFailed,
@@ -77,6 +78,7 @@ const CONFLICT_ROUNDS = 5;
 const CONFLICT_PAUSE_MS = 10;
 
 interface HeadItem {
+  shape?: number;
   owner?: string;
   launch?: number;
   issued?: number;
@@ -97,7 +99,7 @@ interface RowItem {
  * of the head's fields are DynamoDB's reserved words), the ones the
  * expression uses alone: an unused placeholder is refused. */
 function namesOf(
-  ...fields: ('owner' | 'launch' | 'issued' | 'last' | 'floor')[]
+  ...fields: ('owner' | 'launch' | 'issued' | 'last' | 'floor' | 'shape')[]
 ): Record<string, string> {
   return Object.fromEntries(fields.map((field) => [`#${field}`, field]));
 }
@@ -105,6 +107,7 @@ function namesOf(
 function headOf(item: HeadItem | undefined): LogHead | undefined {
   if (item === undefined) return undefined;
   return {
+    ...(item.shape === undefined ? {} : { shape: item.shape }),
     owner: item.owner ?? '',
     launch: item.launch ?? 0,
     issued: item.issued ?? 0,
@@ -134,7 +137,7 @@ export class DynamoLogs implements Logs {
     return { pk: this.pk(log), sk: LOG_HEAD_SK };
   }
 
-  private async head(log: string): Promise<LogHead | undefined> {
+  async head(log: string): Promise<LogHead | undefined> {
     const found = await this.table.documents.send(
       new GetCommand({ TableName: this.table.table, Key: this.key(log), ConsistentRead: true }),
     );
@@ -149,15 +152,17 @@ export class DynamoLogs implements Logs {
             TableName: this.table.table,
             Key: this.key(log),
             UpdateExpression: 'SET #issued = #issued + :one',
-            ConditionExpression: 'attribute_exists(pk)',
-            ExpressionAttributeNames: namesOf('issued'),
-            ExpressionAttributeValues: { ':one': 1 },
+            ConditionExpression:
+              'attribute_exists(pk) AND (attribute_not_exists(#shape) OR #shape <= :shape)',
+            ExpressionAttributeNames: namesOf('issued', 'shape'),
+            ExpressionAttributeValues: { ':one': 1, ':shape': RECORDING_SHAPE },
             ReturnValues: 'ALL_NEW',
           }),
         );
         return headOf(updated.Attributes as HeadItem | undefined)?.issued ?? 0;
       } catch (error) {
         if (!conditionFailed(error)) throw error;
+        checkLogShape(await this.head(log));
       }
       // A new log: its head is made, issued its first grant, and the
       // index names it, in one write and only while the name's record
@@ -273,9 +278,13 @@ export class DynamoLogs implements Logs {
           Key: this.key(log),
           UpdateExpression: 'SET #owner = :attempt, #launch = :launch',
           ConditionExpression:
-            'attribute_exists(pk) AND ((#owner = :attempt AND #launch = :launch) OR (#launch < :launch AND #issued >= :launch))',
-          ExpressionAttributeNames: namesOf('owner', 'launch', 'issued'),
-          ExpressionAttributeValues: { ':attempt': attempt, ':launch': launch },
+            'attribute_exists(pk) AND (attribute_not_exists(#shape) OR #shape <= :shape) AND ((#owner = :attempt AND #launch = :launch) OR (#launch < :launch AND #issued >= :launch))',
+          ExpressionAttributeNames: namesOf('owner', 'launch', 'issued', 'shape'),
+          ExpressionAttributeValues: {
+            ':attempt': attempt,
+            ':launch': launch,
+            ':shape': RECORDING_SHAPE,
+          },
           ReturnValues: 'ALL_NEW',
         }),
       );
@@ -285,6 +294,7 @@ export class DynamoLogs implements Logs {
     } catch (error) {
       if (!conditionFailed(error)) throw error;
       const head = await this.head(log);
+      checkLogShape(head);
       throw new LogRefusal(
         'grant',
         head === undefined
@@ -301,6 +311,7 @@ export class DynamoLogs implements Logs {
     seq: number,
     type: LogType,
     text: string,
+    shape?: number,
   ): Promise<void> {
     const ref = await this.table.spillText(rowObjectKey(log, seq), text);
     const item: RowItem = {
@@ -319,10 +330,19 @@ export class DynamoLogs implements Logs {
                 Update: {
                   TableName: this.table.table,
                   Key: this.key(log),
-                  UpdateExpression: 'SET #last = :seq',
+                  UpdateExpression:
+                    shape === undefined ? 'SET #last = :seq' : 'SET #last = :seq, #shape = :shape',
                   ConditionExpression: '#owner = :attempt AND #last = :prev AND #floor < :seq',
-                  ExpressionAttributeNames: namesOf('last', 'owner', 'floor'),
-                  ExpressionAttributeValues: { ':seq': seq, ':prev': seq - 1, ':attempt': attempt },
+                  ExpressionAttributeNames:
+                    shape === undefined
+                      ? namesOf('last', 'owner', 'floor')
+                      : namesOf('last', 'owner', 'floor', 'shape'),
+                  ExpressionAttributeValues: {
+                    ':seq': seq,
+                    ':prev': seq - 1,
+                    ':attempt': attempt,
+                    ...(shape === undefined ? {} : { ':shape': shape }),
+                  },
                 },
               },
               {
@@ -403,9 +423,8 @@ export class DynamoLogs implements Logs {
     return text;
   }
 
-  /** Every row item at and above a position, in order. */
-  private async itemsFrom(log: string, from: number, keysAlone = false): Promise<RowItem[]> {
-    const items: RowItem[] = [];
+  /** Keep one query page at a time. Resolve spilled rows in sequence. */
+  private async *itemsFrom(log: string, from: number, keysAlone = false): AsyncGenerator<RowItem> {
     let start: Record<string, unknown> | undefined;
     do {
       const page = await this.table.documents.send(
@@ -423,10 +442,18 @@ export class DynamoLogs implements Logs {
           ...(start === undefined ? {} : { ExclusiveStartKey: start }),
         }),
       );
-      for (const item of page.Items ?? []) items.push(item as RowItem);
+      for (const item of page.Items ?? []) yield item as RowItem;
       start = page.LastEvaluatedKey;
     } while (start !== undefined);
-    return items;
+  }
+
+  private async keysThrough(log: string, last: number): Promise<RowItem[]> {
+    const keys: RowItem[] = [];
+    for await (const item of this.itemsFrom(log, 1, true)) {
+      if (positionOf(item.sk) > last) break;
+      keys.push(item);
+    }
+    return keys;
   }
 
   private async rowOf(item: RowItem): Promise<LogRow> {
@@ -435,12 +462,22 @@ export class DynamoLogs implements Logs {
     return { seq: positionOf(item.sk), type: item.type, text };
   }
 
-  async read(log: string, from: number): Promise<{ head: LogHead | undefined; rows: LogRow[] }> {
+  async scan(
+    log: string,
+    from: number,
+    visit: (row: LogRow) => void,
+  ): Promise<LogHead | undefined> {
     const head = await this.head(log);
-    if (head === undefined) return { head: undefined, rows: [] };
-    const items = await this.itemsFrom(log, Math.max(from, head.floor));
+    if (head === undefined) return undefined;
+    for await (const item of this.itemsFrom(log, Math.max(from, head.floor))) {
+      visit(await this.rowOf(item));
+    }
+    return head;
+  }
+
+  async read(log: string, from: number): Promise<{ head: LogHead | undefined; rows: LogRow[] }> {
     const rows: LogRow[] = [];
-    for (const item of items) rows.push(await this.rowOf(item));
+    const head = await this.scan(log, from, (row) => rows.push(row));
     return { head, rows };
   }
 
@@ -472,7 +509,7 @@ export class DynamoLogs implements Logs {
     // here on; the rows beneath it leave after, in batches, and a
     // truncation cut short leaves them below the floor, invisible,
     // garbage the next truncation takes.
-    const keys = (await this.itemsFrom(log, 1, true)).filter((item) => positionOf(item.sk) < below);
+    const keys = await this.keysThrough(log, below - 1);
     await this.deleteItems(keys);
   }
 
@@ -498,9 +535,7 @@ export class DynamoLogs implements Logs {
     const head = await this.head(log);
     if (head === undefined || head.launch !== captured.launch || head.last !== captured.last)
       return false;
-    const items = (await this.itemsFrom(log, 1, true)).filter(
-      (item) => positionOf(item.sk) <= captured.last,
-    );
+    const items = await this.keysThrough(log, captured.last);
     // Each batch of deletes rides a transaction with the head's
     // condition: a replacement that acquired the log meanwhile has moved
     // its launch, an append its last, and nothing newly accepted is

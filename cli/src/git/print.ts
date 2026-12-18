@@ -7,6 +7,7 @@ import type {
   GitLogCommit,
   GitLogResult,
   GitLsRemoteResult,
+  GitNotebookLine,
   GitPlanLine,
   GitPlanResult,
   GitRemote,
@@ -70,6 +71,12 @@ function counted(count: number, one: string, many = `${one}s`): string {
   return `${String(count)} ${count === 1 ? one : many}`;
 }
 
+/** How many things of a namespace are not committed: its agents and
+ * its notebooks, which a commit takes alike. */
+export function notCommittedCount(status: GitStatus): number {
+  return (status.notCommitted?.length ?? 0) + (status.notebooks?.notCommitted.length ?? 0);
+}
+
 /**
  * THE THREE ANSWERS on one line: the commit the namespace is level
  * with, whether anything is changed here, and whether what was landed
@@ -81,7 +88,7 @@ function counted(count: number, one: string, many = `${one}s`): string {
  */
 export function threeAnswers(status: GitStatus): string {
   const at = status.level === undefined ? 'at no commit' : `at ${short(status.level.commit)}`;
-  const changed = status.notCommitted?.length ?? 0;
+  const changed = notCommittedCount(status);
   const started =
     status.ready === false && (status.starting?.length ?? 0) > 0
       ? `starting: ${(status.starting ?? []).join(', ')}`
@@ -125,7 +132,7 @@ export function statusText(status: GitStatus, options: OutputOptions, utc = fals
     status.ready === false && (status.starting?.length ?? 0) > 0
       ? `starting: ${(status.starting ?? []).join(', ')}`
       : 'ready';
-  lines.push(`${String(status.notCommitted?.length ?? 0)} not committed   ${started}`);
+  lines.push(`${String(notCommittedCount(status))} not committed   ${started}`);
   const sync = status.sync;
   if (sync !== undefined) {
     lines.push(`sync policy   ${sync.policy}, ${intervalWords(sync.interval)}`);
@@ -200,6 +207,21 @@ export function statusText(status: GitStatus, options: OutputOptions, utc = fals
       ['AGENT', 'WHY'],
       (status.notFit ?? []).map((one) => [one.agentId, one.why]),
     ),
+    ...[false, true].map((data) =>
+      group(
+        data ? 'WORKSPACE FILES' : 'NOTEBOOKS',
+        [data ? 'FILE' : 'NOTEBOOK', 'STANDS', 'CHANGE'],
+        [
+          ...(status.notebooks?.toPull ?? []).map((one) => [one.name, 'to pull', one.change]),
+          ...(status.notebooks?.notCommitted ?? []).map((one) => [
+            one.name,
+            'not committed',
+            one.change,
+          ]),
+          ...(status.notebooks?.inBoth ?? []).map((name) => [name, 'in both', '-']),
+        ].filter(([name]) => name?.startsWith('file:') === data),
+      ),
+    ),
   ].join('');
 }
 
@@ -224,8 +246,8 @@ export function statusTable(statuses: GitStatus[], options: OutputOptions): stri
         standsOn(status),
         short(status.level?.commit) || '-',
         status.sync?.status ?? 'none',
-        String(status.notCommitted?.length ?? 0),
-        String(status.toPull?.length ?? 0),
+        String(notCommittedCount(status)),
+        String((status.toPull?.length ?? 0) + (status.notebooks?.toPull.length ?? 0)),
         status.ready === false ? 'starting' : 'ready',
       ]),
     },
@@ -274,13 +296,20 @@ export function remoteText(remote: GitRemote, setCommand: string, options: Outpu
 }
 
 /** What a plan would do, counted on one line. */
-export function planCount(lines: GitPlanLine[]): string {
+export function planCount(
+  lines: readonly GitPlanLine[],
+  notebooks: readonly GitNotebookLine[] = [],
+): string {
+  const writes = notebooks.filter((line) => line.does === 'write').length;
+  const skips = notebooks.filter((line) => line.does === 'leave').length;
   const land = lines.filter((line) => line.does === 'land').length;
-  const remove = lines.filter((line) => line.does === 'remove').length;
+  const remove = [...lines, ...notebooks].filter((line) => line.does === 'remove').length;
   const left = lines.filter((line) => line.does === 'leave').length;
   const parts = [
     ...(land > 0 ? [`${String(land)} to land`] : []),
+    ...(writes ? [`${String(writes)} to write`] : []),
     ...(remove > 0 ? [`${String(remove)} to remove`] : []),
+    ...(skips ? [`${String(skips)} left unchanged`] : []),
     ...(left > 0 ? [`${String(left)} left`] : []),
   ];
   return parts.length === 0 ? 'nothing to do' : parts.join(', ');
@@ -296,13 +325,21 @@ export function planCount(lines: GitPlanLine[]): string {
  */
 export function planText(plan: GitPlanResult, options: OutputOptions): string {
   if (options.output === 'json') return `${JSON.stringify(plan, null, 2)}\n`;
-  const head = `plan      ${planCount(plan.lines)}${plan.commit === undefined ? '' : `   ${short(plan.from) || 'no commit'}..${short(plan.commit)}`}\n`;
-  if (plan.lines.length === 0) return head;
+  const head = `plan      ${planCount(plan.lines, plan.notebooks)}${plan.commit === undefined ? '' : `   ${short(plan.from) || 'no commit'}..${short(plan.commit)}`}\n`;
+  if (plan.lines.length === 0 && plan.notebooks.length === 0) return head;
   return `${head}${render(
     plan.lines,
     {
       headers: ['', 'AGENT', 'CHANGE', 'WHY'],
-      rows: plan.lines.map((line) => [line.does, line.agentId, line.change ?? '', line.why ?? '']),
+      rows: [
+        ...plan.lines.map((line) => [line.does, line.agentId, line.change ?? '', line.why ?? '']),
+        ...plan.notebooks.map((line) => [
+          line.does,
+          line.name.startsWith('file:') ? `file ${line.name.slice(5)}` : `notebook ${line.name}`,
+          line.change ?? '',
+          line.why ?? '',
+        ]),
+      ],
     },
     { noHeaders: true },
   )}`;
@@ -342,6 +379,13 @@ export function commitText(made: GitCommitResult): string {
   for (const one of made.kept) {
     lines.push(
       `kept           ${one.path}, no longer named by ${one.agentId} (--prune takes it out)`,
+    );
+  }
+  for (const one of made.notebooks) {
+    lines.push(
+      one.name.startsWith('file:')
+        ? `file           ${one.name.slice(5)}, ${one.change}`
+        : `notebook       ${one.name}, ${one.change}`,
     );
   }
   if (made.pullRequest !== undefined) lines.push(`pull request   ${made.pullRequest}`);
@@ -428,6 +472,16 @@ export function diffText(diff: GitDiffResult, options: OutputOptions): string {
   for (const one of diff.diffs) {
     if (one.diff !== '') parts.push(one.diff.endsWith('\n') ? one.diff : `${one.diff}\n`);
     for (const file of one.files) parts.push(`${file.change}   ${one.agentId}: ${file.path}\n`);
+  }
+  for (const one of diff.notebooks) {
+    if (one.diff !== '') parts.push(one.diff.endsWith('\n') ? one.diff : `${one.diff}\n`);
+    for (const file of one.files) {
+      parts.push(
+        one.name.startsWith('file:')
+          ? `${file.change}   ${file.path}\n`
+          : `${file.change}   notebook ${one.name}: ${file.path}\n`,
+      );
+    }
   }
   return parts.join('');
 }

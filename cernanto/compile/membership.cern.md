@@ -5,6 +5,7 @@ Type: module
 Uses:
 - cernanto/compile/plan
 - cernanto/compile/grammar
+- cernanto/compile/test-phase
 - cernanto/compile/judge
 - cernanto/compile/package
 - cernanto/compile/verify
@@ -51,7 +52,8 @@ failure of the kind `terminal` (a namespace the plane does not have
 among them), IS THE COMPILE'S FAILURE ITSELF, thrown in those words
 before anything more is read, planned or written, never read as a
 plane with no agents. Each entry read carries its id, type, `contract` text, `implements` entries, `uses`,
-`digest`, `testerDigest`, `verified` stamp and
+`digest`, `testerDigest`, `verified` time, `verifiedMocks` from
+the same stamp when present and
 `contractCompatibleWith`. THE DEPLOYED TEXTS are the entries that carry a
 contract, by id, each with its type, the interface ids its
 `implements` stamps name and its digest when it has one (the
@@ -118,6 +120,7 @@ Its projection as the entry (below) is `{agentId, digest: '', type,
 contract (the package's text), sourceHash, uses (the ids), usesContracts
 (each use's contractHash), implements (the interface entries),
 contractCompatibleWith, verified (the package's stamp's `at`),
+verifiedMocks (that stamp's `mocks`, only when present),
 package: {digest, version, contentDigest}}`, with no digest and no
 testerDigest, EXCEPT when the plane's entry for the id RUNS THE
 PACKAGE'S CONTENT: its `digest` equals the held package's digest, or
@@ -248,7 +251,15 @@ repeats; an unreadable manifest gives none); else none. THE
 MODULE CLOSURE of a list of ids is the flattened breadth-first walk
 over the direct links.
 
-SERVED ENTRIES (skipped when no entries were read; a recompile skips nothing
+SERVED ENTRIES. A source hash alone cannot prove that a dependency's
+files or inherited tests still match. Leave an agent to the ordinary
+target checks whenever its source or Tests grant a file, it implements
+a local OpenAPI document, or it implements an interface. Those checks
+can still return current. Apply this before serving any entry, even
+when no package is held in the tree. Its consumers must wait for it
+under the same dependency rule as any other unserved entry.
+
+For the remaining entries (skipped when no entries were read; a recompile skips nothing
 here, its flag reaching the named targets alone): over the ids handed
 in, in their order, a non-target workspace agent with a source is SERVED
 from its deployed entry when the entry carries a contract and a source hash
@@ -288,6 +299,23 @@ so a lab whose entry is gone reuses them); a store that holds none, a
 read that fails or a package without tests answers no tester. The
 returned source identity is kept; an unavailable read supplies no
 contract.
+
+Recover the text of the previous Tests section when the saved
+tester has only its `testsSectionHash`. Use one rule for both
+rungs, before caching the saved tester. Read `packageSourcePath`
+of the very package that supplied the tests and parse that text
+unchanged with the grammar. Never insert a Type label or edit the
+package text. Reconstruct the effective Tests section using the test
+phase's `describeTester`, the same AI closure as the current
+target (use the existing workspace directly, false without one)
+and the Tests of
+the interfaces that source implements, in order, from the workspace
+first and otherwise the remembered family Tests, as the target does.
+When the section exists and its hex SHA256 equals the saved hash,
+supply it as `previousTests.testsSection`. Never substitute the
+current target source. If the old source cannot be read, parsed or
+matched, keep the saved tests and hash as they are. A missing hash
+gives no evidence to recover. Leave existing text untouched.
 
 THE PREVIOUS PINS of an agent are the `lock` object of its previous
 compile, read down a ladder that stops at the first rung answering

@@ -36,6 +36,8 @@ export interface CopyRead extends CopyRecord {
   process?: ProcessRecord;
   /** The agent the copy serves, as its own entry says it. */
   agentId?: string;
+  /** Absent on copies predating the receiver's prepared-call check. */
+  contractHash?: string;
   /** The life the copy runs under, as its own entry says it. */
   life?: string;
   /** The attempt the copy was launched under, as its own entry says it. */
@@ -144,6 +146,7 @@ export function copyRecordOf(fields: Fields): CopyRead {
         ? undefined
         : {
             ...read('agentId', textOf(launch['agentId'])),
+            ...read('digest', textOf(launch['digest'])),
             ...read('life', textOf(launch['life'])),
           },
     ),
@@ -154,6 +157,7 @@ export function copyRecordOf(fields: Fields): CopyRead {
     ...read('snapshot', snapshotNamedOf(fields['snapshot'])),
     ...read('process', processOf(fields['process'])),
     ...read('agentId', textOf(fields['agentId'])),
+    ...read('contractHash', textOf(fields['contractHash'])),
     ...read('life', textOf(fields['life'])),
     ...read('attempt', textOf(fields['attempt'])),
     ...read('address', addressOf(fields['address'])),

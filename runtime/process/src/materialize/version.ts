@@ -20,6 +20,7 @@ import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+import { readCernPackage, sha256DigestOf, writeCernPackage } from '@cernanto/package-format';
 import { wallElapsedMs } from '@cernanto/runtime-lib/machine';
 import { DEFAULT_SEAM, AGENTS_RECORD, SEAM } from '@cernanto/runtime-lib/serve';
 import type { AgentsRecord, AgentEntry, SeamFunction } from '@cernanto/runtime-lib/serve';
@@ -42,7 +43,7 @@ import { RUNTIME_LIB_DIR } from '../release-layout.js';
 
 type MachineRoad = {
   setProcessFacts: (facts: { storeUrl: string; callAddress?: string }) => void;
-  machineCall: (agentId: string, functionName: string, args: unknown) => Promise<unknown>;
+  machineCall: typeof import('@cernanto/runtime-lib/serve').machineCall;
   openStore: () => Promise<{
     records: { read: (key: string) => Promise<{ value: string | null }> };
   }>;
@@ -138,6 +139,7 @@ export async function materializeVersion(
   // packages: the release package's blob digest as the digest, the
   // release's module closure as the composition.
   const agentId = facts.agentId;
+  const bootingPackages = agentId === SEAM.packages.packageManifest.agentId;
   // The copy is launched under its whole id, which names its namespace:
   // every package laid out for it is read there, a platform agent's
   // aside, and everything the launch and the records name is whole.
@@ -185,6 +187,24 @@ export async function materializeVersion(
   ): Promise<Reads> => {
     const { machineCall } = await machineRoad();
     const asked = `${entry.agentId}.${entry.function}`;
+    if (bootingPackages) {
+      // A live upgrade can fetch from the old copy. Cold boot cannot
+      // wait for the controller to start the copy we are starting.
+      const signal = AbortSignal.timeout(ASK_PATIENCE_MS);
+      try {
+        return (await machineCall(entry.agentId, entry.function, sends, {
+          readyOnly: true,
+          signal,
+        })) as Reads;
+      } catch (error) {
+        if (!signal.aborted && !transient(error)) throw error;
+        const pin = typeof sends === 'string' ? sends : (sends as { digest: string }).digest;
+        throw new Error(
+          `cannot boot ${agentId}: no ready peer supplied ${pin}. Restore the release carrying that exact package or start a peer that holds it.`,
+          { cause: error },
+        );
+      }
+    }
     for (let attempt = 1; ; attempt += 1) {
       const started = wallElapsedMs();
       const waiting = setInterval(() => {
@@ -228,17 +248,42 @@ export async function materializeVersion(
   /** A digest the release's own packages hold: read from the release,
    * so the platform's versions boot from the release with no
    * packages agent to ask. */
-  const releasedBytes = (digest: string): Buffer | undefined => {
+  const loadBytes = async (digest: string): Promise<Buffer> => {
     for (const held of releasedPackages().values())
       if (blobDigestOf(held) === digest) return held.bytes;
-    return undefined;
+    if (!bootingPackages) return fetchBytes(digest);
+
+    // Live verification can leave the plane pinned to a candidate
+    // before stamping it, or to a different verification of the same
+    // content. Reproduce only the precise blob named by the launch.
+    const name =
+      digest === facts.digest
+        ? agentId
+        : Object.keys(composition).find((id) => composition[id] === digest);
+    const held = name === undefined ? undefined : releasedPackages().get(name);
+    if (held !== undefined) {
+      const pkg = readCernPackage(held.bytes);
+      const stamp = (await agentEntries()).find(
+        (e) => e.agentId === name && e.digest === digest,
+      )?.verified;
+      for (const verified of stamp ? [undefined, stamp] : [undefined]) {
+        const provenance = { ...pkg.manifest.provenance };
+        if (verified) provenance.verified = verified;
+        else delete provenance.verified;
+        const manifest = { ...pkg.manifest, provenance };
+        for (const compilerHeaders of [true, false]) {
+          const bytes = writeCernPackage({ ...pkg, manifest, compilerHeaders });
+          if (sha256DigestOf(bytes) === digest) return bytes;
+        }
+      }
+    }
+    return fetchBytes(digest);
   };
   const fetched = new Map<string, Promise<Buffer>>();
   const bytesOf = (digest: string): Promise<Buffer> => {
     let pending = fetched.get(digest);
     if (pending === undefined) {
-      const released = releasedBytes(digest);
-      pending = released === undefined ? fetchBytes(digest) : Promise.resolve(released);
+      pending = loadBytes(digest);
       fetched.set(digest, pending);
     }
     return pending;

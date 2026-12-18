@@ -32,8 +32,7 @@ Two terminals show a wait waking on a delivery from the outside world:
 ```
 $ cernanto call examples/sandbox/inbox waitForMail account=billing hasAttachment:=true timeoutMs:=30000
                                                         # parks here
-$ PDF=$(base64 -i examples/sandbox/purchasing/data/invoices/HK-77812.pdf | tr -d '\n')
-$ cernanto call examples/sandbox/inbox deliverMail --args "{\"address\":\"billing@acmeledgers.example\",\"mail\":{\"from\":{\"address\":\"buchhaltung@hafenkaffee.example\",\"name\":\"Hafen Kaffee Roesterei\"},\"subject\":\"Invoice HK-77812\",\"text\":\"Please find our invoice attached.\",\"attachments\":[{\"name\":\"HK-77812.pdf\",\"contentType\":\"application/pdf\",\"contentBase64\":\"$PDF\"}]}}"
+$ cernanto call examples/sandbox/inbox deliverMail --args '{"address":"billing@acmeledgers.example","mail":{"from":{"address":"buchhaltung@hafenkaffee.example","name":"Hafen Kaffee Roesterei"},"subject":"Invoice HK-77812","text":"Please find our invoice attached."}}' --file mail.attachments.0=examples/sandbox/purchasing/data/invoices/HK-77812.pdf
 "<73300549-df44-4dd5-a23f-9146a083acf0@hafenkaffee.example>"
 $                                                       # the first terminal answers the mail, its attachment included
 ```

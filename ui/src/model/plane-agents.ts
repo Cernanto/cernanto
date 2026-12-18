@@ -10,7 +10,7 @@ import * as gateway from '../gateway/sdk.gen.js';
 import type { AgentAsk, AgentEntry, LsLine, VersionSummary } from '../gateway/types.gen.js';
 import { ALL_NAMESPACES, NAMESPACE } from '../state/namespace.js';
 import { isPlatform } from './agent.js';
-import { namedOnPage, nameOnPage } from './namespaces.js';
+import { namedOnPage, nameOnPage, namesElsewhere } from './namespaces.js';
 
 /** One agent as the screens draw it: its line of the listing, its entry
  * as shipped, and the asks that wait for a person on it. */
@@ -221,16 +221,23 @@ export function deleteAsked(
  * @returns The ids a text may name.
  */
 export function useNamedAgents(planeAgents: Pick<PlaneAgents, 'byId'>): ReadonlySet<string> {
-  const every = useEveryAgent();
+  // EVERY AGENT OF EVERY NAMESPACE IS ASKED FOR ONLY WHERE A TEXT MAY NAME ONE OF ANOTHER NAMESPACE. A
+  // page of one namespace names its own agents and the platform's, and holds both already: the whole
+  // plane's agents are megabytes on a plane of many namespaces, and no id of them would be a name here.
+  const page = { namespace: NAMESPACE, all: ALL_NAMESPACES };
+  const every = useEveryAgent(namesElsewhere(page));
   return useMemo(() => {
     const named = new Set(planeAgents.byId.keys());
-    const elsewhere = namedOnPage(every.data?.agents ?? [], {
-      namespace: NAMESPACE,
-      all: ALL_NAMESPACES,
-    });
-    for (const id of elsewhere) named.add(id);
+    for (const id of namedOnPage(every.data?.agents ?? [], page)) named.add(id);
     return named;
+    // The page is of the window: it stands in one namespace for as long as it is open.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [planeAgents.byId, every.data]);
+}
+
+/** Whether the page holds an agent of the reader's own: one that is no platform agent and no half of a test's pair. */
+export function holdsOwnAgent(planeAgents: Pick<PlaneAgents, 'agents'>): boolean {
+  return planeAgents.agents.some((agent) => !agent.platform && !agent.pair);
 }
 
 /**

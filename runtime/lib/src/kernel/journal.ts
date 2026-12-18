@@ -1,48 +1,18 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
 
-// A copy's journal: its log as the process holds it, and the replay
-// engine over it. The log is one table the copy owns by a grant
-// (log.ts, store.ts): every record this process writes is
-// appended under the head, serialized, write-ahead, and refused for
-// good once another process owns the log. The journal keeps the state
-// the records make (the requests taken and answered here, the
-// requests sent and answered to here, the newest mark), the two sets
-// the resend and the dedup read off it, and the open state a mark
-// carries.
+// The journal owns the fenced append chain and the durable delivery state.
+// A scope replays one call, or every call of a service, which share its memory.
+// A single queue orders requests, timer armings and completed operations.
+// Only confirmed rows enter it. A send follows its request row, and a reply
+// follows its answer row. A lost acknowledgement resends the same request.
 //
-// WHAT THE JOURNAL REMEMBERS OF ITS LOG IS WHAT THE ROWS SAY. A record
-// enters the memory as the reading of the row it was written as, never
-// as the object the code handed over, and whatever is sent of it is
-// sent from that reading. A value that leaves the journal for the code
-// (a command settled from its record) is a reading of the code's own,
-// so the code that changes what it was handed changes no history. And
-// when a done completes a mark, the memory is read again from the
-// mark, as a process opening the log then would read it: of the
-// records below, the journal and its engine keep those of the bodies
-// still active here, which the snapshot holds and the log no longer does.
-//
-// The code's durable operations are commands, numbered in the order the
-// code creates them inside one body (the lane named by the request the
-// body runs under; the program's own takes in the root lane). A command
-// that must be durable before it acts (a call, a timer) writes its
-// creation record (`request sent`, `observed armed`) and every command
-// writes a completion (`response ack`, `observed`, `request ack` for a
-// take, `response sent` for a body's answer) when it settles. Replay
-// drives the same code over the recorded history inside a scope: a
-// service's program replays every body in the one order the records
-// have, since its bodies share its memory; a task's or a worker's body
-// replays alone from its own records. A command the code creates is
-// matched to its ordinal's records, completions are released in the
-// recorded order and one per macrotask so races settle as they did
-// live, and a command the history never completed becomes live again
-// only once every recorded completion has been released: the wait for
-// a request's response (which the resend keeps posting), the re-arming
-// of a timer from its due moment. A request whose response said
-// "again" is a closed pair: the next attempt creates the command anew,
-// under a new request.
+// Number commands when issued. Deliver one completion per turn, after the
+// issuing turn. Only work left open after recovery runs against the world.
+// An application failure is the function's final outcome. Recovery replays
+// the prefix on a fresh heap or continues a checkpoint at its recorded cut.
 
-import { debuglog } from 'node:util';
+import { debuglog, isDeepStrictEqual } from 'node:util';
 import { setImmediate as nextTurn } from 'node:timers/promises';
 
 import {
@@ -56,28 +26,32 @@ import {
 import { wallElapsedMs, wallNowMs } from './clock.js';
 import { repeatsAttempt, planeStore, storeTrouble } from './connection.js';
 import { crashAt } from './faults.js';
+import type { AcceptedCall } from './transport.js';
 import type { FaultPoint } from './faults.js';
-import { LEASE_MS, processFacts } from './facts.js';
+import { LEASE_MS, RECORDING_SHAPE, processFacts } from './facts.js';
 import { noteIdleChange } from './idle-signal.js';
+import { supportedShape } from './execution.js';
+import { JournalRows } from './payload.js';
 import { readingOf } from './json.js';
 import { attemptEnded, sleepMs } from './lifetime.js';
 import {
   applyEntry,
+  cancelledOutcome,
   callIdOfRequest,
+  callParametersOf,
   commandKey,
-  entryOf,
   knownOf,
   openOf,
   owedResponses,
   requestUnacked,
   responseOwed,
-  rowOf,
   saysAgain,
   serviceOfLog,
   stateOf,
   unackedRequests,
 } from './log.js';
 import type {
+  CallParameters,
   CheckpointStarted,
   Entry,
   Known,
@@ -253,11 +227,6 @@ function endedByHistory(): CernantoError {
   });
 }
 
-/** Whether a failure is a body's end by its recorded answer. */
-export function endedByRecordedAnswer(error: unknown): boolean {
-  return error instanceof CernantoError && error.details?.['endedByHistory'] === true;
-}
-
 /** A settled command: its answer, whether it came from the journal (a
  * replay) or from the world, and the ordinal it ran under. */
 export interface Settled<Done> {
@@ -268,17 +237,21 @@ export interface Settled<Done> {
 
 /** What a command declares. */
 export interface JournalCommand<Done> {
-  /** The kind names the records: a `call` (request sent, response ack),
-   * a `lane` operation, a `timer` (armed, then fired or cleared), a
-   * `cancel`, a program's `take` (request ack) and a body's `answered`
+  /** A call, provider operation, timer,
+   * `cancel`, a program's `take` (request ack), a body's `answered`
    * (response sent). */
   kind: 'call' | 'lane' | 'timer' | 'cancel' | 'take' | 'answered';
   /** The words compared on replay beside the kind (a call's target, a
-   * lane's label). */
+   * lane's label, the place in the code that armed a timer). */
   label?: string;
-  /** A timer's code site: its records in a lane of their own under the
-   * body's, matched by their order at that site alone. */
-  site?: string;
+  /** The wire value expected at this position. */
+  call?: CallParameters;
+  /** A local provider cannot finish a write once the owner leaves. */
+  mutation?: true;
+  accepted?: (call: AcceptedCall) => void;
+  /** A previously persisted intent was matched, on replay or restore.
+   * The owner needs this before an unfinished command may resume. */
+  onCreated?: (entry: Entry) => void;
   /** Mints the creation record the first time the command runs, from
    * the ordinal (a call chooses its destination first); a replay hands
    * the recorded one back instead. A making that fails for good is the
@@ -345,28 +318,26 @@ export interface CommandJournal {
    * call id and the ordinal, replay-stable. */
   callIdFor(ordinal: number): string;
   isReplaying(): boolean;
-  /** One synchronous observation (a random draw of the agent's own
-   * code): recorded as its value in a soft lane named by the draw's
-   * code site, answered from the record on replay. */
+  requireSent(): void | Promise<void>;
+  unconfirmed(cause: string): Error;
+  /** A synchronous observation shares the call's next operation number. */
   observe<T extends string | number>(live: () => T, site?: string): T;
-  /** Resolves once the log holds every draw made live so far, and
-   * rejects when one of them did not land: what a linked module's call
-   * waits on before the module runs, so a draw it is handed stands in
-   * the log before the module acts on it. */
+  /** One synchronous reading from a bounded batch of samples at this site. */
+  clock(live: () => number, site: string): number;
+  /** Wait for all observation rows reserved so far, including held writes. */
   drawsLanded(): Promise<void>;
-  /** The moment the code's clock reads while this lane's history
-   * replays; undefined once the lane's code is live. */
-  replayMoment(): number | undefined;
 }
 
 interface Pending {
   lane: string;
-  created: number;
   ordinal: number;
   command: JournalCommand<unknown>;
   resolve: (settled: Settled<unknown>) => void;
   reject: (error: unknown) => void;
   activated: boolean;
+  writingRequest?: Promise<Entry>;
+  /** The line's turn the command was asked in. */
+  turn: number;
   attempt: number;
   signal: AbortSignal;
   /** The run's own end, and the making's: a completion of the command
@@ -407,8 +378,13 @@ class MadeFromAnother extends Error {
 }
 
 interface Slot {
+  // A request can be abandoned before its row lands. Preserve its identity
+  // until the held writes meet the imported suffix.
+  expected?: Operation;
   creation?: Entry | undefined;
   completion?: Entry | undefined;
+  /** A synchronous observation queued behind a checkpoint write gate. */
+  observation?: Extract<LogRecord, { type: 'observed' }>;
   /** The request the slot's pair is of, for a call. */
   request?: string | undefined;
 }
@@ -434,19 +410,26 @@ interface Placed {
   request?: string;
 }
 
-/** The lane of a soft record: the body's lane and the site. */
-function softLane(mainLane: string, kind: 't' | 'd', site: string): string {
-  return `${mainLane}|${kind}:${site}`;
+interface Operation {
+  kind: JournalCommand<unknown>['kind'] | 'clock' | 'random';
+  label?: string;
+  call?: CallParameters;
 }
 
-function isSoftLane(lane: string): boolean {
-  return lane.includes('|t:') || lane.includes('|d:');
+const CLOCK_BATCH_SIZE = 256;
+
+/** Only consecutive reads in one synchronous stretch can share a row.
+ * A historical row is immutable. Its samples occupy successive ordinals. */
+interface ClockBatch {
+  lane: string;
+  site: string;
+  values: number[];
+  index: number;
+  live: boolean;
 }
 
-/** The main lane a soft lane belongs to (itself for a main lane). */
-function mainLaneOf(lane: string): string {
-  const at = lane.indexOf('|');
-  return at === -1 ? lane : lane.slice(0, at);
+function synchronous(entry: Entry): boolean {
+  return entry.type === 'observed' && (entry.data.kind === 'clock' || entry.data.kind === 'random');
 }
 
 function laneKey(lane: string, ordinal: number): string {
@@ -467,7 +450,7 @@ function answeredKey(request: string): string {
  * ended) finds it under the key it was asked under. */
 function keyOfPending(pending: Pending): string {
   return pending.command.kind === 'answered'
-    ? answeredKey(mainLaneOf(pending.lane))
+    ? answeredKey(pending.lane)
     : laneKey(pending.lane, pending.ordinal);
 }
 
@@ -489,16 +472,12 @@ class Scope {
   private onDiverge: ((error: Error) => void) | undefined;
   diverged: Error | undefined;
   private readonly counters = new Map<string, number>();
-  private created = 0;
   private readonly pending = new Map<string, Pending>();
   private byOrdinal = new Map<string, Slot>();
   private releases: Entry[] = [];
   private releaseIndex = 0;
-  private mainReleasesLeft = 0;
-  private readonly consumed = new Set<string>();
-  private openCreations = new Map<string, Entry>();
+  private historyLeft = 0;
   private closedRequests = new Map<string, ClosedRequest>();
-  private readonly mainLive = new Set<string>();
   /** The lanes whose bodies this attempt has in hand: the body's take
    * was placed, in the history the attempt began with or as it landed
    * here, and the body's answer is not asked for yet. A record of any
@@ -512,38 +491,41 @@ class Scope {
    * ended: the program is asked once for a record. */
   private endedAt: Entry | undefined;
   private readonly deferred: Pending[] = [];
-  /** The lanes that run again on this attempt: let go for good, their
-   * commands counted from the first again. */
-  private readonly again = new Set<string>();
-  /** The recorded completions each lane that runs again is answered
-   * from, in their order, and the lanes being handed theirs now. */
-  private readonly relived = new Map<string, Entry[]>();
-  private readonly reliving = new Set<string>();
   private pumping = false;
-  private releasedAtWall = 0;
-  private clockBase: number | undefined;
-  private lastResumeAt: number | undefined;
+  private pumpAgain = false;
+  /** The last place the log holds a record of, by lane: how far the
+   * lane's body was seen to ask. */
+  private readonly lastPlace = new Map<string, number>();
+  /** The recorded completions the line still has to hand or to
+   * pass, each with whether it is history: one this attempt began with
+   * or took in, which new work waits behind (`historyLeft` counts
+   * those). One that landed live is handed by the line all the same, a
+   * turn after it was written, and holds nothing back. */
+  private lineRecords = new Map<Entry, boolean>();
+  /** The line's count of the turns it has waited through: a
+   * command asked in the turn the line is in is handed nothing in it. */
+  private lineTurn = 0;
+  /** The line is ending a body at its recorded answer, which says it
+   * came from outside the body. */
+  private endingByRecord = false;
+  /** The bodies' ends this scope listens for, each with the lanes
+   * whose commands end with it. */
+  private readonly endings = new WeakMap<AbortSignal, Set<string>>();
+  /** How many commands each lane's body had asked when it ended: what
+   * its code asks after its end, in a branch it left running, is no
+   * part of its path. */
+  private readonly pathEnds = new Map<string, number>();
   private takes = 0;
-  /** The appends of the draws this attempt made live, one after the
-   * other: settled once the log holds every one of them. */
+  /** All synchronous observations through the last read, including
+   * appends held behind the checkpoint gate. */
   private drawn: Promise<void> = Promise.resolve();
-  /** The moment the scope's history begins: the replay clock's base. */
-  private readonly startedAt: number | undefined;
-
-  constructor(
-    journal: Journal,
-    name: string,
-    owns: (entry: Entry) => boolean,
-    startedAt: number | undefined,
-  ) {
+  private batch: ClockBatch | undefined;
+  private elapsed = 0;
+  private offset = 0;
+  constructor(journal: Journal, name: string, owns: (entry: Entry) => boolean) {
     this.journal = journal;
     this.name = name;
     this.owns = owns;
-    this.startedAt = startedAt;
-  }
-
-  get attemptUnderWay(): number {
-    return this.attempt;
   }
 
   /** The place of an entry in this scope's engine; nothing for a record
@@ -568,19 +550,12 @@ class Scope {
           request: entry.data.request,
         };
       case 'observed': {
-        const lane =
-          entry.data.site === undefined
-            ? entry.data.parent
-            : softLane(
-                entry.data.parent,
-                entry.data.kind === 'random' ? 'd' : 't',
-                entry.data.site,
-              );
+        const lane = laneOfRelease(entry);
         return {
           key: laneKey(lane, entry.data.ordinal),
           lane,
           ordinal: entry.data.ordinal,
-          creation: entry.data.phase === 'armed',
+          creation: isCreation(entry),
         };
       }
       case 'request ack': {
@@ -631,26 +606,21 @@ class Scope {
     this.onDiverge = onDiverge;
     this.diverged = undefined;
     this.counters.clear();
-    this.created = 0;
     this.pending.clear();
     this.deferred.length = 0;
     this.releaseIndex = 0;
-    this.consumed.clear();
     this.byOrdinal = new Map();
     this.releases = [];
-    this.openCreations = new Map();
     this.closedRequests = new Map();
-    this.releasedAtWall = wallNowMs();
-    this.lastResumeAt = undefined;
     this.takes = 0;
     this.drawn = Promise.resolve();
-    const first = this.journal.entries.find((entry) => this.owns(entry));
-    this.clockBase = this.startedAt ?? (first === undefined ? undefined : momentOf(first));
-    this.mainLive.clear();
+    this.batch = undefined;
+    this.elapsed = 0;
+    this.offset = 0;
     this.bodies.clear();
     this.endedAt = undefined;
-    this.again.clear();
-    this.relived.clear();
+    this.lastPlace.clear();
+    this.pathEnds.clear();
     const count = { takes: 0 };
     for (const entry of this.journal.entries) {
       if (this.liveFromStart) break;
@@ -659,15 +629,14 @@ class Scope {
       if (placed === undefined) continue;
       if (entry.type === 'request ack') this.bodies.add(entry.data.request);
       this.note(placed, entry, true);
+      // What the code had asked has its place in the line: the
+      // line tells the code nothing that was written after an ask until
+      // the code has asked it again.
+      if (placed.creation) this.releases.push(entry);
     }
     this.takes = count.takes;
-    this.mainReleasesLeft = this.releases.filter(
-      (entry) => !isSoftLane(laneOfRelease(entry)),
-    ).length;
-    for (const [key, slot] of this.byOrdinal) {
-      if (slot.creation !== undefined && slot.completion === undefined)
-        this.openCreations.set(key, slot.creation);
-    }
+    this.lineRecords = new Map(this.releases.map((entry) => [entry, true]));
+    this.historyLeft = this.lineRecords.size;
   }
 
   /** Notes one placed record in the slots: a creation opens its slot
@@ -676,7 +645,53 @@ class Scope {
    * nobody). Answers whether the record is a completion of the current
    * slot, released in its turn. */
   private note(placed: Placed, entry: Entry, atReset: boolean): boolean {
-    const slot = this.byOrdinal.get(placed.key);
+    const { lane, ordinal, key } = placed;
+    // A subscription is part of its call, not a second command.
+    if (entry.type === 'observed' && entry.data.kind === 'accepted') {
+      if (atReset) this.releases.push(entry);
+      return true;
+    }
+    let last = ordinal;
+    if (entry.type === 'observed' && entry.data.kind === 'clock') {
+      const samples: unknown = entry.data.answer;
+      if (
+        !Array.isArray(samples) ||
+        !samples.length ||
+        samples.length > CLOCK_BATCH_SIZE ||
+        !samples.every((value: unknown) => typeof value === 'number' && Number.isFinite(value))
+      ) {
+        this.offPath(`invalid clock batch at operation ${String(ordinal)}`);
+        return false;
+      }
+      last += samples.length - 1;
+    }
+    if (last > (this.lastPlace.get(lane) ?? 0)) this.lastPlace.set(lane, last);
+    const slot = this.byOrdinal.get(key);
+    if (slot?.expected !== undefined) {
+      try {
+        this.heldTo(ordinal, { creation: entry }, slot.expected);
+      } catch {
+        return false;
+      }
+      delete slot.expected;
+    }
+    // The restored heap already used these values. Match the complete
+    // input before replacing the locally queued append with the old row.
+    if (slot?.observation !== undefined) {
+      const expected = slot.observation.data;
+      if (
+        entry.type !== 'observed' ||
+        expected.kind !== entry.data.kind ||
+        expected.site !== entry.data.site ||
+        !isDeepStrictEqual(expected.answer, entry.data.answer)
+      ) {
+        this.offPath(
+          `the restored ${expected.kind} at ${expected.site ?? 'unknown'} differs from the journal`,
+        );
+        return false;
+      }
+      delete slot.observation;
+    }
     if (placed.creation) {
       if (slot !== undefined && slot.request !== undefined && slot.request !== placed.request) {
         // A newer request of the same command: the earlier pair stands
@@ -718,13 +733,8 @@ class Scope {
     return true;
   }
 
-  /** A record landed in the journal while this scope runs: one of this
-   * process's own writes (noted, nothing to release: the command that
-   * wrote it settles from it), or the desk's record of a response (the
-   * completion of a call in flight here, or of a command the code has
-   * not created yet on this attempt: released in order; of a command
-   * that is over, the line passes it by; of a lane that runs again,
-   * kept for that lane's own line). */
+  /** Import and local publication share the same slot index. A tail may
+   * finish a command or a whole function already waiting at the write gate. */
   noticed(entry: Entry, imported = false): void {
     if (!this.owns(entry)) return;
     const count = { takes: this.takes };
@@ -735,9 +745,25 @@ class Scope {
     const waiting = this.pending.get(placed.key);
     const held = this.byOrdinal.get(placed.key)?.request;
     const completion = this.note(placed, entry, false);
+    if (this.diverged !== undefined) return;
+    if (entry.type === 'observed' && entry.data.kind === 'cancelled' && this.name !== ROOT_LANE) {
+      // Only services rebuild shared memory. A task can stop immediately
+      // once its stop is durable, even if its next operation is pending.
+      this.journal.onCancellation?.(entry.data.parent);
+      return;
+    }
+    if (
+      entry.type === 'observed' &&
+      (entry.data.kind === 'cancelled' || entry.data.kind === 'accepted')
+    ) {
+      this.release(entry, imported);
+      return;
+    }
+    if (synchronous(entry) && !imported) return;
     if (!completion) {
-      if (placed.creation && !this.pending.has(placed.key))
-        this.openCreations.set(placed.key, entry);
+      if (placed.creation && imported && waiting !== undefined && !this.meets(waiting, placed))
+        return;
+      if (placed.creation && imported) this.release(entry);
       if (
         waiting?.activated === true &&
         entry.type === 'response ack' &&
@@ -758,87 +784,71 @@ class Scope {
         // releases and its attempt asks anew, the pair closed.
         if (imported) {
           waiting.own.abort();
-          this.release(placed, entry);
+          this.release(entry);
         }
       }
       return;
     }
-    this.openCreations.delete(placed.key);
     const pending = this.pending.get(placed.key);
-    if (pending?.activated === true) {
-      // The command's own run settles from it: nothing to release. A
-      // record taken in at a resume is another life's (its answer, its
-      // take), which the run, waiting for an answer that life took, may
-      // never hear: the command is settled from the record in its turn
-      // of the releases, like every recorded completion, and the run,
-      // obsolete, is ended where it listens.
-      if (!imported) return;
-      pending.own.abort();
-    }
-    // A LANE THAT RUNS AGAIN IS ANSWERED BY ITS OWN LINE. The answer of
-    // a call its earlier run asked, landing before the run under way
-    // came to the call, is that lane's alone: the run may ask its
-    // calls in another order than the earlier one did, or never ask
-    // this one, so the record is kept for the lane's own line, which
-    // hands it when its command is asked, and it holds no other lane.
-    if (
-      pending === undefined &&
-      (entry.type === 'response ack' || entry.type === 'observed') &&
-      this.again.has(placed.lane)
-    ) {
-      this.keepFor(placed.lane, entry);
-      return;
-    }
-    this.release(placed, entry);
+    // ONE ROAD. A completion that lands for a command at work is
+    // handed by the line, in the log's order and a turn after it was
+    // written, whoever wrote it: the command's own run, the desk, the
+    // resend, or another life whose tail was taken in. So the code is
+    // told in the order the log holds, on a first run as on a replay.
+    // A record of another life ends the run where it listens; one that
+    // landed live holds no new work back.
+    if (imported && pending !== undefined && !this.meets(pending, placed)) return;
+    const live = pending?.activated === true && !imported;
+    if (imported && pending?.activated === true) pending.own.abort();
+    // A record nobody can take (its body is over, or its command was
+    // asked and waits no more) has no place in the line: nothing waits
+    // behind it, not for a turn.
+    const nobodys = pending === undefined && (!this.bodyInHand(entry) || this.askedAlready(entry));
+    this.release(entry, !live, !nobodys);
   }
 
-  /** Keeps a recorded completion for the line of a lane that runs
-   * again, in the order of the log. */
-  private keepFor(lane: string, entry: Entry): void {
-    const recorded = this.relived.get(lane);
-    if (recorded === undefined) {
-      this.relived.set(lane, [entry]);
-      return;
+  /** A record that lands
+   * under a command that waits (a tail taken in under a heap that had
+   * asked the command already) is held to the command as one found at
+   * the ask is: a record of another command at its place is a body off
+   * its log's path, which the scope says, and the command ends with the
+   * words and takes nothing of the record. A take is the program's own
+   * and has nothing to be held to. */
+  private meets(waiting: Pending, placed: Placed): boolean {
+    const recorded = this.byOrdinal.get(placed.key);
+    if (recorded === undefined || placed.lane === ROOT_LANE) return true;
+    try {
+      this.heldTo(placed.ordinal, recorded, waiting.command);
+      if (placed.creation && recorded.creation !== undefined)
+        waiting.command.onCreated?.(recorded.creation);
+      return true;
+    } catch {
+      return false;
     }
-    // An answer that lands, and one a line comes to, is nearly always
-    // the latest of its lane and goes to the end; an earlier one goes
-    // to its place.
-    let at = recorded.length;
-    while (at > 0 && (recorded[at - 1]?.seq ?? entry.seq) > entry.seq) at -= 1;
-    recorded.splice(at, 0, entry);
   }
 
   /** Queues a recorded completion for the pump, which hands it to its
    * command in the recorded order. */
-  private release(placed: Placed, entry: Entry): void {
+  private release(entry: Entry, history = true, taken = true): void {
     this.releases.push(entry);
-    if (!isSoftLane(placed.lane)) this.mainReleasesLeft += 1;
+    if (taken) {
+      this.lineRecords.set(entry, history);
+      if (history) this.historyLeft += 1;
+    }
     this.pump();
   }
 
+  /** The line is past a record: handed, passed by or passed on. */
+  private past(entry: Entry): void {
+    this.releaseIndex += 1;
+    const history = this.lineRecords.get(entry);
+    if (history === undefined) return;
+    this.lineRecords.delete(entry);
+    if (history) this.historyLeft -= 1;
+  }
+
   isReplaying(): boolean {
-    return this.mainReleasesLeft > 0;
-  }
-
-  private historyAhead(lane: string): boolean {
-    if (this.mainReleasesLeft > 0) return true;
-    for (const [, record] of this.openCreations) {
-      if (mainLaneOf(laneOfRelease(record)) === lane && !this.movedPast(record)) return true;
-    }
-    return false;
-  }
-
-  replayMoment(lane: string): number | undefined {
-    if (!this.historyAhead(lane) || this.clockBase === undefined) return undefined;
-    return this.clockBase + (wallNowMs() - this.releasedAtWall);
-  }
-
-  private resumeAt(entry: Entry): void {
-    const index = this.journal.entries.indexOf(entry);
-    const next = index === -1 ? undefined : this.journal.entries[index + 1];
-    const resumed = next === undefined ? undefined : resumedOf(next);
-    this.clockBase = resumed ?? momentOf(entry) ?? this.clockBase;
-    this.releasedAtWall = wallNowMs();
+    return this.historyLeft > 0;
   }
 
   lane(name: string): CommandJournal {
@@ -850,9 +860,11 @@ class Scope {
       command: (asked) => scope.command(asked, name),
       callIdFor: (ordinal) => scope.journal.callIdFor(name, ordinal),
       isReplaying: () => scope.isReplaying(),
+      requireSent: () => scope.requireSent(name),
+      unconfirmed: (cause) => scope.journal.noteUnsure(cause),
       observe: (live, site) => scope.observe(live, name, site),
+      clock: (live, site) => scope.clock(live, name, site),
       drawsLanded: () => scope.drawsLanded(),
-      replayMoment: () => scope.replayMoment(name),
     };
   }
 
@@ -870,28 +882,24 @@ class Scope {
    * being released: a replay's commands are answered from the records
    * the attempt began with, whatever the journal dropped meanwhile. */
   dropRecords(gone: (entry: Entry) => boolean): void {
-    if (this.mainReleasesLeft > 0 || this.deferred.length > 0) return;
+    if (this.historyLeft > 0 || this.deferred.length > 0 || this.lineRecords.size > 0) return;
     this.releases = [];
     this.releaseIndex = 0;
     const ended = new Set<string>();
     for (const [key, slot] of this.byOrdinal) {
-      if (this.pending.has(key)) continue;
+      if (this.pending.has(key) || slot.observation !== undefined) continue;
       if (slot.creation !== undefined && !gone(slot.creation)) continue;
       if (slot.completion !== undefined && !gone(slot.completion)) continue;
       this.byOrdinal.delete(key);
-      this.consumed.delete(key);
-      this.openCreations.delete(key);
       if (slot.completion?.type === 'response sent') ended.add(slot.completion.data.request);
     }
     for (const [key, closed] of this.closedRequests)
       if (!this.pending.has(key) && gone(closed.creation)) this.closedRequests.delete(key);
     if (ended.size === 0) return;
-    for (const lane of [...this.counters.keys()])
-      if (ended.has(mainLaneOf(lane))) this.counters.delete(lane);
     for (const lane of ended) {
-      this.mainLive.delete(lane);
-      this.again.delete(lane);
-      this.relived.delete(lane);
+      this.counters.delete(lane);
+      this.lastPlace.delete(lane);
+      this.pathEnds.delete(lane);
     }
   }
 
@@ -900,11 +908,44 @@ class Scope {
     return this.byOrdinal.get(answeredKey(request))?.completion !== undefined;
   }
 
+  /** Returning with an unsent call would silently discard the request.
+   * Timers and races with a durable request are safe to leave behind. */
+  requireSent(lane: string): void | Promise<void> {
+    for (const [key, pending] of this.pending) {
+      if (pending.lane !== lane) continue;
+      const slot = this.byOrdinal.get(key);
+      if (pending.command.mutation && !slot?.completion)
+        throw new CernantoError({
+          kind: 'terminal',
+          message: `the function returned before ${pending.command.label ?? 'a write'} finished. Await the operation and check its outcome before retrying`,
+        });
+      if (pending.command.kind !== 'call') continue;
+      // The store can commit before its acknowledgement reaches us.
+      // Only a request already at the store can race this check.
+      if (pending.writingRequest && slot?.creation === undefined)
+        return pending.writingRequest.then(() => this.requireSent(lane));
+      if (
+        slot?.creation !== undefined ||
+        slot?.completion !== undefined ||
+        this.closedRequests.has(key)
+      )
+        continue;
+      // A creation still selecting its destination or queued at the
+      // gate must not reach the store after we report an unsent call.
+      pending.letGo = true;
+      pending.own.abort();
+      throw new CernantoError({
+        kind: 'terminal',
+        message: `the function returned before ${pending.command.label ?? 'a call'} was sent. Await the call, or await its acceptance with wait: false`,
+      });
+    }
+  }
+
   /** How many durable operations one lane has outstanding. */
   outstanding(lane: string): number {
     let count = 0;
     for (const pending of this.pending.values())
-      if (mainLaneOf(pending.lane) === lane && pending.command.kind !== 'take') count += 1;
+      if (pending.lane === lane && pending.command.kind !== 'take') count += 1;
     return count;
   }
 
@@ -915,7 +956,7 @@ class Scope {
   pendingByLane(): Map<string, { waits: number; work: number }> {
     const lanes = new Map<string, { waits: number; work: number }>();
     for (const pending of this.pending.values()) {
-      const main = mainLaneOf(pending.lane);
+      const main = pending.lane;
       const kind = pending.command.kind;
       if (kind === 'take' || kind === 'cancel' || kind === 'answered') continue;
       const lane = lanes.get(main) ?? { waits: 0, work: 0 };
@@ -926,251 +967,360 @@ class Scope {
     return lanes;
   }
 
-  /** Lets a lane of one attempt go: every command of it that has not
-   * settled is told that its attempt ended, and writes nothing more. */
-  letGo(lane: string, attempt: number, forGood = false): void {
-    for (const [key, pending] of [...this.pending]) {
-      if (pending.attempt !== attempt || mainLaneOf(pending.lane) !== lane) continue;
-      pending.letGo = true;
-      this.pending.delete(key);
-      const waiting = this.deferred.indexOf(pending);
-      if (waiting !== -1) this.deferred.splice(waiting, 1);
-      pending.reject(attemptEnded());
-    }
-    if (!forGood || attempt !== this.attempt) return;
-    this.mainLive.delete(lane);
-    for (const counted of [...this.counters.keys()]) {
-      if (mainLaneOf(counted) === lane) this.counters.delete(counted);
-    }
-    this.again.add(lane);
-    this.runsAgain(lane);
-    // What the program's line holds at its head may be this lane's: it
-    // waits for the lane no longer.
-    this.pump();
-  }
-
-  /** A LANE THAT RUNS AGAIN MEETS WHAT IT COMPLETED BEFORE. A body of a
-   * program that failed in a way that says again runs again in its
-   * lane, in the same process: its commands are counted from the first
-   * again, and the ones it completed before stand in the log under
-   * those numbers. They are handed to it by a line of the lane's own,
-   * one a turn, so every other lane goes on live meanwhile; the answers
-   * of its earlier run's calls that land from here on join that line
-   * as they land. A completion the program's own replay still holds
-   * for release stays in that replay's line until the line comes to
-   * it, where it is handed to its command if that waits and kept for
-   * the lane's own line if not: the program's line never waits for a
-   * lane that runs again. */
-  private runsAgain(lane: string): void {
-    const ahead = new Set(this.releases.slice(this.releaseIndex));
-    const recorded: Entry[] = [];
-    for (const slot of this.byOrdinal.values()) {
-      const done = slot.completion;
-      if (done === undefined || ahead.has(done)) continue;
-      if (done.type !== 'response ack' && done.type !== 'observed') continue;
-      if (laneOfRelease(done) === lane) recorded.push(done);
-    }
-    recorded.sort((a, b) => a.seq - b.seq);
-    if (recorded.length === 0) this.relived.delete(lane);
-    else this.relived.set(lane, recorded);
-  }
-
-  /** Hands a lane that runs again its recorded completions, one per
-   * turn of the event loop: of the commands that wait, the one whose
-   * record is the earliest. THE LANE'S LINE HANDS A RECORD WHEN ITS
-   * COMMAND IS ASKED: the run is in the memory its earlier run wrote
-   * into, so it may ask its commands in another order than that run
-   * did, and a record whose command it has not asked holds the others
-   * for one turn alone, in which the code may still ask it. Commands
-   * asked together are so answered in the recorded order, and a run
-   * that asks one after the other is answered as it asks. */
-  private relive(lane: string): void {
-    if (this.reliving.has(lane)) return;
-    this.reliving.add(lane);
-    const waits = (entry: Entry): boolean => this.pending.has(keyOfRelease(entry));
-    void (async () => {
-      try {
-        for (;;) {
-          const first = this.relived.get(lane)?.[0];
-          if (first === undefined) {
-            this.relived.delete(lane);
-            break;
-          }
-          if (!waits(first)) {
-            if (this.relived.get(lane)?.some(waits) !== true) break;
-            await nextTurn();
-          }
-          const recorded = this.relived.get(lane);
-          const at = recorded?.findIndex(waits) ?? -1;
-          const next = recorded?.[at];
-          if (recorded === undefined || next === undefined) break;
-          const key = keyOfRelease(next);
-          const pending = this.pending.get(key);
-          if (pending === undefined) break;
-          recorded.splice(at, 1);
-          this.pending.delete(key);
-          pending.letGo = true;
-          try {
-            pending.resolve({
-              done: this.settled(pending.command, key, next),
-              replayed: true,
-              ordinal: pending.ordinal,
-            });
-          } catch (error) {
-            pending.reject(error);
-          }
-          await nextTurn();
-        }
-      } finally {
-        this.reliving.delete(lane);
-      }
-      if (this.relived.get(lane)?.some(waits) === true) this.relive(lane);
-    })();
-  }
-
-  /** One synchronous observation: the next ordinal of its site's soft
-   * lane, its recorded value on replay, the value drawn live and
-   * appended otherwise. */
-  observe<T extends string | number>(live: () => T, mainLane: string, site: string | undefined): T {
-    const lane = softLane(mainLane, 'd', site ?? 'draw');
+  /** Reserve positions synchronously, before any operation can yield.
+   * An async command and a read use exactly the same path checks. */
+  private next(lane: string, operation: Operation): number {
+    if (this.diverged !== undefined) throw this.diverged;
     const ordinal = (this.counters.get(lane) ?? 0) + 1;
+    this.heldWithinPath(ordinal, operation, lane);
     this.counters.set(lane, ordinal);
-    this.created += 1;
     const key = laneKey(lane, ordinal);
     const slot = this.byOrdinal.get(key);
-    const completion = slot?.completion;
-    if (completion !== undefined && completion.type === 'observed') {
-      this.consumed.add(key);
-      this.resumeAt(completion);
+    const closed = this.closedRequests.get(key);
+    if (slot !== undefined || closed !== undefined) {
+      this.heldTo(ordinal, slot ?? { creation: closed?.creation }, operation);
+    }
+    return ordinal;
+  }
+
+  private endBatch(): void {
+    const batch = this.batch;
+    this.batch = undefined;
+    if (batch !== undefined && batch.index < batch.values.length)
+      throw this.offPath(`the code skipped a recorded clock read at ${batch.site}`);
+  }
+
+  observe<T extends string | number>(live: () => T, lane: string, site = 'draw'): T {
+    this.endBatch();
+    const ordinal = this.next(lane, { kind: 'random', label: site });
+    const entry = this.byOrdinal.get(laneKey(lane, ordinal))?.completion;
+    if (entry?.type === 'observed') {
       this.pump();
-      return completion.data.answer as T;
+      return entry.data.answer as T;
+    }
+    const answer = live();
+    this.recordObservation(lane, {
+      type: 'observed',
+      data: { parent: lane, ordinal, kind: 'random', site, answer, at: wallNowMs() },
+    });
+    return answer;
+  }
+
+  /** One clock across all calls sharing service memory. Resume elapsed time from
+   * the last historical sample even in a younger process. */
+  private clock(live: () => number, lane: string, site: string): number {
+    if (!site.startsWith('elapsed:')) return this.sample(live, lane, site);
+    this.elapsed = this.sample(
+      () => {
+        const now = live();
+        this.offset = Math.max(this.offset, this.elapsed - now);
+        return now + this.offset;
+      },
+      lane,
+      site,
+    );
+    return this.elapsed;
+  }
+
+  private sample(live: () => number, lane: string, site: string): number {
+    if (this.diverged !== undefined) throw this.diverged;
+    const current = this.batch;
+    if (
+      current !== undefined &&
+      current.lane === lane &&
+      current.site === site &&
+      (current.index < current.values.length || (current.live && current.index < CLOCK_BATCH_SIZE))
+    ) {
+      // The entire row was validated at its first ordinal. No other
+      // operation can take a position inside the row.
+      this.counters.set(lane, (this.counters.get(lane) ?? 0) + 1);
+      if (current.live) current.values.push(live());
+      return current.values[current.index++] as number;
+    }
+    this.endBatch();
+    const ordinal = this.next(lane, { kind: 'clock', label: site });
+    const entry = this.byOrdinal.get(laneKey(lane, ordinal))?.completion;
+    if (entry?.type === 'observed') {
+      const values = entry.data.answer as number[];
+      this.batch = { lane, site, values, index: 1, live: false };
+      this.pump();
+      return values[0] as number;
     }
     const value = live();
-    const attempt = this.attempt;
-    const landed = this.journal
-      .append({
-        type: 'observed',
-        data: {
-          parent: mainLane,
-          ordinal,
-          kind: 'random',
-          site: site ?? 'draw',
-          answer: value,
-          at: wallNowMs(),
-        },
-      })
-      .then(() => undefined);
-    landed.catch((error: unknown) => {
-      if (attempt !== this.attempt) return;
-      const failure = error instanceof Error ? error : new Error(String(error));
-      this.diverged = failure;
-      this.onDiverge?.(failure);
+    const batch = { lane, site, values: [value], index: 1, live: true };
+    this.batch = batch;
+    queueMicrotask(() => {
+      if (this.batch === batch) this.batch = undefined;
     });
-    // The draw is answered at once and its record follows. Whoever must
-    // not act before the record stands waits on the chain of them.
-    const after = this.drawn.then(() => landed);
-    after.catch(() => undefined);
-    this.drawn = after;
+    this.recordObservation(lane, {
+      type: 'observed',
+      data: { parent: lane, ordinal, kind: 'clock', site, answer: batch.values, at: wallNowMs() },
+    });
     return value;
   }
 
-  /** Resolves once the log holds every draw this attempt made live. */
+  /** A linked operation cannot act on a value until its row is durable. */
+  private recordObservation(lane: string, record: Extract<LogRecord, { type: 'observed' }>): void {
+    if (this.diverged !== undefined) throw this.diverged;
+    if (this.answeredInHistory(lane))
+      throw this.offPath(`the code read an extra ${record.data.kind} after its recorded answer`);
+    const attempt = this.attempt;
+    const key = laneKey(lane, record.data.ordinal);
+    const slot: Slot = { observation: record };
+    this.byOrdinal.set(key, slot);
+    const landed = this.journal
+      .append(() => {
+        if (attempt !== this.attempt) throw attemptEnded();
+        if (this.diverged !== undefined) throw this.diverged;
+        if (slot.completion !== undefined) throw new RecordStands(slot.completion);
+        if (this.answeredInHistory(lane))
+          throw this.offPath(
+            `the code read an extra ${record.data.kind} after its recorded answer`,
+          );
+        return record;
+      })
+      .then(
+        () => undefined,
+        (error: unknown) => {
+          if (!(error instanceof RecordStands)) throw error;
+        },
+      );
+    landed.catch((error: unknown) => {
+      if (attempt !== this.attempt) return;
+      this.failReplay(error instanceof Error ? error : new Error(String(error)));
+    });
+    const after = this.drawn.then(() => landed);
+    after.catch(() => undefined);
+    this.drawn = after;
+  }
+
+  /** Resolves once the log holds every synchronous input so far. */
   drawsLanded(): Promise<void> {
     return this.drawn;
   }
 
   /** Runs one command: matched against the history when the history
    * holds it, settled in the world otherwise. */
-  command<Done>(asked: JournalCommand<Done>, mainLane: string): Promise<Settled<Done>> {
-    const lane = asked.site === undefined ? mainLane : softLane(mainLane, 't', asked.site);
-    const ordinal = asked.kind === 'answered' ? 0 : (this.counters.get(lane) ?? 0) + 1;
-    if (asked.kind !== 'answered') this.counters.set(lane, ordinal);
-    this.created += 1;
-    const created = this.created;
-    const key = asked.kind === 'answered' ? answeredKey(mainLane) : laneKey(lane, ordinal);
-    // The body's answer is asked for: its code is done, and the body is
-    // in hand no more. What a line still holds for a command of its
-    // lane that does not wait is nobody's from here on: the program's
-    // line passes it by before the answer's turn, and the lane's own
-    // line is let go.
+  command<Done>(asked: JournalCommand<Done>, lane: string): Promise<Settled<Done>> {
+    if (this.diverged !== undefined) throw this.diverged;
+    const ends = asked.ends;
+    // A command of a body that ended already is asked past the body's
+    // path: the path's end is where the body stood when it ended.
+    if (ends?.aborted === true) this.ended(lane);
+    this.endBatch();
+    const ordinal = asked.kind === 'answered' ? 0 : this.next(lane, asked);
+    const key = asked.kind === 'answered' ? answeredKey(lane) : laneKey(lane, ordinal);
     if (asked.kind === 'answered') {
-      this.bodies.delete(mainLane);
-      this.again.delete(mainLane);
-      this.relived.delete(mainLane);
+      this.ended(lane);
+      this.bodies.delete(lane);
+    }
+    if (ends !== undefined && !ends.aborted) {
+      const lanes = this.endings.get(ends);
+      if (lanes !== undefined) lanes.add(lane);
+      else {
+        const ending = new Set([lane]);
+        this.endings.set(ends, ending);
+        ends.addEventListener(
+          'abort',
+          () => {
+            for (const ended of ending) this.ended(ended);
+            this.bodyEnded(ends);
+          },
+          { once: true },
+        );
+      }
     }
     const slot = this.byOrdinal.get(key);
-    // A request of this place that the road closed is a record of the
-    // command asked here, as one that stands open is: another command
-    // asked at its place is a body off its log's path.
-    const closed = slot === undefined ? this.closedRequests.get(key) : undefined;
-    const recorded = slot ?? (closed === undefined ? undefined : { creation: closed.creation });
-    if (recorded !== undefined) {
-      if (slot !== undefined) this.openCreations.delete(key);
-      this.heldTo(ordinal, recorded, asked as unknown as JournalCommand<unknown>);
+    if (slot?.creation !== undefined) asked.onCreated?.(slot.creation);
+    if (slot === undefined && lane !== ROOT_LANE && ordinal > 0 && this.journal.writesHeld()) {
+      this.byOrdinal.set(key, {
+        expected: {
+          kind: asked.kind,
+          ...(asked.label === undefined ? {} : { label: asked.label }),
+          ...(asked.call ? { call: asked.call } : {}),
+        },
+      });
     }
     return new Promise<Settled<Done>>((resolve, reject) => {
       const pending: Pending = {
         lane,
-        created,
         ordinal,
         command: asked as unknown as JournalCommand<unknown>,
         resolve: resolve as (settled: Settled<unknown>) => void,
         reject,
         activated: false,
+        turn: this.lineTurn,
         attempt: this.attempt,
         signal: this.attemptSignal,
         own: new AbortController(),
       };
       this.pending.set(key, pending);
-      if (slot === undefined && asked.site === undefined) this.mainLive.add(mainLane);
-      if (asked.site !== undefined && slot?.completion !== undefined) {
-        // A soft record is its site's own, answered when the code asks
-        // for it whatever the stream's order.
-        const completion = slot.completion;
-        this.consumed.add(key);
-        this.pending.delete(key);
-        this.resumeAt(completion);
-        try {
-          resolve({ done: this.settled(asked, key, completion), replayed: true, ordinal });
-        } catch (error) {
-          reject(error instanceof Error ? error : new Error(String(error)));
-        }
+      if (slot?.completion !== undefined) {
         this.pump();
         return;
       }
-      if (slot?.completion !== undefined) {
-        // A lane that runs again is handed its own completions by its
-        // own line; every other recorded completion is the replay's.
-        if (this.relived.get(mainLane)?.includes(slot.completion) === true) this.relive(mainLane);
-        else this.pump();
-        return;
-      }
-      if (this.isReplaying() && asked.site === undefined) {
+      // A COMMAND THAT THE LOG DOES NOT COMPLETE WAITS FOR THE HISTORY'S
+      // END, a timer still running at the stop like a call still out:
+      // the life that asked it went on to what the log holds without
+      // its end, so it cannot have ended before any of that. What waits
+      // for the history's end starts in the order it was asked in: a
+      // command asked while older ones still wait joins them.
+      if (this.isReplaying() || this.deferred.length > 0) {
         this.deferred.push(pending);
         this.pump();
         return;
       }
-      if (asked.site !== undefined && slot === undefined) this.pump();
       void this.activate(pending, key);
     });
+  }
+
+  /** A BODY ENDED: its function answered, or it was ended from outside.
+   * What it still waited for is told to nobody, on a replay as on its
+   * first run. A command at work ends by its own run. One that waits
+   * for the line to tell it, or for the history's end to start it, is
+   * told here that its attempt ended; where the log holds its
+   * completion, the record is nobody's and the line passes it. So a
+   * call a function left out when it answered is not answered to the
+   * function's code by a replay either. A BODY THAT A RECORD ENDS ENDS
+   * WHOLE: every command of it, the ones at work among them, ends here
+   * by the record, so a timer that still ran fires for nobody. */
+  private bodyEnded(ends: AbortSignal): void {
+    const byRecord = this.endingByRecord;
+    let letGo = false;
+    for (const [key, pending] of [...this.pending]) {
+      if (pending.command.ends !== ends) continue;
+      const atWork = pending.activated && this.byOrdinal.get(key)?.completion === undefined;
+      if (atWork && !byRecord) continue;
+      this.pending.delete(key);
+      const waiting = this.deferred.indexOf(pending);
+      if (waiting !== -1) this.deferred.splice(waiting, 1);
+      pending.letGo = true;
+      if (atWork) pending.own.abort();
+      pending.reject(byRecord ? endedByHistory() : attemptEnded());
+      letGo = true;
+    }
+    if (letGo) this.pump();
+  }
+
+  /** A lane's body ended: its path ends where it stands, once. */
+  private ended(lane: string): void {
+    if (!this.pathEnds.has(lane)) this.pathEnds.set(lane, this.counters.get(lane) ?? 0);
+  }
+
+  /** How many commands the body of a lane asked on its path: to its
+   * end, or so far. */
+  private askedOnPath(lane: string): number {
+    return this.pathEnds.get(lane) ?? this.counters.get(lane) ?? 0;
+  }
+
+  /** The scope says that a body is off the path of its log, and answers
+   * the words the body ends with. */
+  private offPath(what: string): CernantoError {
+    const error = offPathError(what);
+    this.failReplay(error);
+    return error;
+  }
+
+  private failReplay(error: Error): void {
+    if (this.diverged !== undefined) return;
+    this.diverged = error;
+    for (const pending of this.pending.values()) {
+      pending.letGo = true;
+      pending.own.abort();
+      pending.reject(error);
+    }
+    this.pending.clear();
+    this.deferred.length = 0;
+    this.onDiverge?.(error);
+  }
+
+  /** The application issues no more commands after its lifetime ends.
+   * Keep this count until the cut, including while an answer waits at the gate. */
+  pathEnd(lane: string): { asked: number } {
+    return { asked: this.askedOnPath(lane) };
+  }
+
+  private recordedCount(lane: string): number | undefined {
+    const answer = this.byOrdinal.get(answeredKey(lane))?.completion;
+    return answer?.type === 'response sent' ? answer.data.asked : undefined;
+  }
+
+  private heldWithinPath(ordinal: number, asked: Operation, lane: string): void {
+    if (this.pathEnds.has(lane) || !this.bodies.has(lane)) return;
+    const count = this.recordedCount(lane);
+    if (count === undefined || ordinal <= count) return;
+    throw this.offPath(
+      `the code's operation ${String(ordinal)} is ${saidOf(asked.kind, asked.label)} but the journal ` +
+        `recorded its body's answer after ${operations(count)}`,
+    );
+  }
+
+  /** The check is symmetric. Either the heap or the log can reach the end
+   * first. An external termination has no application command count. */
+  private checkPath(lane: string, finished: boolean): Error | undefined {
+    if (this.diverged !== undefined) return this.diverged;
+    const asked = this.askedOnPath(lane);
+    const recorded = this.recordedCount(lane);
+    if (!finished && recorded !== undefined && asked > recorded) {
+      const extra = this.pending.get(laneKey(lane, recorded + 1));
+      if (extra !== undefined) {
+        return this.offPath(
+          `the code's operation ${String(extra.ordinal)} is ${saidOf(extra.command.kind, extra.command.label)} ` +
+            `but the journal recorded its body's answer after ${operations(recorded)}`,
+        );
+      }
+    }
+    if (recorded !== undefined && (asked > recorded || (finished && asked !== recorded)))
+      return this.offPath(
+        `the code ${finished ? 'answered after' : 'asked'} ${operations(asked)} but the journal ` +
+          `recorded its body's answer after ${operations(recorded)}`,
+      );
+    if (finished && (this.lastPlace.get(lane) ?? 0) > asked) {
+      const next = this.byOrdinal.get(laneKey(lane, asked + 1));
+      const held = next?.creation ?? next?.completion;
+      return this.offPath(
+        `the code answered after ${operations(asked)} but the journal recorded ` +
+          (held === undefined
+            ? operations(this.lastPlace.get(lane) ?? 0)
+            : `${saidOf(kindOfEntry(held), labelOfEntry(held))} as operation ${String(asked + 1)}`),
+      );
+    }
+    return undefined;
+  }
+
+  endsOffPath(lane: string): Error | undefined {
+    return this.checkPath(lane, true);
+  }
+
+  /** Only the ordered queue may settle a recorded command. */
+  private handOver(pending: Pending, key: string, record: Entry, replayed: boolean): void {
+    this.pending.delete(key);
+    pending.letGo = true;
+    if (pending.activated) pending.own.abort();
+    try {
+      pending.resolve({
+        done: this.settled(pending.command, key, record),
+        replayed,
+        ordinal: pending.ordinal,
+      });
+    } catch (error) {
+      pending.reject(error);
+    }
   }
 
   /** Holds a command to the record that stands for its place: another
    * command asked there is a body off its log's path, which the scope
    * says and the body ends with. */
-  private heldTo(ordinal: number, recorded: Slot, asked: JournalCommand<unknown>): void {
+  private heldTo(ordinal: number, recorded: Slot, asked: Operation): void {
     try {
       this.assertMatches(ordinal, recorded, asked);
     } catch (error) {
-      if (error instanceof Error) {
-        this.diverged = error;
-        this.onDiverge?.(error);
-      }
+      if (error instanceof Error) this.failReplay(error);
       throw error;
     }
   }
 
-  private assertMatches(ordinal: number, slot: Slot, asked: JournalCommand<unknown>): void {
+  private assertMatches(ordinal: number, slot: Slot, asked: Operation): void {
     const recorded = slot.creation ?? slot.completion;
     if (recorded === undefined) return;
     const kind = kindOfEntry(recorded);
@@ -1179,75 +1329,116 @@ class Scope {
       kind !== asked.kind ||
       (label !== undefined && asked.label !== undefined && label !== asked.label)
     ) {
-      throw new CernantoError({
-        kind: 'terminal',
-        message:
-          `journal mismatch on replay: the code's operation ${String(ordinal)} is ${asked.kind}` +
-          `${asked.label === undefined ? '' : ` "${asked.label}"`} but the journal recorded ${kind}` +
-          `${label === undefined ? '' : ` "${label}"`}. The code took a different path on replay than it took live; ` +
-          'the usual causes: unseeded randomness, machine-varying reads inside a granted package, ' +
-          'nondeterministic command output, or live values crossing awaits',
-      });
+      throw offPathError(
+        `the code's operation ${String(ordinal)} is ${saidOf(asked.kind, asked.label)} ` +
+          `but the journal recorded ${saidOf(kind, label)}`,
+      );
+    }
+    if (asked.call !== undefined) {
+      const held =
+        recorded.type === 'request sent'
+          ? callParametersOf(recorded.data)
+          : recorded.type === 'response ack'
+            ? recorded.data.call
+            : undefined;
+      if (!isDeepStrictEqual(held, asked.call))
+        throw offPathError(
+          `the arguments or options of ${saidOf(asked.kind, asked.label)} at operation ${String(ordinal)} differ from the journal`,
+        );
     }
   }
 
-  /** Releases the next recorded completion once its command exists,
-   * one per turn of the event loop, passes by the one whose command is
-   * over, and activates what waited for the history to end. */
+  private importing = false;
+
+  /** Nothing is delivered until every surviving slot has been validated. */
+  importTail(entries: readonly Entry[]): void {
+    this.importing = true;
+    try {
+      for (const entry of entries) this.noticed(entry, true);
+      // Counts alone cannot validate a queued read. An asynchronous
+      // command can be abandoned before its request row exists. A read
+      // used by the heap must have landed before the recorded answer.
+      for (const { observation } of this.byOrdinal.values()) {
+        if (observation !== undefined && this.answeredInHistory(observation.data.parent)) {
+          this.offPath(
+            `the restored ${observation.data.kind} at operation ${String(observation.data.ordinal)} is missing before the recorded answer`,
+          );
+          return;
+        }
+      }
+      // A queued local answer is already past the end of its function.
+      // A suffix can extend it even if it contains no final answer yet.
+      const lanes = new Set(entries.map(laneOfBody));
+      for (const lane of lanes) {
+        if (this.diverged !== undefined) return;
+        if (lane === undefined) continue;
+        const finished = this.pathEnds.has(lane);
+        if (finished || this.bodies.has(lane)) this.checkPath(lane, finished);
+      }
+    } finally {
+      this.importing = false;
+    }
+    this.pump();
+  }
+
   private pump(): void {
-    if (this.pumping) return;
+    if (this.importing || this.diverged !== undefined) return;
+    if (this.pumping) {
+      // What changed while the line was at a step is looked at once the
+      // step is over: the line never stops on what it read before.
+      this.pumpAgain = true;
+      return;
+    }
     this.pumping = true;
+    this.pumpAgain = false;
     void (async () => {
       try {
         for (;;) {
+          // The history is told: what waited for its end starts
+          // now, before the line hands what landed since.
+          if (this.diverged !== undefined) return;
+          this.startDeferred();
           const next = this.releases[this.releaseIndex];
-          if (next === undefined) break;
-          const key = keyOfRelease(next);
-          if (this.consumed.has(key) || isSoftLane(laneOfRelease(next))) {
-            this.releaseIndex += 1;
+          if (next !== undefined && !this.lineRecords.has(next)) {
+            this.past(next);
             continue;
           }
-          // ONE LANE, ONE LINE. A lane that runs again is answered by
-          // its own line alone: an answer of it that this line comes
-          // to is passed on to that line, whether its command waits or
-          // not, and handed there. Handed here, it could go to a
-          // command that waits while an earlier answer of the same
-          // lane, kept for the lane's line, has not been handed yet:
-          // two lines would hand one lane's answers in an order that
-          // was never theirs. So this line never waits for such a lane
-          // either, whose run asks in its own order: a command that
-          // comes only after one behind it here would be handed by
-          // nothing.
+          if (next === undefined) break;
+          // Cancellation is an external input. Its position in the WAL
+          // determines which earlier continuations run, even on a live copy.
+          if (next.type === 'observed' && next.data.kind === 'cancelled') {
+            this.past(next);
+            this.journal.onCancellation?.(next.data.parent);
+            await nextTurn();
+            this.lineTurn += 1;
+            continue;
+          }
+          const key = keyOfRelease(next);
+          if (isCreation(next) || synchronous(next)) {
+            // AN ASK IN ITS PLACE. The code asked this command
+            // before anything written after it was told: the line goes on
+            // once the code has asked it again, or can no longer.
+            if (this.pending.has(key) || this.askedAlready(next) || !this.bodyInHand(next)) {
+              this.past(next);
+              continue;
+            }
+            debug('%s: waiting for the ask of %s (%s)', this.journal.log, key, next.type);
+            break;
+          }
+          // A word that closed a request and only says again, where the
+          // log holds a newer request of the same command, is nobody's
+          // answer: the command goes on to the pair that follows.
           if (
-            (next.type === 'response ack' || next.type === 'observed') &&
-            this.again.has(laneOfRelease(next))
+            next.type === 'response ack' &&
+            saysAgain(next.data.outcome) &&
+            this.byOrdinal.get(key)?.request !== undefined &&
+            this.byOrdinal.get(key)?.request !== next.data.request
           ) {
-            const lane = laneOfRelease(next);
-            debug('%s: passing %s on to its lane, which runs again', this.journal.log, key);
-            this.keepFor(lane, next);
-            this.releaseIndex += 1;
-            this.mainReleasesLeft -= 1;
-            this.relive(lane);
+            this.past(next);
             continue;
           }
           const pending = this.pending.get(key);
           if (pending === undefined) {
-            // THE LINE WAITS ONLY FOR A COMMAND THAT CAN STILL COME, and
-            // two things say that one cannot. No body of this attempt
-            // is in hand for the record's lane: the body's answer was
-            // asked for, so its code asks for nothing more, whatever
-            // its lane counted (a body that ran again may answer
-            // without coming to a place its earlier run asked at), or
-            // the attempt never had the body (a program that began
-            // anew past a lost snapshot ended it in words). Or the
-            // code asked the command already, and it waits here no
-            // more: it ended without this record (its body's attempt
-            // ended while the answer was still out), or it settled by
-            // itself from the record as it landed; its place is
-            // counted, so nothing is asked there a second time on this
-            // run of its lane. Such a record is nobody's to take: it
-            // is passed by, and what stands behind it in the line, and
-            // every command that waits for the history's end, goes on.
             if (!this.bodyInHand(next) || this.askedAlready(next)) {
               debug(
                 '%s: passing by %s (%s): its command is over',
@@ -1255,61 +1446,76 @@ class Scope {
                 key,
                 next.type,
               );
-              this.releaseIndex += 1;
-              this.mainReleasesLeft -= 1;
+              this.past(next);
               continue;
             }
             // A body's answer the history holds, whose body still runs
-            // on this attempt, where the answer came from outside the
-            // body (it was cut short live, by a cancel or a drain, at
-            // this very record): the program ends the body here as it
-            // was ended then, once, and the record waits where it is
-            // for the answer that the ended body's end asks for, which
-            // settles from it as every replayed body's answer does.
-            if (
-              next.type === 'response sent' &&
-              this.endedAt !== next &&
-              this.journal.onAnsweredInHistory?.(next, this.name) === true
-            )
-              this.endedAt = next;
+            // on this attempt, where the record itself says that the
+            // answer came from outside the body (it was cancelled, or
+            // answered in its place when its copy was replaced): the
+            // program ends the body here, once, and the record waits
+            // where it is for the answer that the ended body's end asks
+            // for, which settles from it as every replayed body's answer
+            // does. What the body still waited for is ended by the
+            // record, and no timer of it fires. Any other answer is the
+            // body's own, a failure of its code as much as a result: the
+            // line waits for the body to come to it by itself.
+            if (next.type === 'response sent' && this.endedAt !== next) {
+              this.endingByRecord = true;
+              try {
+                if (this.journal.onAnsweredInHistory?.(next, this.name) === true)
+                  this.endedAt = next;
+              } finally {
+                this.endingByRecord = false;
+              }
+            }
             debug('%s: waiting for the command of %s (%s)', this.journal.log, key, next.type);
             break;
           }
-          debug('%s: releasing %s (%s)', this.journal.log, key, next.type);
-          this.releaseIndex += 1;
-          this.resumeAt(next);
-          this.mainReleasesLeft -= 1;
-          this.pending.delete(key);
-          pending.letGo = true;
-          try {
-            pending.resolve({
-              done: this.settled(pending.command, key, next),
-              replayed: true,
-              ordinal: pending.ordinal,
-            });
-          } catch (error) {
-            pending.reject(error);
+          if (pending.turn === this.lineTurn) {
+            await nextTurn();
+            this.lineTurn += 1;
+            continue;
           }
+          debug('%s: releasing %s (%s)', this.journal.log, key, next.type);
+          const live = this.lineRecords.get(next) === false;
+          this.past(next);
+          if (next.type === 'observed' && next.data.kind === 'accepted') {
+            try {
+              pending.command.accepted?.(readingOf(next.data.answer) as AcceptedCall);
+            } catch (error) {
+              // The acceptance is durable. A subscriber failure belongs
+              // to this call and must leave other service lanes runnable.
+              pending.own.abort();
+              pending.reject(error);
+              pending.letGo = true;
+              this.pending.delete(key);
+            }
+          } else this.handOver(pending, key, next, !live);
           await nextTurn();
+          this.lineTurn += 1;
         }
-        if (!this.isReplaying()) {
-          const waiting = this.deferred.splice(0).sort((a, b) => a.created - b.created);
-          for (const pending of waiting) void this.activate(pending, keyOfPending(pending));
-        }
+        this.startDeferred();
       } finally {
         this.pumping = false;
+      }
+      if (this.pumpAgain) {
+        this.pump();
+        return;
       }
       const waitingFor = this.releases[this.releaseIndex];
       if (waitingFor !== undefined && this.pending.has(keyOfRelease(waitingFor))) this.pump();
     })();
   }
 
-  /** Whether the code asked the command of a recorded completion
-   * already, on this run of its lane: the lane's count of commands has
-   * reached the record's place. A lane that runs again counts from the
-   * first, so a place it has not come to again is still to be asked,
-   * and its record waits for it. A body's answer has no place in a
-   * count, and is never told so. */
+  /** Starts what waited for the history's end, once it is told, in the
+   * order it was asked in. */
+  private startDeferred(): void {
+    if (this.isReplaying() || this.deferred.length === 0) return;
+    const waiting = this.deferred.splice(0);
+    for (const pending of waiting) void this.activate(pending, keyOfPending(pending));
+  }
+
   private askedAlready(completion: Entry): boolean {
     const place = placeOfRelease(completion);
     if (place === undefined) return false;
@@ -1323,24 +1529,8 @@ class Scope {
    * owns. */
   private bodyInHand(completion: Entry): boolean {
     if (this.name !== ROOT_LANE) return true;
-    const lane = mainLaneOf(laneOfRelease(completion));
+    const lane = laneOfRelease(completion);
     return lane === ROOT_LANE || this.bodies.has(lane);
-  }
-
-  private movedPast(record: Entry): boolean {
-    const main = mainLaneOf(laneOfRelease(record));
-    if (this.mainLive.has(main)) return true;
-    for (const pending of this.pending.values()) {
-      if (mainLaneOf(pending.lane) !== main) continue;
-      const slot = this.byOrdinal.get(laneKey(pending.lane, pending.ordinal));
-      const own = slot?.completion ?? slot?.creation;
-      if (own === undefined) {
-        if (!isSoftLane(pending.lane)) return true;
-        continue;
-      }
-      if (own.seq > record.seq) return true;
-    }
-    return false;
   }
 
   /** Settles a command in the world and records its completion. */
@@ -1375,7 +1565,7 @@ class Scope {
       // cut off here in the life that answered, and is ended with that
       // answer rather than run on into the world; nothing of the command
       // is written.
-      const lane = mainLaneOf(pending.lane);
+      const lane = pending.lane;
       if (lane !== ROOT_LANE && command.kind !== 'answered' && command.kind !== 'take') {
         const answer = this.byOrdinal.get(answeredKey(lane))?.completion;
         if (
@@ -1391,8 +1581,9 @@ class Scope {
       /** Settles the command from a completion that stands for it,
        * landed from elsewhere while the command was at work. */
       const settleFrom = (stood: Entry): void => {
+        // A record the line holds, or handed, is the line's.
+        if (this.lineRecords.has(stood) || pending.letGo === true) return;
         settle();
-        this.lastResumeAt = wallNowMs();
         try {
           const settled = this.settled(command, key, stood);
           command.recorded?.(stood);
@@ -1459,6 +1650,11 @@ class Scope {
                 completion = await kept(plain);
               }
               command.recorded?.(completion);
+              // A FAILURE FOR GOOD IS HANDED BY THE LINE, LIKE AN ANSWER: it
+              // is the command's completion, and the code hears it in the
+              // order the log holds, the answers of its other commands
+              // written before it first.
+              if (this.lineRecords.has(completion) || pending.letGo === true) return;
             } catch (recording) {
               // A completion landed meanwhile (another life's, taken in
               // at a resume while this append waited behind the gate):
@@ -1546,7 +1742,7 @@ class Scope {
             }
             const made = record;
             try {
-              creation = await this.journal.append(() => {
+              const writing: Promise<Entry> = this.journal.append(() => {
                 if (ended()) throw attemptEnded();
                 // A creation standing for the ordinal (the retry's, or the
                 // first life's taken in at a resume while this one waited
@@ -1554,8 +1750,10 @@ class Scope {
                 const standing = this.byOrdinal.get(key)?.creation;
                 if (standing !== undefined) throw new RecordStands(standing);
                 if (this.closedRequests.get(key) !== from) throw new MadeFromAnother();
+                if (made.type === 'request sent') pending.writingRequest = writing;
                 return made;
               });
+              creation = await writing;
             } catch (error) {
               if (error instanceof RecordStands) creation = error.entry;
               else if (error instanceof MadeFromAnother) continue;
@@ -1566,6 +1764,8 @@ class Scope {
                 await fails(error);
                 return;
               }
+            } finally {
+              delete pending.writingRequest;
             }
             if (ended()) {
               settle();
@@ -1573,6 +1773,14 @@ class Scope {
               return;
             }
           }
+        }
+        // An end recorded before the run began (a tail taken in
+        // while the making waited behind the gate) is the command's end:
+        // its run would wait for an answer nobody hands it again.
+        const before = recordedMeanwhile();
+        if (before !== undefined) {
+          settleFrom(before);
+          return;
         }
         let done: unknown;
         try {
@@ -1619,8 +1827,14 @@ class Scope {
           }
         }
         if (completion !== undefined) command.recorded?.(completion);
+        // A completion the line holds, or took in hand, is the line's to
+        // tell.
+        if (
+          completion !== undefined &&
+          (this.lineRecords.has(completion) || pending.letGo === true)
+        )
+          return;
         settle();
-        this.lastResumeAt = wallNowMs();
         pending.resolve({ done, replayed: false, ordinal });
         return;
       }
@@ -1629,14 +1843,35 @@ class Scope {
       pending.reject(error);
     }
   }
+}
 
-  /** The moment the code resumed after the last command settled live,
-   * stamped on the next record appended and taken once. */
-  takeResumeMoment(): number | undefined {
-    const moment = this.lastResumeAt;
-    this.lastResumeAt = undefined;
-    return moment;
-  }
+/** The words of a body off the path of its log. */
+function offPathError(what: string): CernantoError {
+  return new CernantoError({
+    kind: 'terminal',
+    message:
+      `journal mismatch on replay: ${what}. The code took a different path on replay than it took live; ` +
+      'the usual causes: unseeded randomness, machine-varying reads inside a granted package, ' +
+      'nondeterministic command output, or live values crossing awaits',
+  });
+}
+
+/** A command as the words name it: its kind, and its label where it
+ * has one. */
+function saidOf(kind: string, label: string | undefined): string {
+  return label === undefined ? kind : `${kind} "${label}"`;
+}
+
+/** A number of a body's commands, in words. */
+function operations(count: number): string {
+  return count === 1 ? '1 operation' : `${String(count)} operations`;
+}
+
+function isCreation(entry: Entry): boolean {
+  return (
+    entry.type === 'request sent' ||
+    (entry.type === 'observed' && (entry.data.phase === 'armed' || entry.data.phase === 'started'))
+  );
 }
 
 /** The lane of a release record. */
@@ -1646,9 +1881,7 @@ function laneOfRelease(entry: Entry): string {
     case 'response ack':
       return entry.data.parent;
     case 'observed':
-      return entry.data.site === undefined
-        ? entry.data.parent
-        : softLane(entry.data.parent, entry.data.kind === 'random' ? 'd' : 't', entry.data.site);
+      return entry.data.parent;
     case 'request ack':
       return ROOT_LANE;
     case 'response sent':
@@ -1712,19 +1945,13 @@ function kindOfEntry(entry: Entry): string {
 
 function labelOfEntry(entry: Entry): string | undefined {
   if (entry.type === 'request sent') return `${entry.data.to.service}/${entry.data.function}`;
-  if (entry.type === 'observed' && entry.data.kind === 'lane')
+  if (entry.type === 'observed' && synchronous(entry)) return entry.data.site;
+  if (entry.type === 'observed' && (entry.data.kind === 'lane' || entry.data.kind === 'cancel'))
     return typeof entry.data.ask === 'string' ? entry.data.ask : undefined;
+  // A timer numbered among its body's commands is known by the place
+  // in the code that armed it.
+  if (entry.type === 'observed' && entry.data.kind === 'timer') return entry.data.place;
   return undefined;
-}
-
-function momentOf(entry: Entry): number | undefined {
-  const at = (entry.data as { at?: unknown }).at;
-  return typeof at === 'number' ? at : undefined;
-}
-
-function resumedOf(entry: Entry): number | undefined {
-  const r = (entry.data as { r?: unknown }).r;
-  return typeof r === 'number' ? r : undefined;
 }
 
 /** What the journal is told of a body's answer met in the history
@@ -1758,6 +1985,7 @@ export class Journal {
   private chain: Promise<void> = Promise.resolve();
   private gate: Promise<void> | undefined;
   private openGate: (() => void) | undefined;
+  private rows = new JournalRows();
   private writing = 0;
   private quietWaiters: (() => void)[] = [];
   private unsure: string | undefined;
@@ -1772,6 +2000,7 @@ export class Journal {
    * one handed for a resume with every other reach held. */
   private handles: Store | undefined;
   /** Who hears a body's answer met in the history while the body runs. */
+  onCancellation: ((request: string) => void) | undefined;
   onAnsweredInHistory: AnsweredInHistory | undefined;
   /** Asked when a replayed body reaches a command the log holds open
    * while the body's answer stands in the log past it: answers whether
@@ -1831,10 +2060,9 @@ export class Journal {
   }
 
   private async load(handles: Store): Promise<void> {
-    const read = await handles.logsOf(serviceOfLog(this.log), this.life).read(this.log, 0);
-    if (read.head !== undefined) this.head = read.head;
-    this.entries.length = 0;
-    for (const row of read.rows) this.entries.push(entryOf(row));
+    const logs = handles.logsOf(serviceOfLog(this.log), this.life);
+    const head = await logs.scan(this.log, 0, (row) => this.entries.push(this.rows.read(row)));
+    if (head !== undefined) this.head = head;
     this.state = stateOf(this.entries);
     this.last = this.head.last;
   }
@@ -1844,22 +2072,25 @@ export class Journal {
    * reads what the first life wrote after the freeze). Answers how
    * many came in. */
   async takeInTail(handles: Store): Promise<number> {
-    const read = await handles
-      .logsOf(serviceOfLog(this.log), this.life)
-      .read(this.log, this.last + 1);
-    if (read.head !== undefined) this.head = read.head;
-    let taken = 0;
-    for (const row of read.rows) {
-      if (row.seq <= this.last) continue;
-      const entry = entryOf(row);
+    // A later page can fail. Until the complete tail is here, even a
+    // segment boundary must leave the live reader's dictionary intact.
+    const rows = this.rows.fork();
+    const tail: Entry[] = [];
+    const logs = handles.logsOf(serviceOfLog(this.log), this.life);
+    const head = await logs.scan(this.log, this.last + 1, (row) => {
+      if (row.seq > this.last) tail.push(rows.read(row));
+    });
+    if (head !== undefined) this.head = head;
+    this.rows = rows;
+    for (const entry of tail) {
       this.entries.push(entry);
-      this.last = row.seq;
+      this.last = entry.seq;
       this.apply(entry);
-      taken += 1;
-      for (const scope of this.scopes.values()) scope.noticed(entry, true);
-      for (const listener of this.listeners) listener(entry);
     }
-    return taken;
+    if (tail.length === 0) return 0;
+    for (const scope of this.scopes.values()) scope.importTail(tail);
+    for (const entry of tail) for (const listener of this.listeners) listener(entry);
+    return tail.length;
   }
 
   /** Moves the state by one entry the journal now holds. A DONE THAT
@@ -1875,7 +2106,8 @@ export class Journal {
     if (this.state.boundary?.seq === boundary) return;
     this.state = stateOf(this.entries);
     for (const request of this.acked.keys())
-      if (!this.state.taken.has(request)) this.acked.delete(request);
+      if (!this.state.taken.has(request) && this.state.closed.get(request) !== null)
+        this.acked.delete(request);
   }
 
   /** Takes the head anew under a new grant: a restored life's own.
@@ -1904,14 +2136,14 @@ export class Journal {
   /** The scope of a replay: the program's one (`''`) over every lane,
    * or a body's own over its lane. Made at its first ask, from the
    * history as it stands. */
-  scope(name: string, startedAt?: number): Scope {
+  scope(name: string): Scope {
     let scope = this.scopes.get(name);
     if (scope === undefined) {
       const owns =
         name === ROOT_LANE
           ? (): boolean => true
           : (entry: Entry): boolean => laneOfBody(entry) === name;
-      scope = new Scope(this, name, owns, startedAt);
+      scope = new Scope(this, name, owns);
       this.scopes.set(name, scope);
     }
     return scope;
@@ -1958,7 +2190,10 @@ export class Journal {
   /** THE UNACKED: what the resend posts now. */
   unacked(now = wallNowMs()): { requests: RequestSent[]; responses: ResponseSent[] } {
     return {
-      requests: unackedRequests(this.state),
+      requests: unackedRequests(this.state).filter((sent) => {
+        const parent = this.state.taken.get(sent.parent)?.ack;
+        return parent === undefined || supportedShape(parent.shape);
+      }),
       responses: owedResponses(this.state, this.acked, now),
     };
   }
@@ -1980,6 +2215,18 @@ export class Journal {
     if (this.state.taken.has(request)) this.acked.set(request, wallNowMs());
   }
 
+  /** A confirmation can arrive before the publish finishes, or after
+   * a checkpoint has replaced its answer with the id alone. */
+  notePublishConfirmed(request: string): void {
+    const take = this.state.taken.get(request)?.ack;
+    if (
+      (take && take.replyTo === undefined && !take.takenBy) ||
+      this.state.closed.get(request) === null
+    ) {
+      if (!this.acked.has(request)) this.acked.set(request, wallNowMs());
+    }
+  }
+
   /** What this log knows of a request a post brought: every arrival
    * asks it here, of the copy's own log and of a log it answers for,
    * and runs nothing for a request the log knows. */
@@ -1990,13 +2237,74 @@ export class Journal {
   // --- The records -----------------------------------------------------
 
   /** A request taken: its ack, written before the post is answered. */
-  take(ack: RequestAck): Promise<Entry> {
-    return this.append({ type: 'request ack', data: ack });
+  async take(ack: RequestAck): Promise<Entry | undefined> {
+    try {
+      return await this.append(() => {
+        // Intake may have waited behind a restore or a competing post.
+        // A pointer may still be resolved to a real take by the service.
+        const known = this.knows(ack.request);
+        if (known && (known.as !== 'pointer' || known.takenBy === ack.takenBy))
+          throw ackedMeanwhile();
+        return { type: 'request ack', data: ack };
+      });
+    } catch (error) {
+      if (isAckedMeanwhile(error)) return undefined;
+      throw error;
+    }
+  }
+
+  /** A stop competes with the answer on the same serialized append chain.
+   * Whoever committed first determines the outcome, including on takeover. */
+  async cancel(request: string): Promise<boolean> {
+    try {
+      await this.append(() => {
+        const take = this.takenOf(request);
+        if (!take?.ack || take.response || take.ack.cancelled) throw ackedMeanwhile();
+        return {
+          type: 'observed',
+          data: { kind: 'cancelled', parent: request, ordinal: 0, at: wallNowMs() },
+        };
+      });
+      return true;
+    } catch (error) {
+      if (!isAckedMeanwhile(error)) throw error;
+      return this.takenOf(request)?.ack?.cancelled === true;
+    }
   }
 
   /** A body's answer: written before it is posted. */
   answer(response: ResponseSent): Promise<Entry> {
     return this.append({ type: 'response sent', data: response });
+  }
+
+  /** The first accepting post or reply wins. Check again in append order
+   * so a resend, a restored suffix and the desk cannot notify twice. */
+  async accept(request: string, call: AcceptedCall): Promise<void> {
+    const due = (): RequestSent | undefined => {
+      const known = this.sentOf(request);
+      return known && !known.superseded && !known.ack && known.sent.notify && !known.sent.notified
+        ? known.sent
+        : undefined;
+    };
+    if (!due()) return;
+    try {
+      await this.append(() => {
+        const sent = due();
+        if (!sent) throw ackedMeanwhile();
+        return {
+          type: 'observed',
+          data: {
+            parent: sent.parent,
+            ordinal: sent.ordinal,
+            kind: 'accepted',
+            answer: call,
+            at: wallNowMs(),
+          },
+        };
+      });
+    } catch (error) {
+      if (!isAckedMeanwhile(error)) throw error;
+    }
   }
 
   /** The response of a request sent from here, acked: written before
@@ -2144,6 +2452,10 @@ export class Journal {
 
   /** Holds every append not yet handed to the store behind the gate: a
    * pause raises it before it lets the store go. */
+  writesHeld(): boolean {
+    return this.gate !== undefined;
+  }
+
   holdWrites(): void {
     if (this.gate !== undefined) return;
     this.gate = new Promise<void>((resolve) => {
@@ -2217,10 +2529,26 @@ export class Journal {
   private async publish(given: LogRecord | (() => LogRecord)): Promise<Entry> {
     // A record made in its turn reads the state as every append before
     // it left it: the mark's open state counts every record that landed.
-    const record = typeof given === 'function' ? given() : given;
+    let record = typeof given === 'function' ? given() : given;
     if (this.unsure !== undefined) throw unconfirmed(this.log, this.unsure);
     if (this.ended)
       throw journalEnded(this.log, this.endedBy ?? 'the journal ended before this append');
+    // A task may have queued its answer before the checkpoint. Only
+    // this serialized turn sees both the imported tail and earlier writes.
+    if (record.type === 'response sent') {
+      const taken = this.state.taken.get(record.data.request);
+      if (taken?.response !== undefined && taken.responseSeq !== undefined)
+        return { type: 'response sent', data: taken.response, seq: taken.responseSeq };
+      if (taken?.ack?.cancelled) {
+        // Neither a result racing the stop nor a replacement can undo it.
+        const { request, replyTo, at } = record.data;
+        const error = cancelledOutcome(request, serviceOfLog(this.log), taken.ack.function);
+        record = {
+          type: 'response sent',
+          data: { request, at, outcome: { error }, ...(replyTo === undefined ? {} : { replyTo }) },
+        };
+      }
+    }
     this.writing += 1;
     try {
       const handles = this.handles ?? (await planeStore());
@@ -2237,10 +2565,12 @@ export class Journal {
 
   private async write(logs: Logs, record: LogRecord): Promise<Entry> {
     const seq = this.last + 1;
-    // A body's record carries the moment the code resumed after the
-    // command before it settled live, for a replay's clock.
-    const stamped = this.stamped(record);
-    const row = rowOf(stamped);
+    const row = this.rows.write(record);
+    const shape = Math.max(
+      this.head.shape ?? 0,
+      RECORDING_SHAPE,
+      record.type === 'request ack' ? (record.data.shape ?? 0) : 0,
+    );
     const before = `${record.type}:before` as FaultPoint;
     const after = `${record.type}:after` as FaultPoint;
     crashAt(before);
@@ -2248,7 +2578,7 @@ export class Journal {
     const asked = wallElapsedMs();
     for (let tries = 1; ; tries += 1) {
       try {
-        await logs.append(this.log, this.attempt, seq, row.type, row.text);
+        await logs.append(this.log, this.attempt, seq, row.type, row.text, shape);
         break;
       } catch (error) {
         if (logRefused(error, 'owner')) {
@@ -2290,10 +2620,11 @@ export class Journal {
     // written, what a process opening the log reads: nothing of it is
     // the object its writer handed over, which the writer's code may
     // go on changing.
-    const entry = entryOf({ seq, type: row.type, text: row.text });
+    const entry = this.rows.read({ seq, type: row.type, text: row.text });
     this.entries.push(entry);
     this.last = seq;
     this.head.last = seq;
+    this.head.shape = shape;
     this.apply(entry);
     appendsCount += 1;
     appendsBytes += Buffer.byteLength(row.text);
@@ -2308,29 +2639,12 @@ export class Journal {
    * by this process from here (every append fails with the cause), and
    * the served process is told once, to leave for a life that reads
    * the log as it stands. */
-  private noteUnsure(cause: string): CernantoError {
+  noteUnsure(cause: string): CernantoError {
     if (this.unsure === undefined) {
       this.unsure = cause;
       unsureListener?.(this.log, cause);
     }
     return unconfirmed(this.log, this.unsure);
-  }
-
-  /** The record with the replay clock's moment on it: a body record
-   * carries the moment the code resumed after the last command settled
-   * live, taken from the body's scope. */
-  private stamped(record: LogRecord): LogRecord {
-    if (
-      record.type !== 'request sent' &&
-      record.type !== 'response ack' &&
-      record.type !== 'observed'
-    )
-      return record;
-    const lane = record.data.parent;
-    const scope = this.scopes.get(lane) ?? this.scopes.get(ROOT_LANE);
-    const resumed = scope?.takeResumeMoment();
-    if (resumed === undefined) return record;
-    return { type: record.type, data: { ...record.data, r: resumed } } as LogRecord;
   }
 }
 

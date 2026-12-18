@@ -14,14 +14,17 @@ import { registerContract } from './contract.js';
 import { registerCompile } from './deploy/compile.js';
 import { registerBareFileForm, registerDeploy } from './deploy/deploy.js';
 import { registerDev } from './dev.js';
+import { registerDoctor } from './doctor.js';
 import { registerGit } from './git/git.js';
 import { registerCall } from './call.js';
 import { registerLogin } from './login.js';
 import { inNamespace } from './namespace.js';
 import { registerNamespace } from './namespaces.js';
+import { registerNotebook } from './notebook.js';
 import { registerRegistry, registryClient } from './registry.js';
 import { registerRegistryGet } from './registry-get.js';
 import { registerRestart } from './restart.js';
+import { registerCrash } from './crash.js';
 import { registerSearch } from './search.js';
 import { registerSkill } from './skill.js';
 import { registerSource } from './source.js';
@@ -46,10 +49,7 @@ const SYNONYMS: [RegExp, string][] = [
   [/^(top|list|ps)$/, 'cernanto ls lists your agents'],
   [/^invoke$/, 'cernanto call <agent> <function> calls one of its functions'],
   [/^logs?$/, "an agent's live stream is: cernanto trace <agent> -f"],
-  [
-    /^(doctor|health|status)$/,
-    'cernanto dev says whether the plane is up; cernanto ls lists your agents',
-  ],
+  [/^(health|status)$/, 'cernanto doctor checks the local setup. cernanto ls lists your agents'],
   [/^(install|apply|up)$/, 'cernanto deploy <x> lands an agent, a file or a registry package'],
   [/^build$/, 'cernanto compile writes the package without deploying'],
   [/^(rm|remove|uninstall|undeploy)$/, 'cernanto delete <x> undeploys an agent'],
@@ -80,8 +80,12 @@ const SYNONYMS: [RegExp, string][] = [
     "cernanto deploy <x> runs an agent, and cernanto call <module> <function> starts a module by itself; cernanto restart <x> runs a service's, a worker's or a job's program again",
   ],
   [
-    /^(stop|pause|resume|down|kill)$/,
+    /^(stop|pause|resume|down)$/,
     'cernanto delete <x> stops and removes an agent, a module by itself as <module>-standalone; cernanto restart <x> runs a program again from the top',
+  ],
+  [
+    /^kill$/,
+    'cernanto crash <agent-id> ends one process and waits for recovery on the same version',
   ],
   [/^(connect|account)$/, 'cernanto auth login <agent> [name] logs an account in'],
   [
@@ -117,12 +121,17 @@ const IN_A_NAMESPACE: [string[], boolean][] = [
   [['calls'], true],
   [['delete'], false],
   [['restart'], false],
+  [['crash'], false],
   [['search'], false],
   [['auth', 'list'], true],
   [['auth', 'login'], false],
   [['auth', 'logout'], false],
   [['config'], true],
   [['traces'], true],
+  [['notebook', 'ls'], false],
+  [['notebook', 'get'], false],
+  [['notebook', 'put'], false],
+  [['notebook', 'rm'], false],
 ];
 
 /** The verb a path of words names under a command. */
@@ -158,7 +167,8 @@ export function compileProgram(): Command {
       [
         '',
         'Start here:',
-        '  cernanto dev                                 start the local plane; the first start installs its runtime',
+        '  cernanto dev                                 start with a working coding assistant (uses model quota)',
+        '  cernanto doctor                              check your local setup',
         "  cernanto ui                                  open the plane's UI in your browser",
         '  git clone https://github.com/cernanto/cernanto && cd cernanto/agents',
         '  cernanto deploy examples/basics/counter      land a precompiled example',
@@ -175,7 +185,7 @@ export function compileProgram(): Command {
 
   // The help lists the verbs in this order: the agents' every day
   // first (deploy, call, trace, ls, contract, compiled, tests, source,
-  // calls, delete, then the restart of a program), then what a writer
+  // calls, delete, restart and crash), then what a writer
   // of sources reaches for (the skill, the search of what a source can
   // use), then their accounts and settings (what is set for an agent,
   // and what its traces stand at), then the plane, then the rest.
@@ -190,6 +200,7 @@ export function compileProgram(): Command {
   registerCalls(program);
   registerAgent(program);
   registerRestart(program);
+  registerCrash(program);
   registerSkill(program);
   registerSearch(program);
   registerAuth(program);
@@ -197,6 +208,7 @@ export function compileProgram(): Command {
   registerTraces(program);
   registerGit(program);
   registerDev(program);
+  registerDoctor(program);
   registerUi(program);
   registerLogin(program);
   registerContext(program);
@@ -207,6 +219,7 @@ export function compileProgram(): Command {
   registerCancel(program);
   registerCluster(program);
   registerNamespace(program);
+  registerNotebook(program);
   registerCompletion(program);
   registerBareFileForm(program, unknownVerb);
   for (const [words, all] of IN_A_NAMESPACE) inNamespace(verbOf(program, words), { all });

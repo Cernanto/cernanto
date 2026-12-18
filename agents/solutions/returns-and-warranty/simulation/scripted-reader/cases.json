@@ -1,0 +1,51 @@
+[
+  {
+    "message": "I sent the shoes back. Can you refund me?",
+    "intent": "refund",
+    "suggestedReturn": "42",
+    "item": "jacket",
+    "evidence": "shoes"
+  },
+  {
+    "message": "Please refund return 41.",
+    "intent": "refund",
+    "suggestedReturn": "41",
+    "item": "shoes",
+    "evidence": "return 41"
+  },
+  {
+    "message": "Please refund return 42.",
+    "intent": "refund",
+    "suggestedReturn": "42",
+    "item": "jacket",
+    "evidence": "return 42"
+  },
+  {
+    "message": "Where is my refund for return 41?",
+    "intent": "status",
+    "suggestedReturn": "41",
+    "item": "shoes",
+    "evidence": "Where is my refund"
+  },
+  {
+    "message": "Where is the money for return 41?",
+    "intent": "status",
+    "suggestedReturn": "41",
+    "item": "shoes",
+    "evidence": "Where is the money"
+  },
+  {
+    "message": "I returned the blue desk pad. Can you refund return 7?",
+    "intent": "refund",
+    "suggestedReturn": "7",
+    "item": "blue desk pad",
+    "evidence": "return 7"
+  },
+  {
+    "message": "Refund the shoes on return 41.",
+    "intent": "refund",
+    "suggestedReturn": "42",
+    "item": "jacket",
+    "evidence": "return 41"
+  }
+]

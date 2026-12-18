@@ -1,5 +1,7 @@
 # cernanto/ui/icons
 
+Type: job
+
 Uses: cernanto/packages, cernanto/documents, npm:tldts, npm:email-providers, npm:yaml
 
 Finds the picture that stands for a thing a source uses, an MCP

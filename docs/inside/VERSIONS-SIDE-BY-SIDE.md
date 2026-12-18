@@ -156,7 +156,7 @@ A call made without waiting for its answer has two risks of its own, told in [De
 
 ## Try it
 
-With `cernanto dev` running and Claude Code or Codex signed in ([Coding assistants, model access and local services](../RUNTIME-AND-GUARANTEES.md#coding-assistants-model-access-and-local-services)), the basics tour's triage example puts two versions side by side on your own plane. From `agents/` in a clone, deploy it and start a call that waits ten minutes:
+With `cernanto dev` running and Claude Code, Codex, Antigravity or Grok Build signed in ([Coding assistants, model access and local services](../RUNTIME-AND-GUARANTEES.md#coding-assistants-model-access-and-local-services)), the basics tour's triage example puts two versions side by side on your own plane. From `agents/` in a clone, deploy it and start a call that waits ten minutes:
 
 ```sh
 cernanto deploy examples/basics/triage

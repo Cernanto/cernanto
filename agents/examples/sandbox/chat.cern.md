@@ -21,11 +21,18 @@ that last sent there from the account. A person's answer arrives as a
 post by that person: take it in as a message from a named person, in a
 conversation, optionally under a thread, and answer its id.
 
+Support the same optional files on a person's post as on an agent's
+message or thread reply. Preserve native bytes and attachment metadata
+in conversation history. Check the total size before recording a post.
+
 ## Tests
 
 The conversation the tests use is a channel of their own naming. The
 tests' own agent sends every post, so the reply under the first post
 tells an agent it is for, and the first post tells none.
+
+Exercise a person's reply with a file and inspect the thread in
+history. Include an empty file. An over-limit post leaves no message.
 
 ## License
 

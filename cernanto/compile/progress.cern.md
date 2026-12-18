@@ -4,6 +4,7 @@ Type: module
 
 Uses:
 - cernanto/documents
+- cernanto/trace
 
 Keep and read the progress document of one compile: the attempt's
 claim on it, the narration appended under that claim, the rounds and
@@ -21,8 +22,11 @@ THE PROGRESS DOCUMENT is the record `compile/progress/<compileId>`
 among the plane's records, this module's own, its key plain text with
 the compile's id exactly as it reads, kept and read through
 cernanto/documents, every write a compare-and-set against the exact
-text read; a failure of the documents to answer is a retryable
-failure in its words. THE BINDING: cernanto/documents is bound with no
+text read. Retry a transient failure of a read in this operation
+with delays of 100 and 200 milliseconds. After those attempts
+return the failure in its words. A write whose result is uncertain
+ends the operation with that failure. Keep every append tied to its
+original claim. THE BINDING: cernanto/documents is bound with no
 name, so the plane binds its implementor, once at the first call and
 kept for the life of the process. It holds the call and attempt ids, the status (`running`,
 `done` or `failed`), a map of agent ids to completed resume seed roots
@@ -35,9 +39,12 @@ names no call and attempt, reads as none.
 
 THE CLAIM. An attempt (the compile agent's call id and the random token
 its body minted at its start) claims the document by compare-and-set:
-a document that names this call (a re-run of the same call) keeps its
-seeds, steps and rounds, and any other starts empty, the status
-`running` and no answer or error; every later write compares that
+the pair of call id and attempt token identifies a claim.
+The same pair repeats the claim. Return its existing seeds
+without changing any part of the document, even after completion.
+Every new attempt starts with empty seeds, steps and rounds, status
+`running`, no answer and no error, including when its call id is the
+same as the previous one. Every later write compares that
 claim (the document's call and attempt against this attempt's), so an
 older attempt changes nothing of the new attempt's progress or seeds,
 and a write under a lost claim is refused with `this attempt no longer
@@ -76,7 +83,8 @@ call's fate.
 ## The reader's answer
 
 A reader of the compile's progress is answered `{compileId, callId,
-status, steps, answer, error}`: `callId` the compile's own call id as
+attemptId?, status, steps, answer, error}`. The `attemptId` is the
+current claim's, absent while waiting. The `callId` is the call id as
 the document holds it (the id the compile's records are filed under,
 and the one a cancellation takes); `status` `waiting`, `running`,
 `done` or `failed`; `steps` every narrated step in the order of
@@ -108,10 +116,14 @@ call, knows when the call ends. A compile id no document holds, asked
 with no call, is refused with exactly `no compile "<compileId>"` (a
 contract violation), the same words and nothing after them: whoever
 started the compile reads that refusal as a compile that ended before
-it wrote anything. With `take` true, the document is removed as it is
-answered, whatever its status says: the narration lives like an
-answer, until whoever started the compile has read the final state,
-and that reader alone asks for the take.
+it wrote anything. A take is conditional. Remove a document only
+when the reader supplies both the call id and the attempt id from
+the answer it finished reading and they match the current claim.
+Never remove a running document unless the trace agent confirms
+that very call is over, as after cancellation. A failed check keeps
+the document. Compare and remove the exact value read once. A lost
+comparison never retries removal against a newer value. Missing or
+stale ids make this an ordinary read.
 
 ## The port
 
@@ -145,17 +157,21 @@ the compile's progress as a reader's request for the compile would.
 ## Tests
 
 Over compile ids of the tests' own, among the plane's records: a claim
-starts a document `running` with no steps, a second claim of the same
-call keeps the steps the first recorded, a claim of another call
-starts empty, and a write of the superseded attempt is refused with
+starts a document `running` with no steps. Repeating the identical
+claim keeps its steps, seeds and rounds. A new attempt token with the
+same call id starts empty, even after a failed compile. Another call
+also starts empty. A write of the superseded attempt is refused with
 `this attempt no longer owns the compile progress`; the narration's
 sequence counts per attempt across the compile agent's and the port's
 appends; a round started, settled and marked shipped reads back so; a
-published seed reads back under its agent; the reader's answer orders
-the steps by attempt then sequence, answers `running` as it stands,
+published seed reads back under its agent on the identical claim;
+the reader's answer shows only the current attempt's steps in sequence, answers `running` as it stands,
 `waiting` for an unknown compile asked with a call, refuses an unknown
 compile asked with none with `no compile "<compileId>"`, and `take`
-removes the document so the next ask is refused; the port recognizes
+with the final answer's two ids removes the ended document so the
+next ask is refused. A late take after a new claim preserves the
+replacement even for another attempt of the same call, whether
+the replacement is running or finished. The port recognizes
 its mark, refuses a checkpoint under a lost claim, and maps prepare's
 and the live cycle's events to steps.
 

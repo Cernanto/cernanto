@@ -11,6 +11,8 @@
 export * from './naming.js';
 export { deleteNamespace } from './namespace-delete.js';
 export type { NamespaceContents, NamespaceDeletePlane } from './namespace-delete.js';
+export { ensureNamespace } from './namespace-make.js';
+export type { NamespaceMakePlane } from './namespace-make.js';
 export * from './version.js';
 export * from './mcp-registry.js';
 export * from './openapi-directory.js';
@@ -27,6 +29,38 @@ export {
 } from './registry.js';
 export type { PackageIndex, PackagesSummary, SearchedAgent, SummaryEntry } from './registry.js';
 export { describeSource } from './describe.js';
+export {
+  base64Length,
+  callOverBound,
+  contentTypeOfName,
+  fileAttachment,
+  fileOverBound,
+  GATEWAY_BODY_BYTES,
+  textOfFile,
+} from './argument-files.js';
+export type { FileAttachment } from './argument-files.js';
+export {
+  argsOf,
+  attachmentMember,
+  argumentsWithFiles,
+  base64OfBytes,
+  callArguments,
+  callBase,
+  callFileSteps,
+  callBodyBytes,
+  fileURL,
+  fileNameOf,
+  takesAttachment,
+  withRemoteFiles,
+  givenFile,
+} from './call-arguments.js';
+export type { ContractRead, FileSource, GivenFile } from './call-arguments.js';
+export * from './cli-commands.gen.js';
+export * from './walkthrough.js';
+export * from './notebook.js';
+export * from './import-file.js';
+export { isOmitted, omittedNote, omittedPlaces, placeWords, traceOmissions } from './omitted.js';
+export type { PlaceStep } from './omitted.js';
 export { parseSourceLabels } from './source-labels.js';
 export type {
   SourceLabelIssue,

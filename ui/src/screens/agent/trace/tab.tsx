@@ -5,22 +5,22 @@ import type { ReactNode } from 'react';
 
 import { PlaceLink } from '../../../app/place.js';
 import { plane, unwrap, wordsOf } from '../../../api/plane.js';
-import { useAgents, useAskAgain, useAskListing } from '../../../api/queries.js';
+import { useAskAgain, useAskListing } from '../../../api/queries.js';
 import { PlaneMark } from '../../../components/plane.js';
-import { AgentName, Avatar, Button, cx, Quiet } from '../../../components/ui.js';
+import { AgentName, Avatar, cx, Quiet } from '../../../components/ui.js';
 import * as gateway from '../../../gateway/sdk.gen.js';
 import { callable, dotOf } from '../../../model/agent.js';
 import { functionCards } from '../../../model/contract.js';
 import { withHeardEnd } from '../../../model/conversation.js';
-import { BY_ITSELF, moduleCalled, runsInside, standaloneOf } from '../../../model/plane-agents.js';
+import { BY_ITSELF, standaloneOf } from '../../../model/plane-agents.js';
 import type { PlaneAgents, PlaneAgent } from '../../../model/plane-agents.js';
 import { useDrafts } from '../../../state/drafts.js';
 import { useAgentConversation } from '../../../state/live.js';
-import { useClock, usePref } from '../../../state/prefs.js';
+import { useClock } from '../../../state/prefs.js';
 import { useOwnCalls } from '../../../state/sent.js';
 import { sha256Hex } from '../../../state/sha256.js';
 import { AskVibe } from '../../vibe/ask.js';
-import { useSettings } from '../settings/config.js';
+import { useCallTargets } from '../call-targets.js';
 import { TracesOffLine } from '../settings/traces.js';
 import { CallMenu } from './callmenu.js';
 import { ConversationView } from './conversation.js';
@@ -169,24 +169,11 @@ export function TraceTab({
     debug,
     copies: `${String(line.copies)}|${line.ready}|${line.status}`,
   });
-  // A module's function is called where the module runs: by itself,
-  // the first of its places and always one, or inside one of the agents
-  // that link it. An interface is called through the implementor the
-  // plane binds to it, its setting `default`, as an agent's code is:
-  // where that implementor is a module, the call runs where that module
-  // runs.
-  const shipped = useAgents();
+  const { runs, runsIn, bound, settingsRead, read } = useCallTargets(agent.id, planeAgents);
   const isModule = line.type === 'module';
   const isInterface = line.type === 'interface';
-  const settings = useSettings(agent.id, isInterface);
   const { drafts } = useDrafts();
   const drafted = drafts[agent.id] !== undefined;
-  const bound = settings.data?.['default'];
-  const runs = moduleCalled(agent, typeof bound === 'string' ? bound : undefined, planeAgents);
-  const runsIn = useMemo(
-    () => (runs === undefined ? [] : runsInside(runs, planeAgents, shipped.data?.versions ?? [])),
-    [runs, planeAgents, shipped.data],
-  );
   // Where a call runs is what the box shows: by itself while the reader
   // left the box alone, and from their first key or press in it the
   // place it showed then, or the one they chose. An agent that left the
@@ -233,7 +220,7 @@ export function TraceTab({
     // module, the call is the one that starts it.
     startsAlone:
       runs !== undefined && chosenIn === BY_ITSELF && standaloneOf(runs, planeAgents) === undefined,
-    answeredBy: isInterface && typeof bound === 'string' ? bound : undefined,
+    answeredBy: isInterface ? bound : undefined,
     askPlaneAgents,
   });
 
@@ -259,34 +246,6 @@ export function TraceTab({
     };
   }, [calls.length, running, askListing]);
 
-  // The newcomer's three steps go with the reader, and leave when the first reply was read.
-  const [guide, setGuide] = usePref<string | null>('guide', null);
-  const replied = calls.some((call) => ownCalls.has(call.callId) && call.status !== 'running');
-  const steps =
-    guide === agent.id ? (
-      <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-b bg-surface px-6 py-2 text-[13px]">
-        <span className="text-ink-muted line-through">1 Install an example</span>
-        <span className={replied ? 'text-ink-muted line-through' : 'font-semibold text-ink'}>
-          2 Send your first call
-        </span>
-        <span className={replied ? 'font-semibold text-ink' : 'text-ink-muted'}>
-          3 Read its reply{replied && ': it stands below your call'}
-        </span>
-        <span className="flex-1" />
-        {replied && (
-          <Button
-            small
-            look="quiet"
-            onClick={() => {
-              setGuide(null);
-            }}
-          >
-            Done
-          </Button>
-        )}
-      </div>
-    ) : undefined;
-
   const foot =
     line.type === 'worker' ? (
       <WorkerFoot agentId={agent.id} />
@@ -304,7 +263,7 @@ export function TraceTab({
                 agents: runsIn,
                 chosen: chosenIn,
                 left: leftIn,
-                read: shipped.data !== undefined,
+                read,
                 onChoose: setPickedIn,
                 ...(runs === agent.id ? {} : { through: runs }),
               }
@@ -346,7 +305,7 @@ export function TraceTab({
         <div className="min-h-0 flex-1 overflow-y-auto">
           <Quiet>
             An interface keeps no records of its own.{' '}
-            {settings.data === undefined
+            {!settingsRead
               ? 'A call made of it is answered by one of the agents that implement it:'
               : typeof bound === 'string'
                 ? `A call made of it is answered by ${bound}, the implementor the plane binds to it. The agents that implement it:`
@@ -417,7 +376,6 @@ export function TraceTab({
         }
         head={
           <>
-            {steps}
             {followed.state === 'reconnecting' ? (
               <div className="shrink-0 border-b bg-sunken px-6 py-1.5 text-center text-xs text-ink-muted">
                 Reconnecting to this conversation

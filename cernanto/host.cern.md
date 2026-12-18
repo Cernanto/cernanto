@@ -480,6 +480,25 @@ sweep reads; `stopAll {grace?}` is THE HOST'S STOP below. A function
 named for a copy no record of which names this host answers `{asked:
 false}` with `why` saying so.
 
+## An operator's crash
+
+`crash {agentId, port, copy, epoch, attempt}` is the controller's alone.
+It ends the one live process of the named attempt without warning, even
+in the middle of a call. Refuse any other caller, a platform agent and
+a copy this host is not serving. The agent's whole id, port, copy,
+epoch and process attempt must still agree on the copy held here and
+its fresh slot record. The host must be running normally, the copy
+ready under that attempt, with no stop, park, drain or snapshot under
+way. A request that arrived late can never reach another attempt.
+
+Use THE END with `--at-once`, the process identity held here and the
+attempt's word. Answer `{crashed: true}` only when THE END confirms
+`same`, includes that process among `ended` and leaves nothing.
+Otherwise report the failure. Ask a sweep as soon as the end finishes.
+Leave the copy held for that sweep to find gone, with no stop word,
+no change to the record and no mark of an intentional stop. The usual
+recovery of a copy found gone follows.
+
 A WORD TO A COPY (`stop`, `park`, `draining`) is posted to the copy's
 call server at the address its entry names: an HTTP POST with the fetch
 the language offers to the route of the word, `http://<host>:<port>/stop`
@@ -609,7 +628,24 @@ recursive and forced, which removes a link itself and leaves its
 target), once per version; a removal that fails is said once and tried
 again at the next sweep.
 
-THE COPIES TO START: every slot record naming this host that this agent
+A worker whose current process reported an exit code has finished.
+In the sweep, just before launching an ordinary worker, leave it to
+the controller to retire when the entry names the attempt of the
+slot's own process and carries an exit code, including zero. The code
+can arrive before the state changes to stopped. A report of an older
+attempt does not count.
+
+The sweep lists the slots before measuring the processes. A worker
+can finish between the two. Before relaunching a worker whose own
+process was there, read that slot once more. If it is gone or its
+revision differs from the listing, ask for a fresh sweep and skip
+this launch. If the read fails, skip just this launch and schedule
+the usual delayed retry in five seconds. A read failure must never
+request an immediate sweep. A worker lost without an exit report can still restart.
+Keep snapshot restoration, first launches and other agent types
+under the usual rules.
+
+THE COPIES TO START: every other slot record naming this host that this agent
 does not hold, unless this host drains or stops, the last heartbeat
 failed or is stale, the record says `park`, the record says `draining`
 and names no snapshot, or the copy backs off from its failed starts. A
@@ -661,8 +697,26 @@ anew meanwhile is started under its new tenure and is held under that
 one, never under the epoch the sweep read, which the next sweep would
 take for a fence and stop the valid copy by. A launch whose output
 ends in no such object (the `cernanto-agent` of an earlier release)
-holds the copy with the record as the sweep read it, at that record's
-epoch.
+reads the slot again before the launch ends. Keep the process and
+its address when the slot still belongs to this host at this epoch
+and names the attempt that started. A stale address must never
+follow another attempt. A late completion must never displace or
+stop a newer copy held in the same slot.
+When a newer copy is held, end only the superseded process a late
+launch actually reported by its own identity and attempt. Never end a
+process found only in a reread as if the old launch had reported it.
+Bind a stop that waited for this launch to the attempt of the known
+process, including an attempt recovered from the slot. Never let it
+follow a mutable held copy to a later attempt in the same epoch.
+
+For both a late launch and a completed restore that find a replacement
+already held, keep the displaced process in the operation that brought
+it until its end is confirmed. On a failed end, reuse the host's
+existing process liveness check (`procAliveRaw`) on the saved identity.
+While it can still be alive, wait two seconds and retry the end by that
+same identity and attempt. A confirmed exit or reused pid ends the
+wait. Keep the replacement untouched. Use this one rule
+for both handoffs, so shutdown waits for them as it already does.
 A launch that fails is a failed start with the command's words,
 `cernanto-agent failed to start the copy` when it said none. THE LAUNCH'S
 PATIENCE: a record whose `process` names an attempt this host's launch
@@ -947,8 +1001,24 @@ as read now, the record's other fields kept; a record that names another
 host or another epoch by now is left as it stands, and the snapshot is
 refused `the record of <port>/<copy> moved during the snapshot`. Say `a
 snapshot of <agentId> <port>/<copy> stands: <the archive name>, <bytes>
-bytes`, answer the meta, and a minute later remove the archive the
-record named before this one, its object and its record, best effort.
+bytes` and answer the meta. Old archive cleanup belongs to the long-lived
+host sweep. When replacing a previous archive, before the slot swap
+persist a cleanup request under control/snapshot-cleanup/<previous archive
+name> resting on absence. Its JSON holds the previous name, the slot's
+port and copy, the host and a due time at least a minute ahead. Keep
+earlier requests. A failure to queue it leaves the old snapshot current.
+The existing sweep reads these requests from its control records,
+including after a restart. Wake the sweep for the deadline. The host
+holding the slot handles it, or the named host if the slot is gone.
+Confirm from a fresh read of the slot that it no longer names the
+previous archive, and that a replacement has stood at least one minute
+when one is present. Keep a request when the old archive is current,
+when a read fails or when deletion fails. Once safe, remove only that
+previous snapshot object and its snapshot record, then remove the
+request by compare and set. Removal tolerates already absent values.
+Use the slot and archive name together to validate each request against
+the snapshot naming rule. The snapshot call returns without leaving
+a timer in its own lifetime.
 The snapshot and the journal are one state, kept readable at every step:
 before the commit the record names the snapshot before and the copy's
 journals stand uncut behind it; after the commit the record names the
@@ -1037,7 +1107,24 @@ version's control folder, asking again every half second; a tree that
 does not resume is killed (`kill -KILL <pid>`) and the restore is
 refused with the words. Once resumed, say `adopted the tree the host job
 restored`, and answer `{restored: true, pid, snapshot, snapshotNumber}`; the
-record's process is the tree's, and this agent holds it under its record.
+record's process is the tree's. Keep the exact slot and process just
+written in this restore's own operation before resuming the copy.
+At successful resume, hold that process immediately, even when this
+host is stopping and the slot disappeared or changed before a reread.
+Only a reread for the same host, epoch and reserved attempt can
+supply its new address. A failed read loses no process. A moved or
+missing slot means this host ends only the tree just restored, by
+its saved identity and attempt. Never adopt a replacement from the
+reread or overwrite an already held replacement. A shutdown waits
+for this handoff. When the slot moved or disappeared, use the same
+end and retry by saved identity as for a replacement already held.
+Release the held slot only if it still tracks this restored attempt.
+The pending operation keeps the original process identity across
+every retry, even if the next sweep holds a replacement at the same
+epoch. Never clear that replacement when the retry succeeds.
+Do not inherit a pre-restore address from the slot. Even a copy
+already held under this attempt takes its address from the matching
+reread. The ordinary restore answer stays as it is.
 A refused restore leaves the copy down over the journals cut behind its
 snapshot: this agent says `the copy <copy> of <name> cannot be restored from
 <snapshot>: <why>` and tries again a minute later, until the restore runs
@@ -1120,6 +1207,11 @@ Called with nothing, `describe` answers `{role: 'the host job',
 privileged, host}`, `host` this host's name.
 
 ## Tests
+
+Keep the precise refusal check for a caller of `crash` other than
+the controller. The error must contain `only the controller may crash a copy`.
+
+An attempt to `crash` a copy by a caller other than the controller is refused.
 
 `describe` answers the role, whether this copy is privileged and the
 host. The copy under test is the compile's candidate beside the host job

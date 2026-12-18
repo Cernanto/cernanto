@@ -1,0 +1,186 @@
+# Copyright (c) 2026 Cernanto.
+# SPDX-License-Identifier: Apache-2.0
+
+name: cernanto-solution-apps
+x-erp: &erp
+  image: frappe/erpnext:v16.63.0@sha256:1260b1d256e8d5c4cfc0b48259092b231bf76fd31e08d1dfb93b99a961a795aa
+  networks: [erp]
+  volumes:
+    - sites:/home/frappe/frappe-bench/sites
+
+x-imis: &imis
+  image: ghcr.io/openimis/openimis-be:26.10@sha256:3a854df0e8b74e574d691892f0cd834a765a2d9f00048b41f7523925b869591d
+  platform: linux/amd64
+  networks: [imis]
+  volumes:
+    - jwt:/run/keys
+    - files:/openimis-be/openIMIS/file_storage
+  environment:
+    DB_DEFAULT: postgresql
+    DB_HOST: imis-db
+    DB_PORT: '5432'
+    DB_NAME: IMIS
+    DB_USER: IMISuser
+    DB_PASSWORD: ${IMIS_DB:?}
+    SECRET_KEY: ${IMIS_SECRET:?}
+    SITE_ROOT: api
+    SITE_URL: localhost
+    HOSTS: 127.0.0.1,localhost
+    CACHE_BACKEND: django.core.cache.backends.locmem.LocMemCache
+    CACHE_OPTIONS: '{}'
+    EMAIL_BACKEND: django.core.mail.backends.locmem.EmailBackend
+    MODE: Prod
+    JWT_SIGNING_KEY: /run/keys/jwt_signing_key.pem
+    WSGI_WORKERS: '2'
+
+services:
+  erp-db:
+    image: mariadb:11.8@sha256:f9c8e1499321d4fef75cd16828bfa6e64a108710ab50c27a27e27812f22afc24
+    networks: [erp]
+    command:
+      [
+        --character-set-server=utf8mb4,
+        --collation-server=utf8mb4_unicode_ci,
+        --skip-character-set-client-handshake,
+        --innodb-snapshot-isolation=OFF,
+      ]
+    environment:
+      MARIADB_ROOT_PASSWORD: ${ERP_DB:?}
+    volumes: [maria:/var/lib/mysql]
+    healthcheck:
+      test: [CMD, healthcheck.sh, --connect, --innodb_initialized]
+      interval: 5s
+      retries: 30
+  erp-redis:
+    image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    networks: [erp]
+    volumes: [cache:/data]
+  erp-init:
+    <<: *erp
+    depends_on:
+      erp-db: { condition: service_healthy }
+      erp-redis: { condition: service_started }
+    environment:
+      ERP_DB: ${ERP_DB:?}
+      ERP_ADMIN: ${ERP_ADMIN:?}
+    entrypoint: [bash, -ec]
+    command:
+      - |
+        ls -1 apps > sites/apps.txt
+        bench set-config -g db_host erp-db
+        bench set-config -gp db_port 3306
+        bench set-config -g redis_cache redis://erp-redis:6379/0
+        bench set-config -g redis_queue redis://erp-redis:6379/1
+        bench set-config -g redis_socketio redis://erp-redis:6379/1
+        bench set-config -gp socketio_port 9000
+        if [ ! -e sites/frontend/site_config.json ]; then
+          bench new-site --mariadb-user-host-login-scope='%' --admin-password="$$ERP_ADMIN" --db-root-username=root --db-root-password="$$ERP_DB" --install-app erpnext --set-default frontend
+        fi
+        bench --site frontend list-apps | grep -q erpnext
+  erp-api:
+    <<: *erp
+    depends_on:
+      erp-init: { condition: service_completed_successfully }
+  erp-worker:
+    <<: *erp
+    command: [bench, worker, --queue, 'short,default,long']
+    depends_on:
+      erp-init: { condition: service_completed_successfully }
+  erp-socket:
+    <<: *erp
+    command: [node, /home/frappe/frappe-bench/apps/frappe/socketio.js]
+    depends_on:
+      erp-init: { condition: service_completed_successfully }
+  erpnext:
+    <<: *erp
+    command: [nginx-entrypoint.sh]
+    environment:
+      BACKEND: erp-api:8000
+      FRAPPE_SITE_NAME_HEADER: frontend
+      SOCKETIO: erp-socket:9000
+      UPSTREAM_REAL_IP_ADDRESS: 127.0.0.1
+      UPSTREAM_REAL_IP_HEADER: X-Forwarded-For
+      UPSTREAM_REAL_IP_RECURSIVE: 'off'
+      PROXY_READ_TIMEOUT: '120'
+      CLIENT_MAX_BODY_SIZE: 20m
+    ports: ['127.0.0.1:18080:8080']
+    depends_on: [erp-api, erp-socket]
+
+  lending-db:
+    image: postgres:17-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
+    networks: [loans]
+    environment:
+      POSTGRES_DB: fineract_tenants
+      POSTGRES_PASSWORD: ${LENDING_DB:?}
+    volumes:
+      - lending:/var/lib/postgresql/data
+      - ./lending.sql:/docker-entrypoint-initdb.d/01-fin.sql:ro
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, postgres, -d, fineract_tenants]
+      interval: 4s
+      retries: 25
+  fineract:
+    image: apache/fineract@sha256:818c6702dacd54475731794fa11f9ec3d260fce85b6b53b9e62b41b72f539d7a
+    networks: [loans]
+    mem_limit: 2200m
+    depends_on:
+      lending-db: { condition: service_healthy }
+    environment:
+      JAVA_TOOL_OPTIONS: '-Xmx1152m -XX:TieredStopAtLevel=1 -XX:ActiveProcessorCount=3 --add-opens=java.base/java.lang=ALL-UNNAMED'
+      FINERACT_NODE_ID: '1'
+      FINERACT_SERVER_SSL_ENABLED: 'false'
+      SERVER_PORT: '8080'
+      FINERACT_SERVER_PORT: '8080'
+      FINERACT_HIKARI_DRIVER_SOURCE_CLASS_NAME: org.postgresql.Driver
+      FINERACT_HIKARI_JDBC_URL: jdbc:postgresql://lending-db:5432/fineract_tenants
+      FINERACT_HIKARI_USERNAME: postgres
+      FINERACT_HIKARI_PASSWORD: ${LENDING_DB:?}
+      FINERACT_DEFAULT_TENANTDB_HOSTNAME: lending-db
+      FINERACT_DEFAULT_TENANTDB_IDENTIFIER: default
+      FINERACT_DEFAULT_TENANTDB_NAME: fineract_default
+      FINERACT_DEFAULT_TENANTDB_PORT: '5432'
+      FINERACT_DEFAULT_TENANTDB_TIMEZONE: UTC
+      FINERACT_DEFAULT_TENANTDB_UID: postgres
+      FINERACT_DEFAULT_TENANTDB_PWD: ${LENDING_DB:?}
+      FINERACT_DEFAULT_MASTER_PASSWORD: ${LENDING_MASTER:?}
+    ports: ['127.0.0.1:18081:8080']
+
+  imis-db:
+    image: ghcr.io/openimis/openimis-pgsql:26.10@sha256:b26bc0cf5b8029b618f84bff86e4719c858d93a1d753944a58e261fa12f6d70d
+    platform: linux/amd64
+    networks: [imis]
+    environment:
+      POSTGRES_PASSWORD: ${IMIS_DB:?}
+      POSTGRES_DB: IMIS
+      POSTGRES_USER: IMISuser
+      DEMO_DATASET: 'true'
+      DB_ENGINE: django.db.backends.postgresql
+    volumes: [insurance:/var/lib/postgresql]
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, IMISuser, -d, IMIS]
+      interval: 4s
+      retries: 60
+  imis-init:
+    <<: *imis
+    command: init
+    depends_on:
+      imis-db: { condition: service_healthy }
+  openimis:
+    <<: *imis
+    command: start_wsgi
+    depends_on:
+      imis-init: { condition: service_completed_successfully }
+    ports: ['127.0.0.1:18083:8000']
+
+networks:
+  erp:
+  loans:
+  imis:
+volumes:
+  maria:
+  sites:
+  cache:
+  lending:
+  insurance:
+  jwt:
+  files:

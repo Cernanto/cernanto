@@ -19,18 +19,18 @@
     "cernanto-ui-first-steps-dark.webp": {
       "shows": "first-steps",
       "look": "dark",
-      "width": 2200,
-      "height": 1440,
+      "width": 2380,
+      "height": 1512,
       "density": 2,
-      "at": "/#/agents"
+      "at": "/#/notebooks/release/index"
     },
     "cernanto-ui-first-steps-light.webp": {
       "shows": "first-steps",
       "look": "light",
-      "width": 2200,
-      "height": 1440,
+      "width": 2380,
+      "height": 1512,
       "density": 2,
-      "at": "/#/agents"
+      "at": "/#/notebooks/release/index"
     },
     "cernanto-ui-map-agent-dark.webp": {
       "shows": "map-agent",
@@ -38,7 +38,7 @@
       "width": 2880,
       "height": 1800,
       "density": 2,
-      "at": "/?ns=support#/map?agent=examples/workflows/helpdesk"
+      "at": "/?ns=helpdesk#/map?agent=examples/workflows/helpdesk"
     },
     "cernanto-ui-map-agent-light.webp": {
       "shows": "map-agent",
@@ -46,7 +46,7 @@
       "width": 2880,
       "height": 1800,
       "density": 2,
-      "at": "/?ns=support#/map?agent=examples/workflows/helpdesk"
+      "at": "/?ns=helpdesk#/map?agent=examples/workflows/helpdesk"
     },
     "cernanto-ui-map-connection-dark.webp": {
       "shows": "map-connection",
@@ -54,7 +54,7 @@
       "width": 2880,
       "height": 1800,
       "density": 2,
-      "at": "/?ns=support#/map?agent=examples/workflows/helpdesk/bot&uses=interfaces/chat"
+      "at": "/?ns=helpdesk#/map?agent=examples/workflows/helpdesk/bot&uses=interfaces/chat"
     },
     "cernanto-ui-map-connection-light.webp": {
       "shows": "map-connection",
@@ -62,7 +62,7 @@
       "width": 2880,
       "height": 1800,
       "density": 2,
-      "at": "/?ns=support#/map?agent=examples/workflows/helpdesk/bot&uses=interfaces/chat"
+      "at": "/?ns=helpdesk#/map?agent=examples/workflows/helpdesk/bot&uses=interfaces/chat"
     },
     "cernanto-ui-map-connections-dark.webp": {
       "shows": "map-connections",
@@ -83,18 +83,34 @@
     "cernanto-ui-map-dark.webp": {
       "shows": "map",
       "look": "dark",
-      "width": 2560,
-      "height": 1520,
+      "width": 2620,
+      "height": 1430,
       "density": 2,
-      "at": "/?ns=support#/map"
+      "at": "/?ns=helpdesk#/map"
+    },
+    "cernanto-ui-map-invoice-dark.webp": {
+      "shows": "map-invoice",
+      "look": "dark",
+      "width": 3400,
+      "height": 1496,
+      "density": 2,
+      "at": "/?ns=billing#/map"
+    },
+    "cernanto-ui-map-invoice-light.webp": {
+      "shows": "map-invoice",
+      "look": "light",
+      "width": 3400,
+      "height": 1496,
+      "density": 2,
+      "at": "/?ns=billing#/map"
     },
     "cernanto-ui-map-light.webp": {
       "shows": "map",
       "look": "light",
-      "width": 2560,
-      "height": 1520,
+      "width": 2620,
+      "height": 1430,
       "density": 2,
-      "at": "/?ns=support#/map"
+      "at": "/?ns=helpdesk#/map"
     },
     "cernanto-ui-map-namespace-dark.webp": {
       "shows": "map-namespace",
@@ -131,18 +147,66 @@
     "cernanto-ui-new-agent-dark.webp": {
       "shows": "new-agent",
       "look": "dark",
-      "width": 2200,
-      "height": 1440,
+      "width": 2540,
+      "height": 1460,
       "density": 2,
       "at": "/#/agents/ops/reminder"
     },
     "cernanto-ui-new-agent-light.webp": {
       "shows": "new-agent",
       "look": "light",
-      "width": 2200,
-      "height": 1440,
+      "width": 2540,
+      "height": 1460,
       "density": 2,
       "at": "/#/agents/ops/reminder"
+    },
+    "cernanto-ui-notebook-approval-dark.webp": {
+      "shows": "notebook-approval",
+      "look": "dark",
+      "width": 2720,
+      "height": 2044,
+      "density": 2,
+      "at": "/?ns=examples#/notebooks/namespace/approval"
+    },
+    "cernanto-ui-notebook-approval-light.webp": {
+      "shows": "notebook-approval",
+      "look": "light",
+      "width": 2720,
+      "height": 2044,
+      "density": 2,
+      "at": "/?ns=examples#/notebooks/namespace/approval"
+    },
+    "cernanto-ui-notebook-early-dark.webp": {
+      "shows": "notebook-early",
+      "look": "dark",
+      "width": 2720,
+      "height": 1806,
+      "density": 2,
+      "at": "/?ns=examples#/notebooks/namespace/early"
+    },
+    "cernanto-ui-notebook-early-light.webp": {
+      "shows": "notebook-early",
+      "look": "light",
+      "width": 2720,
+      "height": 1806,
+      "density": 2,
+      "at": "/?ns=examples#/notebooks/namespace/early"
+    },
+    "cernanto-ui-notebook-welcome-dark.webp": {
+      "shows": "notebook-welcome",
+      "look": "dark",
+      "width": 2380,
+      "height": 2152,
+      "density": 2,
+      "at": "/#/notebooks/release/index"
+    },
+    "cernanto-ui-notebook-welcome-light.webp": {
+      "shows": "notebook-welcome",
+      "look": "light",
+      "width": 2380,
+      "height": 2152,
+      "density": 2,
+      "at": "/#/notebooks/release/index"
     },
     "cernanto-ui-overview-dark.webp": {
       "shows": "overview",
@@ -163,16 +227,16 @@
     "cernanto-ui-source-dark.webp": {
       "shows": "source",
       "look": "dark",
-      "width": 2200,
-      "height": 1440,
+      "width": 2540,
+      "height": 1460,
       "density": 2,
       "at": "/#/agents/examples/workflows/helpdesk?tab=source"
     },
     "cernanto-ui-source-light.webp": {
       "shows": "source",
       "look": "light",
-      "width": 2200,
-      "height": 1440,
+      "width": 2540,
+      "height": 1460,
       "density": 2,
       "at": "/#/agents/examples/workflows/helpdesk?tab=source"
     },

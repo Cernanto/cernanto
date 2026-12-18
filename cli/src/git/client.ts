@@ -25,6 +25,7 @@ import type {
   GitLsRemoteResult,
   GitMergeBody,
   GitMergeResult,
+  GitNotebookRestored,
   GitPlanBody,
   GitPlanResult,
   GitPullBody,
@@ -177,7 +178,7 @@ export class GitClient {
    * that one commit changed. */
   async diff(
     agentId?: string,
-    of: { toPull?: boolean; commit?: string } = {},
+    of: { toPull?: boolean; commit?: string; notebook?: string } = {},
   ): Promise<GitDiffResult> {
     return unwrap(
       await gateway.gitDiff({
@@ -186,6 +187,7 @@ export class GitClient {
           ...(agentId === undefined ? {} : { agentId }),
           ...(of.toPull === true ? { toPull: 'true' as const } : {}),
           ...(of.commit === undefined ? {} : { commit: of.commit }),
+          ...(of.notebook === undefined ? {} : { notebook: of.notebook }),
           ...this.named,
         },
       }),
@@ -292,6 +294,19 @@ export class GitClient {
   async restore(body: ActOf<GitRestoreBody>, heard: GitActHeard = {}): Promise<GitRestoreResult> {
     return this.act('/v1/git/restore', heard, (key, options) =>
       gateway.gitRestore({ ...options, body: { ...body, idempotencyKey: key }, query: this.named }),
+    );
+  }
+
+  /** Throws away what was changed here of one notebook: it is written
+   * again as the commit the namespace is level with holds it. */
+  async notebookRestore(name: string): Promise<GitNotebookRestored> {
+    return unwrap(
+      await gateway.gitNotebookRestore({
+        client: this.gateways.client,
+        body: { name },
+        query: this.named,
+      }),
+      '/v1/git/notebook/restore',
     );
   }
 

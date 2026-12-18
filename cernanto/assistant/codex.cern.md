@@ -125,8 +125,20 @@ and a turn answers without `cli`.
 A turn runs in the session's workspace as its working directory (a
 workspace that is no git repository opens as any folder), on the
 model and effort the call names, codex running unattended with every
-approval settled in advance. A one-shot or a session naming no model
-runs on `gpt-6.2-sol` at `medium` effort. A transient coding assistant failure is
+approval settled in advance. A one-shot naming no model runs on
+`gpt-6.2-sol` at `medium` effort; a session naming no model or effort
+runs on this agent's settings `model` and `effort`, read through
+cernanto/config when it opens, else on `gpt-6.2-sol` at `medium`:
+the coding default of every compile on this coding assistant, which
+names no model of its own. THE SESSION'S RECORD, the file
+`sessions/<the session id>.json` under this agent's data folder, written
+after the turn that opened the session, keeps the model and the effort
+it opened on, so a resume that names none runs on them and a setting
+changed while the session lives never moves it; a resume whose record
+is gone runs on the settings as they are then. Every session turn
+answers `model`, the model it ran on, since codex reports no served
+model and the one a turn runs on is always named to it, and `effort`,
+the effort it ran at. A transient coding assistant failure is
 retried up to three times inside the turn; a codex api refusal (a 4xx
 other than 401, 408 and 429) is terminal, naming the status and the
 api's words. The session id a turn answers is the thread codex

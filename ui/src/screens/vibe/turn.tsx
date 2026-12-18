@@ -25,7 +25,7 @@ import type {
   WorkGroup,
   WorkStep,
 } from '../../model/vibe.js';
-import { readTurnLines, stopTurn } from '../../state/vibe.js';
+import { leaveTurn, readTurnLines, stopTurn } from '../../state/vibe.js';
 import type { VibeTurn } from '../../state/vibe.js';
 
 // A turn, drawn: the reader's message, and under it what the coding
@@ -429,6 +429,147 @@ function useTick(active: boolean): number {
   return now;
 }
 
+/** The words of how a draft was left out of the coding assistant's folder. */
+function leftWords(left: string, why: string | undefined): string {
+  if (left === 'behind') {
+    return why ?? 'the agent was deployed again since this draft was made';
+  }
+  return why ?? 'the folder cannot hold it';
+}
+
+/**
+ * What the turn's folder and its result tell the reader, under the
+ * message: the drafts and the agents that were not in the folder, what
+ * the turn left that no agent can be read from, the drafts that both
+ * changed, and a stop that has not ended, with the offer to leave it.
+ */
+function Folder({ turn, working }: { turn: VibeTurn; working: boolean }): ReactNode {
+  const fill = turn.fill;
+  const result = turn.result;
+  // A turn is left once its coding assistant may run: a stop before that ends it here.
+  const stopping = working && turn.state === 'working' && turn.stop === true && turn.left !== true;
+  const unresolvedAfter =
+    result?.drafts.filter(
+      (one) =>
+        one.outcome === 'unresolved' &&
+        !(fill?.drafts ?? []).some((left) => left.agentId === one.agentId),
+    ) ?? [];
+  const stranded = turn.stranded === true && turn.left !== true && !working;
+  const lacking = result?.lacking ?? [];
+  const shown =
+    turn.waits === true ||
+    stopping ||
+    stranded ||
+    turn.left === true ||
+    fill !== undefined ||
+    (result !== undefined &&
+      (unresolvedAfter.length > 0 ||
+        result.unresolved.length > 0 ||
+        result.beside.length > 0 ||
+        lacking.length > 0 ||
+        !result.kept ||
+        !result.whole));
+  if (!shown) return null;
+  return (
+    <div className="flex flex-col gap-1 py-1 text-[13px] text-ink-secondary">
+      {turn.waits === true && (
+        <p>This message waits: take the changes offered above, or let them be.</p>
+      )}
+      {fill !== undefined && fill.drafts.length > 0 && (
+        <div>
+          <p>Drafts not in the coding assistant&apos;s folder:</p>
+          <ul className="list-disc pl-5">
+            {fill.drafts.map((one) => (
+              <li key={one.agentId}>
+                <span className="mono text-xs">{one.agentId}</span>: {leftWords(one.left, one.why)}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {fill !== undefined && fill.agents.length > 0 && (
+        <div>
+          <p>Agents not in the coding assistant&apos;s folder:</p>
+          <ul className="list-disc pl-5">
+            {fill.agents.map((one) => (
+              <li key={one.agentId}>
+                <span className="mono text-xs">{one.agentId}</span>: {one.why}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {unresolvedAfter.map((one) => (
+        <p key={one.agentId}>
+          <span className="mono text-xs">{one.agentId}</span> stays as you left it:{' '}
+          {one.why ?? 'the folder does not read it as its agent'}
+        </p>
+      ))}
+      {result?.unresolved.map((one) => (
+        <p key={one.path}>
+          <span className="mono text-xs">{one.path}</span> is no agent: {one.why}
+        </p>
+      ))}
+      {result?.beside.map((agentId) => (
+        <p key={agentId}>
+          The coding assistant changed <span className="mono text-xs">{agentId}</span>, which you
+          changed too: its version stands beside your draft, on the agent&apos;s Source tab.
+        </p>
+      ))}
+      {result !== undefined && !result.kept && (
+        <p>
+          This browser did not keep these changes whole: this window holds them until it closes.
+        </p>
+      )}
+      {result !== undefined && !result.whole && (
+        <p>
+          The plane named no outcome for some drafts this message sent: none of them was dropped.
+        </p>
+      )}
+      {stopping && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="min-w-0 flex-1">
+            Stopping: the turn ends once its coding assistant has. A turn that does not end can be
+            left; its folder is kept as it lies, and the next message begins a new conversation.
+          </span>
+          <Button
+            small
+            onClick={() => {
+              void leaveTurn(turn);
+            }}
+          >
+            Leave this turn
+          </Button>
+        </div>
+      )}
+      {lacking.length > 0 && (
+        <p>
+          Some files of these changes could not be read, so {lacking.join(', ')} stayed as{' '}
+          {lacking.length === 1 ? 'it was' : 'they were'}: take the changes again above.
+        </p>
+      )}
+      {stranded && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="min-w-0 flex-1">
+            The plane still holds this turn&apos;s folder: its run ended with no answer. Leave the
+            turn to go on; its folder is kept as it lies, and the next message begins a new
+            conversation.
+          </span>
+          <Button
+            small
+            onClick={() => {
+              void leaveTurn(turn);
+            }}
+          >
+            Leave this turn
+          </Button>
+        </div>
+      )}
+      {turn.left === true && <p>Left. The next message begins a new conversation.</p>}
+    </div>
+  );
+}
+
 /** How a turn stands, in its own line: working with the time so far,
  * then how long it worked, or that it stopped or failed. */
 function Standing({ turn, working }: { turn: VibeTurn; working: boolean }): ReactNode {
@@ -437,7 +578,8 @@ function Standing({ turn, working }: { turn: VibeTurn; working: boolean }): Reac
   if (working) {
     return (
       <span className="figures flex items-center gap-1.5 whitespace-nowrap">
-        Working · {workingFor(now - began)} <span className="ring" />
+        {turn.stop === true ? 'Stopping' : 'Working'} · {workingFor(now - began)}{' '}
+        <span className="ring" />
       </span>
     );
   }
@@ -510,7 +652,7 @@ export function Turn({
         <div className="flex min-h-7 items-center gap-2 text-xs text-ink-muted">
           <Standing turn={turn} working={working} />
           <span className="flex-1" />
-          {working && (
+          {working && turn.stop !== true && (
             <Button
               small
               onClick={() => {
@@ -570,6 +712,7 @@ export function Turn({
             {turn.error}
           </div>
         )}
+        <Folder turn={turn} working={working} />
         {whole && <Own lines={reading.foot} />}
       </div>
     </div>

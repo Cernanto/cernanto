@@ -97,7 +97,6 @@ test('planeCompile submits the workspace, reads the narration off the compile do
     agentsRoot: root,
     recompile: true,
     failFast: true,
-    dryRun: true,
     contracts: { 'ops/greeter': 'export declare function greet(): Promise<string>;' },
     onProgress: (step) =>
       seen.push(`${step.attemptId}:${String(step.seq)}:${step.step}:${step.detail}`),
@@ -114,12 +113,10 @@ test('planeCompile submits the workspace, reads the narration off the compile do
   assert.equal(taken, 'inv-1', "the compile's own call id comes with its progress");
   // The request carried the packed workspace and the flags (recompile =
   // ignore the cache, fail-fast = zero fix rounds after a failing test
-  // run, dry-run = the plans alone, the given contract as the plane's
-  // field).
+  // run) and the contract the compiler must keep.
   const request = client.submitted[0] as {
     files: Record<string, string>;
     recompile?: boolean;
-    planOnly?: boolean;
     maxLiveCycles?: number;
     contracts?: Record<string, string>;
   };
@@ -128,7 +125,6 @@ test('planeCompile submits the workspace, reads the narration off the compile do
   });
   assert.ok(Object.keys(request.files).includes('ops/greeter.cern.md'));
   assert.equal(request.recompile, true);
-  assert.equal(request.planOnly, true);
   assert.equal(request.maxLiveCycles, 0);
   // Every step reached the caller once, in the narration's order.
   assert.deepEqual(seen, [
@@ -289,48 +285,6 @@ test("planeCompile ships the tree's packages by digest, names them in the reques
     'ops/greeter': compiledDigest,
     'ops/other': otherDigest,
   });
-});
-
-test('a dry run writes no package: neither the one its answer names nor the agent the plane shipped', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'plane-dry-run-'));
-  mkdirSync(join(root, 'ops', '.cern'), { recursive: true });
-  writeFileSync(join(root, 'ops', 'greeter.cern.md'), '# Greeter\n\n\nGreet.\n');
-  const previous = Buffer.from('the package in the tree');
-  writeFileSync(join(root, 'ops', '.cern', 'greeter.cern'), previous);
-  const shipped = Buffer.from('the package the plane runs');
-  const shippedDigest = `sha256:${createHash('sha256').update(shipped).digest('hex')}`;
-  const client = fakeCompileClient({
-    callId: 'inv-d',
-    steps: [
-      progressOf('att-1', 1, { step: 'done', state: 'end', detail: 'compile complete', ok: true }),
-    ],
-    doneAfter: 1,
-    response: responseOf({
-      agents: [
-        {
-          agentId: 'ops/greeter',
-          status: 'current',
-          attempts: 0,
-          triageCount: 0,
-          costUsd: 0,
-          package: shippedDigest,
-        },
-      ],
-    }),
-  });
-  client.store.set(shippedDigest, shipped);
-  const written: string[] = [];
-  const response = await planeCompile(client, ['ops/greeter'], {
-    compileId: 'compile-d',
-    agentsRoot: root,
-    deploy: true,
-    dryRun: true,
-    pollMs: 1,
-    onPackageWritten: (entry) => written.push(entry.agentId),
-  });
-  assert.equal(response.status, 'ok');
-  assert.deepEqual(written, []);
-  assert.deepEqual(readFileSync(join(root, 'ops', '.cern', 'greeter.cern')), previous);
 });
 
 test("a deploy keeps each compiled package beside its source as its agent lands, before the compile's answer", async () => {
@@ -637,6 +591,14 @@ test('a package answered under other bytes with the same manifest leaves the tre
     `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
   const cases: { bytes: Buffer; written: boolean }[] = [
     { bytes: respun, written: false },
+    { bytes: packageWith({ doctrine: 'aaaaaaaaaaaa' }), written: false },
+    {
+      bytes: packageWith({
+        doctrine: 'aaaaaaaaaaaa',
+        verified: { at: '2026-11-04T09:00:00.000Z' },
+      }),
+      written: false,
+    },
     { bytes: reprovenanced, written: true },
     { bytes: restamped, written: true },
   ];

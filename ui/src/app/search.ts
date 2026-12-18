@@ -71,6 +71,45 @@ export function agentsSearch(said: object): AgentsSearch {
   };
 }
 
+/** What a notebook's address carries after its name. */
+export interface NotebookSearch {
+  /** The heading the notebook opens at, by its anchor. */
+  at?: string;
+}
+
+/** The parts of the Settings screen, by the words an address names them
+ * after the screen: `/settings/auth`. */
+export const SETTINGS_PARTS = [
+  'plane',
+  'you',
+  'assistant',
+  'tokens',
+  'config',
+  'auth',
+  'repository',
+  'export',
+  'planes',
+  'about',
+] as const;
+export type SettingsPart = (typeof SETTINGS_PARTS)[number];
+
+/** A word of an address read as text, whatever the address's reader made of it: `2024` is a heading too. */
+function word(value: unknown): string | undefined {
+  return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
+    ? text(String(value))
+    : undefined;
+}
+
+/** Reads a notebook's part of an address. */
+export function notebookSearch(said: object): NotebookSearch {
+  return { ...put('at', word((said as Record<string, unknown>)['at'])) };
+}
+
+/** The part of the Settings screen that an address names after the screen, where it names one. */
+export function settingsPart(said: unknown): SettingsPart | undefined {
+  return oneOf(said, SETTINGS_PARTS);
+}
+
 /**
  * Reads an agent's part of an address. An address made while the
  * contract and the tests were readings of the Compiled tab still leads to

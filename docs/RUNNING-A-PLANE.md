@@ -352,9 +352,10 @@ a write echoes the key alone. The verb takes the agent first, then a name
 to read it or `name=value` to write it, and `name=null` removes it.
 
 ```sh
-cernanto config cernanto/assistant/codex api-key=<api key>            # or cernanto/assistant/claude-code
+cernanto config cernanto/assistant/codex api-key=<api key>            # or claude-code, antigravity, grok-build
 cernanto config cernanto/assistant/codex mode=api-key                 # plan is a laptop's mode
 cernanto config cernanto/assistant default=cernanto/assistant/codex   # the coding assistant: compiles, and every judgment by default
+cernanto config cernanto/assistant/codex model=<model>                 # its own coding model and effort, instead of its default
 
 cernanto config cernanto/llm-prompt/openai token=<api key>            # values and decisions on an OpenAI-compatible endpoint instead
 cernanto config cernanto/llm-prompt/openai endpoint=<chat-completions url>
@@ -372,6 +373,13 @@ The host job writes the prompt and decision defaults at a fresh plane's start,
 `cernanto/llm-prompt/assistant` and `cernanto/decision/llm`, so a plane with a
 coding assistant bound answers every judgment on it. `cernanto/assistant` is the
 setting's name for the coding assistant, and that binding is yours to set.
+Any implementor of `cernanto/assistant` deployed on the plane can be bound:
+Claude Code and Codex ship with their tools inside the release, and
+Antigravity and Grok Build run the `agy` and `grok` programs, which a server
+installs from Google and xAI and runs on a Gemini or an xAI API key. A
+Grok Build session reads, outside its workspace, whatever the plane's user
+can read, as a Codex session does, and it fetches the web: on a plane that
+several people share, that is every agent's folder on the server.
 A binding takes effect on the next call, with no restart, and a call of the
 interface by its id (`cernanto call cernanto/decision decideIf ...`) goes to its
 default.

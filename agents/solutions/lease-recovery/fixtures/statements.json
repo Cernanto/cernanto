@@ -1,0 +1,326 @@
+[
+  {
+    "statement": "ST-01",
+    "lease": "L-01",
+    "site": "S-01",
+    "landlord": "V-103",
+    "statementYear": 2025,
+    "version": 1,
+    "text": "Property S-01 / Lease L-01 / 2025 / USD\nRoutine services 88000.00\nRoof repairs 12000.00\nTotal 100000.00"
+  },
+  {
+    "statement": "ST-02",
+    "lease": "L-01",
+    "site": "S-01",
+    "landlord": "V-103",
+    "statementYear": 2025,
+    "version": 1,
+    "text": "Property S-01 / Lease L-01 / 2025 / USD\nRoutine services 88000.00\nRoof replacement 12000.00\nTotal 100000.00"
+  },
+  {
+    "statement": "ST-03",
+    "lease": "L-02",
+    "site": "S-02",
+    "landlord": "V-103",
+    "statementYear": 2025,
+    "version": 1,
+    "text": "Property S-02 / Lease L-02 / 2025 / USD\nRoutine services 120000.00\nTotal 120000.00"
+  },
+  {
+    "statement": "ST-04",
+    "lease": "L-01",
+    "site": "S-01",
+    "landlord": "V-103",
+    "statementYear": 2025,
+    "version": 1,
+    "text": "Property S-01 / Lease L-01 / 2025 / USD\nRoutine services 88000.00\nRoof work 12000.00\nTotal 100000.00"
+  },
+  {
+    "statement": "ST-05",
+    "lease": "L-05",
+    "site": "S-05",
+    "landlord": "V-104",
+    "statementYear": 2025,
+    "version": 1,
+    "text": "Property S-05 / Lease L-05 / 2025 / USD\nRoutine services 88000.00\nRoof repairs 12000.00\nTotal 100000.00"
+  },
+  {
+    "statement": "ST-06",
+    "lease": "L-06",
+    "site": "S-06",
+    "landlord": "V-104",
+    "statementYear": 2025,
+    "version": 1,
+    "text": "Property S-06 / Lease L-06 / 2025 / USD\nRoutine services 88000.00\nRoof repairs 12000.00\nTotal 100000.00"
+  },
+  {
+    "statement": "ST-07",
+    "lease": "L-07",
+    "site": "S-07",
+    "landlord": "V-104",
+    "statementYear": 2025,
+    "version": 1,
+    "text": "Property S-07 / Lease L-07 / 2025 / USD\nRoutine services 88000.00\nRoof repairs 12000.00\nTotal 100000.00"
+  },
+  {
+    "statement": "ST-08",
+    "lease": "L-08",
+    "site": "S-08",
+    "landlord": "V-104",
+    "statementYear": 2025,
+    "version": 1,
+    "text": "Property S-08 / Lease L-08 / 2025 / USD\nRoutine services 88000.00\nRoof repairs 12000.00\nTotal 100000.00"
+  },
+  {
+    "statement": "ST-09",
+    "lease": "L-09",
+    "site": "S-09",
+    "landlord": "V-105",
+    "statementYear": 2025,
+    "version": 1,
+    "text": "Property S-09 / Lease L-09 / 2025 / USD\nRoutine services 88000.00\nRoof repairs 12000.00\nTotal 100000.00"
+  },
+  {
+    "statement": "ST-10",
+    "lease": "L-10",
+    "site": "S-10",
+    "landlord": "V-105",
+    "statementYear": 2025,
+    "version": 1,
+    "text": "Property S-10 / Lease L-10 / 2025 / USD\nRoutine services 88000.00\nRoof repairs 12000.00\nTotal 100000.00"
+  },
+  {
+    "statement": "ST-11",
+    "lease": "L-11",
+    "site": "S-11",
+    "landlord": "V-105",
+    "statementYear": 2025,
+    "version": 1,
+    "text": "Property S-11 / Lease L-11 / 2025 / USD\nRoutine services 88000.00\nRoof repairs 12000.00\nTotal 100000.00"
+  },
+  {
+    "statement": "ST-12",
+    "lease": "L-12",
+    "site": "S-12",
+    "landlord": "V-105",
+    "statementYear": 2025,
+    "version": 1,
+    "text": "Property S-12 / Lease L-12 / 2025 / USD\nRoutine services 88000.00\nRoof repairs 12000.00\nTotal 100000.00"
+  },
+  {
+    "statement": "ST-13",
+    "lease": "L-13",
+    "site": "S-13",
+    "landlord": "V-106",
+    "statementYear": 2025,
+    "version": 1,
+    "text": "Property S-13 / Lease L-13 / 2025 / USD\nRoutine services 88000.00\nRoof repairs 12000.00\nTotal 100000.00"
+  },
+  {
+    "statement": "ST-14",
+    "lease": "L-14",
+    "site": "S-14",
+    "landlord": "V-106",
+    "statementYear": 2025,
+    "version": 1,
+    "text": "Property S-14 / Lease L-14 / 2025 / USD\nRoutine services 88000.00\nRoof repairs 12000.00\nTotal 100000.00"
+  },
+  {
+    "statement": "ST-15",
+    "lease": "L-15",
+    "site": "S-15",
+    "landlord": "V-106",
+    "statementYear": 2025,
+    "version": 1,
+    "text": "Property S-15 / Lease L-15 / 2025 / USD\nRoutine services 88000.00\nRoof repairs 12000.00\nTotal 100000.00"
+  },
+  {
+    "statement": "ST-16",
+    "lease": "L-16",
+    "site": "S-16",
+    "landlord": "V-106",
+    "statementYear": 2025,
+    "version": 1,
+    "text": "Property S-16 / Lease L-16 / 2025 / USD\nRoutine services 88000.00\nRoof repairs 12000.00\nTotal 100000.00"
+  },
+  {
+    "statement": "ST-17",
+    "lease": "L-17",
+    "site": "S-17",
+    "landlord": "V-107",
+    "statementYear": 2025,
+    "version": 1,
+    "text": "Property S-17 / Lease L-17 / 2025 / USD\nRoutine services 88000.00\nRoof repairs 12000.00\nTotal 100000.00"
+  },
+  {
+    "statement": "ST-18",
+    "lease": "L-18",
+    "site": "S-18",
+    "landlord": "V-107",
+    "statementYear": 2025,
+    "version": 1,
+    "text": "Property S-18 / Lease L-18 / 2025 / USD\nRoutine services 88000.00\nRoof repairs 12000.00\nTotal 100000.00"
+  },
+  {
+    "statement": "ST-19",
+    "lease": "L-19",
+    "site": "S-19",
+    "landlord": "V-107",
+    "statementYear": 2025,
+    "version": 1,
+    "text": "Property S-19 / Lease L-19 / 2025 / USD\nRoutine services 88000.00\nRoof repairs 12000.00\nTotal 100000.00"
+  },
+  {
+    "statement": "ST-20",
+    "lease": "L-20",
+    "site": "S-20",
+    "landlord": "V-107",
+    "statementYear": 2025,
+    "version": 1,
+    "text": "Property S-20 / Lease L-20 / 2025 / USD\nRoutine services 88000.00\nRoof repairs 12000.00\nTotal 100000.00"
+  },
+  {
+    "statement": "ST-21",
+    "lease": "L-21",
+    "site": "S-21",
+    "landlord": "V-108",
+    "statementYear": 2025,
+    "version": 1,
+    "text": "Property S-21 / Lease L-21 / 2025 / USD\nRoutine services 88000.00\nRoof repairs 12000.00\nTotal 100000.00"
+  },
+  {
+    "statement": "ST-22",
+    "lease": "L-22",
+    "site": "S-22",
+    "landlord": "V-108",
+    "statementYear": 2025,
+    "version": 1,
+    "text": "Property S-22 / Lease L-22 / 2025 / USD\nRoutine services 88000.00\nRoof repairs 12000.00\nTotal 100000.00"
+  },
+  {
+    "statement": "ST-23",
+    "lease": "L-23",
+    "site": "S-23",
+    "landlord": "V-108",
+    "statementYear": 2025,
+    "version": 1,
+    "text": "Property S-23 / Lease L-23 / 2025 / USD\nRoutine services 88000.00\nRoof repairs 12000.00\nTotal 100000.00"
+  },
+  {
+    "statement": "ST-24",
+    "lease": "L-24",
+    "site": "S-24",
+    "landlord": "V-108",
+    "statementYear": 2025,
+    "version": 1,
+    "text": "Property S-24 / Lease L-24 / 2025 / USD\nRoutine services 88000.00\nRoof repairs 12000.00\nTotal 100000.00"
+  },
+  {
+    "statement": "ST-25",
+    "lease": "L-01",
+    "site": "S-01",
+    "landlord": "V-103",
+    "statementYear": 2025,
+    "version": 1,
+    "text": "Property S-01 / Lease L-01 / 2025 / USD\nRoutine services 88000.00\nRoof repairs 12000.00\nTotal 100000.00"
+  },
+  {
+    "statement": "ST-26",
+    "lease": "L-02",
+    "site": "S-02",
+    "landlord": "V-103",
+    "statementYear": 2025,
+    "version": 1,
+    "text": "Property S-02 / Lease L-02 / 2025 / USD\nRoutine services 88000.00\nRoof repairs 12000.00\nTotal 100000.00"
+  },
+  {
+    "statement": "ST-27",
+    "lease": "L-03",
+    "site": "S-03",
+    "landlord": "V-103",
+    "statementYear": 2025,
+    "version": 1,
+    "text": "Property S-03 / Lease L-03 / 2025 / USD\nRoutine services 88000.00\nRoof repairs 12000.00\nTotal 100000.00"
+  },
+  {
+    "statement": "ST-28",
+    "lease": "L-04",
+    "site": "S-04",
+    "landlord": "V-103",
+    "statementYear": 2025,
+    "version": 1,
+    "text": "Property S-04 / Lease L-04 / 2025 / USD\nRoutine services 88000.00\nRoof repairs 12000.00\nTotal 100000.00"
+  },
+  {
+    "statement": "ST-29",
+    "lease": "L-05",
+    "site": "S-05",
+    "landlord": "V-104",
+    "statementYear": 2025,
+    "version": 1,
+    "text": "Property S-05 / Lease L-05 / 2025 / USD\nRoutine services 88000.00\nRoof repairs 12000.00\nTotal 100000.00"
+  },
+  {
+    "statement": "ST-30",
+    "lease": "L-06",
+    "site": "S-06",
+    "landlord": "V-104",
+    "statementYear": 2025,
+    "version": 1,
+    "text": "Property S-06 / Lease L-06 / 2025 / USD\nRoutine services 88000.00\nRoof repairs 12000.00\nTotal 100000.00"
+  },
+  {
+    "statement": "ST-31",
+    "lease": "L-07",
+    "site": "S-07",
+    "landlord": "V-104",
+    "statementYear": 2025,
+    "version": 1,
+    "text": "Property S-07 / Lease L-07 / 2025 / USD\nRoutine services 88000.00\nRoof repairs 12000.00\nTotal 100000.00"
+  },
+  {
+    "statement": "ST-32",
+    "lease": "L-08",
+    "site": "S-08",
+    "landlord": "V-104",
+    "statementYear": 2025,
+    "version": 1,
+    "text": "Property S-08 / Lease L-08 / 2025 / USD\nRoutine services 88000.00\nRoof repairs 12000.00\nTotal 100000.00"
+  },
+  {
+    "statement": "ST-33",
+    "lease": "L-09",
+    "site": "S-09",
+    "landlord": "V-105",
+    "statementYear": 2025,
+    "version": 1,
+    "text": "Property S-09 / Lease L-09 / 2025 / USD\nRoutine services 88000.00\nRoof repairs 12000.00\nTotal 100000.00"
+  },
+  {
+    "statement": "ST-34",
+    "lease": "L-10",
+    "site": "S-10",
+    "landlord": "V-105",
+    "statementYear": 2025,
+    "version": 1,
+    "text": "Property S-10 / Lease L-10 / 2025 / USD\nRoutine services 88000.00\nRoof repairs 12000.00\nTotal 100000.00"
+  },
+  {
+    "statement": "ST-35",
+    "lease": "L-11",
+    "site": "S-11",
+    "landlord": "V-105",
+    "statementYear": 2025,
+    "version": 1,
+    "text": "Property S-11 / Lease L-11 / 2025 / USD\nRoutine services 88000.00\nRoof repairs 12000.00\nTotal 100000.00"
+  },
+  {
+    "statement": "ST-36",
+    "lease": "L-12",
+    "site": "S-12",
+    "landlord": "V-105",
+    "statementYear": 2025,
+    "version": 1,
+    "text": "Property S-12 / Lease L-12 / 2025 / USD\nRoutine services 88000.00\nRoof repairs 12000.00\nTotal 100000.00"
+  }
+]

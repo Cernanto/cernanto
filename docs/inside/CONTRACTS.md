@@ -249,7 +249,7 @@ tar -xOf examples/sandbox/.cern/crm.cern contract.d.ts | shasum -a 256
 
 The first command prints the support follow-up's manifest. Its `uses` names each agent it was compiled against with the hash of that agent's contract, `examples/sandbox/crm` at `727a8b54…`. The second opens the CRM's package as the plain tar it is ([`package.cern.md`](../../cernanto/compile/package.cern.md)), hashes its contract text (`sha256sum` does the same on Linux) and prints that same `727a8b54…`. The follow-up's code calls the CRM's `getTicket`, which answers a `TicketWithResponses`, and that type extends `Ticket`. By the rule, a member added to `Ticket` would be a breaking change of the CRM.
 
-With `cernanto dev` running ([Quickstart](../../README.md#quickstart)) and Claude Code or Codex signed in ([Coding assistants, model access and local services](../RUNTIME-AND-GUARANTEES.md#coding-assistants-model-access-and-local-services)), you can make both changes yourself. In an empty folder outside the clone, save the two sources above as `rates.cern.md` and `quote.cern.md`, and deploy them:
+With `cernanto dev` running ([Quickstart](../../README.md#quickstart)) and Claude Code, Codex, Antigravity or Grok Build signed in ([Coding assistants, model access and local services](../RUNTIME-AND-GUARANTEES.md#coding-assistants-model-access-and-local-services)), you can make both changes yourself. In an empty folder outside the clone, save the two sources above as `rates.cern.md` and `quote.cern.md`, and deploy them:
 
 ```sh
 cernanto deploy

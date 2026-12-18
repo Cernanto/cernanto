@@ -17,6 +17,9 @@ import { dirname, join } from 'node:path';
 
 import { execute } from './programs.js';
 
+// Node's own name for this host, used by the installer and local checks.
+export const nodePlatform: NodeJS.Platform = process.platform;
+
 // The release's own Node on a server. A release names the Node it runs
 // on, a fact of the release beside its version, and a release folder
 // keeps that very Node at `bin/node`, with npm beside it: a restore maps
@@ -55,8 +58,7 @@ export function nodeOfRelease(folder: string): string | undefined {
  * it, by Node's own word for the system and for the processor; nothing
  * on a system the archives are not laid on. */
 export function nodeArchiveOf(version: string): string | undefined {
-  const os =
-    process.platform === 'linux' || process.platform === 'darwin' ? process.platform : undefined;
+  const os = nodePlatform === 'linux' || nodePlatform === 'darwin' ? nodePlatform : undefined;
   const arch = process.arch === 'x64' || process.arch === 'arm64' ? process.arch : undefined;
   if (os === undefined || arch === undefined) return undefined;
   return `node-${version}-${os}-${arch}.tar.gz`;

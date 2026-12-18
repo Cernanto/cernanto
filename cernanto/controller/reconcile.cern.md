@@ -2,7 +2,7 @@
 
 Type: module
 
-Uses: cernanto/config, cernanto/controller/rollout, cernanto/controller/autoscaler, cernanto/controller/admission, cernanto/controller/snapshots, cernanto/controller/state, cernanto/controller/streams, cernanto/controller/execution, cernanto/naming
+Uses: cernanto/config, cernanto/controller/rollout, cernanto/controller/autoscaler, cernanto/controller/admission, cernanto/controller/snapshots, cernanto/controller/state, cernanto/controller/streams, cernanto/controller/execution, cernanto/naming, cernanto/trace
 
 Make the running plane match the agents record. `convergeOnce {}` runs
 one pass: read the record and what the execution module runs; start the
@@ -43,15 +43,15 @@ once per pass; the settings' opaque `configuration` rides back
 on every ensure, status, scale and removal of the pass. An agents record never
 written is read as empty, and the pass runs over it and answers.
 
-THE PAIRS FIRST. Each distinct `owner` of an entry carrying `form` is a
-handle: split it at its first two colons into a service, a version
-and a key, and ask the streams module once per owner whether that
-journal is held. An owner not held is a compile that is over: in one
-mutation, remove every entry carrying that owner and mark its
+THE PAIRS FIRST. Each distinct `owner` of a test or tester entry
+is the compile's call id. Ask `cernanto/trace`'s `over` once per
+owner. Only a confirmed end of the call, including cancellation,
+retires its pair. In one mutation, remove only test and tester entries
+that still carry that owner and mark their
 non-draining versions draining, noting `pair-removed` with the
 owner as the subject and `the compile <owner> is over; its
-verification pair left`. A read that fails, and an owner that does
-not split, keep the pair. An entry that carries `form` and no `owner` is
+verification pair left`. A running or unknown call, a failed read
+or a malformed owner keeps the pair. An entry that carries `form` and no `owner` is
 no pair, a module started by itself, and stays.
 
 THE PLANNING. Ask the rollout module for the plan over the agents record, the
@@ -99,8 +99,13 @@ leaves the version pending and puts its words in the condition. An
 ensure of a pending version that answered a name is a change.
 
 Read a version's status from the execution module once per pass, by the name
-its ensure answered or the execution module's name for its agent and port, and
-reuse it in every step below; the read after a removal is fresh.
+its ensure answered or the execution module's name for its agent and port.
+Give all version status and copy checks the same configuration object
+from this pass's settings so the execution module can read the hosts
+and slots once for the pass. Reuse each status in every step below.
+For the fresh status check after each removal, pass a new shallow copy
+of the configuration when present. This reads the plane after the
+removal with the same settings.
 
 THE ACTIVATION. For every pending version of a runnable entry that
 was ensured this pass, the rollout module says from its status whether

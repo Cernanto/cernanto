@@ -14,14 +14,23 @@
 // its value. The live variant, for a job's body, runs outside the log:
 // every reach happens as it is asked.
 
-import { CernantoError, failureForRecord } from '../language/errors.js';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { encodeJson } from './json.js';
+import { freshUUID } from './entropy.js';
+import { CernantoError, failureForRecord, markRoadAnswer } from '../language/errors.js';
 import type { CallContext } from './execution.js';
-import { currentBoundary, getCallContext, liveActive, runLive } from './execution.js';
+import {
+  currentBoundary,
+  getCallContext,
+  liveActive,
+  runLive,
+  sameShapeOrEnd,
+} from './execution.js';
 import { wallNowMs } from './clock.js';
 import { countTotals, emitPointer } from '../traces/trace.js';
 import { storyOf } from '../traces/story.js';
 import { kernelSay } from '../traces/observe.js';
-import { formTarget, processFacts } from './facts.js';
+import { ORDERED_INPUTS_SHAPE, formTarget, processFacts } from './facts.js';
 import { chargeField, lifeOfAgent, outgoingCharge } from './trace-facts.js';
 import { holdCallOut } from './active-calls.js';
 import { attemptEnded, sleepMs, sleepUntil, untilAborted } from './lifetime.js';
@@ -30,13 +39,19 @@ import { callHandle, parseHandle, repeatsAttempt, subjectToken } from './connect
 import { errorFromRecord, recordedError } from './journal.js';
 import type { ClosedRequest, CommandJournal, JournalCommand, Settled } from './journal.js';
 import { RESEND_EVERY_MS, failureIn, requestIdFor, saysAgain } from './log.js';
-import type { Entry, LogRecord, RecordedError, RequestSent } from './log.js';
+import type {
+  CallParameters,
+  Entry,
+  LogRecord,
+  PreparedCall,
+  RecordedError,
+  RequestSent,
+} from './log.js';
 import { backoffMs } from './units.js';
 import type { AcceptedCall } from './transport.js';
 import {
-  tellAcceptance,
   awaitResponse,
-  chooseDestination,
+  chooseEndpoint,
   control,
   endOfPost,
   endRecorded,
@@ -55,6 +70,24 @@ import type { ArrivedResponse, CallIdentity } from './transport.js';
  * post: the request is pinned there, so the copy keeps the post and
  * takes it the moment one of its calls ends. */
 const FULL_HOLD_MS = 2000;
+
+// Snapshot once, before destination selection can yield. Unencodable
+// arguments follow the normal recorded failure path.
+function wireInput(args: unknown): { value: unknown; read(): unknown } {
+  try {
+    const text: unknown = encodeJson(args);
+    const value: unknown = typeof text === 'string' ? JSON.parse(text) : undefined;
+    return { value, read: () => value };
+  } catch (error) {
+    // Fail inside creation, after reserving the command's position.
+    return {
+      value: Symbol('invalid input'),
+      read: () => {
+        throw error;
+      },
+    };
+  }
+}
 
 /** The longest pause between two asks of a request its copy declined for
  * want of room without keeping the post (a copy of a release that keeps
@@ -151,11 +184,30 @@ function abortedError(signal: AbortSignal): Error {
 /** What a caller that asks for the call itself asks of it. */
 interface CallAsked {
   idempotencyKey?: string | undefined;
+  prepared?: PreparedCall | undefined;
   wait: boolean;
   host?: string | undefined;
   /** Told the moment the call is accepted. */
   accepted?: ((call: AcceptedCall) => void) | undefined;
 }
+
+export interface OperationAttempt {
+  id: string | undefined;
+  recovering: boolean;
+  /** The provider cannot say whether the write landed. Leave the
+   * intent open so another owner can recover it with the same id. */
+  unconfirmed(cause: unknown): never;
+}
+
+export const liveAttempt = Object.freeze<OperationAttempt>({
+  id: undefined,
+  recovering: false,
+  unconfirmed(cause) {
+    throw cause;
+  },
+});
+
+export type OperationMode = 'read' | 'write' | 'recoverable';
 
 /**
  * The one backend, what an execution runs its durable operations on. A
@@ -165,25 +217,32 @@ export interface Backend {
   /** Whether the body's operations are journaled: a task's, a
    * service's and a worker's are, and a job's live body is not. */
   readonly journaled: boolean;
-  /** One operation of a wire dependency (an openapi operation, an mcp
-   * tool call), observed with its answer under its label. */
-  lane<T>(label: string, action: () => Promise<T>): Promise<T>;
+  /** External operations return a recorded outcome. Writes also reserve
+   * their identity before dispatch, with an explicit recovery policy. */
+  lane<T>(
+    label: string,
+    action: (attempt: OperationAttempt) => Promise<T>,
+    mode?: OperationMode,
+  ): Promise<T>;
   /** The agent's own timer (a setTimeout of its code), armed with its
-   * due moment: a replay waits the remainder, and a completed one
-   * answers at once in order. `cleared` ends it early (clearTimeout),
-   * the signal too (the promise form's). */
-  sleep(ms: number, cleared: Promise<void>, site?: string): Promise<'fired' | 'cleared'>;
+   * due moment: a replay waits the remainder, and a completed one is
+   * answered from its record. One of the body's commands, numbered
+   * among its calls and reads, known by the code site that armed it
+   * and told in the order the log holds. `cleared` ends it early
+   * (clearTimeout), the signal too (the promise form's). */
+  sleep(
+    ms: number,
+    cleared: Promise<void>,
+    site?: string,
+    deadline?: (due: number) => void,
+  ): Promise<'fired' | 'cleared'>;
   /** One random draw of the agent's own code, observed with its value:
    * a replay answers the value drawn live, synchronously. */
   draw<T extends string | number>(live: () => T, site?: string): T;
-  /** Resolves once the log holds every draw made so far. A call into
-   * a linked module waits on it before the module runs: the module's
-   * code is not journaled and runs again on a replay, so a draw it is
-   * handed must stand in the log before the module acts on it. */
-  drawsLanded(): Promise<void>;
-  /** The moment the agent's clock reads on a replay; undefined while
-   * the execution is live. */
-  replayMoment(): number | undefined;
+  /** Agent clock reads, synchronous even while their WAL row is queued. */
+  clock(live: () => number, site: string): number;
+  /** True until the scheduler has delivered the durable prefix. */
+  isReplaying(): boolean;
   callAgent(
     agentId: string,
     functionName: string,
@@ -241,7 +300,7 @@ export function durableBackend(options: {
   let trying = 0;
   /** THE BODY'S REST. A body one of whose commands pauses while none is
    * in a try does nothing until a pause ends: its slot goes back, as
-   * the runner's pause between two runs of a function holds none. And
+   * a call waiting on a reply does. And
    * before any of its commands is tried again the body takes a slot
    * again, waiting for room as a call that arrives does, once for all
    * of them. A body with a command in a try keeps its place. The
@@ -309,31 +368,14 @@ export function durableBackend(options: {
     return failureIn(entry.data.outcome);
   };
 
-  /** NO RECORD, NO GOING ON: an operation that failed in no record
-   * ends its body's attempt, by the runner's own step, before the code
-   * that asked it hears the failure. Whatever that code does with it,
-   * the attempt writes nothing more, so the log holds no record behind
-   * a place that holds none, and the runner runs the function again as
-   * it does after any failure that says again. An attempt that ended
-   * already, and a body nothing ends, fail as they did. */
+  /** Without a durable outcome the call cannot go on. */
   const over = (error: unknown): never => {
     if (options.end !== undefined && !signal.aborted) options.end(error);
     throw error;
   };
 
-  /** A TRY THAT SAYS AGAIN IS MADE AGAIN, WHERE THE OPERATION IS. An
-   * operation ends with its answer or with a failure that is written,
-   * and until one of them it tries by itself: the store's passing
-   * trouble while a copy is chosen or a request is posted, a step of a
-   * provider that says again outside its own attempts, whatever else
-   * says so. Running the function again from its journal would reach
-   * this same operation and run it again, the records before it only
-   * read: the try made here is that, with nothing of the code woken.
-   * Whether a try says again is the one rule (`repeatsAttempt`), the
-   * journal's and the runner's too. The body's own end and the
-   * attempt's end the tries wherever they are: on the pause between
-   * two, and before the next is made. A log that took no write ends
-   * them too. */
+  /** Retry at the operation that failed. No user code outside the
+   * operation runs again. Fencing and cancellation end the wait. */
   const tried = async <T>(
     what: string,
     attempt: AbortSignal,
@@ -386,6 +428,20 @@ export function durableBackend(options: {
     try {
       return await journal.command<Done>({
         ...command,
+        // A recorded acceptance is delivered in order on every replay.
+        // Failures in its subscriber belong to the caller's own code.
+        ...(command.accepted === undefined
+          ? {}
+          : {
+              accepted: (event: AcceptedCall) => {
+                try {
+                  command.accepted?.(event);
+                } catch (error) {
+                  standing = recordedError(error);
+                  throw error;
+                }
+              },
+            }),
         ends: signal,
         ...(making === undefined
           ? {}
@@ -401,7 +457,12 @@ export function durableBackend(options: {
                 return tried(what, ends, async () => making(ordinal, closed, ends));
               },
             }),
-        run: (creation, attempt) => tried(what, attempt, () => command.run(creation, attempt)),
+        run: async (creation, attempt) => {
+          // Outgoing requests already wait for their request row. An
+          // operation without a request must wait for its inputs too.
+          if (making === undefined) await journal.drawsLanded();
+          return tried(what, attempt, () => command.run(creation, attempt));
+        },
         settle: (entry, creation) => {
           reads(entry);
           return command.settle(entry, creation);
@@ -418,14 +479,77 @@ export function durableBackend(options: {
   };
 
   /** A lane operation: observed with its answer under its label. */
-  const laneCommand = async <T>(label: string, action: () => Promise<T>): Promise<T> => {
+  const laneCommand = async <T>(
+    label: string,
+    action: (attempt: OperationAttempt) => Promise<T>,
+    mode: OperationMode = 'read',
+  ): Promise<T> => {
     assertAttempt();
     refuseInsideStep(`the operation "${label}"`);
-    if (journal === undefined) return runLive(action);
+    if (journal === undefined) return runLive(() => action(liveAttempt));
+    let dispatched = false;
     const settled = await asked<{ value: T }>({
       kind: 'lane',
       label,
-      run: async () => ({ value: await runLive(action) }),
+      ...(mode !== 'read'
+        ? {
+            mutation: true as const,
+            onCreated: () => {
+              dispatched = true;
+            },
+            creation: (ordinal: number): LogRecord => ({
+              type: 'observed',
+              data: {
+                kind: 'lane',
+                phase: 'started',
+                parent: journal.lane,
+                ordinal,
+                ask: label,
+                // The durable position (request, ordinal) owns this
+                // token. Never derive it from a reusable public handle.
+                operationId: freshUUID(),
+                at: wallNowMs(),
+              },
+            }),
+          }
+        : {}),
+      run: async (creation) => {
+        if (mode === 'read') return { value: await runLive(() => action(liveAttempt)) };
+        const id = creation?.type === 'observed' ? creation.data.operationId : undefined;
+        if (!id) throw new Error('missing operation identity for a recorded write');
+        if (mode === 'write' && dispatched)
+          throw new CernantoError({
+            kind: 'terminal',
+            message: `the outcome of ${label} is unknown; the write was not repeated`,
+          });
+        const recovering = dispatched;
+        dispatched = true;
+        try {
+          const value = await runLive(() =>
+            action({
+              id,
+              recovering,
+              unconfirmed(cause) {
+                if (mode !== 'recoverable') throw cause;
+                throw journal.unconfirmed(failureForRecord(cause).error);
+              },
+            }),
+          );
+          return { value };
+        } catch (error) {
+          // A provider's explicit final refusal is itself the outcome.
+          // Retrying a non-repeatable command would replace it with 'unknown'.
+          if (mode === 'write') {
+            if (error instanceof Error && 'kind' in error) throw markRoadAnswer(error);
+            if (repeatsAttempt(error))
+              throw new CernantoError({
+                kind: 'terminal',
+                message: `the outcome of ${label} is unknown; the write was not repeated (${failureForRecord(error).error})`,
+              });
+          }
+          throw error;
+        }
+      },
       completion: (done, ordinal) => ({
         type: 'observed',
         data: {
@@ -478,50 +602,61 @@ export function durableBackend(options: {
     });
   };
 
-  /** The request record of a call: the destination chosen, the id
-   * minted from the lane's call and the ordinal. */
-  const requestOf = async (
-    ordinal: number,
-    agentId: string,
-    functionName: string,
-    args: unknown,
-    parentCallId: string,
+  const callParameters = (
+    agent: string,
+    fn: string,
+    input: unknown,
+    waits: boolean,
     options: {
       host?: string | undefined;
       bound?: { interface: string; sha: string } | undefined;
-      waits: boolean;
+      prepared?: PreparedCall | undefined;
       callId?: string | undefined;
-      /** The request of this call that the road closed with a word
-       * that only says again, as the log holds it, and how many it
-       * closed so. The call is asked again as it was asked: with the
-       * arguments its record holds, whatever became of the value the
-       * code handed over, and of the life its first request was of,
-       * in this process or the next. */
-      closed?: ClosedRequest | undefined;
-      /** What ends the making, the choice of a copy among it. */
-      ends?: AbortSignal | undefined;
+      accepted?: unknown;
     },
+  ): CallParameters => ({
+    service: serviceNameOf(agent),
+    function: fn,
+    waits,
+    ...(typeof input === 'symbol' ? { invalid: true } : input === undefined ? {} : { args: input }),
+    ...(options.host === undefined ? {} : { host: options.host }),
+    ...(options.bound === undefined ? {} : { bound: options.bound }),
+    ...(options.prepared === undefined ? {} : { prepared: options.prepared }),
+    ...(options.callId === undefined ? {} : { key: options.callId }),
+    ...(options.accepted === undefined ? {} : { notify: true }),
+  });
+
+  // Dispatch and replay use the same description. A transport retry
+  // retains the original arguments and deployment life.
+  const requestOf = async (
+    ordinal: number,
+    parameters: CallParameters,
+    args: unknown,
+    parentCallId: string,
+    closed: ClosedRequest | undefined,
+    ends: AbortSignal | undefined,
   ): Promise<RequestSent> => {
     if (journal === undefined) throw new Error('a wire command needs a journal');
-    const before =
-      options.closed?.creation.type === 'request sent' ? options.closed.creation.data : undefined;
+    const before = closed?.creation.type === 'request sent' ? closed.creation.data : undefined;
     const asking = before === undefined ? args : before.args;
-    const to = await chooseDestination(agentId, {
-      host: options.host,
-      signal: options.ends ?? signal,
+    const { destination: to, ...copy } = await chooseEndpoint(parameters.service, {
+      host: parameters.host,
+      signal: ends ?? signal,
       life: before?.to.life,
-      asked: { function: functionName, args: asking },
+      asked: { function: parameters.function, args: asking },
     });
-    const who = identity(parentCallId, options.bound);
+    const who = identity(parentCallId, parameters.bound);
     return {
-      request: requestIdFor(options.callId ?? journal.callIdFor(ordinal)),
+      request: requestIdFor(parameters.key ?? journal.callIdFor(ordinal)),
+      ...(parameters.key === undefined ? {} : { keyed: true }),
+      ...(parameters.notify ? { notify: copy } : {}),
       parent: journal.lane,
       ordinal,
       to,
-      ...(options.host === undefined ? {} : { host: options.host }),
-      function: functionName,
+      ...(parameters.host === undefined ? {} : { host: parameters.host }),
+      function: parameters.function,
       args: asking,
-      ...(options.waits ? { replyTo: replyInbox() } : {}),
+      ...(parameters.waits ? { replyTo: replyInbox() } : {}),
       caller: {
         agentId: who.agentId,
         callId: who.callId,
@@ -531,6 +666,7 @@ export function durableBackend(options: {
         ...(who.charge === undefined ? {} : { charge: who.charge }),
       },
       ...(who.bound === undefined ? {} : { bound: who.bound }),
+      ...(parameters.prepared === undefined ? {} : { prepared: parameters.prepared }),
       at: wallNowMs(),
     };
   };
@@ -559,7 +695,7 @@ export function durableBackend(options: {
    * cancel) keeps none: the failure is its own end, and every operation
    * it asks after it is refused. */
   const endedForGood =
-    (waits: boolean) =>
+    (call: CallParameters) =>
     (error: unknown, ordinal: number, creation: Entry | undefined): LogRecord | undefined => {
       if (journal === undefined || signal.aborted) return undefined;
       const failed = recordedError(error);
@@ -569,7 +705,8 @@ export function durableBackend(options: {
           request: requestMade(creation),
           parent: journal.lane,
           ordinal,
-          outcome: waits ? { error: failed } : { accepted: false, error: failed },
+          ...(creation === undefined ? { call } : {}),
+          outcome: call.waits ? { error: failed } : { accepted: false, error: failed },
           at: wallNowMs(),
         },
       };
@@ -586,6 +723,7 @@ export function durableBackend(options: {
     options: {
       host?: string | undefined;
       bound?: { interface: string; sha: string } | undefined;
+      prepared?: PreparedCall | undefined;
       callId?: string | undefined;
       accepted?: ((call: AcceptedCall) => void) | undefined;
     },
@@ -597,20 +735,27 @@ export function durableBackend(options: {
   }> => {
     const service = serviceNameOf(agentId);
     if (journal === undefined) throw new Error('a wire command needs a journal');
+    let delivered: string | undefined;
+    const accepted = options.accepted;
+    const input = wireInput(args);
+    const parameters = callParameters(agentId, functionName, input.value, true, options);
     const settled = await asked<ArrivedResponse & { version?: string; story?: string }>({
+      call: parameters,
+      ...(accepted === undefined
+        ? {}
+        : {
+            accepted: AsyncLocalStorage.bind((call: AcceptedCall) => {
+              if (delivered === call.requestId) return;
+              delivered = call.requestId;
+              accepted(call);
+            }),
+          }),
       kind: 'call',
       label: `${service}/${functionName}`,
       creation: async (ordinal, closed, ends) => ({
         type: 'request sent',
         data: await madeRequest(
-          requestOf(ordinal, agentId, functionName, args, parentCallId, {
-            host: options.host,
-            bound: options.bound,
-            callId: options.callId,
-            waits: true,
-            closed,
-            ends,
-          }),
+          requestOf(ordinal, parameters, input.read(), parentCallId, closed, ends),
         ),
       }),
       // A RECORD CLOSED THE REQUEST WITH A WORD THAT SAYS AGAIN: the
@@ -630,7 +775,6 @@ export function durableBackend(options: {
         linkRequest(agentId, sent);
         const ended = endedBy(attemptSignal);
         const waiting = awaitResponse(sent.request, ended);
-        const hearing = tellAcceptance(sent, options.accepted);
         // Set once the call settled, read by the posts made after it, the
         // settling happening while a post is out.
         const call = { settled: false };
@@ -684,13 +828,12 @@ export function durableBackend(options: {
           };
         } finally {
           call.settled = true;
-          hearing();
           waiting.leave();
         }
       },
       // The desk recorded the ack before it handed the response here.
       completion: () => undefined,
-      failure: endedForGood(true),
+      failure: endedForGood(parameters),
       settle: (entry, creation) => {
         if (entry.type !== 'response ack') throw new Error('a response ack was expected');
         const outcome = entry.data.outcome;
@@ -738,16 +881,19 @@ export function durableBackend(options: {
     parentCallId: string,
     callId: string | undefined,
     host?: string,
+    prepared?: PreparedCall,
   ): Promise<string> => {
     const addressed = host === undefined ? {} : { host };
     if (journal === undefined) {
       const named = callId ?? `c-${crypto.randomUUID()}`;
       await wireStart({
+        signal,
         agentId,
         function: functionName,
         args,
         callId: named,
         identity: identity(parentCallId),
+        prepared,
         ...addressed,
         taken: (sent) => {
           takenOutside(agentId, sent);
@@ -760,19 +906,20 @@ export function durableBackend(options: {
       if (refused !== undefined) throw errorFromRecord(refused);
       return { accepted: true as const };
     };
+    const input = wireInput(args);
+    const parameters = callParameters(agentId, functionName, input.value, false, {
+      host,
+      callId,
+      prepared,
+    });
     const settled = await asked<{ accepted: true }>({
+      call: parameters,
       kind: 'call',
       label: `${serviceNameOf(agentId)}/${functionName}`,
       creation: async (ordinal, closed, ends) => ({
         type: 'request sent',
         data: await madeRequest(
-          requestOf(ordinal, agentId, functionName, args, parentCallId, {
-            host,
-            waits: false,
-            callId,
-            closed,
-            ends,
-          }),
+          requestOf(ordinal, parameters, input.read(), parentCallId, closed, ends),
         ),
       }),
       // As a call's: a record that closed the request with a word that
@@ -803,7 +950,7 @@ export function durableBackend(options: {
           const posted = await untilAborted(postRequest(sent, { holdMs: FULL_HOLD_MS }), ended);
           const heard = endOfPost(posted, sent, true);
           if (heard !== undefined) {
-            await takeEnd(sent.request, heard);
+            await takeEnd(sent.request, heard, posted);
             return publishEnded(endRecorded(sent.request) ?? heard);
           }
           // A copy with no room is asked at its own pace, the wait made
@@ -824,7 +971,7 @@ export function durableBackend(options: {
           at: wallNowMs(),
         },
       }),
-      failure: endedForGood(false),
+      failure: endedForGood(parameters),
       // Every completion of a publish is its acceptance but the one
       // that says no copy took it.
       settle: (entry) => {
@@ -857,6 +1004,7 @@ export function durableBackend(options: {
         parentCallId,
         named,
         options.host,
+        options.prepared,
       );
       return { callId: callHandle(service, callId) };
     }
@@ -865,11 +1013,13 @@ export function durableBackend(options: {
       const reply = await waitingFor(
         waitedOutside(identity(parentCallId), (who) =>
           wireRequest({
+            followReplacement: true,
             agentId,
             function: functionName,
             args,
             callId,
             identity: who,
+            prepared: options.prepared,
             signal,
             ...(options.host === undefined ? {} : { host: options.host }),
             ...(options.accepted === undefined ? {} : { accepted: options.accepted }),
@@ -887,6 +1037,7 @@ export function durableBackend(options: {
     }
     const answered = await callCommand(agentId, functionName, args, parentCallId, {
       host: options.host,
+      prepared: options.prepared,
       callId: named,
       accepted: options.accepted,
     });
@@ -897,28 +1048,52 @@ export function durableBackend(options: {
     };
   };
 
+  // Divergence has already failed the owner. A synchronous listener still
+  // needs a valid value to unwind: a second throw escapes EventTarget.
+  function sample<T>(live: () => T, read: (log: CommandJournal) => T): T {
+    if (journal === undefined || signal.aborted) return live();
+    try {
+      return read(journal);
+    } catch (error) {
+      if (error instanceof Error && signal.reason === error) return live();
+      throw error;
+    }
+  }
+
   return {
     journaled: journal !== undefined,
     lane: laneCommand,
-    sleep: async (ms, cleared, site) => {
+    sleep: async (ms, cleared, site, deadline) => {
       assertAttempt();
       if (journal === undefined) {
         const woke = await waitOut(wallNowMs() + ms, cleared, signal);
         return woke.cleared === true ? 'cleared' : 'fired';
       }
+      // A BODY'S OWN TIMER IS ONE OF ITS COMMANDS, numbered among its
+      // calls and reads and known by the place in the code that armed
+      // it: another timer asked at its place is a body off the path of
+      // its log. A body taken before timers were numbered recorded its
+      // own another way, and is not replayed past one.
+      sameShapeOrEnd("a body's own timer", ORDERED_INPUTS_SHAPE);
+      const place = site ?? 'timer';
+      const dueAt = wallNowMs() + ms;
       const settled = await journal.command<Woke>({
         kind: 'timer',
-        site: site ?? 'timer',
+        label: place,
         ends: signal,
+        onCreated: (entry) => {
+          if (entry.type === 'observed' && typeof entry.data.ask === 'number')
+            deadline?.(entry.data.ask);
+        },
         creation: (ordinal) => ({
           type: 'observed',
           data: {
             parent: journal.lane,
             ordinal,
             kind: 'timer',
-            site: site ?? 'timer',
+            place,
             phase: 'armed',
-            ask: wallNowMs() + ms,
+            ask: dueAt,
             at: wallNowMs(),
           },
         }),
@@ -935,7 +1110,7 @@ export function durableBackend(options: {
             parent: journal.lane,
             ordinal,
             kind: 'timer',
-            site: site ?? 'timer',
+            place,
             phase: done.cleared === true ? 'cleared' : 'fired',
             at: wallNowMs(),
           },
@@ -947,18 +1122,24 @@ export function durableBackend(options: {
       });
       return settled.done.cleared === true ? 'cleared' : 'fired';
     },
-    draw: (live, site) => {
-      assertAttempt();
-      return journal === undefined ? live() : journal.observe(live, site);
-    },
-    drawsLanded: () => journal?.drawsLanded() ?? Promise.resolve(),
-    replayMoment: () => journal?.replayMoment(),
+    draw: (live, site) =>
+      sample(live, (log) => {
+        sameShapeOrEnd("a body's random draw", ORDERED_INPUTS_SHAPE);
+        return log.observe(live, site);
+      }),
+    clock: (live, site) =>
+      sample(live, (log) => {
+        sameShapeOrEnd("a body's clock read", ORDERED_INPUTS_SHAPE);
+        return log.clock(live, site);
+      }),
+    isReplaying: () => journal?.isReplaying() ?? false,
     callAgent: async (agentId, functionName, args, parentCallId, options): Promise<unknown> => {
       assertAttempt();
       refuseInsideStep(`a call of ${agentId}.${functionName}`);
       if (journal === undefined) {
         const reply = await waitedOutside(identity(parentCallId, options?.bound), (who) =>
           wireRequest({
+            followReplacement: true,
             agentId,
             function: functionName,
             args,

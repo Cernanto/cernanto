@@ -103,14 +103,23 @@ export function fakeCompileClient(script: {
     },
     // The compile's document: running until the scripted read, then done
     // with the answer or failed with the error.
-    compileProgress: (compileId: string, options?: { take?: boolean; call?: string }) => {
+    compileProgress: (
+      compileId: string,
+      options?: { take?: boolean; call?: string; attemptId?: string },
+    ) => {
       client.progressReads += 1;
-      if (options?.take === true) client.taken += 1;
+      if (
+        options?.take === true &&
+        options.call === script.callId &&
+        options.attemptId === 'attempt-1'
+      )
+        client.taken += 1;
       const steps = script.steps ?? [];
       const ended = client.progressReads >= script.doneAfter;
       const answer: CompileProgressResponse = {
         compileId,
         callId: script.callId,
+        attemptId: 'attempt-1',
         status: !ended ? 'running' : script.error === undefined ? 'done' : 'failed',
         steps,
         ...(ended && script.response !== undefined ? { answer: script.response } : {}),

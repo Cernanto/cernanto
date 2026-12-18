@@ -17,6 +17,7 @@ import { createServer as createTcpServer } from 'node:net';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
 
@@ -27,9 +28,11 @@ import {
   detectAssistant,
   ensureCompileAssistant,
   planeAssistant,
+  probeMachineLogin,
+  readyWords,
   releaseWorkspace,
   resetNativeDev,
-  setupAssistant,
+  signInLocally,
   startLocalPlaneWhenNeeded,
   startNativeDev,
   stopNativeDev,
@@ -37,7 +40,7 @@ import {
 } from './dev.js';
 import { planeFetch, whenLoopbackDown } from './gateway-client.js';
 import { homeEnvironment } from './programs.js';
-import type { Assistant, AssistantDeps } from './dev.js';
+import type { Assistant } from './dev.js';
 import type { Plane } from './gateway-client.js';
 import type { AssistantView } from './gateway/types.gen.js';
 import type { ConnectIo } from './terminal.js';
@@ -112,7 +115,147 @@ test("the compile guard takes this machine's login without a question, claude fi
   );
 });
 
-test("the sign-in screen offers the two plans and runs the coding assistant's own login right here", async () => {
+test("a login that carries the person's own setup is bound only on their yes", async () => {
+  // Antigravity's and Grok Build's machine logins carry the person's own
+  // rules into the plane's judgments: the guard asks first, binds on a
+  // yes, binds nothing on a no, and never binds one off a terminal.
+  const asked = (answer: string, output: string[]): ConnectIo => ({
+    write: (line) => {
+      output.push(line);
+    },
+    ask: (label) => {
+      output.push(`${label}?`);
+      return Promise.resolve(answer);
+    },
+    sleep: () => Promise.resolve(),
+  });
+  const yes: string[] = [];
+  const boundOnYes: Assistant[] = [];
+  await ensureCompileAssistant(elsewhere, asked('y', yes), {
+    assistantOf: () => Promise.resolve(undefined),
+    probe: signedIn(['antigravity']),
+    select: (_plane, assistant) => {
+      boundOnYes.push(assistant);
+      return Promise.resolve();
+    },
+  });
+  assert.deepEqual(boundOnYes, ['antigravity']);
+  assert.match(
+    yes.join(''),
+    /the plane's judgments and searches will run on this machine's Google login \(Antigravity\) too, with your own rules for agy/,
+  );
+  const boundOnNo: Assistant[] = [];
+  await assert.rejects(
+    ensureCompileAssistant(elsewhere, asked('n', []), {
+      assistantOf: () => Promise.resolve(undefined),
+      probe: signedIn(['grok-build']),
+      select: (_plane, assistant) => {
+        boundOnNo.push(assistant);
+        return Promise.resolve();
+      },
+    }),
+    /coding assistant: grok is not bound: its login carries your own rules into the plane's judgments; bind it at a terminal with: cernanto dev --assistant grok/,
+  );
+  assert.deepEqual(boundOnNo, []);
+  await assert.rejects(
+    ensureCompileAssistant(elsewhere, undefined, {
+      assistantOf: () => Promise.resolve(undefined),
+      probe: signedIn(['grok-build']),
+      select: () => Promise.reject(new Error('nothing should be bound')),
+    }),
+    /grok is not bound/,
+  );
+  // Claude and codex come first and ask nothing.
+  const first: string[] = [];
+  await ensureCompileAssistant(elsewhere, silentIo(first), {
+    assistantOf: () => Promise.resolve(undefined),
+    probe: signedIn(['grok-build', 'codex']),
+    select: () => Promise.resolve(),
+  });
+  assert.deepEqual(first, [
+    "coding assistant: codex (this machine's ChatGPT login); grok is available too; switch with: cernanto dev --assistant grok\n",
+  ]);
+});
+
+test('a login check that could not tell starts no sign-in, and a declined binding stops the compile', async () => {
+  // A check that could not tell after a signed-in one changes nothing.
+  const first: string[] = [];
+  await ensureCompileAssistant(elsewhere, silentIo(first), {
+    assistantOf: () => Promise.resolve(undefined),
+    probe: (assistant) =>
+      Promise.resolve(assistant === 'antigravity' ? { unknown: 'offline' } : assistant === 'codex'),
+    select: () => Promise.resolve(),
+  });
+  assert.deepEqual(first, ["coding assistant: codex (this machine's ChatGPT login)\n"]);
+  // One ahead of every signed-in one ends the detection: nothing is
+  // bound, no sign-in starts, and the words name the check.
+  const behind = {
+    assistantOf: () => Promise.resolve(undefined),
+    probe: (assistant: Assistant) =>
+      Promise.resolve(
+        assistant === 'antigravity' ? { unknown: 'offline' } : assistant === 'grok-build',
+      ),
+    signIn: () => Promise.reject(new Error('nothing should sign in')),
+    select: () => Promise.reject(new Error('nothing should be bound')),
+  };
+  const unknownLine =
+    "coding assistant: could not check this machine's Google login (Antigravity) (offline); nothing was signed in or bound; try again with: cernanto dev --assistant agy";
+  await assert.rejects(ensureCompileAssistant(elsewhere, silentIo([]), behind), {
+    message: unknownLine,
+  });
+  // Nothing signed in: the screen signs Gemini in, its binding is
+  // declined, and the guard stops the compile before anything is
+  // submitted.
+  const answers = ['3', 'n'];
+  const screen: string[] = [];
+  await assert.rejects(
+    ensureCompileAssistant(
+      elsewhere,
+      {
+        write: (line) => {
+          screen.push(line);
+        },
+        ask: () => Promise.resolve(answers.shift() ?? ''),
+        sleep: () => Promise.resolve(),
+      },
+      {
+        assistantOf: () => Promise.resolve(undefined),
+        probe: signedIn([]),
+        signIn: () => Promise.resolve({ ok: true, detail: 'signed in' }),
+        select: () => Promise.reject(new Error('nothing should be bound')),
+      },
+    ),
+    /no coding assistant is bound, and a compile needs one; bind one with: cernanto dev --assistant claude/,
+  );
+  assert.match(screen.join(''), /agy is not bound/);
+});
+
+test('an OpenCode installation is checked by version alone, including a command shim', () => {
+  const bin = mkdtempSync(join(tmpdir(), 'opencode test-'));
+  try {
+    const file = join(bin, 'opencode');
+    writeFileSync(join(bin, 'opencode.cmd'), '@echo off\r\nnode "%~dp0opencode" %*\r\n');
+    const installed = (version: string): void => {
+      writeFileSync(
+        file,
+        `#!/usr/bin/env node\nif (process.argv.slice(2).join(' ') !== '--version') process.exit(1);\nconsole.log(${JSON.stringify(version)})\n`,
+        { mode: 0o755 },
+      );
+    };
+    installed('1.19.5');
+    assert.equal(probeMachineLogin('opencode', bin), false);
+    installed('opencode v2.5.1');
+    assert.equal(probeMachineLogin('opencode', bin), true);
+    assert.deepEqual(signInLocally('opencode', bin), {
+      ok: true,
+      detail: 'OpenCode 2 with local Ollama',
+    });
+  } finally {
+    rmSync(bin, { recursive: true, force: true });
+  }
+});
+
+test("the sign-in screen offers the local choices and runs the coding assistant's own login right here", async () => {
   const output: string[] = [];
   const answers = ['banana', '2'];
   const io: ConnectIo = {
@@ -144,8 +287,11 @@ test("the sign-in screen offers the two plans and runs the coding assistant's ow
   assert.match(text, /1\. claude {5}sign in to Claude in your browser \(a Claude plan\)/);
   assert.match(text, /2\. chatgpt {4}sign in to ChatGPT in your browser \(a ChatGPT plan\)/);
   assert.match(text, /connect which\? \[1\]\?/);
+  assert.match(text, /3\. gemini {5}sign in to Google in your browser \(a Google AI plan\)/);
+  assert.match(text, /4\. grok {7}sign in to Grok in your browser \(a Grok or Cursor plan\)/);
+  assert.match(text, /5\. opencode +use OpenCode 2 with local Ollama/);
   // A word that names no choice re-asks; "2" is chatgpt, which is codex.
-  assert.match(text, /claude or chatgpt \(1 or 2\)/);
+  assert.match(text, /claude, chatgpt, gemini, grok or opencode \(1 to 5\)/);
   assert.deepEqual(signed, ['codex']);
   assert.deepEqual(selected, ['codex']);
   assert.match(
@@ -182,162 +328,6 @@ test("the sign-in screen offers the two plans and runs the coding assistant's ow
   );
 });
 
-test('the dev coding assistant step prints the state and never blocks off a terminal', async () => {
-  const lines: string[] = [];
-  const say = (line: string): void => {
-    lines.push(line);
-  };
-  // An earlier pick stands: it is probed again and kept.
-  await setupAssistant(elsewhere, undefined, say, {
-    assistantOf: () => Promise.resolve(connected('claude-code')),
-    probe: signedIn(['claude-code', 'codex']),
-    select: () => Promise.reject(new Error('an earlier pick is never rewritten')),
-  });
-  await setupAssistant(elsewhere, undefined, say, {
-    assistantOf: () => Promise.resolve(connected('codex')),
-    probe: signedIn([]),
-  });
-  // A selection made with a key is reported as it is.
-  await setupAssistant(elsewhere, undefined, say, {
-    assistantOf: () => Promise.resolve(connected('claude-code', 'api-key')),
-    probe: () => Promise.reject(new Error('a key is never probed')),
-  });
-  // Nothing selected yet: this machine's logins decide, claude first.
-  const selected: Assistant[] = [];
-  await setupAssistant(elsewhere, undefined, say, {
-    assistantOf: () => Promise.resolve(undefined),
-    probe: signedIn(['codex', 'claude-code']),
-    select: (_plane, assistant) => {
-      selected.push(assistant);
-      return Promise.resolve();
-    },
-  });
-  await setupAssistant(elsewhere, undefined, say, {
-    assistantOf: () => Promise.resolve(undefined),
-    probe: signedIn([]),
-  });
-  await setupAssistant(elsewhere, undefined, say, {
-    assistantOf: () => Promise.reject(new Error('the gateway answered 503')),
-  });
-  assert.deepEqual(selected, ['claude-code']);
-  assert.deepEqual(lines, [
-    "coding assistant: claude (this machine's Claude login)",
-    "coding assistant: codex (this machine's ChatGPT login is gone; sign in with: cernanto dev --assistant codex)",
-    'coding assistant: claude-code (api-key)',
-    "coding assistant: claude (this machine's Claude login); codex is available too; switch with: cernanto dev --assistant codex",
-    'coding assistant: none yet; a compile needs one. sign in with: cernanto dev --assistant claude   or: cernanto dev --assistant codex',
-    "coding assistant: could not read the plane's state (the gateway answered 503); the first deploy checks again",
-  ]);
-});
-
-test('dev --assistant answers the question and never prompts', async () => {
-  const lines: string[] = [];
-  const selected: Assistant[] = [];
-  const deps = (logged: Assistant[], current?: AssistantView): AssistantDeps => ({
-    assistantOf: () => Promise.resolve(current),
-    probe: signedIn(logged),
-    select: (_plane, assistant) => {
-      selected.push(assistant);
-      return Promise.resolve();
-    },
-  });
-  // Signed in: selected and reported; already the pick: reported alone.
-  await setupAssistant(elsewhere, undefined, (line) => lines.push(line), deps(['codex']), {
-    assistant: 'codex',
-  });
-  await setupAssistant(
-    elsewhere,
-    undefined,
-    (line) => lines.push(line),
-    deps(['codex'], connected('codex')),
-    { assistant: 'codex' },
-  );
-  // Not signed in, off a terminal: the command, and nothing fails.
-  await setupAssistant(elsewhere, undefined, (line) => lines.push(line), deps([]), {
-    assistant: 'claude-code',
-  });
-  assert.deepEqual(selected, ['codex']);
-  assert.deepEqual(lines, [
-    "coding assistant: codex (this machine's ChatGPT login)",
-    "coding assistant: codex (this machine's ChatGPT login)",
-    'coding assistant: claude is not signed in on this machine; sign in with: cernanto dev --assistant claude',
-  ]);
-});
-
-test('dev --assistant signs the named coding assistant in at a terminal, screen never shown', async () => {
-  const output: string[] = [];
-  const io: ConnectIo = {
-    write: (line) => {
-      output.push(line);
-    },
-    ask: () => Promise.reject(new Error('the flag answers the question; nothing should be asked')),
-    sleep: () => Promise.resolve(),
-  };
-  const signed: Assistant[] = [];
-  const selected: Assistant[] = [];
-  await setupAssistant(
-    elsewhere,
-    io,
-    () => undefined,
-    {
-      assistantOf: () => Promise.resolve(undefined),
-      probe: signedIn([]),
-      signIn: (assistant) => {
-        signed.push(assistant);
-        return Promise.resolve({ ok: true, detail: "signed in to this machine's Claude login" });
-      },
-      select: (_plane, assistant) => {
-        selected.push(assistant);
-        return Promise.resolve();
-      },
-    },
-    { assistant: 'claude-code' },
-  );
-  assert.deepEqual(signed, ['claude-code']);
-  assert.deepEqual(selected, ['claude-code']);
-  assert.match(
-    output.join(''),
-    /signed in to this machine's Claude login; the plane compiles and judges on claude/,
-  );
-});
-
-test('the dev coding assistant step signs a coding assistant in at a terminal; a failed sign-in only notes', async () => {
-  const lines: string[] = [];
-  const output: string[] = [];
-  const io: ConnectIo = {
-    write: (line) => {
-      output.push(line);
-    },
-    ask: () => Promise.resolve('chatgpt'),
-    sleep: () => Promise.resolve(),
-  };
-  const signed: Assistant[] = [];
-  await setupAssistant(elsewhere, io, (line) => lines.push(line), {
-    assistantOf: () => Promise.resolve(undefined),
-    probe: signedIn([]),
-    signIn: (assistant) => {
-      signed.push(assistant);
-      return Promise.resolve({ ok: true, detail: "signed in to this machine's ChatGPT login" });
-    },
-    select: () => Promise.resolve(),
-  });
-  assert.deepEqual(signed, ['codex']);
-  assert.match(
-    output.join(''),
-    /coding assistant: none yet; a compile needs one to write the code/,
-  );
-  // A sign-in that fails leaves the plane up and names the retry.
-  await setupAssistant(elsewhere, io, (line) => lines.push(line), {
-    assistantOf: () => Promise.resolve(undefined),
-    probe: signedIn([]),
-    signIn: () => Promise.resolve({ ok: false, detail: 'the codex sign-in did not complete' }),
-    select: () => Promise.resolve(),
-  });
-  assert.deepEqual(lines, [
-    'coding assistant: the sign-in did not complete (the codex sign-in did not complete); sign in later with: cernanto dev --assistant claude   or: cernanto dev --assistant codex',
-  ]);
-});
-
 test('detection prefers claude', async () => {
   assert.deepEqual(await detectAssistant(signedIn(['codex', 'claude-code'])), {
     assistant: 'claude-code',
@@ -364,6 +354,28 @@ async function closedLoopbackPort(): Promise<number> {
     });
   });
 }
+
+test('dev reports a port conflict on a new plane before installing or recording anything', async (t) => {
+  const server = createTcpServer();
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const root = mkdtempSync(join(tmpdir(), 'dev-port-'));
+  t.after(() => {
+    server.close();
+    rmSync(root, { recursive: true, force: true });
+  });
+  const port = (server.address() as AddressInfo).port;
+  await assert.rejects(
+    startNativeDev({
+      dataDir: root,
+      gatewayPort: port,
+      installRuntime: true,
+      say: () => assert.fail('nothing started'),
+    }),
+    /Local port \d+ is in use/,
+  );
+  assert.equal(existsSync(join(root, 'dev.json')), false);
+});
 
 test('a dark gateway answers the remedy, never a raw fetch failure', async () => {
   // The deploy verb's first call is the coding assistant probe: against a parked
@@ -393,6 +405,8 @@ test(
     layReleaseLayout(release);
     mkdirSync(join(release, 'runtime/process/dist/agent'), { recursive: true });
     mkdirSync(join(release, 'cernanto/.cern'), { recursive: true });
+    mkdirSync(join(root, 'logs'));
+    writeFileSync(join(root, 'logs/host.log'), 'failure of an older host\n');
     writeFileSync(join(release, 'runtime/process/dist/agent/bin.js'), 'process.exit(7);');
     // A saved plane with no host behind it: the cli starts one, and
     // that one exits at once.
@@ -427,6 +441,7 @@ test(
       'startup should report failure before the test kills it',
     );
     assert.match(String(Reflect.get(failure, 'stderr')), /local plane's host exited \(code 7\)/);
+    assert.doesNotMatch(String(Reflect.get(failure, 'stderr')), /failure of an older host/);
     // The command held the host by its handle and saw it end: its
     // record names the host no more, so a pid the system hands to
     // another program later is nobody's.
@@ -521,6 +536,135 @@ test('dev reset removes no data over a stop cernanto-agent could not say, and re
   assert.ok(words.includes('the local plane data was removed'));
   assert.equal(existsSync(stopped), false);
   rmSync(join(stopped, '..'), { recursive: true, force: true });
+});
+
+/** A plane's file of records as the store lays it out: the records'
+ * table, with the records given, and the receipts' table beside it. */
+function layPlaneFile(data: string, records: Record<string, string>): void {
+  const db = new DatabaseSync(join(data, 'plane.sqlite'));
+  try {
+    db.exec(
+      'CREATE TABLE documents(key TEXT PRIMARY KEY, value TEXT, revision INTEGER NOT NULL, expires INTEGER); CREATE TABLE document_writes(operation TEXT PRIMARY KEY)',
+    );
+    const write = db.prepare(
+      'INSERT INTO documents(key, value, revision, expires) VALUES (?, ?, 1, NULL)',
+    );
+    for (const [key, value] of Object.entries(records)) write.run(key, value);
+    db.prepare('INSERT INTO document_writes(operation) VALUES (?)').run('an-operation');
+  } finally {
+    db.close();
+  }
+}
+
+/** The tables of a file of records, and its records by key. */
+function readPlaneFile(file: string): { tables: string[]; records: Record<string, string> } {
+  const db = new DatabaseSync(file, { readOnly: true });
+  try {
+    const tables = (
+      db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all() as {
+        name: string;
+      }[]
+    ).map((row) => row.name);
+    const records = Object.fromEntries(
+      (
+        db.prepare('SELECT key, value FROM documents ORDER BY key').all() as {
+          key: string;
+          value: string;
+        }[]
+      ).map((row) => [row.key, row.value]),
+    );
+    return { tables, records };
+  } finally {
+    db.close();
+  }
+}
+
+test('dev reset keeps the settings and the logins of the plane it removes, the next start lays them in the fresh plane before its host starts, and --purge removes them too', async () => {
+  const settingsAndLogins = {
+    'auth/account/default/desk#mail': '{"kind":"api-key","value":"sealed"}',
+    'auth/key': '"the sealing key"',
+    'config/setting/cernanto/decision/default': '"cernanto/decision/jev"',
+    'config/setting/default/desk/channel': '"#desk"',
+  };
+  const data = standInPlane(undefined, 0);
+  const release = join(data, '..');
+  layPlaneFile(data, {
+    ...settingsAndLogins,
+    'agents/default/desk': '{"agentId":"desk"}',
+    // Keys that begin as the two families' prefixes do, and are no record of theirs.
+    'authors/one': '{}',
+    'configs/one': '{}',
+    'controller/agents': '{"agents":[]}',
+    'plane/format': '{"format":7}',
+  });
+  const kept = `${data}.kept.sqlite`;
+  const words: string[] = [];
+  await resetNativeDev({ say: (line) => words.push(line), dataDir: data }, false);
+  assert.ok(
+    words.includes(
+      'the local plane data was removed; its settings and logins are kept (cernanto dev reset --purge removes them too)',
+    ),
+    words.join('\n'),
+  );
+  assert.equal(existsSync(data), false, "the plane's folder is removed");
+  // The records' table alone, with the settings and the logins as they stood.
+  assert.deepEqual(readPlaneFile(kept), { tables: ['documents'], records: settingsAndLogins });
+
+  // The next start lays them in the fresh plane's folder before its host
+  // starts; the host here ends at once.
+  mkdirSync(join(release, 'cernanto/.cern'), { recursive: true });
+  const started: string[] = [];
+  await assert.rejects(
+    startNativeDev({
+      say: (line) => started.push(line),
+      dataDir: data,
+      releaseDir: release,
+      gatewayPort: 0,
+    }),
+    /the local plane's host exited \(code 3\)/,
+  );
+  assert.ok(
+    started.includes('the settings and logins the reset kept are put back'),
+    started.join('\n'),
+  );
+  assert.equal(existsSync(kept), false, 'the kept file is laid in the plane');
+  assert.deepEqual(readPlaneFile(join(data, 'plane.sqlite')), {
+    tables: ['documents'],
+    records: settingsAndLogins,
+  });
+
+  // A reset that purges keeps nothing, and takes a file an earlier reset kept with it.
+  writeFileSync(kept, 'what an earlier reset kept');
+  const purged: string[] = [];
+  await resetNativeDev({ say: (line) => purged.push(line), dataDir: data }, false, {
+    purge: true,
+  });
+  assert.ok(
+    purged.includes('the local plane data was removed, its settings and logins with it'),
+    purged.join('\n'),
+  );
+  assert.equal(existsSync(kept), false);
+  assert.equal(existsSync(data), false);
+  rmSync(release, { recursive: true, force: true });
+});
+
+test('a reset whose settings and logins cannot be kept removes nothing, and one that purges removes the plane', async () => {
+  const data = standInPlane(undefined, 0);
+  writeFileSync(join(data, 'plane.sqlite'), 'no file of records');
+  const words: string[] = [];
+  await assert.rejects(
+    resetNativeDev({ say: (line) => words.push(line), dataDir: data }, false),
+    /^Error: the settings and logins of the local plane could not be kept \(.+\); nothing was removed: cernanto dev reset --purge removes them with the rest$/,
+  );
+  assert.ok(existsSync(join(data, 'journals/journal')), "the plane's data stays");
+  assert.equal(existsSync(`${data}.kept.sqlite`), false, 'nothing is kept by halves');
+  assert.ok(
+    !words.some((line) => line.startsWith('the local plane data was removed')),
+    words.join('\n'),
+  );
+  await resetNativeDev({ say: () => undefined, dataDir: data }, false, { purge: true });
+  assert.equal(existsSync(data), false);
+  rmSync(join(data, '..'), { recursive: true, force: true });
 });
 
 /** A plane's folder whose block stands in and writes down every word
@@ -835,4 +979,25 @@ test('a plane that is up is told with its address, its UI and how it is parked',
   assert.equal(ui, 'open its UI in a browser: http://127.0.0.1:8123/ (or: cernanto ui)');
   // A script that waits for the plane reads the first line by these words.
   assert.match(up, /^the local plane is up: /);
+});
+
+test('first dev introduces CLI commands and the UI, later starts identify the live gateway and assistant', () => {
+  const url = 'http://127.0.0.1:8123';
+  assert.deepEqual(readyWords('1.2.3', url, 'Claude Code', true).split('\n'), [
+    '',
+    'Cernanto is ready!',
+    '',
+    '  Compile an agent    cernanto compile <agent>',
+    '  Deploy an agent     cernanto deploy <agent>',
+    '  Call an agent       cernanto call <agent> <function>',
+    '  Open the web UI     cernanto ui',
+    '  Stop the runtime    cernanto dev down',
+    '',
+    '  Gateway             http://127.0.0.1:8123',
+  ]);
+  assert.deepEqual(readyWords('1.2.3', url, 'Claude Code', false).split('\n'), [
+    'Cernanto 1.2.3 is ready.',
+    'Gateway    http://127.0.0.1:8123',
+    'Assistant  Claude Code (verified)',
+  ]);
 });

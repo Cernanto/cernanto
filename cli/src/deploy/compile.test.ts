@@ -42,7 +42,6 @@ test("compile's flags are the design's: the force flag, the contracts and the lo
     verb.options.map((option) => option.long),
     [
       '--recompile',
-      '--dry-run',
       '--contract',
       '--contracts',
       '--new-contract',
@@ -67,10 +66,7 @@ test("compile's flags are the design's: the force flag, the contracts and the lo
     /the session writes a new contract from the source/,
   );
   assert.match(words.get('--contracts') ?? '', /a JSON map of agent id to declaration file/);
-  assert.match(
-    words.get('--dry-run') ?? '',
-    /the plan of each agent is printed, nothing is written/,
-  );
+  assert.equal(words.has('--dry-run'), false);
 });
 
 test('a compile ends on where each package landed and, beneath it, the card of the package', () => {

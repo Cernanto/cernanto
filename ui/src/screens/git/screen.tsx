@@ -37,10 +37,12 @@ import type {
 import {
   changedAgents,
   commits,
+  notCommittedCount,
   planCount,
   repositoryName,
   shortCommit,
   standsOn,
+  toPullCount,
 } from '../../model/git.js';
 import { isPlayground, planeWhere } from '../../model/plane.js';
 import { ALL_NAMESPACES, goToNamespace, NAMESPACE } from '../../state/namespace.js';
@@ -79,7 +81,7 @@ function PlanLines({
 }): ReactNode {
   return (
     <div className="flex flex-col gap-1 text-[13px]">
-      <p className="text-ink">{planCount(plan.lines)}.</p>
+      <p className="text-ink">{planCount(plan.lines, plan.notebooks)}.</p>
       {plan.lines.map((line) =>
         line.does === 'remove' ? (
           <label key={line.agentId} className="flex items-center gap-2 text-ink">
@@ -106,6 +108,15 @@ function PlanLines({
           </div>
         ),
       )}
+      {plan.notebooks.map((line) => (
+        <div key={`notebook:${line.name}`} className="flex gap-3">
+          <span className="w-14 shrink-0 text-ink-muted">{line.does}</span>
+          <span className="mono min-w-0 flex-1 break-all text-xs text-ink">
+            {line.name.startsWith('file:') ? `file ${line.name.slice(5)}` : `notebook ${line.name}`}
+          </span>
+          <span className="shrink-0 text-xs text-ink-muted">{line.why ?? line.change}</span>
+        </div>
+      ))}
     </div>
   );
 }
@@ -349,8 +360,8 @@ function EveryNamespace({ statuses }: { statuses: GitStatus[] }): ReactNode {
                 {shortCommit(status.level?.commit) || '-'}
               </td>
               <td className="py-2 pr-4 text-ink-secondary">{status.sync?.status ?? 'none'}</td>
-              <td className="figures py-2 pr-4 text-ink">{status.notCommitted?.length ?? 0}</td>
-              <td className="figures py-2 pr-4 text-ink">{status.toPull?.length ?? 0}</td>
+              <td className="figures py-2 pr-4 text-ink">{notCommittedCount(status)}</td>
+              <td className="figures py-2 pr-4 text-ink">{toPullCount(status)}</td>
               <td className="py-2 pr-4 text-ink-secondary">
                 {status.ready === false ? 'starting' : 'ready'}
               </td>

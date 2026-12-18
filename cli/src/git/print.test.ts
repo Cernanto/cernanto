@@ -13,6 +13,7 @@ import {
   intervalSeconds,
   intervalWords,
   logText,
+  notCommittedCount,
   planCount,
   planText,
   remoteText,
@@ -219,6 +220,7 @@ test('a plan is counted on a line and listed a line for each agent', () => {
   const plan: GitPlanResult = {
     plan: 'p1',
     connection: 'c1',
+    notebooks: [],
     commit: NEWER,
     from: LEVEL,
     lines: [
@@ -260,6 +262,7 @@ test('a commit says whether its tree is whole, what it kept and the pull request
     commit: NEWER,
     branch: 'dana/wait-10',
     agents: [{ agentId: 'payments/recovery', change: 'changed' }],
+    notebooks: [{ name: 'refunds', change: 'new' }],
     whole: false,
     notWhole: [{ agentId: 'desk/unbuilt', why: 'no package beside its source' }],
     kept: [{ path: 'desk/router/README.md', agentId: 'desk/router' }],
@@ -269,6 +272,7 @@ test('a commit says whether its tree is whole, what it kept and the pull request
   assert.deepEqual(text.split('\n'), [
     'not whole      desk/unbuilt is not fit to land: no package beside its source',
     'kept           desk/router/README.md, no longer named by desk/router (--prune takes it out)',
+    'notebook       refunds, new',
     'pull request   https://gitlab.acme.com/ops/acme-payments/-/merge_requests/new',
     '',
   ]);
@@ -277,6 +281,7 @@ test('a commit says whether its tree is whole, what it kept and the pull request
       commit: NEWER,
       branch: 'main',
       agents: [],
+      notebooks: [],
       whole: true,
       notWhole: [],
       kept: [],
@@ -354,12 +359,21 @@ test('a diff prints each source as git prints it, and the files that changed und
           files: [{ path: 'files/rates.csv', change: 'changed' }],
         },
       ],
+      notebooks: [
+        {
+          name: 'refunds',
+          change: 'changed',
+          diff: 'diff --git a/notebooks/refunds.md b/notebooks/refunds.md\n-Ask for one refund.\n+Ask for two refunds.',
+          files: [{ path: 'notebooks/refunds.files/claim.json', change: 'new' }],
+        },
+      ],
     },
     {},
   );
   assert.equal(
     text,
-    'diff --git a/payments/recovery.cern.md b/payments/recovery.cern.md\n-Wait 5 minutes.\n+Wait 10 minutes.\nchanged   payments/recovery: files/rates.csv\n',
+    'diff --git a/payments/recovery.cern.md b/payments/recovery.cern.md\n-Wait 5 minutes.\n+Wait 10 minutes.\nchanged   payments/recovery: files/rates.csv\n' +
+      'diff --git a/notebooks/refunds.md b/notebooks/refunds.md\n-Ask for one refund.\n+Ask for two refunds.\nnew   notebook refunds: notebooks/refunds.files/claim.json\n',
   );
 });
 
@@ -407,4 +421,75 @@ test("a repository's branches before a clone are listed with the repository's ow
     lsRemoteText({ place: 'github.com/acme/desk', asksLogin: true, branches: [] }, {}),
     'github.com/acme/desk asks for a login: say the command at a terminal, or hand the login with --from\n',
   );
+});
+
+test('a status counts the notebooks among what is not committed, and lists them in a table of their own', () => {
+  const status: GitStatus = {
+    connected: true,
+    namespace: 'default',
+    place: 'github.com/acme/desk',
+    branch: 'main',
+    level: {
+      commit: NEWER,
+      subject: 'add sms notices',
+      author: 'Lee',
+      date: '2026-12-02T15:10:00Z',
+    },
+    clean: false,
+    ready: true,
+    notCommitted: [{ agentId: 'payments/recovery', change: 'changed' }],
+    notebooks: {
+      notCommitted: [{ name: 'refunds', change: 'changed' }],
+      toPull: [{ name: 'team/returns', change: 'new' }],
+      inBoth: ['welcome-desk'],
+    },
+  };
+  assert.equal(notCommittedCount(status), 2);
+  assert.match(threeAnswers(status), /2 not committed/);
+  const text = statusText(status, {}, true);
+  assert.match(text, /\n2 not committed {3}ready\n/);
+  assert.match(text, /NOTEBOOKS\n/);
+  assert.match(text, /team\/returns\s+to pull\s+new/);
+  assert.match(text, /refunds\s+not committed\s+changed/);
+  assert.match(text, /welcome-desk\s+in both\s+-/);
+  // A namespace whose notebooks are all level prints no table of them.
+  assert.doesNotMatch(
+    statusText({ ...status, notebooks: { notCommitted: [], toPull: [], inBoth: [] } }, {}, true),
+    /NOTEBOOKS/,
+  );
+});
+
+test('a notebook-only plan reports removals, writes and skipped paths', () => {
+  const preview = planText(
+    {
+      connection: 'conn',
+      plan: 'plan',
+      lines: [],
+      notebooks: [
+        { name: 'guide', does: 'remove' },
+        { name: 'file:notebooks/input.txt', does: 'write', change: 'back' },
+        { name: 'conflict', does: 'leave', why: 'changed here and in the repository' },
+      ],
+    },
+    {},
+  );
+  assert.match(preview, /1 to write, 1 to remove, 1 left unchanged/);
+  assert.match(preview, /remove\s+notebook guide/);
+  assert.match(preview, /write\s+file notebooks\/input.txt\s+back/);
+  assert.match(preview, /leave\s+notebook conflict\s+changed here/);
+  const table = statusTable(
+    [
+      {
+        namespace: 'test',
+        connected: true,
+        notebooks: {
+          notCommitted: [{ name: 'a', change: 'new' }],
+          toPull: [{ name: 'b', change: 'removed' }],
+          inBoth: [],
+        },
+      },
+    ],
+    { noHeaders: true },
+  );
+  assert.match(table, /\s1\s+1\s+ready/);
 });

@@ -7,6 +7,8 @@ Uses:
 - cernanto/git/repository
 - cernanto/git/plane
 - cernanto/git/changes
+- cernanto/git/notebooks
+- cernanto/config-defaults
 - cernanto/documents
 - cernanto/webhook
 
@@ -270,6 +272,127 @@ apart already is the `level` kept there, and with the act's commit as
 whatever became of it. An act that goes to no commit leaves `apart` as
 it was.
 
+## The notebooks
+
+A NAMESPACE'S NOTEBOOKS ARE CARRIED WITH ITS AGENTS. Every rule of a
+notebook in a repository is `cernanto/git/notebooks`'s: where one lies
+in a commit, what a version is, where one stands, the lines of an act,
+the bringing and the laying. This agent asks that module, hands it the
+folders, and decides nothing of a notebook itself. A notebook is told
+by its `name`. In that same collection each workspace data file
+has an independent key `file:<path>`. Treat this as its own entry in
+status, plans, commits, restores and synchronization. A diff for one
+of these entries lists only the path change with no Markdown diff.
+Saving or removing a notebook never changes any other path.
+For a data path say `file <path>` in place of `notebook <name>`
+when telling what was written, removed or left.
+
+THE NOTEBOOKS OF A COMMIT are read from the commit's folder wherever
+the facts of that commit are read from it, and kept where its facts
+are kept: in a file beside the facts' own, under the facts' own name
+with `.notebooks` before its ending `.json`, so the name carries the
+reader's mark. Kept ones are read in the folder's place wherever that
+file is there, and where it is not the commit's folder is made for
+them.
+
+WHERE THE NOTEBOOKS STAND is asked with the namespace's own notebooks,
+the level commit's, and the notebooks of the commit that `fetched`
+names; an act that goes to a commit asks with that commit's in their
+place. With no level commit the level holds none.
+
+THE NOTEBOOKS GO WITH THE LEVEL. Whatever writes the record level with
+another commit than the one it was level with first brings the
+notebooks to that commit: it reads the namespace's own, has their
+standing told against the commit the record was level with and the
+commit it goes to, has the lines made, a mirror's for a sync, and has
+them made in the namespace from that commit's folder. An act that goes
+to a commit does so once its agents' lines were made; whoever finishes
+an act that was cut does so before the record becomes that act's
+`then`; and the commit of a merge does so for the commit that it made.
+It tells each line as it was made, after the agents' own: `wrote
+notebook <name>`, `removed notebook <name>`, and `left notebook
+<name>: <its why>` for a line that was left and for one that was not
+made. A commit that takes the namespace's own notebooks brings
+nothing: what it holds of them is what the namespace holds.
+
+NOTEBOOKS HOLD NO ACT UP. A line that is left, and one that was not
+made, changes nothing else of an act, in a namespace that follows as
+in one that writes: the agents land, the record becomes level, and the
+notebook then stands as not committed against the new level commit. So
+no notebook is written to `apart` or to `taken`, none is counted among what a namespace that follows leaves,
+and a failure of the bringing other than a line that is left fails the
+act as a landing that failed otherwise does.
+
+A COMMIT TAKES NOTEBOOKS AS THE NAMESPACE HOLDS THEM. THE CHOSEN
+NOTEBOOKS are the ones it was handed, and, where it was handed neither
+agents nor notebooks, every notebook that is not committed, beside
+every agent that is not committed; where it was handed agents alone it
+takes no notebook, and where it was handed notebooks alone no agent. A
+chosen notebook that is in both is refused with exactly `<name> is
+changed here and in the repository: settle it first`, and one that is
+not `not committed` with exactly `<name> is not changed here`, each
+with the refusals of the chosen agents and before anything is laid.
+The chosen notebooks are laid over the files of the commit before,
+after the chosen agents and before the commit is made, and every path
+that the laying wrote is among the files that the tree read back must
+hold. `nothing to commit` is said only where no agent and no notebook
+is chosen. THE COMMIT OF A MERGE TAKES NO NOTEBOOK, whatever it was
+handed: what git merged of them stands in it, and a notebook that is
+not committed stays so.
+
+WHAT THE FUNCTIONS TAKE AND ANSWER OF THE NOTEBOOKS, beside what each
+is said to take and answer below:
+
+- `gitStatus` answers `notebooks` for a namespace that is connected,
+  as `notCommitted` and `toPull`, each a list of `name` and `change`,
+  and `inBoth`, the names; and its `clean` is true only where no
+  notebook is not committed either.
+- `gitPlan` answers `notebooks`, the lines that the act would make of
+  the notebooks, each `name`, `does`, `change` where it has one and
+  `why` where it is left; a mirror's lines for the word `sync`, and
+  for a merge the changes from OURS to Git's merged tree. A sync
+  plan covers the local revisions that it would replace, including
+  missing paths. Apply it using the same observed revisions.
+- `gitClone`, `gitPull`, `gitSync` and `gitSwitch` answer `notebooks`,
+  the lines of the notebooks, each with `done`, an empty list where
+  the level did not move except for an explicit mirror sync. `gitMerge` answers them where it made the
+  commit of the merge.
+- `gitCommit` takes `notebooks`, the names of the chosen notebooks, as
+  its last parameter, and answers `notebooks`, each `name` and
+  `change`, the ones that the commit took.
+- `gitDiff` takes `notebook`, a notebook's name, as its last
+  parameter, and answers `notebooks` beside `diffs`. With a `notebook`
+  it answers that notebook alone and no agent; with an `agentId` and
+  no `notebook`, no notebook; and with neither, every notebook that a
+  status lists as not committed or as in both, beside the agents. For
+  each it answers `name`; `change`, `new`, `changed` or `removed` by
+  its two sides; `diff`, the difference between the text of
+  `notebooks/<name>.md` as the level commit holds it and the
+  notebook's text as the namespace holds it, as git prints one, a
+  side that holds none being absent; and `files`, the files that the
+  two versions hold otherwise, each `path` and `change`. WITH `toPull`
+  TRUE the notebooks are the ones that a status lists as to pull or as
+  in both, and the second side is the commit that `fetched` names.
+  With `commit`, compare the commit against its first parent or an
+  empty tree for a root commit. Include changed Markdown and independent
+  files, applying the same notebook and agent selectors as above.
+
+`gitNotebookRestore` throws away what was changed here of one
+notebook: it brings the notebook back to what the level commit holds.
+It takes `name`. Refuse, the first that holds: a notebook that is new
+here, which the level commit does not hold, with exactly `<name> was
+never the repository's: cernanto notebook rm <name>`, the command
+ended as a command in a sentence is; and one that is neither not
+committed nor in both, with exactly `<name> is not changed here`. It
+writes the notebook as the level commit holds it, from that commit's
+folder, over what the namespace holds, and one that was removed here
+is written again. It is no act: it writes nothing of the record, and
+a namespace that follows takes it as one that writes does. Where the
+notebooks agent refuses the write, it fails with the agent's words.
+It answers `name`, and what `gitStatus` answers under `status`. A
+notebook that was in both then stands as to pull, and the next pull
+brings what the repository holds of it.
+
 ## A commit
 
 A COMMIT TAKES AGENTS AS THEY RUN, AND IS PUSHED AT ONCE. THE CHOSEN
@@ -428,6 +551,28 @@ pull, with no level commit and no removal, and where that act fails
 the function fails with exactly `connected, and nothing deployed: <the
 act's failure>`. It answers `connection`, and what `gitStatus` answers
 under `status`.
+
+INITIAL INTERFACE PROVIDERS. Only a clone into a namespace that
+held no agents before its first landing takes initial providers.
+After the successful first pull, read the root `cernanto.json` of
+the exact commit reached, from a temporary folder of that commit.
+Always release the folder. Read only a regular file, never follow a
+link. A missing marker or an absent `defaultImplementors` member
+needs no action. Refuse unreadable or malformed markers and a present
+member that is not a map of local agent ids. Never read settings from
+any other file.
+
+For a present map, initialize the interface providers through
+cernanto/config-defaults in that namespace. Tell how many were
+added and how many already stood. On a failure of this step, including
+a malformed marker, fail the clone call with an error beginning
+`the clone landed but initial providers could not be set: ` followed
+by the reason. A log line alone cannot tell the caller it failed.
+Do not undo the successful landing or report that nothing deployed.
+Never apply the map on a later pull, restore, switch, merge or sync.
+Do not take it on a clone into an occupied namespace, even if some
+interfaces have no provider. The marker belongs to the repository,
+never write the namespace's own settings back to it.
 
 `gitRemote` answers the connection: `connected`, false with nothing
 else where the namespace has no record; and from the record
@@ -993,7 +1138,7 @@ looked at.
 
 ## Tests
 
-Uses: cernanto/controller, npm:fs-extra, npm:simple-git
+Uses: cernanto/controller, cernanto/notebooks, npm:fs-extra, npm:simple-git
 
 The tests make their repositories themselves. Each is a bare
 repository in a folder that the tests make with the granted file
@@ -1004,7 +1149,8 @@ granted git package, which runs the machine's `git`, under a name and
 an email of their own and with `commit.gpgsign` false, and push to
 its branch `main`. Each test makes a namespace of its own on the
 plane, of a name of its own making that begins `git-test-`, and
-removes its connection and that namespace when it ends. Every clone
+removes every notebook that it saved there, its connection and that
+namespace when it ends. Every clone
 names the branch `main`. They land nothing: a landing is proven by
 the plane's own tier. They prove:
 
@@ -1085,6 +1231,42 @@ the plane's own tier. They prove:
   `next` there while an agent is apart, as a namespace that is not
   clean. `gitPlan` with `merge` and no `to` is refused in its exact
   words.
+- Check notebook and file history, including an initial commit,
+  a filtered comparison and a removal. Verify that explicit sync
+  restores tracked changes even at the same commit, refusing a stale plan.
+- A clone of a repository whose one commit holds the notebook
+  `notebooks/probe-notes.md`, with one file under
+  `notebooks/probe-notes.files/`, and no agent, answers separate file and Markdown lines of
+  `notebooks`, a `write` that is done, and tells `wrote notebook
+  probe-notes`. `cernanto/notebooks` then holds that notebook in the
+  test's namespace, with the commit's text and a separate workspace file, and holds
+  none of that name in the namespace `default`; and a status lists no
+  notebook as not committed and is clean.
+- Once the tests saved that notebook in the namespace with another
+  text, a status lists it among the `notebooks` that are not committed
+  as `changed` and is not clean; `gitDiff` answers one entry of
+  `notebooks` for it, `changed`, whose `diff` takes the old line out
+  and adds the new one; and `gitCommit` with that name among
+  `notebooks`, in a namespace with a name and an email set, answers it
+  among `notebooks` as `changed`, after which the repository's `main`
+  holds the new text at `notebooks/probe-notes.md` and a status is
+  clean. A commit that is handed a notebook which is not changed is
+  refused in its exact words.
+- A notebook that the tests saved in the namespace under another name
+  is `new` among the notebooks that are not committed, and
+  `gitNotebookRestore` of it is refused in its exact words. Once the
+  tests saved `probe-notes` with a third text, `gitNotebookRestore` of
+  it answers its name, and the notebooks agent then holds the text
+  that the level commit holds.
+- After the tests pushed a commit that changed that notebook's text
+  and took its file out, `gitFetch` lists it among the `notebooks` to
+  pull as `changed`; `gitPlan` answers a `write` line for it among
+  `notebooks`; and `gitPull` answers that line as done, after which
+  the notebooks agent holds the new text and no file. Saved here with
+  another text before a further commit changed it again, it is in
+  both after the fetch; the pull leaves it, tells `left notebook
+  probe-notes: changed here and in the repository`, and the namespace
+  still holds the text that was saved here.
 - `woken` with a word that no connection holds answers `counted`
   false.
 - `gitDeploy` in the namespace that follows is refused in its exact

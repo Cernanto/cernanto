@@ -11,6 +11,10 @@ overrides:
   '@hey-api/json-schema-ref-parser>js-yaml': 4.3.2
   '@hey-api/shared>cross-spawn': 7.1.2
   '@typescript-eslint/typescript-estree>minimatch': ^11.0.10
+  '@babel/core>semver': ^6.3.2
+  '@babel/helper-compilation-targets>semver': ^6.3.2
+  '@hey-api/shared>semver': ^7.8.6
+  '@typescript-eslint/typescript-estree>semver': ^7.8.6
 publicHoistPattern:
   - '@types/*'
 allowBuilds:

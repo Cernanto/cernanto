@@ -62,7 +62,7 @@ the branches it cares about and can run long; what it never
 carries is two jobs, which is two agents, one using the other.
 
 Grant what the agent works with, and never say how to work with it. The
-coding assistant that compiles your source, Claude Code or Codex, reads
+coding assistant that compiles your source, Claude Code, Codex, Antigravity or Grok Build, reads
 the dependency's contract, the
 tools of an MCP server, the operations of an OpenAPI document and the
 API of an npm package, and looks up a library's official docs on the
@@ -280,9 +280,10 @@ What each kind means on the plane, for when you want the detail:
 
 - **task**: every call is its own world; nothing carries to the next
   call, so calls run in parallel and the plane scales the agent across
-  cores and servers, down to zero when idle. A failure replays the
+  cores and servers, down to zero when idle. A crash replays the
   call: its recorded calls are answered from the journal and
-  everything else (a fetch, a query, a command) runs again. It fits
+  everything else (a fetch, a query, a command) runs again. A failure
+  the code throws ends the call for good. It fits
   lookups, judgments, notifications, the reach of systems that
   remember for themselves, and deterministic tools (files in, files
   out). A task waits by calling a service's wait function, or holds a
@@ -298,10 +299,10 @@ What each kind means on the plane, for when you want the detail:
   approval arrives, or the time given passes"); how the code waits is
   the coding assistant's.
 - **job**: a callable operation that runs live, a command-line tool
-  whose changing answers steer the work. A failure that says to try
-  again runs the body again from the start, so say what must not
-  happen twice (a payment, a message) and the code keys it; a process that dies
-  mid-call ends the call, failed, and nothing runs it again. A job
+  whose changing answers steer the work. A failure ends the call, and
+  so does a process that dies mid-call: nothing runs the body twice,
+  and a caller that tries again makes a new call, so say what must not
+  happen twice (a payment, a message) and the code keys it. A job
   keeps memory for the life of its process, each copy its own and gone
   with the process (a fact that must outlive it lives in an agent that
   owns storage); it keeps two copies when idle, and may use modules and
@@ -388,6 +389,10 @@ the coding assistant reaches each grant where the work needs it:
   from the workspace root, with a leading `/`. It ships inside the
   agent and is read as files: prompts, templates, lookup tables,
   anything the code needs verbatim, kept out of the prose.
+  Workspace uploads skip `node_modules` and names that start with a dot.
+  Keep granted files outside those folders. Each path must be either a
+  file or a folder across the whole deploy. For example, `shared` cannot
+  be a file if another grant names `shared/terms.md`.
 - **The built-in agents** below, by their path like any agent.
 
 What to grant for a service is found by a search. `cernanto search`
@@ -489,35 +494,61 @@ them by granting them on its `Uses:` line, by their path:
 
 ## Reaching the outside world
 
-The journal of a call holds the calls it makes to other agents, the
-operations it makes through the OpenAPI documents and MCP servers it
-names, and its own timers and random draws; a clock read writes no
-record. A replay
-after a crash runs the call's code again from the start: every call
-and recorded operation is answered from the journal, a timer waits
-only what was left of it, the clock (`Date.now()`, `new Date()`) reads
-the first run's moment at the call's start and again after each of
-those steps and runs on with the machine's own between them, so a
-deadline computed right after one of those steps is the first run's,
-one computed later can differ by the time the replay spent since that
-step, and a time measured across a computation is real, and everything else (a fetch, a
-database query, a command) runs again. So the rest of the world is reached through an agent whose job
-is that reach: an npm package that talks to a database, a broker or a
-provider's API, a socket, a command, each lives in an agent of its own,
-and the agents that need it call that agent. Each exported function
-of such an agent does ONE operation against the world, so a retry
-repeats one operation, never a sequence. Such an agent is a task,
-whose connection or pool is a process-local client, not memory; a
-live command whose changing answers steer the work is a job.
+A task, service or worker replays its code after a crash. Calls to other
+agents, interface checks, granted OpenAPI or MCP operations and the
+plane's storage operations return their recorded results. Code in
+a linked module runs again under its caller's journal. Timers keep
+their original deadlines. Clock reads and random draws return their
+recorded values. A raw fetch repeated after recovery can meet an
+already expired deadline. Keep the request and its per-attempt timeout
+in one recorded operation or call a live job. For a POST, check for a
+previous success before asking again after an uncertain response. An exception from an
+agent function ends that call. Only an explicit new call asks the
+function to try again.
 
-Why the rule is not optional: a task that charges a card through an
-npm client and then saves through a call charges twice after a crash,
-because the replay reaches the charge before it reaches the recorded
-call. Split into a `payments/charge` agent and a business agent that
-calls it, it charges once. A write that must not double carries an
-idempotency key from the call's own business identity (the order id,
-the payment id); a database transaction is one exported function that
-runs its statements atomically in one call; a read is free to repeat.
+For a module that does its own I/O, name one external operation per
+function in the source. Say whether it is a repeatable read, a write
+with an uncertain outcome after a crash, or a write that can be
+recovered by a stable operation ID. Describe how the provider recognizes
+an earlier success. The compiler gives modules the [operation API](inside/JOURNAL-AND-SNAPSHOTS.md#what-the-journal-holds-and-nothing-else)
+for this purpose. Pass the full input at entry. Use the callback's private
+copy for the work and return JSON or void. Keep local file transfers
+in a live job and additional operations outside the callback.
+A module's ordinary calculations still run on replay.
+
+The plane's document store can recognize a write even if the process
+stopped between committing it and recording the reply. An object write
+without a confirmed outcome may require reconciliation. Check the
+external state before requesting another write. Keep file transfers
+that require machine-local paths in live jobs. A journaled body refuses
+`getFile` and `putFile` before touching either path.
+
+Await each agent call. For a publish, await the acceptance with
+`wait: false`. A journaled function that returns before a call has a
+durable request or outcome fails with the name of that call. Once
+recorded, a request remains due until acknowledged. Reusing the same
+position with a different target, arguments, key, host, binding or
+delivery options fails replay. Await each storage mutation and prompt
+as well. Returning with one still pending fails the function, and the
+external effect may already have happened.
+
+The built-in prompt engines record each `oneShot` separately. A completed
+request replays its original answer or refusal, including a rate limit
+after the provider exhausted its retries. If a process dies after dispatch
+and before the reply is durable, check the provider before making a new
+request. The runtime cannot infer whether the provider billed it.
+
+A bare fetch, query or command can run again. Keep it in a recorded
+operation or behind an agent call. Use a job
+when changing results from a live tool steer the work. A transaction
+belongs inside a single exported function and uses the database's
+transaction facility.
+
+For example, put charging a card in a separate `payments/charge`
+agent. Once the caller records the answer, replay reuses it. The
+provider might have charged the card before a crash interrupted
+recording. Use the order or payment id as an idempotency key so a
+repeated request cannot charge the card twice.
 
 ```md
 # Orders database
@@ -531,6 +562,14 @@ given, so asking twice writes once.
 ```
 
 ## Events, waiting, and time
+
+A call that ends stops its outstanding timers and intervals. In a timed
+service wait, a deadline signal lets the service remove the exact waiter
+when its call is cancelled or its time expires. Only a `TimeoutError`
+indicates expiry. An unreferenced one-shot timeout may finish cleanup
+in the same process after the function returns. Process exit can lose
+that cleanup. Keep business decisions and changes to service memory
+inside the call.
 
 - Agents talk by calls. An agent that lets others wait for something
   exports a WAIT FUNCTION ("waits until a reply arrives on that thread,

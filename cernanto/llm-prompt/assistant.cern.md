@@ -14,6 +14,18 @@ coding assistant's own one-shot defaults. This agent reads no setting itself, so
 one binding, the coding assistant's, moves compiles, values and decisions
 together.
 
+A oneShot is one external operation. At entry call
+`operation('write', {prompt, settings}, async input => ...)` from
+`./os.js`. The runtime snapshots the inputs including all settings,
+schema and bytes. Use only the callback's `input.prompt` and
+`input.settings` for the entire request, including validation,
+configuration, retries, refusals, timeouts and usage reporting.
+Return a plain JSON object with the reply fields. For an optional
+structured result, validate it as JSON (z.json()) and include the
+field only when present. Keep all public types unchanged. A lost
+reply after dispatch reports an unknown outcome. A replay reuses
+the recorded response or refusal.
+
 ## Tests
 
 Uses: npm:jimp
@@ -21,7 +33,8 @@ Uses: npm:jimp
 The coding assistant the plane binds must run. The picture the tests carry is
 drawn by the tests themselves: a PNG of a few hundred pixels showing
 the digits 42 in a large font on white. Every live one-shot of the
-tests names `model` "sonnet" at `effort` "low".
+tests names no model and no effort, so the coding assistant the plane
+binds answers on its own one-shot defaults.
 
 ## License
 

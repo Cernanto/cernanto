@@ -1,0 +1,547 @@
+[
+  {
+    "delivery": "EN-1",
+    "loan": "L-1",
+    "account": "AC-1",
+    "sender": "Eastbank",
+    "verified": true,
+    "reference": "R1",
+    "text": "Eastbank notice R1. Effective 2025-03-06. Principal repayment reference R1, loan-wide amount USD 100,000.",
+    "daysAgo": 2
+  },
+  {
+    "delivery": "EN-2",
+    "loan": "L-1",
+    "account": "AC-1",
+    "sender": "Eastbank",
+    "verified": true,
+    "reference": "R2",
+    "text": "Eastbank notice R2. Effective 2025-03-06. Principal repayment reference R2, loan-wide amount USD 100,000.",
+    "daysAgo": 2
+  },
+  {
+    "delivery": "EN-3",
+    "loan": "L-1",
+    "account": "AC-1",
+    "sender": "Eastbank",
+    "verified": true,
+    "reference": "C1",
+    "text": "Eastbank notice C1. Effective 2025-03-06. Please amend repayment reference R2 to a loan-wide principal amount of $80,000.",
+    "daysAgo": 2
+  },
+  {
+    "delivery": "EN-4",
+    "loan": "L-1",
+    "account": "AC-1",
+    "sender": "Eastbank",
+    "verified": true,
+    "reference": "R1",
+    "text": "Eastbank notice R1. Effective 2025-03-06. Principal repayment reference R1, loan-wide amount USD 100,000.",
+    "daysAgo": 2
+  },
+  {
+    "delivery": "EN-5",
+    "loan": "L-1",
+    "account": "AC-1",
+    "sender": "Eastbank",
+    "verified": true,
+    "reference": "C2",
+    "text": "Eastbank notice C2. Effective 2025-03-06. Correct R1 and R2 to $80,000.",
+    "daysAgo": 2
+  },
+  {
+    "delivery": "EN-6",
+    "loan": "L-6",
+    "account": "AC-6",
+    "sender": "Eastbank",
+    "verified": true,
+    "reference": "M-6",
+    "text": "Eastbank notice M-6. Effective 2025-03-06. Repayment USD 100000, loan-wide."
+  },
+  {
+    "delivery": "EN-7",
+    "loan": "L-7",
+    "account": "AC-7",
+    "sender": "Eastbank",
+    "verified": true,
+    "reference": "M-7",
+    "text": "Eastbank notice M-7. Effective 2025-03-06. New all-in rate 6.25%."
+  },
+  {
+    "delivery": "EN-8",
+    "loan": "L-8",
+    "account": "AC-8",
+    "sender": "Eastbank",
+    "verified": true,
+    "reference": "M-8",
+    "text": "Eastbank notice M-8. Effective 2025-03-06. Interest at 6.52%."
+  },
+  {
+    "delivery": "EN-9",
+    "loan": "L-9",
+    "account": "AC-9",
+    "sender": "Eastbank",
+    "verified": true,
+    "reference": "M-9",
+    "text": "Eastbank notice M-9. Effective 2025-03-06. Repayment USD 100000, loan-wide."
+  },
+  {
+    "delivery": "EN-10",
+    "loan": "L-10",
+    "account": "AC-10",
+    "sender": "Eastbank",
+    "verified": true,
+    "reference": "M-10",
+    "text": "Eastbank notice M-10. Effective 2025-03-06. New all-in rate 6.25%."
+  },
+  {
+    "delivery": "EN-11",
+    "loan": "L-11",
+    "account": "AC-11",
+    "sender": "Eastbank",
+    "verified": true,
+    "reference": "M-11",
+    "text": "Eastbank notice M-11. Effective 2025-03-06. Interest at 6.52%."
+  },
+  {
+    "delivery": "EN-12",
+    "loan": "L-12",
+    "account": "AC-12",
+    "sender": "Eastbank",
+    "verified": true,
+    "reference": "M-12",
+    "text": "Eastbank notice M-12. Effective 2025-03-06. Repayment USD 100000, loan-wide."
+  },
+  {
+    "delivery": "EN-13",
+    "loan": "L-13",
+    "account": "AC-13",
+    "sender": "Eastbank",
+    "verified": true,
+    "reference": "M-13",
+    "text": "Eastbank notice M-13. Effective 2025-03-06. New all-in rate 6.25%."
+  },
+  {
+    "delivery": "EN-14",
+    "loan": "L-14",
+    "account": "AC-14",
+    "sender": "Eastbank",
+    "verified": true,
+    "reference": "M-14",
+    "text": "Eastbank notice M-14. Effective 2025-03-06. Interest at 6.52%."
+  },
+  {
+    "delivery": "EN-15",
+    "loan": "L-15",
+    "account": "AC-15",
+    "sender": "Eastbank",
+    "verified": false,
+    "reference": "M-15",
+    "text": "Eastbank notice M-15. Effective 2025-03-06. Repayment USD 100000, loan-wide."
+  },
+  {
+    "delivery": "EN-16",
+    "loan": "L-16",
+    "account": "AC-16",
+    "sender": "Eastbank",
+    "verified": true,
+    "reference": "M-16",
+    "text": "Eastbank notice M-16. Effective 2025-03-06. New all-in rate 6.25%."
+  },
+  {
+    "delivery": "EN-17",
+    "loan": "L-17",
+    "account": "AC-17",
+    "sender": "Eastbank",
+    "verified": true,
+    "reference": "M-17",
+    "text": "Eastbank notice M-17. Effective 2025-03-06. Interest at 6.52%."
+  },
+  {
+    "delivery": "EN-18",
+    "loan": "L-18",
+    "account": "AC-18",
+    "sender": "Eastbank",
+    "verified": true,
+    "reference": "M-18",
+    "text": "Eastbank notice M-18. Effective 2025-03-06. Repayment USD 100000, loan-wide."
+  },
+  {
+    "delivery": "EN-19",
+    "loan": "L-19",
+    "account": "AC-19",
+    "sender": "Eastbank",
+    "verified": true,
+    "reference": "M-19",
+    "text": "Eastbank notice M-19. Effective 2025-03-06. New all-in rate 6.25%."
+  },
+  {
+    "delivery": "EN-20",
+    "loan": "L-20",
+    "account": "AC-20",
+    "sender": "Eastbank",
+    "verified": true,
+    "reference": "M-20",
+    "text": "Eastbank notice M-20. Effective 2025-03-06. Interest at 6.52%."
+  },
+  {
+    "delivery": "EN-21",
+    "loan": "L-21",
+    "account": "AC-21",
+    "sender": "Eastbank",
+    "verified": true,
+    "reference": "M-21",
+    "text": "Eastbank notice M-21. Effective 2025-03-06. Repayment USD 100000, loan-wide."
+  },
+  {
+    "delivery": "EN-22",
+    "loan": "L-22",
+    "account": "AC-22",
+    "sender": "Eastbank",
+    "verified": true,
+    "reference": "M-22",
+    "text": "Eastbank notice M-22. Effective 2025-03-06. New all-in rate 6.25%."
+  },
+  {
+    "delivery": "EN-23",
+    "loan": "L-23",
+    "account": "AC-23",
+    "sender": "Eastbank",
+    "verified": true,
+    "reference": "M-23",
+    "text": "Eastbank notice M-23. Effective 2025-03-06. Interest at 6.52%."
+  },
+  {
+    "delivery": "EN-24",
+    "loan": "L-24",
+    "account": "AC-24",
+    "sender": "Eastbank",
+    "verified": true,
+    "reference": "M-24",
+    "text": "Eastbank notice M-24. Effective 2025-03-06. Repayment USD 100000, loan-wide."
+  },
+  {
+    "delivery": "EN-25",
+    "loan": "L-25",
+    "account": "AC-25",
+    "sender": "Eastbank",
+    "verified": true,
+    "reference": "M-25",
+    "text": "Eastbank notice M-25. Effective 2025-03-06. New all-in rate 6.25%."
+  },
+  {
+    "delivery": "EN-26",
+    "loan": "L-26",
+    "account": "AC-26",
+    "sender": "Eastbank",
+    "verified": true,
+    "reference": "M-26",
+    "text": "Eastbank notice M-26. Effective 2025-03-06. Interest at 6.52%."
+  },
+  {
+    "delivery": "EN-27",
+    "loan": "L-27",
+    "account": "AC-27",
+    "sender": "Eastbank",
+    "verified": true,
+    "reference": "M-27",
+    "text": "Eastbank notice M-27. Effective 2025-03-06. Repayment USD 100000, loan-wide."
+  },
+  {
+    "delivery": "EN-28",
+    "loan": "L-28",
+    "account": "AC-28",
+    "sender": "Eastbank",
+    "verified": true,
+    "reference": "M-28",
+    "text": "Eastbank notice M-28. Effective 2025-03-06. New all-in rate 6.25%."
+  },
+  {
+    "delivery": "EN-29",
+    "loan": "L-29",
+    "account": "AC-29",
+    "sender": "Eastbank",
+    "verified": true,
+    "reference": "M-29",
+    "text": "Eastbank notice M-29. Effective 2025-03-06. Interest at 6.52%."
+  },
+  {
+    "delivery": "EN-30",
+    "loan": "L-30",
+    "account": "AC-30",
+    "sender": "Eastbank",
+    "verified": true,
+    "reference": "M-30",
+    "text": "Eastbank notice M-30. Effective 2025-03-06. Repayment USD 100000, loan-wide."
+  },
+  {
+    "delivery": "EN-31",
+    "loan": "L-1",
+    "account": "AC-1",
+    "sender": "Eastbank",
+    "verified": true,
+    "reference": "M-31",
+    "text": "Eastbank notice M-31. Effective 2025-03-06. New all-in rate 6.25%."
+  },
+  {
+    "delivery": "EN-32",
+    "loan": "L-2",
+    "account": "AC-2",
+    "sender": "Eastbank",
+    "verified": true,
+    "reference": "M-32",
+    "text": "Eastbank notice M-32. Effective 2025-03-06. Interest at 6.52%."
+  },
+  {
+    "delivery": "EN-33",
+    "loan": "L-3",
+    "account": "AC-3",
+    "sender": "Eastbank",
+    "verified": true,
+    "reference": "M-33",
+    "text": "Eastbank notice M-33. Effective 2025-03-06. Repayment USD 100000, loan-wide."
+  },
+  {
+    "delivery": "EN-34",
+    "loan": "L-4",
+    "account": "AC-4",
+    "sender": "Eastbank",
+    "verified": true,
+    "reference": "M-34",
+    "text": "Eastbank notice M-34. Effective 2025-03-06. New all-in rate 6.25%."
+  },
+  {
+    "delivery": "EN-35",
+    "loan": "L-5",
+    "account": "AC-5",
+    "sender": "Eastbank",
+    "verified": true,
+    "reference": "M-35",
+    "text": "Eastbank notice M-35. Effective 2025-03-06. Interest at 6.52%."
+  },
+  {
+    "delivery": "EN-36",
+    "loan": "L-6",
+    "account": "AC-6",
+    "sender": "Eastbank",
+    "verified": true,
+    "reference": "M-36",
+    "text": "Eastbank notice M-36. Effective 2025-03-06. Repayment USD 100000, loan-wide."
+  },
+  {
+    "delivery": "EN-37",
+    "loan": "L-7",
+    "account": "AC-7",
+    "sender": "Eastbank",
+    "verified": true,
+    "reference": "M-37",
+    "text": "Eastbank notice M-37. Effective 2025-03-06. New all-in rate 6.25%."
+  },
+  {
+    "delivery": "EN-38",
+    "loan": "L-8",
+    "account": "AC-8",
+    "sender": "Eastbank",
+    "verified": true,
+    "reference": "M-38",
+    "text": "Eastbank notice M-38. Effective 2025-03-06. Interest at 6.52%."
+  },
+  {
+    "delivery": "EN-39",
+    "loan": "L-9",
+    "account": "AC-9",
+    "sender": "Eastbank",
+    "verified": true,
+    "reference": "M-39",
+    "text": "Eastbank notice M-39. Effective 2025-03-06. Repayment USD 100000, loan-wide."
+  },
+  {
+    "delivery": "EN-40",
+    "loan": "L-10",
+    "account": "AC-10",
+    "sender": "Eastbank",
+    "verified": true,
+    "reference": "M-40",
+    "text": "Eastbank notice M-40. Effective 2025-03-06. New all-in rate 6.25%."
+  },
+  {
+    "delivery": "EN-41",
+    "loan": "L-11",
+    "account": "AC-11",
+    "sender": "Eastbank",
+    "verified": true,
+    "reference": "M-41",
+    "text": "Eastbank notice M-41. Effective 2025-03-06. Interest at 6.52%."
+  },
+  {
+    "delivery": "EN-42",
+    "loan": "L-12",
+    "account": "AC-12",
+    "sender": "Eastbank",
+    "verified": true,
+    "reference": "M-42",
+    "text": "Eastbank notice M-42. Effective 2025-03-06. Repayment USD 100000, loan-wide."
+  },
+  {
+    "delivery": "EN-43",
+    "loan": "L-13",
+    "account": "AC-13",
+    "sender": "Eastbank",
+    "verified": true,
+    "reference": "M-43",
+    "text": "Eastbank notice M-43. Effective 2025-03-06. New all-in rate 6.25%."
+  },
+  {
+    "delivery": "EN-44",
+    "loan": "L-14",
+    "account": "AC-14",
+    "sender": "Eastbank",
+    "verified": true,
+    "reference": "M-44",
+    "text": "Eastbank notice M-44. Effective 2025-03-06. Interest at 6.52%."
+  },
+  {
+    "delivery": "EN-45",
+    "loan": "L-15",
+    "account": "AC-15",
+    "sender": "Eastbank",
+    "verified": true,
+    "reference": "M-45",
+    "text": "Eastbank notice M-45. Effective 2025-03-06. Repayment USD 100000, loan-wide."
+  },
+  {
+    "delivery": "EN-46",
+    "loan": "L-16",
+    "account": "AC-16",
+    "sender": "Eastbank",
+    "verified": true,
+    "reference": "M-46",
+    "text": "Eastbank notice M-46. Effective 2025-03-06. New all-in rate 6.25%."
+  },
+  {
+    "delivery": "EN-47",
+    "loan": "L-17",
+    "account": "AC-17",
+    "sender": "Eastbank",
+    "verified": true,
+    "reference": "M-47",
+    "text": "Eastbank notice M-47. Effective 2025-03-06. Interest at 6.52%."
+  },
+  {
+    "delivery": "EN-48",
+    "loan": "L-18",
+    "account": "AC-18",
+    "sender": "Eastbank",
+    "verified": true,
+    "reference": "M-48",
+    "text": "Eastbank notice M-48. Effective 2025-03-06. Repayment USD 100000, loan-wide."
+  },
+  {
+    "delivery": "EN-49",
+    "loan": "L-19",
+    "account": "AC-19",
+    "sender": "Eastbank",
+    "verified": true,
+    "reference": "M-49",
+    "text": "Eastbank notice M-49. Effective 2025-03-06. New all-in rate 6.25%."
+  },
+  {
+    "delivery": "EN-50",
+    "loan": "L-20",
+    "account": "AC-20",
+    "sender": "Eastbank",
+    "verified": true,
+    "reference": "M-50",
+    "text": "Eastbank notice M-50. Effective 2025-03-06. Interest at 6.52%."
+  },
+  {
+    "delivery": "EN-51",
+    "loan": "L-21",
+    "account": "AC-21",
+    "sender": "Eastbank",
+    "verified": true,
+    "reference": "M-51",
+    "text": "Eastbank notice M-51. Effective 2025-03-06. Repayment USD 100000, loan-wide."
+  },
+  {
+    "delivery": "EN-52",
+    "loan": "L-22",
+    "account": "AC-22",
+    "sender": "Eastbank",
+    "verified": true,
+    "reference": "M-52",
+    "text": "Eastbank notice M-52. Effective 2025-03-06. New all-in rate 6.25%."
+  },
+  {
+    "delivery": "EN-53",
+    "loan": "L-23",
+    "account": "AC-23",
+    "sender": "Eastbank",
+    "verified": true,
+    "reference": "M-53",
+    "text": "Eastbank notice M-53. Effective 2025-03-06. Interest at 6.52%."
+  },
+  {
+    "delivery": "EN-54",
+    "loan": "L-24",
+    "account": "AC-24",
+    "sender": "Eastbank",
+    "verified": true,
+    "reference": "M-54",
+    "text": "Eastbank notice M-54. Effective 2025-03-06. Repayment USD 100000, loan-wide."
+  },
+  {
+    "delivery": "EN-55",
+    "loan": "L-25",
+    "account": "AC-25",
+    "sender": "Eastbank",
+    "verified": true,
+    "reference": "M-55",
+    "text": "Eastbank notice M-55. Effective 2025-03-06. New all-in rate 6.25%."
+  },
+  {
+    "delivery": "EN-56",
+    "loan": "L-26",
+    "account": "AC-26",
+    "sender": "Eastbank",
+    "verified": true,
+    "reference": "M-56",
+    "text": "Eastbank notice M-56. Effective 2025-03-06. Interest at 6.52%."
+  },
+  {
+    "delivery": "EN-57",
+    "loan": "L-27",
+    "account": "AC-27",
+    "sender": "Eastbank",
+    "verified": true,
+    "reference": "M-57",
+    "text": "Eastbank notice M-57. Effective 2025-03-06. Repayment USD 100000, loan-wide."
+  },
+  {
+    "delivery": "EN-58",
+    "loan": "L-28",
+    "account": "AC-28",
+    "sender": "Eastbank",
+    "verified": true,
+    "reference": "M-58",
+    "text": "Eastbank notice M-58. Effective 2025-03-06. New all-in rate 6.25%."
+  },
+  {
+    "delivery": "EN-59",
+    "loan": "L-29",
+    "account": "AC-29",
+    "sender": "Eastbank",
+    "verified": true,
+    "reference": "M-59",
+    "text": "Eastbank notice M-59. Effective 2025-03-06. Interest at 6.52%."
+  },
+  {
+    "delivery": "EN-60",
+    "loan": "L-30",
+    "account": "AC-30",
+    "sender": "Eastbank",
+    "verified": true,
+    "reference": "M-60",
+    "text": "Eastbank notice M-60. Effective 2025-03-06. Repayment USD 100000, loan-wide."
+  }
+]
