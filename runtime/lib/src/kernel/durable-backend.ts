@@ -56,6 +56,7 @@ import {
   endOfPost,
   endRecorded,
   liveCopyInboxes,
+  needOfWaitingCall,
   pauseAfter,
   postRequest,
   replyInbox,
@@ -64,7 +65,7 @@ import {
   wireRequest,
   wireStart,
 } from './transport.js';
-import type { ArrivedResponse, CallIdentity } from './transport.js';
+import type { ArrivedResponse, CallIdentity, RequestPost } from './transport.js';
 
 /** How long a journaled request waits at its copy for room, in one
  * post: the request is pinned there, so the copy keeps the post and
@@ -639,15 +640,16 @@ export function durableBackend(options: {
     if (journal === undefined) throw new Error('a wire command needs a journal');
     const before = closed?.creation.type === 'request sent' ? closed.creation.data : undefined;
     const asking = before === undefined ? args : before.args;
+    const request = requestIdFor(parameters.key ?? journal.callIdFor(ordinal));
     const { destination: to, ...copy } = await chooseEndpoint(parameters.service, {
       host: parameters.host,
       signal: ends ?? signal,
       life: before?.to.life,
-      asked: { function: parameters.function, args: asking },
+      request,
     });
     const who = identity(parentCallId, parameters.bound);
     return {
-      request: requestIdFor(parameters.key ?? journal.callIdFor(ordinal)),
+      request,
       ...(parameters.key === undefined ? {} : { keyed: true }),
       ...(parameters.notify ? { notify: copy } : {}),
       parent: journal.lane,
@@ -780,44 +782,44 @@ export function durableBackend(options: {
         const call = { settled: false };
         const settled = (): boolean => call.settled;
         try {
-          // The first post, now, and again after the pause the called agent
-          // asked for, each pause twice the last, until a copy takes the
-          // request or answers it. THE REQUEST WAITS AT ITS COPY FOR
-          // ROOM: it is pinned there, so each post says it waits, the
-          // copy keeps a post it has no room for and takes it the moment
-          // one of its calls ends, and a burst larger than the copy's
-          // slots goes through at the pace of the calls. A post kept
-          // its whole wait and declined is posted again at once, the
-          // wait made at the copy. A copy that declines for room without
-          // keeping the post is asked again at a pace of two seconds at
-          // most; a copy not serving yet says when, and a pause that
-          // reaches the period is the resend's, as a post nothing
-          // answered is: the resend posts again every period until the
-          // desk records the response.
+          // The first post, now, and again after a pause, until a copy
+          // takes the request or answers it. THE REQUEST WAITS AT ITS
+          // COPY FOR ROOM: it is pinned there, so each post says it
+          // waits, the copy keeps a post it has no room for and takes it
+          // the moment one of its calls ends, and a burst larger than
+          // the copy's slots goes through at the pace of the calls. A
+          // post kept its whole wait and declined is posted again at
+          // once, the wait made at the copy. A copy that declines for
+          // room without keeping the post is asked again at a pace of
+          // two seconds at most. THE REQUEST IS ASKED OF ITS COPY FOR
+          // AS LONG AS THE CALL WAITS: a copy not serving yet says
+          // when, and a post nothing answered, or one that failed
+          // before it was made, is made again a little later each time,
+          // up to the resend's period, so the request is back in the
+          // copy's hand at the first post the copy answers. The resend
+          // posts with no wait at the copy, which hands a full copy the
+          // request only at the instant of a round.
           void (async () => {
             let pause = 0;
             while (!settled() && !ended.aborted) {
               const posted = await postRequest(sent, { holdMs: FULL_HOLD_MS }).catch(
-                () => undefined,
+                (): RequestPost => ({ acked: false, live: false }),
               );
-              if (posted === undefined || settled()) return;
+              if (settled()) return;
               const end = endOfPost(posted, sent, true);
               if (end !== undefined) {
                 void takeEnd(sent.request, end).catch(() => undefined);
                 return;
               }
-              // A post nothing answered is the resend's. A decline in
-              // words is asked again here, of the same copy and at a
-              // pace, whether or not the copy named one.
-              if (posted.acked || (posted.retryInMs === undefined && posted.declined === undefined))
-                return;
+              // A copy that took the request answers by the desk.
+              if (posted.acked) return;
               const full = posted.declined === 'busy';
+              if (full) needOfWaitingCall(sent);
               if (posted.held === true) pause = 0;
               pause = Math.min(
                 Math.max(pauseAfter(posted), pause * 2),
                 full ? FULL_PAUSE_MAX_MS : RESEND_EVERY_MS,
               );
-              if (!full && pause >= RESEND_EVERY_MS) return;
               await sleepMs(pause, ended).catch(() => undefined);
             }
           })();
@@ -957,6 +959,7 @@ export function durableBackend(options: {
           // there; any other decline a little later each time.
           const asked = Math.min(pauseAfter(posted), 5000);
           const full = !posted.acked && posted.declined === 'busy';
+          if (full) needOfWaitingCall(sent);
           pause = full ? asked : Math.min(Math.max(asked, pause * 2), 5000);
           await sleepMs(pause, ended);
         }

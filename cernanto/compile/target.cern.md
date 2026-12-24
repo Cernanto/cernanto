@@ -94,14 +94,13 @@ of the module the lane generated for it, `./openapi/<name>.js` or
 `./mcp/<name>.js`, so the scan refuses a url of a granted api written
 into the code; and, for an agent that implements a document, prepare's
 `documentName` beside the implemented contracts, so the code session's prompt
-names the generated server module `./openapi/<name>.server.js` it
-hands requests to and the types module it imports, and THE CODE
+names the types module it imports, and THE CODE
 WORKSPACE DESCRIPTION carrying prepare's `implementsDocument` as its
 own `implementsDocument` (the rendered name, types, server and stubs),
 so the workspace module lays the types module under the coding assistant's
-`src/openapi/`, the server module under the overlay with its twin, and
+`src/openapi/`, the document's module under the overlay with its twin, and
 seeds the stubs: a description without it leaves the coding assistant with no
-module to hand requests to), test-phase derives, writes and repairs
+operations to fill), test-phase derives, writes and repairs
 the tests, and live-cycle ships, runs one verification round and reads
 the evidence; their contracts define the calls, and this module owns
 the order and the decisions between them. Their progress port is
@@ -132,6 +131,68 @@ compile agent) before the run goes on (a publication that fails is that
 failure), and every code-phase call, each repair included, gets a
 fresh immutable seed destination of its own (below the compile's seed
 root, a random id).
+
+## A loop
+
+A target whose parsed source's type is `loop` compiles to its contract
+alone: its package holds the declarations a session wrote and no code,
+and at each call a coding assistant does the work. It goes the road
+this source describes, with these differences, each of which stands
+where the rule it changes is said:
+
+- ITS DEPENDENCIES are the plan module's for a loop: the agents its
+  Uses names, the interfaces it implements and, last, `cernanto/loop`,
+  the module that runs a loop, whose contract the contract maps hold
+  as any dependency's. THE PACKAGE FACTS' `uses` map carries
+  `cernanto/loop` beside the agent grants, as `{type: 'module',
+  contractHash}`, so the plane links that module into the agent's
+  version; a loop for which the maps hold no contract of it fails
+  before a session with `<id>: cernanto/loop is not on this plane, and
+  nothing else runs a loop`.
+- ITS GRANTED SERVERS KEEP THE WORKSPACE'S RULE OF NAMES. A loop's
+  workspace is handed no server, so the workspace module does not hold
+  them to it, and the package keeps one listing a module name: before
+  its code phase, a loop whose granted servers hold two different ones
+  that take one module name (the lanes module's name for a server)
+  fails with the workspace's own words. TWO SERVERS ARE DIFFERENT WHERE
+  THEIR GRANTS DIFFER AS THEY ARE WRITTEN, WHOLE, an environment word
+  or an argument included: the servers are compared as the workspace
+  would have been handed them, each by its whole grant, and never by a
+  label, which leaves a grant's environment out. The words are `the mcp grants <first> and <second> both
+  name the module "<name>"; drop one`, each server named by its url or
+  by its command's label (the lanes module's: its program and
+  arguments alone), the first the one its `Uses` names earlier.
+- A HELD PACKAGE IS A LOOP'S BY WHAT IT PINS: the held package handed
+  to the prepare module carries `loop` true when its uses name
+  `cernanto/loop`, whatever the source's type is now, so a source that
+  was a loop and is one no longer is still told its previous compile
+  was a loop's.
+- ITS CODE PHASE WRITES DECLARATIONS. THE CODE WORKSPACE DESCRIPTION
+  is an interface's: the type `interface`, the granted files as
+  located, and nothing else of the source's grants, no dependency, no
+  lane, no npm package and no implemented document's modules. The
+  prompt input's type and the gates' type are `loop`: the prompt input
+  carries the source's prose, the implemented contracts, the contract
+  to keep or the anchor, and the amend, with no dependency contract,
+  no lane, no package and no asset; the gates are handed no granted
+  package, no lane host and no mocks. The seed and the amend are as
+  for any target.
+- IT HAS NO TEST PHASE AND NO LIVE CYCLE, as a worker has none (THE
+  TESTS and THE VERIFICATION): its verification is `none`, and its
+  package carries no tests and no stamp. Where the compile verifies
+  live it ships its final entry as a worker does.
+- ITS PACKAGE is written by the package module's workspace writer with
+  the type `loop`, which that module writes as a task of the loop's
+  target. THE INPUTS OF A LOOP'S PACKAGE ARE AN AGENT'S, NEVER AN
+  INTERFACE'S: its `functions` are the functions of its contract, read
+  off the contract as any agent's are, since a loop is called; the
+  granted files ride it, and so does the listing of every granted mcp
+  server, written and pinned as any agent's (the `mcp` of the inputs),
+  since the plane lays the server's module for the loop from that
+  listing. What the inputs of a loop leave out is three things alone:
+  the tests, the lock and the npm entries. An entry composed for it is
+  the package module's entry for that package, so its type on the
+  plane is a task's and its functions are listed.
 
 ## The agent's beginning
 
@@ -306,7 +367,25 @@ contract every implementor and every consumer compiled against, and
 only the ask moves it, whatever its source's words moved or
 the plan says; the compile of such an interface notes, under
 `prepare`, `an implemented interface keeps its contract;
---new-contract asks a new one`. A CONTRACT PREPARE'S DECISION
+--new-contract asks a new one`. AN INTERFACE THAT OUTGREW THE
+CONTRACT IT KEEPS IS NOT COMPILED: where that rule alone keeps the
+contract (the request supplied none for the interface), prepare's
+decision is asked over what the ladder answered without the mark, as
+over any agent's previous contract, and the mark stands for
+everything after the decision. A decision that preserves goes on as
+a supplied contract does. A decision that makes the contract the
+anchor, the change moving it or the source no longer fitting it, ends
+this target failed before any session opens: a session could only
+write the contract that stands, which would store a source and a
+contract that disagree. The detail is `the source of the interface
+<id> declares what its contract does not hold`, then, when a plan was
+made and names changes, `: ` and those changes, each as `<what>
+(<where>)`, joined by `; `, then `. An implemented interface keeps its
+contract, which its implementors and its consumers were compiled
+against: compile it with --new-contract and its implementors with it,
+or hand its contract in with --contract, a new one to move it or the
+one it has to keep it`; nothing of the target is stored and its
+package stands as it was. A CONTRACT PREPARE'S DECISION
 PRESERVES (supplied, the source unchanged, kept by the change, or still
 fitting) is the strict keep for the gates and the code phase alike, as
 a supplied one always was: the anchor gate holds the workspace's
@@ -398,13 +477,13 @@ agent that this one uses'}`, no line and no hint, which the cli prints
 last with the other diagnostics as THE WARNING LINE (the author's file
 by its path from the agents root, `: warning: ` and the message). A
 refreshed target, whose code is the code files of the package it is
-refreshed from, is counted the same; a current target and an interface
+refreshed from, is counted the same; a current target, an interface and a loop
 are not. The count rides in no package: it is the
 code's, and a split of the source is what answers it.
 
 ## The tests
 
-A worker, an interface and a target whose code was given have no
+A worker, an interface, a loop and a target whose code was given have no
 test phase (their verification `none`); a resumed origin takes the
 test phase as the origin it resumes would, a given-code seed staying
 given. For every other target
@@ -626,7 +705,7 @@ become these reports, fallback values or notes.
 
 ## The verification
 
-Workers, interfaces and given-code compiles have no live cycle.
+Workers, interfaces, loops and given-code compiles have no live cycle.
 Without `verify` under `deploy`, verification is none.
 
 With live verification and a target eligible for verification, first
@@ -654,7 +733,7 @@ an entry named the package at every moment; a removal that fails is a
 failure of the platform with its words. A final ship failure is `the
 final ship failed: <message>`. Waiting sets the report's verification
 `waiting` and its `waitingFor`, the detail the verify module's
-verification words. A worker and a given-code target under live
+verification words. A worker, a loop and a given-code target under live
 verify ship their final entry through the live cycle's candidate ship
 with no round and no tester digest (held for the compile's own
 agent); an interface's contract entry ships under `deploy` through the
@@ -676,7 +755,7 @@ target's folder>/interface` (a failure: `the interface ship failed:
    `<work>/packages/<id dashed>.stamped.cern` and stored through the
    package module, the response naming that digest; a report with no
    deploy digest (a compile with no live verify, a worker, an
-   interface) has its package written by the package module's
+   interface, a loop) has its package written by the package module's
    workspace writer from THE INPUTS of the target and THE PACKAGE
    FACTS (`{version: <the held package's, else 0.0.0>}` when the
    agent's run left no facts), with the agent id, its type, the entry's
@@ -778,8 +857,9 @@ target's folder>/interface` (a failure: `the interface ship failed:
    the accounts waited for when set, the duration, and `package`, the
    stamped package's digest, for a report verified live) with the
    detail `compiled, starts on deploy` for a worker, `compiled,
-   contract only` for an interface, else the verify module's
-   verification words over the report.
+   contract only` for an interface, `compiled, a loop: the coding
+   assistant does the work at each call` for a loop, else the verify
+   module's verification words over the report.
 4. THE MAPS FOLLOW THE COMPILE: a module's or an interface's contract
    as this compile wrote it replaces the agent's entry in the contract
    maps the membership module holds (its text, its hash and its type),

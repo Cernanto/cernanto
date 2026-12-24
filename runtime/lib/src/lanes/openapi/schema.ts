@@ -8,6 +8,24 @@ import { z } from 'zod';
 // journaled step in the calling agent's own worker. The binding is the
 // whole wire of this lane.
 
+/** Compare media names without changing the declared HTTP header. */
+export function mediaName(type: string): string {
+  return type.split(';', 1)[0]?.trim().toLowerCase() ?? '';
+}
+
+/** A concrete JSON media type, including a structured suffix such as +json. */
+export function isJsonMedia(type: string): boolean {
+  const name = mediaName(type);
+  return name === 'application/json' || (!name.includes('*') && name.endsWith('+json'));
+}
+
+// An exact status replaces the whole 2XX entry. An empty textMedia list
+// reserves a success with no supported body, even beside a range.
+const responseMediaSchema = z.record(
+  z.string().regex(/^2(?:[0-9]{2}|XX)$/),
+  z.array(z.string().min(1)),
+);
+
 /** Where one operation parameter rides on the request: the path, the
  * query or a header. Cookie parameters are unsupported. */
 const openApiParameterSchema = z.object({
@@ -49,6 +67,15 @@ export const openApiOperationBindingSchema = z.object({
   parameters: z.array(openApiParameterSchema),
   /** Whether the operation accepts a json request body. */
   hasBody: z.boolean(),
+  /** A named type without a JSON or raw encoder is unsupported. */
+  binaryBody: z.literal(true).optional(),
+  bodyMediaType: z.string().min(1).optional(),
+  /** Status alone selects bytes when no text or JSON alternative is offered. */
+  binaryResponses: z.array(z.number().int().min(200).max(299)).optional(),
+  /** Named downloads and statuses with multiple response formats. */
+  binaryMedia: responseMediaSchema.optional(),
+  /** Every declared text and JSON representation for each success status. */
+  textMedia: responseMediaSchema.optional(),
   security: openApiSecuritySchema.optional(),
 });
 export type OpenApiOperationBinding = z.infer<typeof openApiOperationBindingSchema>;

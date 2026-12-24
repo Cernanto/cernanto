@@ -92,6 +92,18 @@ const result = { total: rate.pricePerNight * count, available: rate.free > 0 };
 
 That multiplication is a decision the model made once. The coding assistant wrote it at the compile. A second session wrote the tests from the source and the contract without seeing the code, and the tester on the plane ran them. A failure would have gone back to the side at fault, the code or the tests, for another round ([`judge.cern.md`](../../cernanto/compile/judge.cern.md)). What passed is kept in the package, and a later compile changes only what moved, so every quote runs that line. Neither agent asks a model anything when it runs. In an agent whose code asks a judgment, that step's answer is still a model's, typed and kept to the branches the code allows, and a fresh one can vary ([Guarantees and limits](../RUNTIME-AND-GUARANTEES.md#guarantees-and-limits)). Whether a change breaks a caller is never asked that way.
 
+## A contract for an investigation
+
+For `Type: loop` the compiler writes the declarations directly from the source. A loop can expose several functions. The IT desk calls the investigator through this declaration.
+
+```typescript
+export declare function investigate(ticketId: string): Promise<Investigation>;
+```
+
+An argument of the wrong type fails before the model runs. The reply must fit `Investigation` or the caller receives a failure. A null cause means the evidence was inconclusive. Even a valid record ID can point to evidence that contradicts the diagnosis. [Read the caller and try the investigation](../write/LOOP-AGENTS.md#call-a-loop-from-code).
+
+[Switching the implementation](../write/LOOP-AGENTS.md#switch-between-a-loop-and-a-task) between a compatible task and loop keeps that function contract. Callers continue to use it through an ordinary function call.
+
 ## How a change is classed
 
 When you change a deployed agent's source and deploy it, the compile first reads the previous contract. That's the one you hand in, else the one in the package beside the source in your workspace, else the deployed one, else the saved tester's ([`membership.cern.md`](../../cernanto/compile/membership.cern.md)). If the edited source still fits that contract, the compile keeps it as it stands. The compile judges whether it fits, once, and _Inside a compile_ follows that judgment. When the change needs another contract, the session that writes the code gets the previous one with these words ([`prompt-code.md`](../../cernanto/compile/sessions/doctrine/prompt-code.md)):
@@ -180,7 +192,7 @@ At 09:50:28, four seconds before that deploy began, we called `quote` for three 
 ```text
 Quote · Quote stay  ok  5m00s  docs-demo/quote:20183:…
 
-09:50:28  ← Gateway
+09:50:28  ← API
             Quote stay
             Kind:         double
             Nights:       3
@@ -195,7 +207,7 @@ Quote · Quote stay  ok  5m00s  docs-demo/quote:20183:…
 
 09:55:28  · slept 5m00s
 
-09:55:28  → Gateway  5m00s
+09:55:28  → API  5m00s
             Total:     360
             Available: true
 ```
@@ -210,7 +222,7 @@ Quote · Quote stay  ok  6ms  docs-demo/quote:20195:…
             Currency:        euros
             Free:            1
 
-09:56:00  → Gateway  6ms
+09:56:00  → API  6ms
             Total:     600
             Available: true
 ```
@@ -223,10 +235,10 @@ The cascade keeps the callers it finds in step. On top of that, the plane checks
 
 - **At landing, a pin on a module.** A module's code links into the agents that use it, so at every ship each of their pins on it must equal the hash of its contract or one its `contractCompatibleWith` lists ([`admission.cern.md`](../../cernanto/controller/admission.cern.md)). Otherwise: `<agentId> pins <id> at <pin>; deployed is <hash>: recompile <agentId>, or promote <id> first`. Each hash shows its first 8 characters, and a missing pin shows as `nothing`.
 - **At landing, an implementor.** An implementor lands only at its interface's exact hash. Otherwise: `<agentId> implements <id> at a different contract than the deployed interface; recompile it`.
-- **At the gateway, a call prepared against a contract.** `cernanto call` and the web UI read the agent's contract to take your arguments, and name its hash in the call as `contractHash` ([the gateway's document](../../cernanto/gateway/openapi.yaml)). If the agent was deployed again since under any other text, even a compatible one, nothing runs, since the arguments carry the parameter names of one text. The gateway answers 409: `agent "<agentId>" was deployed again since this call was prepared, under another contract; read it again (cernanto contract <agentId>)`. A call that names no hash goes through unchecked.
-- **At the gateway, a call through an interface.** The call names the interface's contract. If the interface's default implementor implements it under another one, the gateway answers 400: `"<implementor>" implements "<agentId>" under another contract than the one deployed; deploy "<implementor>" again (cernanto deploy <implementor>)`.
+- **At the plane's API, a call prepared against a contract.** `cernanto call` and the web UI read the agent's contract to take your arguments, and name its hash in the call as `contractHash` ([the API's document](../../cernanto/api/openapi.yaml)). If the agent was deployed again since under any other text, even a compatible one, nothing runs, since the arguments carry the parameter names of one text. The API answers 409: `agent "<agentId>" was deployed again since this call was prepared, under another contract; read it again (cernanto contract <agentId>)`. A call that names no hash goes through unchecked.
+- **At the plane's API, a call through an interface.** The call names the interface's contract. If the interface's default implementor implements it under another one, the API answers 400: `"<implementor>" implements "<agentId>" under another contract than the one deployed; deploy "<implementor>" again (cernanto deploy <implementor>)`.
 - **At an implementor's copy, every call bound through an interface.** The call carries the contract its caller binds, and the copy checks it against the contract it implements ([`serve.ts`](../../runtime/lib/src/kernel/serve.ts)): `agent "<id>" implements <interface> at its contract <hash>, not at <hash>, the one its caller binds: a deploy recompiles the agent behind`. Here each hash shows its first 12 characters.
-- **At a copy that links a module.** A module's function called from outside is answered under a name that carries a mark of the module's package: the first twelve hex characters of its package's digest, as in `billing/price-book.quote@9b6d8a699416` ([`glue.ts`](../../runtime/process/src/materialize/glue.ts)). A copy that still links an earlier package has no function of that name and refuses the call with `agent "<agentId>" has no function "<name>"`. While the agent rolls onto the new package, the gateway keeps asking for up to sixty seconds.
+- **At a copy that links a module.** A module's function called from outside is answered under a name that carries a mark of the module's package: the first twelve hex characters of its package's digest, as in `billing/price-book.quote@9b6d8a699416` ([`glue.ts`](../../runtime/process/src/materialize/glue.ts)). A copy that still links an earlier package has no function of that name and refuses the call with `agent "<agentId>" has no function "<name>"`. While the agent rolls onto the new package, the plane's API keeps asking for up to sixty seconds.
 
 A direct call, like `quote`'s call of `rates`, names the agent and its function, and the runtime checks no hash on it. What keeps that pair in step is the cascade, which recompiles `quote` and ships it right after the `rates` it was compiled against.
 

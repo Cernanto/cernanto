@@ -11,7 +11,7 @@ import type { AgentTab } from '../../app/search.js';
 import { useAgents } from '../../api/queries.js';
 import { TypeWord } from '../../components/agent-type.js';
 import { AgentName, Avatar, Count, cx, IconButton, Quiet, Tag } from '../../components/ui.js';
-import { callable, dotOf } from '../../model/agent.js';
+import { callable, dotOf, shownTypeOf } from '../../model/agent.js';
 import { usePlaneAgents } from '../../model/plane-agents.js';
 import type { PlaneAgent } from '../../model/plane-agents.js';
 import { takeOfferedBox, useOfferedBox } from '../../state/boxed.js';
@@ -62,11 +62,11 @@ export function Standing({
   return (
     <span
       className="flex min-w-0 items-center text-xs text-ink-muted"
-      title={`${line.type} · ${parts.join(' · ')}`}
+      title={`${shownTypeOf(agent)} · ${parts.join(' · ')}`}
     >
       {/* The kind's point stands as the points between the words after it do. */}
       <span className="hidden shrink-0 items-center whitespace-pre sm:flex">
-        <TypeWord type={line.type} />
+        <TypeWord type={shownTypeOf(agent)} />
         <span aria-hidden="true">{' · '}</span>
       </span>
       <span className={cx('min-w-0 truncate', line.status === 'Failed' && 'text-bad')}>

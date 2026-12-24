@@ -1,0 +1,7 @@
+campaign_id,budget_id,day,cost_minor,qualified_count,complete,source_revision
+APP,B-APP,2026-10-05,18000,30,true,mobile-6
+APP,B-APP,2026-10-06,21000,30,true,mobile-6
+APP,B-APP,2026-10-07,4000,30,false,mobile-6
+BE,B-BE,2026-10-05,15000,30,true,mobile-6
+BE,B-BE,2026-10-06,15000,30,true,mobile-6
+BE,B-BE,2026-10-07,15000,30,false,mobile-6

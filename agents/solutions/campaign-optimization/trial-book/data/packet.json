@@ -1,0 +1,33 @@
+{
+  "id": "PROMO-19",
+  "cutoff": "2026-10-14T10:00:00Z",
+  "series": "€9, €6, €7 per qualified ticket order",
+  "complete": true,
+  "notes": [
+    {
+      "id": "P17",
+      "published": "2026-10-07T15:00:00+02:00",
+      "scope": "NL,BE",
+      "text": "Student preview pricing is scheduled for River Hall on 8 and 9 October in NL and BE."
+    },
+    {
+      "id": "P18",
+      "published": "2026-10-08T07:15:00+02:00",
+      "scope": "NL,BE",
+      "text": "Cancel P17 before this morning’s opening. Both markets will keep the usual price.",
+      "supersedes": "P17"
+    },
+    {
+      "id": "R42",
+      "published": "2026-10-08T09:05:00+02:00",
+      "scope": "NL,BE",
+      "text": "The new checkout went live this morning for NL and BE. Guest payment now takes one fewer step."
+    },
+    {
+      "id": "T06",
+      "published": "2026-10-09T11:30:00+02:00",
+      "scope": "NL",
+      "text": "The attribution feed omitted NL purchase events from 08:00 to 10:00 today. BE and the ticket ledger were unaffected."
+    }
+  ]
+}

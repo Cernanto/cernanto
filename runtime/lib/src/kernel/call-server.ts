@@ -17,7 +17,7 @@
 // come back: the post is kept meanwhile and taken the moment one does.
 // A post to
 // `/reply` carries an answer or a word for the process's own inbox,
-// handed to its desk. A post to `/stop`, `/park` or `/drain` is the
+// handed to its desk. A post to `/stop` or `/drain` is the
 // plane's word to the copy, the host job's, and the copy leaves on it.
 // A post to `/stream` follows the copy's own traces of one request (its
 // id the records' `callId`; everything the copy runs when the body names
@@ -28,6 +28,15 @@
 // again from its cursor.
 // A post to `/workload` asks the copy what it carries now, and the copy
 // answers for itself from memory: the calls it holds, in and out.
+// A request to `/openapi`, the request's own path after it, is a request
+// of the world for an agent that implements an OpenAPI document: of any
+// method, passed on by whoever holds the plane's port, and answered by
+// the document. The copy refuses it before its body is read when it is
+// leaving or serves no document, under a header an agent's own answer
+// never carries, so the one that passed it on asks another copy and
+// loses nothing; a body waits for the copy's word that it takes the
+// request. Once taken, the request holds the copy up at a drain until
+// it is answered; a stream does not, and ends with the copy.
 // Every post to a copy names it by its record's key and epoch, and a
 // copy that is not that one refuses it, so a stale address, a replaced
 // copy or a port another copy took reaches nothing, and the caller
@@ -39,12 +48,14 @@ import { createServer } from 'node:http';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import type { Socket } from 'node:net';
 
-import { isDraining } from './admission.js';
+import { holdDrain, isDraining } from './admission.js';
+import { noteIdleChange } from './idle-signal.js';
 import { ownInbox } from './connection.js';
 import { ownEntryKey, sayEntry } from './copy-entry.js';
 import type { CallAddress } from './copy-entry.js';
+import { outsideExecution } from './execution.js';
 import { processFacts } from './facts.js';
-import { takeWord } from './fence.js';
+import { takeGate, takeWord } from './fence.js';
 import type { Word } from './fence.js';
 import { ownedByKernel } from './listeners.js';
 import { onPause } from './pause.js';
@@ -58,9 +69,11 @@ import { kernelSay } from '../traces/observe.js';
 /** The roads a word to the copy comes by, each its word. */
 const WORD_ROADS: Record<string, Word> = {
   [COPY_ROADS.stop]: 'stop',
-  [COPY_ROADS.park]: 'park',
   [COPY_ROADS.drain]: 'draining',
 };
+
+/** The road the copy is told its gate by. */
+const GATE_ROAD = COPY_ROADS.gate;
 
 /** The road a follower of the copy's traces comes by. */
 const STREAM_ROAD = COPY_ROADS.stream;
@@ -96,6 +109,37 @@ let workloadNow: (() => unknown) | undefined;
 /** Hands the server what answers this process's workload. */
 export function setWorkload(workload: (() => unknown) | undefined): void {
   workloadNow = workload;
+}
+
+/** The road a request of the world comes by, its own path after it. */
+const OPENAPI_ROAD = COPY_ROADS.openapi;
+
+/** The header a refusal of that road carries: the copy ran nothing of
+ * the request. An answer of the agent's own never carries it. */
+export const REFUSED_HEADER = 'x-cernanto-refused';
+
+/** Answers a request by the document the agent implements: false when
+ * the path is none of the document's. `streaming` is told once the
+ * answer is a stream. */
+export type ServeDocument = (
+  request: IncomingMessage,
+  response: ServerResponse,
+  streaming: () => void,
+) => Promise<boolean>;
+
+let serveDocument: ServeDocument | undefined;
+
+/** Hands the server what answers a request by the agent's document. */
+export function setDocument(serve: ServeDocument | undefined): void {
+  serveDocument = serve;
+}
+
+/** Whether a road is the document's: the road itself, or a path or a
+ * query after it. */
+function documentRoad(road: string): boolean {
+  if (!road.startsWith(OPENAPI_ROAD)) return false;
+  const next = road.charAt(OPENAPI_ROAD.length);
+  return next === '' || next === '/' || next === '?';
 }
 
 /** The plane's range of call ports, a rule of the runtime: a copy's
@@ -363,19 +407,93 @@ function followTraces(response: ServerResponse, story: string | undefined): void
   if (!watch.open) watch.end?.();
 }
 
+/** A refusal of the document's road: nothing of the request ran here. */
+function refuseDocument(
+  response: ServerResponse,
+  status: number,
+  why: string,
+  error: string,
+): void {
+  response.setHeader(REFUSED_HEADER, why);
+  answer(response, status, { error });
+}
+
+/** One request of the world, answered by the agent's document. The
+ * path it is handed is the request's own, the road taken off it. */
+async function handleDocument(
+  request: IncomingMessage,
+  response: ServerResponse,
+  road: string,
+): Promise<void> {
+  const serve = serveDocument;
+  if (serve === undefined) {
+    refuseDocument(response, 404, 'no-document', 'this copy serves no document');
+    return;
+  }
+  if (isDraining()) {
+    refuseDocument(response, 503, 'leaving', 'this copy is leaving and takes no request');
+    return;
+  }
+  // The request holds the copy up until its answer left for the wire,
+  // or its sender went: an answer only handed to the response would be
+  // cut by the server's close. A stream lets go the moment it begins.
+  const release = holdDrain();
+  response.once('finish', release);
+  response.once('close', release);
+  if (header(request, 'expect')?.toLowerCase() === '100-continue') response.writeContinue();
+  const path = road.slice(OPENAPI_ROAD.length);
+  request.url = path.startsWith('/') ? path : `/${path}`;
+  // The request is the world's and no call's: what it calls is a call
+  // of its own, whatever stood when the server opened.
+  if (await outsideExecution(() => serve(request, response, release))) return;
+  answer(response, 404, {
+    error: { message: `no operation at ${request.method ?? 'GET'} ${request.url}` },
+  });
+}
+
 /** One post: refused when it is not for this process, else handed over
  * and answered with what the process came to. */
+/** The posts of a call this process is receiving or taking now. */
+let arriving = 0;
+
+/** How many posts of a call this process is receiving or taking: each
+ * counts from its first byte until its answer left for the wire or its
+ * sender went. A request the post brought is the log's from its ack
+ * on, so between the two counts no moment has a request in neither. */
+export function arrivingCalls(): number {
+  return arriving;
+}
+
+/** Counts one post of a call for as long as it is under way. */
+function countArriving(response: ServerResponse): void {
+  arriving += 1;
+  noteIdleChange();
+  let over = false;
+  const end = (): void => {
+    if (over) return;
+    over = true;
+    arriving -= 1;
+    noteIdleChange();
+  };
+  response.once('finish', end);
+  response.once('close', end);
+}
+
 async function handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
   try {
     const road = request.url ?? '';
+    if (request.method === 'POST' && road === '/call') countArriving(response);
     const word = WORD_ROADS[road];
+    const asksDocument = documentRoad(road);
     if (
-      request.method !== 'POST' ||
-      (road !== '/call' &&
-        road !== '/reply' &&
-        road !== STREAM_ROAD &&
-        road !== WORKLOAD_ROAD &&
-        word === undefined)
+      !asksDocument &&
+      (request.method !== 'POST' ||
+        (road !== '/call' &&
+          road !== '/reply' &&
+          road !== STREAM_ROAD &&
+          road !== WORKLOAD_ROAD &&
+          road !== GATE_ROAD &&
+          word === undefined))
     ) {
       answer(response, 404, { error: 'no such road' });
       return;
@@ -386,6 +504,7 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
     const own = ownEntryKey();
     const askedKey = header(request, 'x-cernanto-key');
     if (own !== undefined && askedKey !== own) {
+      if (asksDocument) response.setHeader(REFUSED_HEADER, 'stale');
       answer(response, 410, {
         acked: false,
         stale: true,
@@ -396,6 +515,7 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
     const epoch = processFacts().holder?.epoch;
     const askedEpoch = header(request, 'x-cernanto-epoch');
     if (epoch !== undefined && (askedEpoch === undefined || Number(askedEpoch) !== epoch)) {
+      if (asksDocument) response.setHeader(REFUSED_HEADER, 'stale');
       answer(response, 410, {
         acked: false,
         stale: true,
@@ -403,6 +523,13 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
       });
       return;
     }
+    if (asksDocument) {
+      await handleDocument(request, response, road);
+      return;
+    }
+    // Every other road's post is read whole, so a sender that waits for
+    // the word to go on is told at once.
+    if (header(request, 'expect')?.toLowerCase() === '100-continue') response.writeContinue();
     if (road === STREAM_ROAD) {
       // The request followed, by the id its records carry as `callId`;
       // everything the copy runs when the body names none.
@@ -418,6 +545,35 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
         return;
       }
       answer(response, 200, workloadNow());
+      return;
+    }
+    if (road === GATE_ROAD) {
+      const told = (await readJson(request)) as {
+        closed?: unknown;
+        why?: unknown;
+        attempt?: unknown;
+      };
+      if (told.attempt !== undefined && told.attempt !== processFacts().attempt) {
+        answer(response, 410, {
+          acked: false,
+          stale: true,
+          error: 'this copy runs another attempt',
+        });
+        return;
+      }
+      if (typeof told.closed !== 'boolean') {
+        answer(response, 400, { acked: false, error: 'the gate is told as closed: true or false' });
+        return;
+      }
+      const why =
+        typeof told.why === 'string' && told.why !== ''
+          ? told.why
+          : `the plane says ${told.closed ? 'closed' : 'open'}`;
+      if (!takeGate(told.closed, why)) {
+        answer(response, 404, { acked: false, error: 'this process takes no gate of the plane' });
+        return;
+      }
+      answer(response, 200, { acked: true, closed: told.closed });
       return;
     }
     if (word !== undefined) {
@@ -496,13 +652,25 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
       return;
     }
     if (body.inbox !== ownInbox()) {
-      answer(response, 404, { acked: false, error: `this process's inbox is not ${body.inbox}` });
+      // Said as a stale post is: the process that stands at this
+      // address is not the one the post names.
+      answer(response, 404, {
+        acked: false,
+        stale: true,
+        error: `this process's inbox is not ${body.inbox}`,
+      });
       return;
     }
     const { handed, decided } = handedOf(message);
     deliverToDesk(handed);
     answer(response, 200, await decided);
   } catch (error) {
+    // An answer already begun cannot be told another: its sender reads
+    // the connection's end.
+    if (response.headersSent) {
+      response.destroy();
+      return;
+    }
     answer(response, 500, {
       acked: false,
       error: error instanceof Error ? error.message : String(error),
@@ -521,6 +689,13 @@ function tryPort(host: string, port: number): Promise<Server | undefined> {
     // observer neither claims it nor ends the copy when a port of the
     // range is another copy's.
     ownedByKernel(created);
+    // A request that asks before it sends its body comes the same way:
+    // the document's road says go on only once it takes the request.
+    created.on('checkContinue', (request: IncomingMessage, response: ServerResponse) => {
+      void handle(request, response);
+    });
+    // A body of the world's comes at its sender's pace.
+    created.requestTimeout = 0;
     created.keepAliveTimeout = 60_000;
     created.on('connection', (socket: Socket) => {
       connections.add(socket);

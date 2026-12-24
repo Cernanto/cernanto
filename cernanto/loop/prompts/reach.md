@@ -1,0 +1,1 @@
+Beside the tools you have a folder of your own, the one you start in. You can read, search and write files there, and run programs there where you have a shell: small scripts of your own are welcome where they make the work exact. What you leave in the folder is scratch: it is not kept after the call.

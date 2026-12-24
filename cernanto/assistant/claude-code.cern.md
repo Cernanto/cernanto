@@ -20,6 +20,13 @@ directly. Every session turn ends with the
 call that owns it, its commands ended with it, and the coding assistant's
 deadlines and tool budgets stay in force.
 
+Record each `oneShot` as one billable write with
+`operation('write', { prompt, attachments, settings }, async input => ...)`
+from `./os.js`. Use the supplied input copy. Keep the whole evaluation,
+including configuration, retries and usage, inside that callback. Return
+the complete JSON reply, omitting absent fields. Do not nest operations
+or wrap session, loop or operator turns.
+
 ## The credential
 
 This coding assistant's own setting decides how it is credentialed: read
@@ -31,7 +38,7 @@ fails the turn terminal with exactly `claude is not credentialed by
 mode=api-key or mode=bedrock`. A one-shot that names no model
 or effort runs on `sonnet` at `low`. A session that names no model or
 effort runs on this agent's settings `model` and `effort`, read through
-cernanto/config when it opens, else on `claude-sonnet-5-5` at
+cernanto/config when it opens, else on `claude-sonnet-5-6` at
 `medium`: the coding default of every compile on this coding
 assistant, which names no model of its own. THE SESSION'S RECORD, the
 file `sessions/<the session id>.json` under this agent's data folder,
@@ -158,7 +165,8 @@ and compiles and its organization memory both off, for one-shots and
 sessions alike), `CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT=1`
 (the API's own limit is the one limit on a prompt's size, whatever
 model the plane names) and the variables of the mode in THE CREDENTIAL
-above; in `plan` mode the environment is the basics alone. The basics:
+above, exactly the ones it names; in `plan` mode the environment is the
+basics alone. The basics:
 the basics of a child's environment on this machine as cernanto/machine
 answers them (THE MACHINE above), every one of them as answered (the
 bundled CLI resolves the machine's own login under their `HOME`), with
@@ -206,6 +214,21 @@ the end of the call that owns the turn, since the plane wakes a
 stopped call's timers, and such a turn fails retryable saying the
 turn was stopped with its call.
 
+A TURN ENDS AT ITS RESULT. The coding assistant's run reports one
+result, which is the turn's: a one-shot, a session turn and a turn
+with supplied servers answer with it. A command the coding
+assistant's shell started can outlive that result (a program that
+waits on its standard input for ever, one left in the background),
+and the coding assistant's CLI process then stays open behind it, its
+stream with it, for as long as the command lives. So from the result
+on the run is given five seconds to end by itself and is then closed
+(the SDK's `close` on the query), nothing more read of it: the close
+ends the CLI process, and the plane ends what descends from it with
+it. The read that was waiting on the stream when the run is closed is
+dropped, and whatever it comes to after the close, an end or a
+failure, is nothing of the turn's. A run that ended by itself within
+that time is closed as it always was.
+
 A one-shot answers from the prompt alone; with the web asked, exactly
 web search and fetch are on. THE TOOLS OF A ONE-SHOT are decided by
 name, wherever the coding assistant asks: `WebSearch` and `WebFetch` are allowed
@@ -221,8 +244,9 @@ the token limit, context window or turn budget cuts the reply short.
 For a one-shot alone, a result of subtype `error_max_turns` ends the
 request immediately with a fragment, even when a schema was requested.
 Return the result's reply text if present, otherwise the top-level
-assistant's text blocks so far in order, or the empty string if it
-wrote none. An empty result text also uses this fallback. Retain
+assistant's text blocks so far concatenated in order with no added
+separator, or the empty string if it wrote none. An empty result
+text also uses this fallback. Retain
 these text blocks only during a one-shot. A session or operator turn
 can run for an hour and must never accumulate a second copy of its
 narration for this purpose. Exclude tool output, reasoning and error
@@ -255,9 +279,31 @@ THE TEXT ROAD below.
 WHAT A TURN COST is said through the os module's `usage` the moment the
 coding assistant's result reports it, for a one-shot and a session turn alike:
 its input tokens with the cache's reads and writes among them, its
-output tokens and its total cost in US dollars; a result that ends in
+output tokens and its cost in US dollars; a result that ends in
 an error and reports its accounting is said as well, and a one-shot
 asked once more on THE TEXT ROAD below says each of its two asks.
+THE COST OF A TURN IS THE TURN'S OWN. The result's `total_cost_usd` is
+a running total: a session that is resumed goes on from what its
+earlier turns cost, so the result of a turn that resumes one carries
+them again. The cost of such a turn is the result's total less THE
+TOTAL THE SESSION HAD AS THE TURN BEGAN. This agent asks Claude Code
+for that total the moment the run that resumes the session exists,
+before it reads the run's first message: the run's own read of the
+session's usage, its method
+`usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET` called
+with `skipBehaviors` true so that no transcript is scanned, whose
+answer's `session.total_cost_usd` is the total, in whatever process
+the session's earlier turns ran. The read never fails a turn and is
+never waited for past the turn's result: where the method is not
+there to call, where the read fails or has not answered by then, or
+where it answers no number, the total is the one the same session's
+last result reported, which this agent keeps by session id for the
+life of its process, under the id each turn answers, and where it
+kept none the turn's cost is the result's total as it is. A total
+below the one the turn began at is counted as it is. A one-shot's
+cost and the cost of a session's first turn are the total as it is.
+That one figure is the cost said through `usage` and the `costUsd`
+the turn answers, for a session turn and an operator's turn alike.
 
 A one-shot that carries attachments shows them to the model before
 the prompt, in the given order: each is introduced by a line of its
@@ -421,9 +467,10 @@ the two packages to install (Seatbelt on macOS, bubblewrap and socat
 on Linux). The sandbox's network admits no domain, so the plane's own
 ports are out of its reach, and the credential variables
 `ANTHROPIC_API_KEY` and `AWS_BEARER_TOKEN_BEDROCK` are denied to the
-commands. The filesystem lists, with every path absolute, the
-workspaces and the toolbox by their real paths (a link resolved before
-it is listed): `allowRead` is the session's workspace, the real
+commands by the sandbox's own `credentials` (its `envVars`, each of the
+two by its `name` with the `mode` `deny`). The filesystem lists, with
+every path absolute, the workspaces and the toolbox by their real paths
+(a link resolved before it is listed): `allowRead` is the session's workspace, the real
 directory behind every link at the top of it and behind every link at
 the top of each directory in it (the `src` link of a code workspace,
 where the compile's files live; the `previous` and `current` links of
@@ -609,6 +656,79 @@ code <n>`, which the `exit` line says, and the marks
   line of a command that failed nor the line of one that took two
   seconds or more is told for it.
 
+## Turns with supplied servers
+
+For a self-contained turn with caller-supplied servers, use the
+session's isolation with the turn folder as the only writable workspace.
+Nothing in that folder is the compiler's, so the turn's file tools and
+its shell write everywhere in it, and a Glob or Grep naming no path
+searches it. Use Claude Code's strict server configuration. The web is
+the supplied search server. The tool's own fetch cannot bind its
+address check to the connection, so its native web tools stay off.
+
+SUCH A TURN RUNS ONCE. Its tools act on the world, so where a session
+turn would try a transient failure again, this one ends there and
+answers `failed` with the failure's words. A dead login and a sandbox
+that cannot start fail it terminal, as they fail a session turn. Each
+supplied server is loaded whole (`alwaysLoad` true), and one whose
+status in the coding assistant's announcement is anything but
+`connected` ends the turn.
+`StructuredOutput` is allowed when the call names an `answerSchema`, as
+it is for a one-shot with a schema. A turn that is ended says through
+`usage` what its messages had reported of its cost by then.
+
+THE CODING ASSISTANT'S OWN FOLDER OF THE TURN IS THE TURN'S TO READ.
+Claude Code shows the model a tool's answer inline up to a size of its
+own, saves a larger one whole in a file and tells the model the file's
+path. The file lies under the folder Claude Code keeps for the turn's
+working directory, `<HOME>/.claude/projects/<name>`, `<HOME>` the
+basics' and `<name>` the turn folder's real absolute path with every
+character that is neither an ASCII letter nor a digit written as `-`.
+A turn folder is no other turn's, so that folder holds this turn's
+files alone, and the turn reads everything under it: the policy
+allows a read there as it allows one inside the turn folder, and the
+sandbox lists it in `allowRead` beside the turn folder, never in
+`allowWrite`. THE FOLDER STANDS BEFORE THE RUN BEGINS: where it is not
+there, this agent makes it, with the folders above it, before it
+starts the run, so the path the sandbox is handed exists when the
+sandbox is made, on every system alike; one that cannot be made is
+left for Claude Code to make. WHEN THE TURN ENDS, however it ends,
+this agent removes that one folder with what it holds, by its whole
+path, only where `<name>` is not empty AND ONLY WHERE THE FOLDER WAS
+NOT THERE WHEN THE TURN BEGAN, before this agent made it: a folder
+that stood before the turn is somebody's own and is left as it is.
+Nothing else under `projects` is touched, so no turn leaves a folder
+behind in the operator's home. A name so made that is longer than 200
+characters is one Claude Code writes another way, which this agent
+does not guess: for such a turn nothing is made, nothing opened and
+nothing removed.
+
+Where a sandbox is available, the shell also has the plane's Node,
+npm and npx, and the machine's Python 3, Git, curl, tar, unzip and
+ordinary file utilities (`mkdir`, `cp`, `mv`, `rm`, `touch`, `chmod`
+and `tee`). The toolbox holds programs of the system's own folders
+alone, so Node, npm and npx come from the folder cernanto/machine
+answers for the node, which follows the toolbox on the turn's `PATH`;
+the sandbox opens that folder's parent for reading, since npm lies
+there beside it. Only a web grant opens the npm registry, and npm's
+cache and user configuration are the turn folder's own `.npm` and
+`.npmrc` (`npm_config_cache`, `npm_config_userconfig`).
+On macOS a Homebrew Node must start even with Homebrew's configuration
+closed to the shell: its libraries lie under `/opt/homebrew`, so this
+sandbox denies the `var` and the `etc` of `/opt/homebrew` and
+`/usr/local` where a session's denies the two whole, and
+`OPENSSL_CONF` is `/dev/null`. Git must start without access to any
+personal or system configuration (`GIT_CONFIG_GLOBAL` `/dev/null`,
+`GIT_CONFIG_NOSYSTEM` `1`). Keep the same protections on credentials,
+home directories, the plane and other workspaces as for a session.
+Claude Code allows reads by default. Include both `machine.root` and
+`machine.plane` from `materialized.json` in the sandbox's denied
+reads, even on a plane outside the operator's home. For a workspace
+inside those directories allow the turn folder and its tools alone.
+On a machine without the sandbox the turn keeps a session's restricted
+shell: the session's toolbox alone on its `PATH`, with no Node, no
+interpreter and no network.
+
 ## What the coding assistant offers
 
 `commands` and `models` ask the coding assistant itself with no turn
@@ -631,6 +751,7 @@ Uses:
 
 - npm:jimp
 - npm:pdf-lib
+- npm:@modelcontextprotocol/sdk
 
 The coding assistant is provisioned on this plane and must run: name `model`
 "opus" at `effort` "medium" on the live one-shot. The attachments the
@@ -651,7 +772,45 @@ to run `ls` in the shell and to answer with what it printed, it ends
 `completed` with a final text that names the file and with `mode`
 `bypass`. `models` is proven live in a scratch folder: it answers at
 least one model, each with a `value` that is not empty; `commands`
-answers a list there. `shellSandbox` is
+answers a list there. In a separate scratch folder on Sonnet at low effort,
+ask for the same tool on two local test servers that answer different
+numbers. Require both numbers, the names from `ls` and the versions
+of npm, npx and Git in the structured reply. Require a file holding 42
+written by a Node script which reads a granted file and multiplies 6
+by 7. Run without the web. Ending a turn in an unused folder answers
+false.
+
+A TURN ANSWERS AT ITS RESULT, proven live: a session opened in a
+scratch workspace on Sonnet at low effort, under a `turnTimeoutMs` of
+ten minutes, asked to call the shell once with the command `sleep
+600` and a timeout of 3000 milliseconds for that call, and then to
+answer the one word `done` whatever the call came to, ends `completed`
+within ninety seconds of its start: Claude Code moves the command to
+the background when the call's time is over, and the `sleep` it left
+running does not hold the turn. THE SESSION OF THAT TURN IS RESUMED AS
+ANY OTHER IS: resumed at once and asked to answer the one word
+`again`, the same session ends `completed` and answers a `costUsd`
+above zero and below the first turn's, since the run that was closed
+at its result had saved what the session held and the total it had
+reached. A RESUMED TURN COSTS WHAT IT
+COST ALONE, proven live in another scratch workspace on Sonnet at low
+effort: a session asked to answer the one word `one`, and resumed at
+once, asked to answer the one word `two`, answers for each turn a
+`costUsd` above zero, the second turn's below the first's (the first
+writes the standing instructions into the model's cache and the
+second reads them from it, where a running total would be above the
+first's). A TURN WITH A SUPPLIED SERVER READS AN ANSWER LARGER THAN IT
+IS SHOWN, proven live in a scratch folder on Sonnet at low effort
+without the web: a local test server's one tool answers, as one JSON
+text of more than a hundred thousand characters, a list of twenty
+thousand numbers of six digits each, 947113 once, at the list's
+thirteen-thousandth place, and every other below 900000, so that the
+largest is a number no turn can guess and none reads off the list's
+first or last lines; asked for the largest number the tool lists and
+held to a schema with one number field, the turn ends `completed` and
+its structured reply names 947113.
+
+`shellSandbox` is
 proven on a scratch workspace: the toolbox it answers is `cernanto-agent`'s
 toolbox for this agent's own folder under its data folder (its real
 path, holding a link named `ls`), listed in `allowRead` and absent

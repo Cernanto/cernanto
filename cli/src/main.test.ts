@@ -11,6 +11,7 @@ import { dirname, join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { apiPath } from './api-path.fixture.js';
 import { homeEnvironment } from './programs.js';
 
 // The binary through its real entry point, as a process: which plane a
@@ -35,7 +36,7 @@ async function fakePlane(): Promise<FakePlane> {
       `${request.method ?? ''} ${request.url ?? ''} ${request.headers.authorization ?? ''}`,
     );
     response.setHeader('content-type', 'application/json');
-    const path = (request.url ?? '').split('?')[0] ?? '';
+    const path = apiPath((request.url ?? '').split('?')[0] ?? '');
     if (path === '/healthz') {
       response.end('{}');
     } else if (path === '/v1/status') {
@@ -144,20 +145,22 @@ test('--context=name reaches the named plane, in either spelling and on either s
   forget();
   const equals = await cernanto('--context=development', 'token', 'revoke', 'ci');
   assert.equal(equals.code, 0, equals.stderr);
-  assert.deepEqual(development.asked, ['DELETE /v1/tokens/ci Bearer development-token']);
+  assert.deepEqual(development.asked, [
+    'DELETE /api/cernanto/api/v1/tokens/ci Bearer development-token',
+  ]);
   assert.deepEqual(production.asked, []);
 
   forget();
   const spaced = await cernanto('--context', 'development', 'token', 'list', '-o', 'json');
   assert.equal(spaced.code, 0, spaced.stderr);
   assert.deepEqual(JSON.parse(spaced.stdout), []);
-  assert.deepEqual(development.asked, ['GET /v1/tokens Bearer development-token']);
+  assert.deepEqual(development.asked, ['GET /api/cernanto/api/v1/tokens Bearer development-token']);
   assert.deepEqual(production.asked, []);
 
   forget();
   const after = await cernanto('token', 'list', '--context=development');
   assert.equal(after.code, 0, after.stderr);
-  assert.deepEqual(development.asked, ['GET /v1/tokens Bearer development-token']);
+  assert.deepEqual(development.asked, ['GET /api/cernanto/api/v1/tokens Bearer development-token']);
   assert.deepEqual(production.asked, []);
 });
 
@@ -165,7 +168,7 @@ test('with no override the current context is the plane, and an unknown name is 
   forget();
   const current = await cernanto('token', 'list');
   assert.equal(current.code, 0, current.stderr);
-  assert.deepEqual(production.asked, ['GET /v1/tokens Bearer production-token']);
+  assert.deepEqual(production.asked, ['GET /api/cernanto/api/v1/tokens Bearer production-token']);
   assert.deepEqual(development.asked, []);
 
   forget();
@@ -210,5 +213,5 @@ test('a current context the file does not hold is refused before any request, an
   assert.equal(switched.code, 0, switched.stderr);
   const listed = await cernantoUnder(dangling, 'token', 'list');
   assert.equal(listed.code, 0, listed.stderr);
-  assert.deepEqual(development.asked, ['GET /v1/tokens Bearer development-token']);
+  assert.deepEqual(development.asked, ['GET /api/cernanto/api/v1/tokens Bearer development-token']);
 });

@@ -7,9 +7,8 @@
 // totals count a call: the copy's own agent, and each module linked
 // into it.
 //
-// A call in of the copy's agent is a request taken in a log this
-// process holds, its own or a dead sibling's it took over, and not
-// answered there, and a request waiting in a service's mailbox for its
+// A call in of the copy's agent is a request taken in the copy's own
+// log and not answered there, and a request waiting in a service's mailbox for its
 // program to take it. A call in of a module is a linked call into it in
 // flight. A call out is a request sent from a body of those logs that
 // somebody waits for and that is not answered, a call a body without a
@@ -18,9 +17,8 @@
 // module's.
 //
 // Left out, as the totals leave them: a run the plane itself started
-// for the life of its process (a worker's, the host job's `serve`), a
-// pointer to the sibling that took a request, and a call nobody waits
-// for.
+// for the life of its process (a worker's, the host job's `serve`),
+// and a call nobody waits for.
 
 import { agentOfWholeId } from '../language/naming.js';
 

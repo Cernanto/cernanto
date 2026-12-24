@@ -1,0 +1,3 @@
+campaign_id,budget_id,day,cost_minor,qualified_count,complete,source_revision
+BRAND,B-BRAND,2026-10-08,48000,80,true,close-9
+BRAND,B-BRAND,2026-10-08,48000,63,true,close-9

@@ -31,6 +31,8 @@ Cernanto compiles the procedure and places model calls at those steps. A receipt
 
 That does not remove model error. It makes the model's role explicit and gives the program a place to handle an inconclusive answer, apply a threshold, or ask a person.
 
+A compiled IT desk can route a request, ask for approval and report the result. When the usual checks fail, it can call a read-only investigator to follow a trail across logs and recent changes. The caller gets typed findings and decides how to proceed. [Compare two tickets at the same desk](write/LOOP-AGENTS.md#two-tickets-at-the-same-it-desk).
+
 ### The reliability argument
 
 As a simplified illustration, if ten required model decisions each succeed independently with probability 0.99, all ten succeed with probability `0.99 ** 10`, about 90.4 percent. This is an illustration of compounded uncertainty, not a measured failure rate for agent frameworks. Real errors are not necessarily independent.
@@ -90,7 +92,7 @@ The runtime also does not eliminate every external side-effect boundary. If a pr
 
 ## The compiler is written in Cernanto
 
-The compiler, parser, controller, gateway, trace reader and auth agents are specified under [`cernanto/`](../cernanto/). Their compiled packages sit beside their sources.
+The compiler, parser, controller, router, API, trace reader and auth agents are specified under [`cernanto/`](../cernanto/). Their compiled packages sit beside their sources.
 
 Start with [`cernanto/compile.cern.md`](../cernanto/compile.cern.md). It describes the compiler in the same language used by application agents, and composes other agents through their contracts. The compiler can compile its next version through the same gates and live tests.
 

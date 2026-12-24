@@ -252,7 +252,7 @@ does not read as a manifest: `<digest> carries a manifest that does
 not read as one`. Read the manifest for `name`, `version`, `type`,
 `description`,
 `functions`, `uses` (id to `{contractHash?}`), `implements` (`[{id,
-contractHash?}]`), `sourceHash`, `contractHash`, `contractCompatibleWith`,
+contractHash?, documentHash?}]`), `sourceHash`, `contractHash`, `contractCompatibleWith`,
 `publisher`, `tests`, `contentDigest` and `provenance`
 (`verified`, `assistant {name, cli?, model?, effort?}`, `cernanto`,
 `doctrine` or `doctrineVersion`, `amendedFrom`, `amendDepth`). Its
@@ -326,7 +326,9 @@ manifest's, none when absent; `uses` the keys of the manifest's
 `uses`, sorted; `type` when the manifest's is `worker`, `task`, `job`,
 `interface` or `module`; `description` the manifest's, a text, when it
 carries one; `implements` every stamp carrying a
-`contractHash`, as `{id, contractHash}`, when any; `contractCompatibleWith`
+`contractHash`, as `{id, contractHash}`, and every stamp whose id
+begins `openapi:` and that carries none, as `{id, contractHash}` with
+its `documentHash` for the hash, each id once, when any; `contractCompatibleWith`
 when non-empty; `contract` the contract entry, when the manifest
 carries a `contractHash`; `sourceHash` when present; `usesContracts` each
 use's `contractHash`, when any; `verified`

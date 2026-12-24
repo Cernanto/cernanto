@@ -255,17 +255,24 @@ export async function callNamed(
  * A call of an operation of an implemented document, made by its server
  * from outside any call: `call` waited for, whose arguments at the
  * `credentials` paths are credentials the call's records name without
- * their values. Inside a call it is `call` itself.
+ * their values. Inside a call it is `call` itself. `own` keeps the call
+ * in the copy that makes it: a request a copy read by its document is
+ * run by that copy, under the version the document is of.
  */
 export async function callOperation(
   agentId: string,
   functionName: string,
   args: unknown,
   credentials: string[],
+  options: { own?: boolean } = {},
 ): Promise<CallAnswer> {
   if (currentExecution() !== undefined) return callNamed(agentId, functionName, args, {});
   requirePlaneIngress(agentId);
-  const asked = { wait: true, ...(credentials.length === 0 ? {} : { credentials }) };
+  const asked = {
+    wait: true,
+    ...(credentials.length === 0 ? {} : { credentials }),
+    ...(options.own === true ? { own: true } : {}),
+  };
   const run = processFacts().callId;
   if (run === undefined) return regionCallNamed(agentId, functionName, args, asked);
   const identity = { agentId: servingIdentity(), callId: run };
@@ -707,6 +714,12 @@ export async function linkedCall<TArgs, TResult>(
         throw failure;
       }
     },
+    // A file-only provider still contributes the lines read at the move.
+    // Only the caller's trace projection changes. The actual result and
+    // the journal, including the session's accounting, stay untouched.
+    agentId === SEAM.loop.next.agentId && functionName === SEAM.loop.next.function
+      ? execution.narration?.remaining
+      : undefined,
   );
   try {
     return await linked;

@@ -318,6 +318,39 @@ and resulting balance on the same row in the CSV.
 By default the comparison removes each completed trial's namespace.
 Pass `--keep` to retain a trial for inspection.
 
+### The same desk as a loop agent
+
+A loop agent is this desk's own source with one line added under its
+title, `Type: loop`. A model then does the work at each call, with the
+desk's interfaces and modules as its tools. The comparison stages that
+source in its temporary copy, so nothing is written by hand and the
+files here stay as they are.
+
+```sh
+node compare.mjs loop-agent --model=claude-sonnet-5-5
+node compare.mjs loop-agent --ordinary --trials=2 --model=claude-sonnet-5-5
+```
+
+On 21 December 2026 the loop agent passed all 29 messages of three
+trials on a local plane with Claude Code: nine with the scripted reader
+and ten in each of two ordinary runs. It refused the four readings that
+were wrong on purpose, asked which return the buyer meant, and paid €20
+and €15 once each. [Its rows](comparison-loop-agent.csv) are saved in
+the same columns.
+
+| Trial                       | Loop agent | Average seconds per message |
+| --------------------------- | ---------: | --------------------------: |
+| Scripted reader             |        9/9 |                        12.1 |
+| Ordinary reader, first run  |      10/10 |                        22.1 |
+| Ordinary reader, second run |      10/10 |                        24.0 |
+
+Like the model loop above, this does not establish a correctness
+advantage on these messages. It shows that one source runs in both
+forms, and what a message costs in time when a model chooses every
+step. [A loop and a compiled agent](../../examples/notebooks/loop-and-compiled.md)
+checks the same expense policy both ways. [Invoice review](../../examples/notebooks/invoice-review.md)
+compares model costs when both forms need language judgments.
+
 ## Make it yours
 
 In a disposable workspace copy, change the automatic refund limit from

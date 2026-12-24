@@ -15,6 +15,7 @@ import type { PreparedImport } from '../../state/imports.js';
 import { Button, ErrorLine, Field, Sheet } from '../../components/ui.js';
 import * as gateway from '../../gateway/sdk.gen.js';
 import type { PlaneAgents } from '../../model/plane-agents.js';
+import { isLoopPackage } from '../../model/package.js';
 import type { PackageManifest } from '../../model/package.js';
 import { importStandings, newSource, scanSource, titleFromId, typeOf } from '../../model/source.js';
 import { currentDrafts, draftHeld, freeId, useDrafts } from '../../state/drafts.js';
@@ -228,16 +229,18 @@ function PackagesSheet({
               {entry.manifest.name}
             </span>
             <TypeWord
-              type={entry.manifest.type ?? 'task'}
+              type={isLoopPackage(entry.manifest) ? 'loop' : (entry.manifest.type ?? 'task')}
               className="w-20 shrink-0 text-xs text-ink-secondary"
             />
             <span className="figures w-16 shrink-0 text-xs text-ink-muted">
               {entry.manifest.version ?? ''}
             </span>
             <span className="w-28 shrink-0 text-right text-xs text-ink-muted">
-              {entry.manifest.provenance?.verified === undefined
-                ? 'not verified'
-                : 'tests recorded'}
+              {isLoopPackage(entry.manifest)
+                ? 'tests not run'
+                : entry.manifest.provenance?.verified === undefined
+                  ? 'not verified'
+                  : 'tests recorded'}
             </span>
           </li>
         ))}

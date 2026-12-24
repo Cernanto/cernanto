@@ -12,6 +12,7 @@ Uses:
 - cernanto/compile/contract
 - cernanto/compile/lanes
 - cernanto/controller
+- cernanto/config
 - npm:fs-extra
 
 Know what a compile is made of before anything compiles: the agents'
@@ -88,7 +89,13 @@ COMPILE'S SCOPE: every id the plan module's compile scope answers (the
 targets closed downwards over their workspace dependencies, and the
 consumers the plan recompiles; a target's workspace dependency is in
 the scope and its package is read, so a dependency with no entry on the
-plane ships from the tree in place of a session), and a module linked
+plane ships from the tree in place of a session), EVERY ID THE PLAN
+BRINGS BESIDE THEM (the plan module's plan over those ids, handed the
+deployed implementors and THE PLANE'S DEFAULTS: an implementor the plan brings for a consumer's
+live tests, and what it uses in the workspace, is this compile's to
+compile or to land like a target's dependency, so one whose package is
+current for its source lands from the tree in place of a session; a
+plan that finds a cycle brings none), and a module linked
 into one of those, transitively (a link followed for a workspace
 source's agent grants and a held module's uses, to an id that is a
 module or that nothing knows yet); the reads happen once the scope is
@@ -168,6 +175,43 @@ an implemented document's path the same way; a file no grant names
 stays unplaced); note (`plan`) `<id>: using the package in the tree`;
 it is a target only when named. The asks of the free candidates run at the same time.
 
+THE PLANE'S DEFAULTS are read with the workspace, once it is resolved
+and before its scope is taken: for each interface id of the workspace
+that another workspace source implements, in sorted order, the
+implementor the plane gives a consumer that names none is asked of
+the configuration (`defaultOf`, the interface id and the compile's
+namespace), and an answer that names one is kept on the membership as
+its `defaults`, the interface id to that id as the plane wrote it; an
+interface the plane names none for has no entry there. They decide
+which implementor of the workspace a plan brings, so every plan over
+this membership is handed them: the one THE COMPILE'S SCOPE takes
+here, and the ones the compile makes of it after.
+
+THE REGISTRY NEEDS are landed with the workspace, once it is resolved,
+FOR THE COMPILE'S SCOPE ALONE (the scope THE TREE PACKAGES reads, from
+the request's targets and cascade): A SOURCE THE COMPILE DOES NOT
+TOUCH BRINGS NOTHING TO THE PLANE. The needs are every id an agent of
+the scope grants (its `Uses` and its Tests section's) that is not a
+workspace agent, every `Implements` interface id of such an agent not
+in the workspace (an entry starting with `openapi:` is a document, not
+an id, and stays out), and, for a source of the type `loop` among
+them, `cernanto/loop`, the module that runs a loop, when the workspace
+does not hold it (the type's word names it, and no `Uses` line does);
+an id a package is held for is no need (THE FOREIGN SOURCES put it in
+the workspace); the ids sorted. The agents' entries are read once; for
+each need, in order, that no entry carries, ask the controller to land
+it from the registry in the compile's namespace, `land(0, <the
+reference>, undefined, true, undefined, <the namespace>)`, the
+reference the id alone, or the id, `@` and the grant's pin when the
+grant carries one (the first grant of the scope that carries a pin
+deciding); a landing that answers notes (`plan`, the id its subject)
+`<id>: not in the workspace; installed from the registry at <the
+landed version, "unknown" when the landing names none>`; a landing
+refused notes `<id>: not in the registry (<the refusal's first
+line>)` and the id is left to the ladder as it is (a retryable or
+target-unavailable failure propagates); the landings run one after
+another, and their notes are answered after the workspace's own.
+
 THE READING NOTES of an agent, answered as the lines the compile agent
 records (`plan` notes whose subject is the agent's id) once the
 agent's code's origin is decided and is not current, say what the compile
@@ -190,28 +234,38 @@ labels use or mock anything, `reads the tests` followed by `; Uses:
 <the entries>` when the tests use any and by `; Mocks: <the entries>`
 when they mock any.
 
+A LOOP'S NOTES. For a source of the type `loop` the first note reads
+`reads a loop, from the Type: label: nothing is compiled; at each call
+the coding assistant is given this source's sentences and chooses its
+steps among what it uses`, and the note of the tests, whatever the
+section's labels say, reads `the Tests section is kept and not run: a
+loop agent's tests are not run yet` and is said whenever the source
+has a Tests section. After the note of the Uses line come, in the
+order of its entries: for each granted server `uses the server <the
+entry as the Uses note writes it> as a loop's tool: a model drives it,
+so a server that opens addresses or reads files opens this machine to
+it`; for `cernanto/search`, `uses cernanto/search: this loop reads the
+web, with the coding assistant's own web tools`; and for
+`cernanto/llm` and for `cernanto/decision`, `uses <the agent>: not a
+tool of a loop, whose own model judges`.
+
 ## The ladder
 
 THE MEMBERSHIP LADDER resolves every id a workspace source grants (its
 `Uses` and its Tests section's) that is not a workspace agent, plus
 every `Implements` interface id not in the workspace (an entry
-starting with `openapi:` is a document, not an id, and stays out), in
+starting with `openapi:` is a document, not an id, and stays out),
+plus, for a source of the type `loop`, `cernanto/loop`, the module
+that runs a loop, when the workspace does not hold it (the type's
+word names it, and no `Uses` line does), in
 a queue (ids sorted at the start; a resolved MODULE's own uses join
 the queue the same way, so the whole closure the consumer composes is
-held). THE REGISTRY NEEDS, before the ladder: the agents' entries read
-once; for each id of the queue, in order, that no entry carries, ask
-the controller to land it from the registry in the compile's
-namespace, `land(0, <the reference>, undefined, true, undefined, <the
-namespace>)`, the reference the id alone, or the id,
-`@` and the grant's pin when the grant carries one (the first grant
-that carries a pin deciding); a landing that answers notes (`plan`,
-the id its subject) `<id>: not in the workspace; installed from the
-registry at <the landed version, "unknown" when the landing names
-none>`, and the entries and the deployed texts are read again before the
-ladder; a landing refused notes `<id>: not in the registry (<the
-refusal's first line>)` and the id goes to the ladder as it is (a
-retryable or target-unavailable failure propagates); the landings run
-one after another. Then for each id, in order (a package held for the
+held). THE LADDER LANDS NOTHING: what the compile needs of the registry
+was landed with the workspace (THE REGISTRY NEEDS), and an id that only
+a source outside the compile's scope grants is resolved from what the
+plane holds already, or stays unresolved. The agents' entries and the
+deployed texts are read again before the ladder, so what was landed is
+among them. Then for each id, in order (a package held for the
 id is out of the ladder's reach: THE FOREIGN SOURCES put it in the
 workspace):
 1. THE DEPLOYED ENTRY: the plane's entry of the id when it carries a
@@ -239,11 +293,15 @@ An id no rung answers stays unresolved (the source gates name it); the
 ids resolved are answered for the gates as the remote agents.
 
 THE TYPE of an id: its workspace source's type, else its installed type,
-else its deployed text's type, else `service`; the ladder answers the
+else its deployed text's type, else `service`, A LOOP ANSWERING `task`
+wherever it is read from (a loop agent is a task on the plane and to
+every agent that uses it, and no package pins a dependency of the type
+`loop`); the ladder answers the
 same before and after this compile records a compiled contract for
 the id, since a recorded contract moves THE CONTRACT MAPS alone
 (below). THE DIRECT MODULE LINKS
-of an id: for a workspace source, its module grants plus, for each
+of an id: for a workspace source, its module grants, with
+`cernanto/loop` among them for a source of the type `loop`, plus, for each
 granted interface, the deployed implementors of that interface other
 than the id itself (no repeats); for an id with a held package or a deployed package read, that
 package's manifest: its `uses` that are modules plus its `links` (no
@@ -264,7 +322,8 @@ here, its flag reaching the named targets alone): over the ids handed
 in, in their order, a non-target workspace agent with a source is SERVED
 from its deployed entry when the entry carries a contract and a source hash
 equal to the sha256 of the source file's text, its type read as above
-equals the source's type, no package held from the tree for the id
+equals the source's type (a source of the type `loop` reading `task`
+here too), no package held from the tree for the id
 carries another contract or other content (a tree package current
 for its source whose contract, or whose content digest against the
 entry's digest, differs from the entry's is newer than the entry, an
@@ -352,7 +411,8 @@ the code workspace and the tester workspace get the same resolution,
 so every granted contract type is importable in both.
 
 THE CONTRACT MAPS name every agent or interface a target's Uses,
-Implements and Tests section name, each with its type and its
+Implements and Tests section name, and `cernanto/loop` for a target
+of the type `loop`, each with its type and its
 contract when one is known: this compile's agents as they were
 compiled (THE MAPS FOLLOW THE COMPILE: a module's or an interface's
 contract as this compile wrote it replaces the agent's entry, its
@@ -371,6 +431,9 @@ type of an id falls from the workspace source to the deployed text to
 `service`; the direct module links and the closure follow a workspace
 source's module grants and a granted interface's deployed implementors
 without repeats;
+the reading notes of a loop that grants a server and `cernanto/llm`
+say the loop's first line, the server's line and `uses cernanto/llm:
+not a tool of a loop, whose own model judges`;
 the reading notes say `reads a service, from the Type: label` for a
 source with a `Type:` line, `reads Uses: ...` with a local mcp server's
 module name, and `reads a task` for a source that states no kind; a

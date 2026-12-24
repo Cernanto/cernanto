@@ -70,7 +70,7 @@ The [web UI's guide](UI.md#namespaces) has the rest: the page of every namespace
 
 ## Namespaces in the plane's API
 
-In the gateway's OpenAPI document, every operation that names an agent accepts `namespace` and uses `default` when you leave it out. The operations that list, such as `ls`, `calls` and `configList`, also accept `allNamespaces`, which answers for every namespace at once and is refused beside a named agent. Every response that names an agent gives its namespace beside its id.
+In the OpenAPI document of the plane's API, every operation that names an agent accepts `namespace` and uses `default` when you leave it out. The operations that list, such as `ls`, `calls` and `configList`, also accept `allNamespaces`, which answers for every namespace at once and is refused beside a named agent. Every response that names an agent gives its namespace beside its id.
 
 ## Limits of a namespace
 

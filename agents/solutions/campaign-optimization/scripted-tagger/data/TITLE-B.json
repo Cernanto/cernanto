@@ -1,0 +1,48 @@
+{
+  "version": "TITLE-B",
+  "identity": "TITLE-B",
+  "fields": {
+    "asset_kind": "video",
+    "duration_ms": 4000,
+    "frame_width": 640,
+    "frame_height": 360,
+    "audio_track": "absent",
+    "opening": "title",
+    "first_subject": "text",
+    "first_cut_ms": 1500,
+    "cut_count": 1,
+    "cuts_per_minute": 15,
+    "visual_style": "animation",
+    "tone": "dramatic",
+    "captions": "absent",
+    "spoken_language": "none",
+    "voiceover": "no",
+    "music": "no",
+    "music_energy": "inapplicable",
+    "speech_over_music": "inapplicable",
+    "first_brand_ms": 0,
+    "first_offer_ms": "none",
+    "price_visible": "no",
+    "show_date_visible": "yes",
+    "call_to_action": "book",
+    "first_cta_ms": 1500,
+    "end_card": "brand"
+  },
+  "references": [
+    {
+      "field": "opening",
+      "offsetMs": 0,
+      "note": "Opening frame"
+    },
+    {
+      "field": "show_date_visible",
+      "offsetMs": 1500,
+      "note": "17 October on the booking card"
+    },
+    {
+      "field": "first_cta_ms",
+      "offsetMs": 1500,
+      "note": "Booking card"
+    }
+  ]
+}

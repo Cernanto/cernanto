@@ -197,7 +197,13 @@ attempted).
    on as for any agent.
 6. The entry's type (a service when absent) differs from `sourceType`:
    `fresh`, `the agent's type changed from <the entry's> to <the
-   source's>: writing from the source`.
+   source's>: writing from the source`. A LOOP IS A TASK ON THE PLANE:
+   for this rung's comparison alone a `sourceType` of `loop` reads
+   `task`, so a loop agent and the task it was, or becomes, go on down
+   the ladder, and whoever reads the previous compile tells the two
+   apart. The note names the source's own type as its `Type:` line
+   says it: a service that becomes a loop reads `the agent's type
+   changed from service to loop: writing from the source`.
 7. No `previous`, or one that is not `readable`: `fresh`, `the
    previous compile could not be read (<reason, or "not read">):
    writing from the source`.
@@ -227,7 +233,10 @@ needs a reading; a listing with a tool gained is structural with a
 version moved reads `<from> to <to>`; a record with nothing moved is
 `empty` with the summary `unchanged`, and the same with a doctrine
 moved is still `empty` with the summary naming the versions; the
-code-origin ladder answers every rung in order with its note.
+code-origin ladder answers every rung in order with its note, and a
+source of the type `loop` over an entry of the type `task` with a
+readable previous compile is an `amend`, where a source of the type
+`service` over the same entry is `fresh`.
 
 ## License
 

@@ -1,0 +1,14 @@
+[
+  "evaluate.mjs",
+  "samples/portfolio/days-schema.json",
+  "samples/portfolio/invalid-duplicate.csv",
+  "samples/portfolio/mobile-d7-plan.json",
+  "samples/portfolio/mobile-d7.csv",
+  "samples/portfolio/mobile-d7.json",
+  "samples/portfolio/one-day.csv",
+  "samples/portfolio/plan-schema.json",
+  "samples/portfolio/theatre-plan-650.json",
+  "samples/portfolio/theatre-plan.json",
+  "samples/portfolio/theatre.csv",
+  "samples/portfolio/theatre.json"
+]

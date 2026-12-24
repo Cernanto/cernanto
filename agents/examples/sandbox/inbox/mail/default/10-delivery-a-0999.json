@@ -1,0 +1,10 @@
+{
+  "messageId": "<receipt-a-0999@example.org>",
+  "from": { "address": "dispatch@example.org", "name": "Parcel dispatch" },
+  "to": ["office@acmeledgers.example"],
+  "cc": [],
+  "subject": "Delivery receipt for A-0999",
+  "text": "Left the green desk pad at the customer's home address this afternoon.",
+  "receivedAt": "2026-09-21T16:40:00Z",
+  "attachments": []
+}

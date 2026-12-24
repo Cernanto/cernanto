@@ -1,25 +1,26 @@
 # cernanto/decision/llm
 
 Implements: cernanto/decision
-Uses: cernanto/llm-prompt, cernanto/config, file:prompts/
+Uses: cernanto/assistant, cernanto/config, file:prompts/
 
 The decision interface answered by the plane's language model: each
-decision is two turns of the plane's prompt engine, cernanto/llm-prompt
-bound with no name, one prompt at a time, on the model and effort the
-plane's configuration names for decisions, the call's `tune` over them
-when given. Refuse a bad input as the interface says, in words, before
+decision takes two turns of the coding assistant, one prompt at a time.
+Refuse a bad input as the interface says, in words, before
 anything reaches a model. This engine sees pictures: an attachment of
 an allowed kind rides the first turn.
 
 ## The engine
 
-Every turn is a one-shot of the plane's prompt engine, the
-implementor the plane binds for cernanto/llm-prompt. Read, fresh on
-every call through cernanto/config, `model` and
-`effort`: a one-shot's model and effort are the call's
-`tune` when given, else these settings, else nothing, so the engine
-fills its own defaults. Both turns of a decision carry the same model
-and effort.
+Read this agent's `assistant`, `model` and `effort` together through
+cernanto/config on every decision. Bind cernanto/assistant once, by
+the full agent id in `assistant` when set, otherwise with no name so
+the plane's default answers. An invalid selection fails the call.
+Use the same assistant for both turns. Each calls its `oneShot`
+directly, with the prompt, optional attachments and settings as
+separate arguments. Only the first carries attachments. Neither
+enables the web. For each of model and effort, the call's `tune`
+takes precedence over this agent's setting, then the assistant's
+own default. The assistant records each request.
 
 ## The judgment
 

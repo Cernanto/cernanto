@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Cernanto.
 // SPDX-License-Identifier: Apache-2.0
 import { cardOnPlane } from '../card.js';
-import type { CardPlane } from '../card.js';
+import type { CardPlane, PlaneAddress } from '../card.js';
 import { cardText } from '../card-view.js';
 import type { PlaneCompileResponse, ShipEntryWire } from '../gateway/types.gen.js';
 import { carriersByComposition } from '../listing.js';
@@ -127,6 +127,9 @@ export interface EndingOptions {
   /** The deploy follows its workers' runs live, in place of their
    * next-step blocks. */
   follow?: boolean;
+  /** Where the plane is reached and the namespace deployed into, for
+   * the two addresses each card says. */
+  address?: PlaneAddress;
 }
 
 /**
@@ -157,6 +160,7 @@ async function writeEnding(
     entries,
     afterDeploy: true,
     shell: commandShell(),
+    ...(options.address === undefined ? {} : { address: options.address }),
   });
   if (card === undefined) return false;
   options.write(

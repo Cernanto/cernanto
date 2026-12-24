@@ -1,20 +1,22 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
-// The openapi lane's server half: what a generated server module
-// imports. A request to one of a document's paths is matched to its
-// operation, validated against the document, composed into the typed
-// input the operation's contract declares, handed to the operation,
-// and answered by the declared responses; a request to any other path
-// is left untouched, so the agent's own listener serves it.
+// The openapi lane's server half: what answers a request by a document
+// an agent implements, on the copy's own road. A request to one of a
+// document's paths is matched to its operation, validated against the
+// document, composed into the typed input the operation's contract
+// declares, handed to the operation, and answered by the declared
+// responses; a request to any other path is left untouched, and the
+// road answers that no operation stands there.
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
 import { OpenAPIBackend } from 'openapi-backend';
 
 import type { Document, Operation, Request as RouterRequest } from 'openapi-backend';
 
-// The call a generated server module makes of the agent's own
-// operation, its credentials named.
-export { callOperation } from '../../language/core.js';
+import { agentId, callOperation } from '../../language/core.js';
+import { CernantoError } from '../../language/errors.js';
+import { isDraining } from '../../kernel/admission.js';
+import { encodeJson } from '../../kernel/json.js';
 
 export type Json = Record<string, unknown>;
 
@@ -90,9 +92,9 @@ interface OpenApiCredential {
   credential: string | undefined;
 }
 
-/** What an implementor admits a request by, when its document asks: the
- * generated server module hands the credential and the request to it. */
-export type OpenApiAdmit = (credential: OpenApiCredential, request: IncomingMessage) => unknown;
+/** What an implementor admits a request by, when its document asks:
+ * handed the credential and the request. */
+type OpenApiAdmit = (credential: OpenApiCredential, request: IncomingMessage) => unknown;
 
 const STATUS_OF_KIND: Readonly<Record<string, number>> = {
   terminal: 400,
@@ -114,15 +116,25 @@ function isRecord(value: unknown): value is Json {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+/** What a node of the document stands for: itself, or what its
+ * reference into the document leads to. A reference that names a
+ * reference is followed to its end, and one that leads back to a
+ * reference already followed names nothing. */
 function resolveRef(document: Json, node: unknown): unknown {
-  if (!isRecord(node) || typeof node['$ref'] !== 'string') return node;
-  const ref = node['$ref'];
-  if (!ref.startsWith('#/')) return node;
-  let current: unknown = document;
-  for (const segment of ref.slice(2).split('/')) {
-    const key = segment.replaceAll('~1', '/').replaceAll('~0', '~');
-    if (!isRecord(current)) return undefined;
-    current = current[key];
+  let current = node;
+  const followed = new Set<string>();
+  while (isRecord(current) && typeof current['$ref'] === 'string') {
+    const ref = current['$ref'];
+    if (!ref.startsWith('#/')) return current;
+    if (followed.has(ref)) return undefined;
+    followed.add(ref);
+    let target: unknown = document;
+    for (const segment of ref.slice(2).split('/')) {
+      const key = segment.replaceAll('~1', '/').replaceAll('~0', '~');
+      if (!isRecord(target)) return undefined;
+      target = target[key];
+    }
+    current = target;
   }
   return current;
 }
@@ -131,10 +143,11 @@ function resolveRef(document: Json, node: unknown): unknown {
  * The document's router, prepared once per document: the routing
  * package over a copy of the document (its `init` dereferences in
  * place), request validation on with the values coerced to their
- * declared types, unknown formats and keywords allowed, and the
- * package's own definition check disarmed (it refuses OpenAPI 3.1
- * constructs a valid document uses; the compiler validated the
- * document when it held the agent to it).
+ * declared types, unknown formats and keywords allowed, a slash at a
+ * path's end counted as the document writes it (`/orders` and
+ * `/orders/` are two paths), and the package's own definition check
+ * disarmed (it refuses OpenAPI 3.1 constructs a valid document uses;
+ * the compiler validated the document when it held the agent to it).
  *
  * @param document - The document, parsed.
  * @returns The initialized router.
@@ -146,6 +159,7 @@ export async function openApiRouter(document: Json): Promise<OpenAPIBackend> {
     definition: copy,
     validate: true,
     coerceTypes: true,
+    ignoreTrailingSlashes: false,
     ajvOpts: { strict: false, strictSchema: false, validateFormats: false },
   });
   api.validateDefinition = () => api.document;
@@ -787,6 +801,42 @@ interface OpenApiHandlerOptions {
   admit?: OpenApiAdmit;
   /** The cap a body is read under. */
   bodyCap?: number;
+  /** The most the arguments of an operation's call may weigh as the
+   * road between copies spells them, bytes as base64: a request past it
+   * is refused before anything is called. Absent, no call is weighed. */
+  callCap?: number;
+}
+
+/** What is told of one request as it is served. */
+interface OpenApiServing {
+  /** The answer is a stream, about to begin. */
+  stream?: () => void;
+  /** The failure of a server that began to leave and runs nothing
+   * more, else nothing: asked before an operation that is no call runs
+   * here, where no admission of a call would refuse it. */
+  leaving?: (operationId: string) => Error | undefined;
+}
+
+/** How far a body may grow in its call's arguments: read as text it
+ * rides twice, parsed and as its bytes, and JSON spells a control
+ * character in six. A body under the cap divided by this is weighed by
+ * nobody. */
+const CALL_GROWTH = 8;
+
+/** What the rest of a call's arguments may weigh beside the body: the
+ * path, the query and the headers, which the server caps. */
+const CALL_REST_BYTES = 1024 * 1024;
+
+/** Whether the arguments of an operation's call weigh more than the
+ * cap, as the road between copies spells them. */
+function overCallCap(args: OpenApiOperationArgs, read: number, cap: number): boolean {
+  if (read * CALL_GROWTH + CALL_REST_BYTES <= cap) return false;
+  try {
+    return Buffer.byteLength(encodeJson(args)) > cap;
+  } catch {
+    // What cannot be spelled as one text is past any cap.
+    return true;
+  }
 }
 
 /**
@@ -821,7 +871,7 @@ function preparedRouter(document: Json): Promise<OpenAPIBackend> {
 
 export function createOpenApiHandler(
   options: OpenApiHandlerOptions,
-): (req: IncomingMessage, res: ServerResponse) => Promise<boolean> {
+): (req: IncomingMessage, res: ServerResponse, serving?: OpenApiServing) => Promise<boolean> {
   const { document } = options;
   const cap = options.bodyCap ?? OPENAPI_DEFAULT_BODY_CAP;
   const prepared = (): Promise<OpenAPIBackend> => preparedRouter(document);
@@ -843,7 +893,7 @@ export function createOpenApiHandler(
     );
   };
 
-  return async (req, res) => {
+  return async (req, res, serving) => {
     const api = await prepared();
     const url = new URL(req.url ?? '/', 'http://localhost');
     const path = url.pathname;
@@ -926,12 +976,28 @@ export function createOpenApiHandler(
       call !== undefined &&
       !openApiAnswersStream(document, match.operationId) &&
       !openApiAnswersBytes(document, match.operationId);
+    if (
+      byCall &&
+      options.callCap !== undefined &&
+      overCallCap(match.args, bytes.length, options.callCap)
+    ) {
+      refuse(res, {
+        status: 413,
+        message: `the request is larger than a call carries (${String(options.callCap)} bytes, its bytes as base64)`,
+      });
+      return true;
+    }
     let outcome: OpenApiOutcome;
     try {
       let result: unknown;
       if (byCall) {
         result = await call(match.operationId, match.args, match.credentials);
       } else {
+        // An operation that answers a stream or bytes is no call and
+        // passes no admission: a server that began to leave while the
+        // request came in runs nothing of it, as it takes no call.
+        const leaving = serving?.leaving?.(match.operationId);
+        if (leaving !== undefined) throw leaving;
         const operations = await options.operations();
         const fn = operations[match.operationId];
         if (typeof fn !== 'function') {
@@ -960,12 +1026,75 @@ export function createOpenApiHandler(
       openApiAnswersStream(document, match.operationId) &&
       isAsyncIterable(outcome.result)
     ) {
+      serving?.stream?.();
       await writeOpenApiStream(res, outcome.result);
       return true;
     }
     writeOpenApiAnswer(res, answerOfOpenApi(document, match.operationId, outcome));
     return true;
   };
+}
+
+/** An implemented document as its generated server module hands it to
+ * the copy's own road: the document, the agent's functions by their
+ * operations' ids, and the name each operation's function is exported
+ * under. */
+export interface ServedDocument {
+  document: Json;
+  operations: () => Promise<Record<string, unknown>>;
+  functionOf: (operationId: string) => Promise<string>;
+}
+
+/** The most a request of the world may weigh on the copy's own road:
+ * what a call between copies carries. */
+const ROAD_BODY_CAP = 256 * 1024 * 1024;
+
+/** The most the arguments of an operation's call may weigh there: the
+ * same, less the room the call's own envelope takes. */
+const ROAD_CALL_CAP = ROAD_BODY_CAP - 64 * 1024;
+
+/**
+ * What answers a request of the world on a copy's own road, by the
+ * documents its agent implements: the first document that owns the
+ * path answers, and no document's path answers false. An operation
+ * that answers a value is a call of the agent's own function kept in
+ * this copy, so the copy that read a request by its document runs it,
+ * under its own version; `streaming` is told once an answer is a
+ * stream.
+ */
+export function createOpenApiRoad(
+  served: ServedDocument[],
+): (req: IncomingMessage, res: ServerResponse, streaming: () => void) => Promise<boolean> {
+  const answerers = served.map((one) =>
+    createOpenApiHandler({
+      document: one.document,
+      operations: one.operations,
+      call: async (operationId, args, credentials) =>
+        (
+          await callOperation(agentId(), await one.functionOf(operationId), args, credentials, {
+            own: true,
+          })
+        ).result,
+      bodyCap: ROAD_BODY_CAP,
+      callCap: ROAD_CALL_CAP,
+    }),
+  );
+  return async (req, res, streaming) => {
+    for (const answers of answerers) {
+      if (await answers(req, res, { stream: streaming, leaving: leavingCopy })) return true;
+    }
+    return false;
+  };
+}
+
+/** The failure a copy that is leaving answers an operation it will not
+ * run, in the words its admission refuses a call by. */
+function leavingCopy(operationId: string): CernantoError | undefined {
+  if (!isDraining()) return undefined;
+  return new CernantoError({
+    kind: 'retryable',
+    message: `this copy of agent "${agentId()}" is leaving and takes no new call of ${operationId}`,
+  });
 }
 
 function isAsyncIterable(value: unknown): value is AsyncIterable<unknown> {

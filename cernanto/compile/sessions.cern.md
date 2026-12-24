@@ -23,11 +23,11 @@ folder.
 
 ## The doctrine
 
-The doctrine folder holds twelve files: `session-code.md` and
+The doctrine folder holds thirteen files: `session-code.md` and
 `session-tester.md` (the two session charters), `language.md` (the
 platform language both sessions receive), `shape-service.md`,
 `shape-task.md`, `shape-job.md`, `shape-worker.md`, `shape-module.md`,
-`shape-interface.md` (one agent shape each), and three files of named
+`shape-interface.md`, `shape-loop.md` (one agent shape each), and three files of named
 sections, `prompt-code.md`, `prompt-tester.md` and `prompt-fix.md`.
 Every file is read as utf8 and TRIMMED. `doctrineRoot` answers the
 module's own doctrine folder (the granted folder's path, the folder
@@ -36,15 +36,16 @@ own when none is given, and answers the assembled doctrine:
 
 1. `version` is THE DOCTRINE'S OWN IDENTITY, read from its bytes and
    kept by no hand: the first twelve hex characters of the sha256 over
-   the twelve files in file-name order, each as its name, a newline,
+   the thirteen files in file-name order, each as its name, a newline,
    its trimmed text and a newline; no file of the folder states a
    version, and two folders with the same texts have the same version.
 2. The code session text of a type is `session-code.md` with its ONE
    occurrence of the slot `<!-- agent-shape -->` replaced by the
    type's `shape-<type>.md`, then `\n\n`, then `language.md`; a charter
    without the slot fails with `session-code.md is missing the
-   <!-- agent-shape --> slot`. `codeSessions` holds the six texts by
-   type (`service`, `task`, `job`, `worker`, `module`, `interface`).
+   <!-- agent-shape --> slot`. `codeSessions` holds the seven texts by
+   type (`service`, `task`, `job`, `worker`, `module`, `interface`,
+   `loop`).
 3. `testSession` is `session-tester.md`, `\n\n`, `language.md`.
 4. `prompts.code`, `prompts.tester` and `prompts.fix` are the
    SECTIONS of `prompt-code.md`, `prompt-tester.md` and
@@ -62,9 +63,10 @@ spaces, then the markdown escapes read back (a backslash before any of
 paragraphs joined by `\n\n`.
 
 THE SLOTS each prompt file must carry, in this order:
-- `prompt-code.md`: `interface-opening`, `agent-opening`,
+- `prompt-code.md`: `interface-opening`, `loop-opening`, `agent-opening`,
   `specification`, `implements-one`, `implements-many`,
-  `implements-document`,
+  `implements-loop`, `implements-document`,
+  `implements-document-loop`,
   `dependency-contracts`, `dependency-contract`, `granted-interfaces`,
   `granted-interface`, `mcp`, `openapi`, `openapi-auth`, `npm`,
   `npm-entries`, `npm-entry`, `npm-entry-truncated`, `npm-entry-root`,
@@ -102,10 +104,15 @@ with `the prompt section "<name>" has no slot "<value name>"`.
 prompts (`say(<name>, <values>)` below fills them) and joins the
 sections by `\n\n`, in this order:
 
-1. For an interface `say('interface-opening', {agentId})`, else when
+1. For an interface `say('interface-opening', {agentId})`, for a loop
+   `say('loop-opening', {agentId})`, else when
    an `amend` is given `say('amend-opening', {agentId, type,
    previousDir})`, else `say('agent-opening', {agentId, type})`; then
-   `say('specification')`; then the source's prose.
+   `say('specification')`; then the source's prose. A LOOP'S PROMPT
+   CARRIES NOTHING OF WHAT THE SOURCE USES: its session writes
+   declarations alone, so steps 3 to 9 below compose nothing for a
+   loop, whatever is given, and its prompt is this step, step 2 and
+   steps 10 to 12.
 2. When the agent implements interfaces (the contracts given by id, in
    the order given): `say('implements-one')` for exactly one, else
    `say('implements-many')`; then per interface `<id>:` newline and
@@ -120,7 +127,13 @@ sections by `\n\n`, in this order:
    contract is longer than 32768 characters, its fence is left out and
    a newline and `say('document-contract-in-workspace', {name})` follow
    the section's words in its place, since the previous compile's code
-   carries every operation and the workspace holds the types.
+   carries every operation and the workspace holds the types. FOR A
+   LOOP, whose workspace holds no module to import from, the one or
+   many section is followed, as part of the same section, by a space
+   and `say('implements-loop')`; an implemented document's section is
+   `say('implements-document-loop', {target})` in place of
+   `implements-document`; and a document's contract is fenced whatever
+   its length.
 3. The dependency contracts whose id is NOT among the interface
    dependencies, in the order given, when any: `say('dependency-
    contracts')`, then per contract ONE section: `say('dependency-
@@ -212,7 +225,8 @@ sections by `\n\n`, in this order:
     failures are given, `say('gate-failures')` followed by a newline
     and the words; then `say('seed-verified')` for a verified seed,
     `say('seed-worker')` for a worker's, else `say('seed-unverified')`
-    followed by a newline and the failure's words when any.
+    followed by a newline and the failure's words when any; for a
+    loop no seed section is said, its declarations having no tests.
 12. THE CLOSING, always the last section: `say('closing', {agentId})`,
     so the task stands at the end of the prompt, after every contract
     and declaration it rides with.
@@ -347,16 +361,18 @@ that served the turn when the coding assistant reports it, `model` = the model
 the coding assistant reports when it does, `effort` = the effort the turn
 answers it ran at, else the effort asked when the session opened.
 
-THE REGISTRY, under the road's `dataDir`: `sessions.json` holds
-`{ "version": 1, "sessions": [ { sessionId, workspacePath, assistant }
-... ] }` (JSON, two-space indented); the entry's `assistant` is the coding assistant's
-own name exactly as the call named it (any coding assistant's name, a
-name of one segment), never the coding assistant's agent id; a record replaces any entry of the
-same session id and appends the new one at the end, then writes the
-whole file through `sessions.json.tmp` renamed over it, both with
-mode `0o600`, the folder made when missing; a file that cannot be
-read is an empty registry, one that reads but does not fit the shape
-fails with `session registry at <path> has an unreadable format`.
+THE REGISTRY, under the road's `dataDir`: ONE FILE FOR EACH SESSION,
+`sessions/<session id>.json`, holding `{ "version": 1, sessionId,
+workspacePath, assistant }` (JSON, two-space indented); `assistant`
+is the coding assistant's own name exactly as the call named it (any
+coding assistant's name, a name of one segment), never the coding
+assistant's agent id. A record writes its own file and reads none:
+the compiles of a plane share the `dataDir` and record their sessions
+at the same moment, so nothing of one record is another's. The file
+is written whole under a name of this one write, the session's file
+name followed by `.`, a random UUID and `.tmp`, and renamed over the
+session's file, both with mode `0o600`, the folder made when missing;
+a record of a session id that has a file replaces it.
 The transcripts: `transcripts/<session id>.jsonl` beside it, one JSON
 line per turn `{ seq, role, text, at }` (`seq` = the count of turns
 already in the file, `role` `input` or `output`, `at` the iso time),
@@ -380,10 +396,10 @@ transcript drops lines that do not parse (a torn tail).
 
 Uses: npm:fs-extra
 
-The tests make one folder and read one file, with fs-extra: the
-workspace folder of a code prompt and the file the module writes under
-it. Everything else they hand the module as paths and read what it
-answers. A session test opens on the rehearsal coding assistant,
+The tests make one folder and read what the module wrote, with
+fs-extra: the workspace folder of a code prompt and the file the
+module writes under it, and the files of the registry. Everything
+else they hand the module as paths and read what it answers. A session test opens on the rehearsal coding assistant,
 `cernanto/assistant/fake`, bound by that name, whose script the plane
 does not carry, so every turn echoes its input: the
 road's `dataDir` is a fresh path under `/tmp` (the tests read no
@@ -391,7 +407,12 @@ environment and no machine facts), which the module creates; the
 workspace path may be any path. The tests assert the turn's `sessionId` is
 non-empty and its `status` is `completed`, that a resume with that
 id completes again, and that a resume of an unknown id fails with the
-module's words. A session ends with the call that owns it, and a
+module's words. TWELVE SESSIONS OPENED AT THE SAME MOMENT over one
+fresh `dataDir`, each on a workspace path of its own, all complete,
+and the folder `sessions` under that `dataDir` then holds twelve
+files and no other, one for each session, named by its session id
+with `.json`, each reading back its session id and its workspace
+path. A session ends with the call that owns it, and a
 module's tester owns no call to cancel: the plane's own tier
 proves that on a real compile. The
 doctrine tests load the module's own folder (no argument) and assert

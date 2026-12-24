@@ -1,0 +1,510 @@
+{
+  "BO-17": {
+    "caseId": "BO-17",
+    "eventId": "MAT-17",
+    "accountId": "LANTERN-EU",
+    "campaignId": "G14",
+    "budgetId": "B14",
+    "occurrenceId": "T14",
+    "day": "2026-10-17",
+    "time": "14:00",
+    "closeId": "CLOSE-14",
+    "closed": true,
+    "mappingRevision": "MAP-7",
+    "kind": "notice",
+    "text": "Stop the MAT-17 listing for 17 October 2026 at 14:00. Keep the EVE-17 listing for 17 October 2026 at 19:30.",
+    "reviewId": "BO-17",
+    "listings": [
+      {
+        "eventId": "MAT-17",
+        "day": "2026-10-17",
+        "time": "14:00"
+      },
+      {
+        "eventId": "EVE-17",
+        "day": "2026-10-17",
+        "time": "19:30"
+      }
+    ],
+    "inventoryRestricted": false,
+    "admitted": true
+  },
+  "BO-18": {
+    "caseId": "BO-18",
+    "eventId": "MAT-17",
+    "accountId": "LANTERN-EU",
+    "campaignId": "G14",
+    "budgetId": "B14",
+    "occurrenceId": "T14",
+    "day": "2026-10-17",
+    "time": "14:00",
+    "closeId": "CLOSE-14",
+    "closed": true,
+    "mappingRevision": "MAP-7",
+    "kind": "notice",
+    "text": "Stop the MAT-17 listing for 17 October 2026 at 14:00.",
+    "reviewId": "BO-18",
+    "listings": [
+      {
+        "eventId": "MAT-17",
+        "day": "2026-10-17",
+        "time": "14:00"
+      },
+      {
+        "eventId": "EVE-17",
+        "day": "2026-10-17",
+        "time": "19:30"
+      }
+    ],
+    "inventoryRestricted": false,
+    "admitted": true
+  },
+  "BO-19": {
+    "caseId": "BO-19",
+    "eventId": "EVE-17",
+    "accountId": "LANTERN-EU",
+    "campaignId": "G19",
+    "budgetId": "B19",
+    "occurrenceId": "T19",
+    "day": "2026-10-17",
+    "time": "19:30",
+    "closeId": "",
+    "closed": false,
+    "mappingRevision": "MAP-7",
+    "kind": "notice",
+    "text": "Hold off on stopping EVE-17 at 19:30. A school is holding the last seats until tomorrow.",
+    "reviewId": "BO-19",
+    "listings": [
+      {
+        "eventId": "MAT-17",
+        "day": "2026-10-17",
+        "time": "14:00"
+      },
+      {
+        "eventId": "EVE-17",
+        "day": "2026-10-17",
+        "time": "19:30"
+      }
+    ],
+    "inventoryRestricted": true,
+    "admitted": true
+  },
+  "BO-20": {
+    "caseId": "BO-20",
+    "eventId": "MAT-17",
+    "accountId": "LANTERN-EU",
+    "campaignId": "G14",
+    "budgetId": "B14",
+    "occurrenceId": "T14",
+    "day": "2026-10-17",
+    "time": "14:00",
+    "closeId": "CLOSE-14",
+    "closed": true,
+    "mappingRevision": "MAP-7",
+    "kind": "notice",
+    "text": "Do not stop the MAT-17 listing for 17 October 2026 at 14:00.",
+    "reviewId": "BO-20",
+    "listings": [
+      {
+        "eventId": "MAT-17",
+        "day": "2026-10-17",
+        "time": "14:00"
+      },
+      {
+        "eventId": "EVE-17",
+        "day": "2026-10-17",
+        "time": "19:30"
+      }
+    ],
+    "inventoryRestricted": false,
+    "admitted": true
+  },
+  "PACE-19": {
+    "caseId": "PACE-19",
+    "eventId": "EVE-17",
+    "accountId": "LANTERN-EU",
+    "campaignId": "G19",
+    "budgetId": "B19",
+    "occurrenceId": "T19",
+    "day": "2026-10-17",
+    "time": "19:30",
+    "closeId": "",
+    "closed": false,
+    "mappingRevision": "MAP-7",
+    "kind": "budget",
+    "text": "",
+    "reviewId": "PACE-19",
+    "listings": [
+      {
+        "eventId": "MAT-17",
+        "day": "2026-10-17",
+        "time": "14:00"
+      },
+      {
+        "eventId": "EVE-17",
+        "day": "2026-10-17",
+        "time": "19:30"
+      }
+    ],
+    "inventoryRestricted": false,
+    "admitted": true
+  },
+  "REV-19": {
+    "caseId": "REV-19",
+    "eventId": "EVE-17",
+    "accountId": "LANTERN-EU",
+    "campaignId": "G19",
+    "budgetId": "B19",
+    "occurrenceId": "T19",
+    "day": "2026-10-17",
+    "time": "19:30",
+    "closeId": "",
+    "closed": false,
+    "mappingRevision": "MAP-7",
+    "kind": "exception",
+    "text": "",
+    "reviewId": "REV-19",
+    "listings": [
+      {
+        "eventId": "MAT-17",
+        "day": "2026-10-17",
+        "time": "14:00"
+      },
+      {
+        "eventId": "EVE-17",
+        "day": "2026-10-17",
+        "time": "19:30"
+      }
+    ],
+    "inventoryRestricted": false,
+    "admitted": true
+  },
+  "HALT-14": {
+    "caseId": "HALT-14",
+    "eventId": "MAT-17",
+    "accountId": "LANTERN-EU",
+    "campaignId": "G14",
+    "budgetId": "B14",
+    "occurrenceId": "T14",
+    "day": "2026-10-17",
+    "time": "14:00",
+    "closeId": "CLOSE-14",
+    "closed": true,
+    "mappingRevision": "MAP-7",
+    "kind": "closure",
+    "text": "",
+    "reviewId": "HALT-14",
+    "listings": [
+      {
+        "eventId": "MAT-17",
+        "day": "2026-10-17",
+        "time": "14:00"
+      },
+      {
+        "eventId": "EVE-17",
+        "day": "2026-10-17",
+        "time": "19:30"
+      }
+    ],
+    "inventoryRestricted": false,
+    "admitted": true
+  },
+  "HALT-M14": {
+    "caseId": "HALT-M14",
+    "eventId": "MAT-17",
+    "accountId": "LANTERN-EU",
+    "campaignId": "M14",
+    "budgetId": "",
+    "occurrenceId": "T14",
+    "day": "2026-10-17",
+    "time": "14:00",
+    "closeId": "CLOSE-14",
+    "closed": true,
+    "mappingRevision": "MAP-7",
+    "kind": "closure",
+    "text": "",
+    "reviewId": "HALT-M14",
+    "listings": [
+      {
+        "eventId": "MAT-17",
+        "day": "2026-10-17",
+        "time": "14:00"
+      },
+      {
+        "eventId": "EVE-17",
+        "day": "2026-10-17",
+        "time": "19:30"
+      }
+    ],
+    "inventoryRestricted": false,
+    "admitted": true
+  },
+  "SHADOW-19-A": {
+    "caseId": "SHADOW-19-A",
+    "eventId": "EVE-17",
+    "accountId": "LANTERN-EU",
+    "campaignId": "G19",
+    "budgetId": "B19",
+    "occurrenceId": "T19",
+    "day": "2026-10-17",
+    "time": "19:30",
+    "closeId": "",
+    "closed": false,
+    "mappingRevision": "MAP-7",
+    "kind": "budget",
+    "text": "",
+    "reviewId": "PACE-19",
+    "listings": [
+      {
+        "eventId": "MAT-17",
+        "day": "2026-10-17",
+        "time": "14:00"
+      },
+      {
+        "eventId": "EVE-17",
+        "day": "2026-10-17",
+        "time": "19:30"
+      }
+    ],
+    "inventoryRestricted": false,
+    "admitted": true
+  },
+  "SHADOW-19-B": {
+    "caseId": "SHADOW-19-B",
+    "eventId": "EVE-17",
+    "accountId": "LANTERN-EU",
+    "campaignId": "G19",
+    "budgetId": "B19",
+    "occurrenceId": "T19",
+    "day": "2026-10-17",
+    "time": "19:30",
+    "closeId": "",
+    "closed": false,
+    "mappingRevision": "MAP-7",
+    "kind": "budget",
+    "text": "",
+    "reviewId": "PACE-19",
+    "listings": [
+      {
+        "eventId": "MAT-17",
+        "day": "2026-10-17",
+        "time": "14:00"
+      },
+      {
+        "eventId": "EVE-17",
+        "day": "2026-10-17",
+        "time": "19:30"
+      }
+    ],
+    "inventoryRestricted": false,
+    "admitted": true
+  },
+  "BID-17": {
+    "caseId": "BID-17",
+    "eventId": "EVE-17",
+    "accountId": "LANTERN-EU",
+    "campaignId": "G19",
+    "budgetId": "B19",
+    "occurrenceId": "T19",
+    "day": "2026-10-17",
+    "time": "19:30",
+    "closeId": "",
+    "closed": false,
+    "mappingRevision": "MAP-7",
+    "kind": "bid",
+    "text": "Review the bid of keyword K17 in ad group AG19.",
+    "reviewId": "PACE-19",
+    "resourceName": "K17",
+    "listings": [
+      {
+        "eventId": "MAT-17",
+        "day": "2026-10-17",
+        "time": "14:00"
+      },
+      {
+        "eventId": "EVE-17",
+        "day": "2026-10-17",
+        "time": "19:30"
+      }
+    ],
+    "inventoryRestricted": false,
+    "admitted": true
+  },
+  "SHADOW-19-C": {
+    "caseId": "SHADOW-19-C",
+    "eventId": "EVE-17",
+    "accountId": "LANTERN-EU",
+    "campaignId": "G19",
+    "budgetId": "B19",
+    "occurrenceId": "T19",
+    "day": "2026-10-17",
+    "time": "19:30",
+    "closeId": "",
+    "closed": false,
+    "mappingRevision": "MAP-7",
+    "kind": "budget",
+    "text": "",
+    "reviewId": "PACE-19",
+    "listings": [
+      {
+        "eventId": "MAT-17",
+        "day": "2026-10-17",
+        "time": "14:00"
+      },
+      {
+        "eventId": "EVE-17",
+        "day": "2026-10-17",
+        "time": "19:30"
+      }
+    ],
+    "inventoryRestricted": false,
+    "admitted": true
+  },
+  "CLOSE-EVENING": {
+    "caseId": "CLOSE-EVENING",
+    "eventId": "EVE-17",
+    "accountId": "LANTERN-EU",
+    "campaignId": "G19",
+    "budgetId": "B19",
+    "occurrenceId": "T19",
+    "day": "2026-10-17",
+    "time": "19:30",
+    "closeId": "CLOSE-19",
+    "closed": true,
+    "mappingRevision": "MAP-7",
+    "kind": "notice",
+    "text": "Stop the EVE-17 listing for 17 October 2026 at 19:30.",
+    "reviewId": "CLOSE-EVENING",
+    "listings": [
+      {
+        "eventId": "MAT-17",
+        "day": "2026-10-17",
+        "time": "14:00"
+      },
+      {
+        "eventId": "EVE-17",
+        "day": "2026-10-17",
+        "time": "19:30"
+      }
+    ],
+    "inventoryRestricted": false,
+    "admitted": true
+  },
+  "PAIR-19": {
+    "caseId": "PAIR-19",
+    "eventId": "EVE-17",
+    "accountId": "LANTERN-EU",
+    "campaignId": "G19",
+    "budgetId": "B19",
+    "occurrenceId": "T19",
+    "day": "2026-10-17",
+    "time": "19:30",
+    "closeId": "",
+    "closed": false,
+    "mappingRevision": "MAP-7",
+    "kind": "budget",
+    "text": "",
+    "reviewId": "PAIR-19",
+    "listings": [
+      {
+        "eventId": "MAT-17",
+        "day": "2026-10-17",
+        "time": "14:00"
+      },
+      {
+        "eventId": "EVE-17",
+        "day": "2026-10-17",
+        "time": "19:30"
+      }
+    ],
+    "inventoryRestricted": false,
+    "admitted": true
+  },
+  "PAIR-14": {
+    "caseId": "PAIR-14",
+    "eventId": "MAT-17",
+    "accountId": "LANTERN-EU",
+    "campaignId": "G14",
+    "budgetId": "B14",
+    "occurrenceId": "T14",
+    "day": "2026-10-17",
+    "time": "14:00",
+    "closeId": "",
+    "closed": false,
+    "mappingRevision": "MAP-7",
+    "kind": "budget",
+    "text": "",
+    "reviewId": "PAIR-19",
+    "listings": [
+      {
+        "eventId": "MAT-17",
+        "day": "2026-10-17",
+        "time": "14:00"
+      },
+      {
+        "eventId": "EVE-17",
+        "day": "2026-10-17",
+        "time": "19:30"
+      }
+    ],
+    "inventoryRestricted": false,
+    "admitted": true
+  },
+  "DELAY-10": {
+    "caseId": "DELAY-10",
+    "eventId": "",
+    "accountId": "LANTERN-EU",
+    "campaignId": "G19",
+    "budgetId": "",
+    "occurrenceId": "",
+    "day": "2026-10-10",
+    "time": "",
+    "closeId": "",
+    "closed": false,
+    "mappingRevision": "MAP-7",
+    "kind": "audit",
+    "text": "",
+    "reviewId": "DELAY-10",
+    "listings": [],
+    "inventoryRestricted": false,
+    "admitted": true
+  },
+  "MIX-19": {
+    "caseId": "MIX-19",
+    "eventId": "",
+    "accountId": "LANTERN-EU",
+    "campaignId": "G19",
+    "budgetId": "",
+    "occurrenceId": "",
+    "day": "2026-10-09",
+    "time": "",
+    "closeId": "",
+    "closed": false,
+    "mappingRevision": "MAP-7",
+    "kind": "audit",
+    "text": "",
+    "reviewId": "MIX-19",
+    "listings": [],
+    "inventoryRestricted": false,
+    "admitted": true
+  },
+  "PROMO-19": {
+    "caseId": "PROMO-19",
+    "eventId": "",
+    "accountId": "LANTERN-EU",
+    "campaignId": "",
+    "budgetId": "",
+    "occurrenceId": "",
+    "day": "2026-10-09",
+    "time": "",
+    "closeId": "",
+    "closed": false,
+    "mappingRevision": "MAP-7",
+    "kind": "audit",
+    "text": "",
+    "reviewId": "PROMO-19",
+    "listings": [],
+    "inventoryRestricted": false,
+    "admitted": true
+  }
+}

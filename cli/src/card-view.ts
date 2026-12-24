@@ -9,7 +9,13 @@ import {
   recordParameter,
   wordOf,
 } from '@cernanto/package-format';
-import type { Declared, FunctionView, PlainField, PlainType } from '@cernanto/package-format';
+import type {
+  Declared,
+  FunctionView,
+  OutsideAddresses,
+  PlainField,
+  PlainType,
+} from '@cernanto/package-format';
 
 import { agentKindName } from './agent-kinds.js';
 import { compiledByText } from './compiled-view.js';
@@ -57,6 +63,10 @@ export interface CardInput {
    * out). */
   usedBy?: string[];
   verified?: { at: string };
+  /** A loop agent: a task on the plane whose work a coding assistant
+   * does at each call. Its head says `loop`, and it carries no stamp by
+   * its kind, so nothing says that it is not verified. */
+  loop?: boolean;
   /** When the running version started, ISO. */
   deployedAt?: string;
   /** The agent's state: `deployed`, an agent on the plane, when absent;
@@ -81,6 +91,11 @@ export interface CardInput {
   /** The agent's accounts in the plane's safe, and the asks it is
    * parked on: one line each, the values withheld. */
   accounts?: string[];
+  /** Where the agent answers from outside its plane: its API, whose
+   * `GET` is its OpenAPI document, and the MCP server over it. Absent
+   * for what no plane runs and for an interface, which nothing reaches
+   * by an address. */
+  addresses?: OutsideAddresses;
   /** The shell the `call it` line is pasted into: POSIX shells when
    * absent, the Windows command line when the cli runs there. */
   shell?: CommandShell;
@@ -266,7 +281,11 @@ export function cardLines(input: CardInput): string[] {
       : undefined;
   const parsed = parseContract(input.contract, served);
   const lines: string[] = [];
-  const head = [agentDisplayName(input.agentId), input.agentId, agentKindName(input.type)];
+  const head = [
+    agentDisplayName(input.agentId),
+    input.agentId,
+    input.loop === true ? 'loop' : agentKindName(input.type),
+  ];
   const compiled = input.state === 'compiled' || input.state === 'registry';
   head.push(
     input.state === 'registry'
@@ -287,7 +306,7 @@ export function cardLines(input: CardInput): string[] {
               : `, ${String(input.tests)} test${input.tests === 1 ? '' : 's'}`
           }`,
     );
-  } else if (compiled) {
+  } else if (compiled && input.loop !== true) {
     head.push('not verified');
   }
   lines.push(head.join('   '));
@@ -311,6 +330,11 @@ export function cardLines(input: CardInput): string[] {
     ]);
   if (input.usedBy !== undefined && input.usedBy.length > 0)
     facts.push(['used by', input.usedBy.join(', ')]);
+  if (input.addresses !== undefined) {
+    facts.push(['api', input.addresses.api]);
+    facts.push(['mcp', input.addresses.mcp]);
+    facts.push(['setup', pasted('mcp', input.agentId, input.agentId)]);
+  }
   const compiledBy = input.compiled === undefined ? undefined : compiledByText(input.compiled);
   if (compiledBy !== undefined) facts.push(['compiled by', compiledBy]);
   for (const account of input.accounts ?? []) facts.push(['account', account]);

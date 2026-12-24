@@ -165,7 +165,7 @@ The tests read a call of their own back from the live plane. A call of
 cernanto/config leaves no record to read, the whole configuration
 being secret, so the call they read back is one they make to this
 agent: they ask cernanto/config which implementor serves
-cernanto/llm-prompt by default, then ask this agent for
+cernanto/decision by default, then ask this agent for
 the totals of cernanto/config and see its calls in at one or more,
 wait two seconds for the traces to be stored, and find that `totals`
 call among the newest calls of every namespace at once (a finished call whose

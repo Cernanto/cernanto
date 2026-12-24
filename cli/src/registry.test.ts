@@ -2,20 +2,29 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict';
 import { mkdtempSync, statSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
+import { readSeams } from './agent-package.js';
+import { saveContext } from './context.js';
+import { whenLoopbackDown } from './gateway-client.js';
+import { asHome } from './home.fixture.js';
 import {
   RegistryClient,
   authorizeUrlOf,
   loadRegistryAuth,
+  registryClient,
   registryEndpoints,
+  registryHosts,
   registryTokenLogin,
   saveRegistryAuth,
   unverifiedPublishWords,
 } from './registry.js';
 import { hasUsers } from './machine.fixture.js';
+import { ServerClient } from './server-client.js';
 
 // The registry client's own rules, provable without the gate. The
 // protocol round trips (publish, search, resolve, the login flow) are
@@ -62,6 +71,66 @@ test("the registry hosts are the plane's settings, the public registry's otherwi
   );
   assert.match(url, /client_id=cid/);
   assert.match(url, /state=s1/);
+});
+
+test('a registry command starts no parked plane: it takes the registry a running plane names, and the public one otherwise', async () => {
+  const own = { gateUrl: 'http://127.0.0.1:7001', indexUrl: 'http://127.0.0.1:7002' };
+  // A plane that names a registry of its own, parked until it is started.
+  const plane = createServer((request, response) => {
+    let body = '';
+    request.on('data', (chunk: Buffer) => {
+      body += chunk.toString('utf8');
+    });
+    request.on('end', () => {
+      const { key } = JSON.parse(body) as { key: string };
+      response.setHeader('content-type', 'application/json');
+      response.end(
+        JSON.stringify({ value: key.endsWith('/registry-gate') ? own.gateUrl : own.indexUrl }),
+      );
+    });
+  });
+  plane.unref();
+  const listen = (port: number): Promise<number> =>
+    new Promise((resolve) => {
+      plane.listen(port, '127.0.0.1', () => {
+        resolve((plane.address() as AddressInfo).port);
+      });
+    });
+  const port = await listen(0);
+  await new Promise<void>((resolve) => {
+    plane.close(() => {
+      resolve();
+    });
+  });
+  await asHome(mkdtempSync(join(tmpdir(), 'registry-parked-')), async () => {
+    saveContext('local', { server: `http://127.0.0.1:${String(port)}`, token: 'operator' });
+    let starts = 0;
+    whenLoopbackDown(async () => {
+      starts += 1;
+      await listen(port);
+      return true;
+    });
+    try {
+      // Every registry command, and a read of a package by its version,
+      // opens the registry one of these ways.
+      const open = await registryEndpoints();
+      assert.deepEqual(await registryHosts(), open);
+      assert.equal((await registryClient(false)).gateUrl, open.gateUrl);
+      assert.equal((await readSeams().registry()).indexHost, open.indexUrl);
+      assert.equal(starts, 0);
+      // A deploy needs the plane: it starts it, and reads both settings off it.
+      assert.deepEqual(await registryEndpoints(ServerClient.ofDeploy()), own);
+      assert.equal(starts, 1);
+      // The plane runs now, and the registry it names is the one taken.
+      assert.deepEqual(await registryHosts(), own);
+      assert.equal((await registryClient(false)).gateUrl, own.gateUrl);
+      assert.equal((await readSeams().registry()).indexHost, own.indexUrl);
+      assert.equal(starts, 1);
+    } finally {
+      whenLoopbackDown(undefined);
+      plane.close();
+    }
+  });
 });
 
 test("the registry sign-in is kept under its owner's mode and read back by its gate", () => {

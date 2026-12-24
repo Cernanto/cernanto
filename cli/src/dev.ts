@@ -32,22 +32,24 @@ import {
   PLATFORM_RELEASE_FILE,
   REGISTRY_GATE_DEFAULT,
   REGISTRY_INDEX_DEFAULT,
+  modelSetting,
 } from '@cernanto/package-format';
 
 import {
-  ASSISTANT_WORDS,
-  LOGIN_WORDS,
-  SIGN_IN_WORDS,
-  carriesOwnSetup,
-  probeMachineLogin,
-  runAssistantTool,
-} from './assistant-tools.js';
+  MODEL_COMMANDS,
+  agreedToBind,
+  askAssistant,
+  notBoundWords,
+  signInLocally,
+} from './assistant-setup.js';
+import type { AssistantPick, SignedIn } from './assistant-setup.js';
+import { ASSISTANT_WORDS, LOGIN_WORDS, TOOLS, probeMachineLogin } from './assistant-tools.js';
 import type {
   Assistant,
   AssistantMode,
+  CommandAssistant,
   LoginProbe,
   LoginUnknown,
-  SelectableAssistant,
 } from './assistant-tools.js';
 import { checkAssistant, checkRuntime, checkSystem } from './dev-checks.js';
 import { currentContextName, saveContext } from './context.js';
@@ -62,7 +64,7 @@ import {
 import { accepted, gatewayClients, unread, unwrap, whenLoopbackDown } from './gateway-client.js';
 import type { Plane } from './gateway-client.js';
 import * as gateway from './gateway/sdk.gen.js';
-import type { AssistantView } from './gateway/types.gen.js';
+import type { AgentsResult, AssistantView } from './gateway/types.gen.js';
 import { fail, interactive } from './output.js';
 import { CLI_VERSION } from './version.js';
 import { RegistryClient } from './registry.js';
@@ -129,7 +131,7 @@ export const ROOT_WORDS =
  * `cernanto-agent` answered when the host was started, so a pid the system
  * gave again, or one of an earlier boot, is nobody's. */
 interface DevRecord {
-  version: 7;
+  version: 8;
   id: string;
   release: string;
   /** The gateway's port. */
@@ -190,7 +192,7 @@ async function newRecord(root: string, release: string, gatewayPort: number): Pr
   if (readdirSync(root).some((name) => name !== 'logs'))
     throw new NativeDevFault('a new local plane requires an empty data directory');
   const record: DevRecord = {
-    version: 7,
+    version: 8,
     id: randomUUID(),
     release,
     ports: { gateway: gatewayPort === 0 ? await availablePort() : gatewayPort },
@@ -286,14 +288,14 @@ function savedPlane(root: string): DevRecord | undefined {
   } catch {
     saved = undefined;
   }
-  if (isRecord(saved) && saved['version'] !== 7) {
+  if (isRecord(saved) && saved['version'] !== 8) {
     const version = saved['version'];
     const theirs =
       typeof version === 'number' || typeof version === 'string'
         ? `its record is version ${String(version)}`
         : 'its record names no version';
     throw new UnreadPlaneFault(
-      `the local plane at ${root} was made by another version of cernanto (${theirs}; this one writes version 7) and cannot be carried over`,
+      `the local plane at ${root} was made by another version of cernanto (${theirs}; this one writes version 8) and cannot be carried over`,
     );
   }
   const ports = isRecord(saved) ? saved['ports'] : undefined;
@@ -313,7 +315,7 @@ function savedPlane(root: string): DevRecord | undefined {
   const host = isRecord(saved['host']) ? saved['host'] : {};
   const { started, boot } = host;
   return {
-    version: 7,
+    version: 8,
     id: saved['id'],
     release: saved['release'],
     ports: { gateway: ports['gateway'] },
@@ -470,8 +472,8 @@ function writeMachineFile(root: string, saved: DevRecord): string | undefined {
     id: LAPTOP_HOST,
     root,
     settings: {
-      'cernanto/gateway/host': '127.0.0.1',
-      'cernanto/gateway/port': saved.ports.gateway,
+      'cernanto/router/host': '127.0.0.1',
+      'cernanto/router/port': saved.ports.gateway,
     },
   });
   return file;
@@ -819,12 +821,65 @@ function platformClient(plane: Plane): ServerClient {
 }
 
 /**
- * The platform is up when every runner entry of the release (a service,
- * a task, a job, a worker) has an active version: the bring-up's
- * adopted ones and the ones the controller planned after the landing.
- * The wait reads the plane's agents through the gateway every two seconds, says
- * what it still waits for every fifteen, and gives up after five
- * minutes naming the agents that never served.
+ * The platform's agents a start still waits for, by the plane's own
+ * view, sorted. An agent that runs (a service, a task, a job, a worker)
+ * is up when its newest version is active and runs what the plane holds
+ * of it now: the package its entry names, composed with the modules
+ * their entries name. An agent whose package a landing just replaced is
+ * waited for until the version of the new package took the old one's
+ * place, and one whose module moved until it is composed anew, so
+ * nothing asked of the plane after the wait runs through a copy that is
+ * about to leave. The host job is this verb's own process, which no
+ * landing replaces, and an entry the plane made itself (a module
+ * started by itself) is its own making: either is up with an active
+ * version. WHILE THE PLANE SAYS A PIN IS STALE NO COMPOSITION IS WAITED
+ * FOR: an agent that pins another contract of a module than the one
+ * the plane holds is given no new version, so the module that moved
+ * under it is never composed into it, and the plane's view does not say
+ * which agents those are; the landing has named the deploy that cures
+ * it.
+ *
+ * @param view - The plane's agents, their versions and its judgments, of the platform's namespace.
+ * @returns The ids of the agents not up yet.
+ * @example
+ * pendingPlatform(await client.agents()); // => ['cernanto/api']
+ */
+export function pendingPlatform(
+  view: Pick<AgentsResult, 'agents' | 'versions' | 'conditions'>,
+): string[] {
+  const held = new Map(view.agents.map((entry) => [entry.agentId, entry.digest]));
+  const stalePins = view.conditions.some(
+    (condition) => condition.type === 'ContractsCompatible' && condition.status === 'False',
+  );
+  const up = (entry: AgentsResult['agents'][number]): boolean => {
+    const versions = view.versions.filter((version) => version.agentId === entry.agentId);
+    if (entry.agentId === HOST_AGENT || entry.form !== undefined)
+      return versions.some((version) => version.status === 'active');
+    const newest = versions.sort((a, b) => b.version - a.version)[0];
+    return (
+      newest !== undefined &&
+      newest.status === 'active' &&
+      newest.digest === entry.digest &&
+      (stalePins ||
+        Object.entries(newest.composition ?? {}).every(([moduleId, digest]) => {
+          const now = held.get(moduleId);
+          return now === undefined || now === digest;
+        }))
+    );
+  };
+  return view.agents
+    .filter((entry) => entry.type !== 'module' && entry.type !== 'interface' && !up(entry))
+    .map((entry) => entry.agentId)
+    .sort();
+}
+
+/**
+ * The platform is up when every runner entry of the release is up, as
+ * `pendingPlatform` reads it: the bring-up's adopted ones and the ones
+ * the controller planned after the landing. The wait reads the plane's
+ * agents through the gateway four times a second, says what it still
+ * waits for every fifteen seconds, and gives up after five minutes
+ * naming the agents that never served.
  */
 async function awaitPlatform(
   plane: Plane,
@@ -841,17 +896,7 @@ async function awaitPlatform(
   for (;;) {
     let pending: string[] = [];
     try {
-      const view = await client.agents();
-      const active = new Set(
-        view.versions
-          .filter((version) => version.status === 'active')
-          .map((version) => version.agentId),
-      );
-      pending = view.agents
-        .filter((entry) => entry.type !== 'module' && entry.type !== 'interface')
-        .map((entry) => entry.agentId)
-        .filter((agentId) => !active.has(agentId))
-        .sort();
+      pending = pendingPlatform(await client.agents());
     } catch {
       pending = ["the plane's agents (not readable yet)"];
     }
@@ -1174,62 +1219,11 @@ export async function resetNativeDev(
   }
 }
 
-// The interactive login flow belongs to the compile guard alone.
 export { assistantCommand, pathForAssistantTools, probeMachineLogin } from './assistant-tools.js';
-export type {
-  Assistant,
-  AssistantMode,
-  LoginProbe,
-  LoginUnknown,
-  SelectableAssistant,
-} from './assistant-tools.js';
+export type { Assistant, AssistantMode, LoginProbe, LoginUnknown } from './assistant-tools.js';
 
-/** The sign-in choices, in the order the screen lists them and the
- * detection prefers them. */
-const ASSISTANT_CHOICES: { assistant: Assistant; word: string; hint: string }[] = [
-  {
-    assistant: 'claude-code',
-    word: 'claude',
-    hint: 'sign in to Claude in your browser (a Claude plan)',
-  },
-  {
-    assistant: 'codex',
-    word: 'chatgpt',
-    hint: 'sign in to ChatGPT in your browser (a ChatGPT plan)',
-  },
-  {
-    assistant: 'antigravity',
-    word: 'gemini',
-    hint: 'sign in to Google in your browser (a Google AI plan)',
-  },
-  {
-    assistant: 'grok-build',
-    word: 'grok',
-    hint: 'sign in to Grok in your browser (a Grok or Cursor plan)',
-  },
-  { assistant: 'opencode', word: 'opencode', hint: 'use OpenCode 2 with local Ollama (no login)' },
-];
-const OPENCODE_SETUP =
-  'install OpenCode 2, start Ollama with a local coding model and run cernanto dev --assistant opencode';
-const SIGN_IN_COMMANDS =
-  'cernanto dev --assistant claude   or: cernanto dev --assistant codex, agy, grok or opencode';
-
-/** The agreement before binding such a login: asked at a terminal, and
- * never made off one. Any other binding needs none. */
-async function agreedToBind(io: ConnectIo | undefined, assistant: Assistant): Promise<boolean> {
-  if (!carriesOwnSetup(assistant)) return true;
-  if (io === undefined) return false;
-  io.write(
-    `the plane's judgments and searches will run on ${LOGIN_WORDS[assistant]} too, with your own rules for ${ASSISTANT_WORDS[assistant]}\n`,
-  );
-  const answer = (await io.ask('bind it? [y/N]', false)).trim().toLowerCase();
-  return answer === 'y' || answer === 'yes';
-}
-
-/** What is said when such a binding was not agreed to. */
-function notBoundWords(assistant: Assistant): string {
-  return `coding assistant: ${ASSISTANT_WORDS[assistant]} is not bound: its login carries your own rules into the plane's judgments; bind it at a terminal with: cernanto dev --assistant ${ASSISTANT_WORDS[assistant]}`;
-}
+/** What connects an assistant by hand, for a run with nobody to ask. */
+const CONNECT_COMMANDS = `cernanto dev --assistant claude   or: cernanto dev --assistant codex, agy or grok   or a model API: ${MODEL_COMMANDS.join(' && ')}`;
 
 /** Makes one the plane's coding assistant in the given mode: what compiles and
  * runtime judgments run on from now (the plane's binding, the default
@@ -1237,7 +1231,7 @@ function notBoundWords(assistant: Assistant): string {
  * which the gateway writes). */
 export async function setPlaneAssistant(
   plane: Plane,
-  assistant: SelectableAssistant,
+  assistant: CommandAssistant,
   mode: AssistantMode,
 ): Promise<void> {
   unwrap(
@@ -1265,12 +1259,12 @@ export async function planeAssistant(plane: Plane): Promise<AssistantView | unde
 }
 
 /** Test seams: the plane's selection, the machine-login probes, the
- * local sign-in and the selection write. */
+ * local sign-in and what makes a choice the plane's. */
 export interface AssistantDeps {
   assistantOf?: (plane: Plane) => Promise<AssistantView | undefined>;
-  probe?: (assistant: Assistant) => Promise<LoginProbe>;
-  signIn?: (assistant: Assistant) => Promise<{ ok: boolean; detail: string }>;
-  select?: (plane: Plane, assistant: Assistant) => Promise<void>;
+  probe?: (assistant: CommandAssistant) => Promise<LoginProbe>;
+  signIn?: (assistant: CommandAssistant) => Promise<SignedIn>;
+  select?: (plane: Plane, pick: AssistantPick, say: (line: string) => void) => Promise<void>;
   /** A folder holding the coding assistant tools by their words (a test's fakes);
    * the machine's own PATH otherwise. */
   binDir?: string;
@@ -1279,42 +1273,8 @@ export interface AssistantDeps {
 type Resolved = Required<Omit<AssistantDeps, 'binDir'>>;
 
 /** The words for a login check that could not tell. */
-function unknownWords(assistant: Assistant, unknown: LoginUnknown): string {
+function unknownWords(assistant: CommandAssistant, unknown: LoginUnknown): string {
   return `coding assistant: could not check ${LOGIN_WORDS[assistant]} (${unknown.unknown}); nothing was signed in or bound; try again with: cernanto dev --assistant ${ASSISTANT_WORDS[assistant]}`;
-}
-
-/** Runs the coding assistant's own sign-in in the user's terminal with the
- * machine's own tool: it opens the browser and serves its own
- * callback, and the login lands in the machine's own store, so the
- * user is signed in for their own tool from then on. */
-export function signInLocally(
-  assistant: Assistant,
-  binDir?: string,
-): { ok: boolean; detail: string } {
-  if (assistant === 'opencode') {
-    return probeMachineLogin(assistant, binDir) === true
-      ? { ok: true, detail: 'OpenCode 2 with local Ollama' }
-      : { ok: false, detail: OPENCODE_SETUP };
-  }
-  const run = runAssistantTool(assistant, SIGN_IN_WORDS[assistant], binDir, {
-    encoding: 'utf8',
-    stdio: 'inherit',
-    timeout: 15 * 60_000,
-  });
-  if (run.error !== undefined) {
-    return {
-      ok: false,
-      detail: `the ${ASSISTANT_WORDS[assistant]} sign-in could not start (${run.error.message})`,
-    };
-  }
-  if (probeMachineLogin(assistant, binDir) !== true) {
-    const exit = run.status === null || run.status === 0 ? '' : ` (exit ${String(run.status)})`;
-    return {
-      ok: false,
-      detail: `the ${ASSISTANT_WORDS[assistant]} sign-in did not complete${exit}`,
-    };
-  }
-  return { ok: true, detail: `signed in to ${LOGIN_WORDS[assistant]}` };
 }
 
 function resolveDeps(deps: AssistantDeps): Resolved {
@@ -1326,35 +1286,42 @@ function resolveDeps(deps: AssistantDeps): Resolved {
       ((assistant): Promise<LoginProbe> => Promise.resolve(probeMachineLogin(assistant, binDir))),
     signIn:
       deps.signIn ??
-      ((assistant): Promise<{ ok: boolean; detail: string }> =>
-        Promise.resolve(signInLocally(assistant, binDir))),
+      ((assistant): Promise<SignedIn> => Promise.resolve(signInLocally(assistant, binDir))),
     select:
       deps.select ??
-      ((plane, assistant): Promise<void> => setPlaneAssistant(plane, assistant, 'plan')),
+      (async (plane, { assistant, model }, say) => {
+        // A model API is tried before it is kept: nothing else knows whether
+        // its key and its model are right.
+        if (assistant === 'opencode') {
+          await checkAssistant(plane, say, {
+            assistant,
+            ...(model === undefined ? {} : { model }),
+          });
+        } else {
+          await setPlaneAssistant(plane, assistant, 'plan');
+        }
+      }),
   };
 }
 
-/** Which machine logins the local plane can compile on, in the choices'
+/** Which machine logins the local plane can compile on, in the tools'
  * order (claude first, codex second, then agy and grok); `also` names
  * the next one signed in. A check that could not tell, ahead of every
  * one signed in, ends the discovery with nothing chosen: `unknown`
  * names it, since a check that could not tell is never read as no. */
 export async function detectAssistant(
-  probe: (assistant: Assistant) => Promise<LoginProbe>,
+  probe: (assistant: CommandAssistant) => Promise<LoginProbe>,
 ): Promise<{
-  assistant?: Assistant;
-  also?: Assistant;
-  unknown?: { assistant: Assistant; probe: LoginUnknown };
+  assistant?: CommandAssistant;
+  also?: CommandAssistant;
+  unknown?: { assistant: CommandAssistant; probe: LoginUnknown };
 }> {
-  const signed: Assistant[] = [];
-  for (const choice of ASSISTANT_CHOICES) {
-    // An installed executable alone says nothing about which local model
-    // the user has provisioned. Choose OpenCode explicitly.
-    if (choice.assistant === 'opencode') continue;
-    const probed = await probe(choice.assistant);
-    if (probed === true) signed.push(choice.assistant);
+  const signed: CommandAssistant[] = [];
+  for (const assistant of Object.keys(TOOLS) as CommandAssistant[]) {
+    const probed = await probe(assistant);
+    if (probed === true) signed.push(assistant);
     else if (probed !== false && signed.length === 0) {
-      return { unknown: { assistant: choice.assistant, probe: probed } };
+      return { unknown: { assistant, probe: probed } };
     }
   }
   const [first, second] = signed;
@@ -1362,69 +1329,20 @@ export async function detectAssistant(
   return second === undefined ? { assistant: first } : { assistant: first, also: second };
 }
 
-function foundLine(assistant: Assistant, also?: Assistant): string {
+function foundLine(assistant: CommandAssistant, also?: CommandAssistant): string {
   const line = `coding assistant: ${ASSISTANT_WORDS[assistant]} (${LOGIN_WORDS[assistant]})`;
   return also === undefined
     ? line
     : `${line}; ${ASSISTANT_WORDS[also]} is available too; switch with: cernanto dev --assistant ${ASSISTANT_WORDS[also]}`;
 }
 
-/** One coding assistant's sign-in in the terminal, then the plane's selection.
- * Throws with the sign-in's own words when it fails. */
-async function signInAssistant(
-  plane: Plane,
-  io: ConnectIo,
-  deps: Resolved,
-  assistant: Assistant,
-): Promise<Assistant | undefined> {
-  const login = await deps.signIn(assistant);
-  if (!login.ok) throw new CernantoError({ kind: 'terminal', message: login.detail });
-  if (!(await agreedToBind(io, assistant))) {
-    io.write(`${notBoundWords(assistant)}\n\n`);
-    return undefined;
-  }
-  await deps.select(plane, assistant);
-  io.write(`${login.detail}; the plane compiles and judges on ${ASSISTANT_WORDS[assistant]}\n\n`);
-  return assistant;
-}
-
-/** The screen of two choices, shown only when nothing is signed in: the
- * coding assistant's own sign-in runs right here in the terminal, then the
- * plane's selection is written. */
-async function signInHere(
-  plane: Plane,
-  io: ConnectIo,
-  deps: Resolved,
-): Promise<Assistant | undefined> {
-  io.write('coding assistant: none yet; a compile needs one to write the code\n');
-  ASSISTANT_CHOICES.forEach((choice, index) => {
-    io.write(`  ${String(index + 1)}. ${choice.word.padEnd(11)}${choice.hint}\n`);
-  });
-  let picked: Assistant | undefined;
-  while (picked === undefined) {
-    const answer = (await io.ask('connect which? [1]', false)).trim().toLowerCase();
-    if (answer === '') {
-      picked = 'claude-code';
-      break;
-    }
-    picked = ASSISTANT_CHOICES.find(
-      (choice, index) =>
-        choice.word === answer ||
-        ASSISTANT_WORDS[choice.assistant] === answer ||
-        String(index + 1) === answer,
-    )?.assistant;
-    if (picked === undefined) io.write('  claude, chatgpt, gemini, grok or opencode (1 to 5)\n');
-  }
-  return signInAssistant(plane, io, deps, picked);
-}
-
 /**
  * Makes sure the plane has a coding assistant before a compile is submitted. A
  * plane with a selection passes silently. Without one, this machine's
  * own logins decide, claude first, with one printed line and no
- * question; when nothing is signed in, a terminal gets the screen of
- * two choices and the coding assistant's own sign-in right here, and a pipe refuses
- * with the commands to run.
+ * question; when nothing is signed in, a person at the terminal is asked,
+ * as at the first `cernanto dev`, and a pipe refuses with the commands to
+ * run.
  */
 export async function ensureCompileAssistant(
   plane: Plane,
@@ -1434,6 +1352,7 @@ export async function ensureCompileAssistant(
   const resolved = resolveDeps(deps);
   const bound = await resolved.assistantOf(plane);
   if (bound !== undefined) return bound.assistant;
+  const say = (line: string): void => io?.write(`${line}\n`);
   const found = await detectAssistant(resolved.probe);
   if (found.unknown !== undefined) {
     throw new CernantoError({
@@ -1445,30 +1364,26 @@ export async function ensureCompileAssistant(
     if (!(await agreedToBind(io, found.assistant))) {
       throw new CernantoError({ kind: 'terminal', message: notBoundWords(found.assistant) });
     }
-    await resolved.select(plane, found.assistant);
-    io?.write(`${foundLine(found.assistant, found.also)}\n`);
+    await resolved.select(plane, { assistant: found.assistant }, say);
+    say(foundLine(found.assistant, found.also));
     return found.assistant;
   }
   if (io === undefined) {
     throw new CernantoError({
       kind: 'terminal',
-      message: `no coding assistant is signed in on this machine; sign in first: ${SIGN_IN_COMMANDS}`,
+      message: `no coding assistant is connected, and a compile needs one to write the code; connect one with: ${CONNECT_COMMANDS}`,
     });
   }
-  // A sign-in that ended with nothing bound (the binding declined) stops
-  // the compile that asked for one, before anything is submitted.
-  const signed = await signInHere(plane, io, resolved);
-  if (signed === undefined) {
-    throw new CernantoError({
-      kind: 'terminal',
-      message: `no coding assistant is bound, and a compile needs one; bind one with: ${SIGN_IN_COMMANDS}`,
-    });
-  }
-  return signed;
+  const pick = await askAssistant(io, resolved.signIn);
+  await resolved.select(plane, pick, say);
+  say(
+    `the plane compiles and judges on ${pick.model === undefined ? ASSISTANT_WORDS[pick.assistant] : modelSetting(pick.model)}\n`,
+  );
+  return pick.assistant;
 }
 
 /** The compile's coding assistant guard: on a real terminal a plane with no ai
- * coding assistant connected offers the chooser and signs one in right here; a
+ * coding assistant connected offers the choice and connects one right here; a
  * pipe refuses with the command to run. Answers the name of the coding
  * assistant the plane binds, when it can tell. */
 export async function ensureAssistant(plane: Plane): Promise<string | undefined> {
@@ -1569,7 +1484,7 @@ export function registerDev(program: Command): void {
     .argument('[verb]', 'up (the default), down or reset')
     .option(
       '--assistant <name>',
-      'verify and select claude, codex, agy, grok or opencode. Selecting agy or grok accepts your personal rules for judgments and searches',
+      'verify and select claude, codex, agy or grok, or opencode for a model API. Selecting agy or grok accepts your personal rules for judgments and searches',
     )
     .option('--purge', 'with reset: remove the settings and the logins too')
     // The proofs' knobs: a plane of their own, off the help.
@@ -1651,11 +1566,10 @@ export function registerDev(program: Command): void {
             progress('✓ Platform ready');
             let verified: string;
             try {
-              verified = await checkAssistant(
-                plane,
-                progress,
-                assistant === undefined ? {} : { assistant },
-              );
+              verified = await checkAssistant(plane, progress, {
+                ...(assistant === undefined ? {} : { assistant }),
+                ...(interactive() ? { io: terminalIo() } : {}),
+              });
             } catch (error) {
               throw new NativeDevFault(
                 'Development setup is incomplete. The local runtime is running.\n' +

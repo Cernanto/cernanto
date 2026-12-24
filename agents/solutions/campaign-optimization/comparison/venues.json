@@ -1,0 +1,34 @@
+[
+  {
+    "label": "Approved order",
+    "reason": "River has first priority. Its €12 increase fits exactly, leaving North eligible but waiting.",
+    "room": 0.0,
+    "first": "River",
+    "river": 132.0,
+    "north": 80.0
+  },
+  {
+    "label": "Reverse the rows",
+    "reason": "North arrives first. The approved priorities still give River the €12.",
+    "room": 0.0,
+    "first": "North",
+    "river": 132.0,
+    "north": 80.0
+  },
+  {
+    "label": "Correct orders",
+    "reason": "River had 63 orders, not 70. At €7.78 per order it misses the target. North receives €8.",
+    "room": 4.0,
+    "first": "River",
+    "river": 120.0,
+    "north": 88.0
+  },
+  {
+    "label": "Put North first",
+    "reason": "The original 70 orders stand. Both qualify, but after North receives €8, River’s €12 no longer fits.",
+    "room": 4.0,
+    "first": "River",
+    "north": 88.0,
+    "river": 120.0
+  }
+]

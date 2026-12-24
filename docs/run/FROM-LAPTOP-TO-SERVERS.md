@@ -52,11 +52,11 @@ The url is your front's https address (next section); a bare host would mean pla
 
 ## The front is yours
 
-The plane ships no front. In the server guide's words ([Reaching the gateway from outside](../RUNNING-A-PLANE.md#reaching-the-gateway-from-outside)), "The gateway speaks plain http on port 7434, on every server, and nothing of the plane terminates TLS. Put in front of it what you already use for that: a load balancer of your cloud under a certificate of your own name, or a reverse proxy. Your laptops and pipelines reach the plane there, by its https address."
+The plane ships no front. In the server guide's words ([Reaching the plane from outside](../RUNNING-A-PLANE.md#reaching-the-plane-from-outside)), "The plane speaks plain http on port 7434, on every server, and nothing of the plane terminates TLS. Put in front of it what you already use for that: a load balancer of your cloud under a certificate of your own name, or a reverse proxy. Your laptops and pipelines reach the plane there, by its https address."
 
-The guide's first rule for the front is the one your tokens rest on. The front "comes to the gateway at a server's private address, never at the loopback. A request made on the server itself, at `127.0.0.1:7434`, is the operator's with no token, which is how you work at the server's own terminal; every other request carries an operator token." The gateway's source says what counts as made on the server itself: a loopback peer, a `Host` header naming a loopback host, neither a `Forwarded` nor an `X-Forwarded-For` header, and no other site's page behind it ([Who may knock](../../cernanto/gateway.cern.md#who-may-knock)). So a front that sets those headers is held to its token wherever it comes from. Through the front, every operation needs an operator token except the health route, `/healthz`, which `login` reads, and two that a browser needs, the oauth landing and the web UI's own files. The next rule keeps port 7434 "open to the front alone and never to the world: an operator token would travel in clear". The last rule is about idle time. The gateway holds a request open for as long as its call runs, so a front that counts only a request's bytes needs an idle timeout long enough not to cut a quiet call.
+The guide's first rule for the front is the one your tokens rest on. The front "comes to the plane at a server's private address, never at the loopback. A request made on the server itself, at `127.0.0.1:7434`, is the operator's with no token, which is how you work at the server's own terminal; every other request carries an operator token." The source of the router, the agent that holds the plane's port, says what counts as made on the server itself: a loopback peer, a `Host` header naming a loopback host, neither a `Forwarded` nor an `X-Forwarded-For` header, and no other site's page behind it ([Who may come in](../../cernanto/router.cern.md#who-may-come-in)). So a front that sets those headers is held to its token wherever it comes from. Through the front, every operation needs an operator token except the health route, `/healthz`, which `login` reads, and two that a browser needs, the oauth landing and the web UI's own files. The next rule keeps port 7434 "open to the front alone and never to the world: an operator token would travel in clear". The last rule is about idle time. The plane holds a request open for as long as its call runs, so a front that counts only a request's bytes needs an idle timeout long enough not to cut a quiet call.
 
-One check tells you the front is right. From outside, `curl -s -o /dev/null -w '%{http_code}\n' https://plane.example.com/v1/ls` answers `401`, and the same request with the header `Authorization: Bearer <the operator token>` answers `200`.
+One check tells you the front is right. From outside, `curl -s -o /dev/null -w '%{http_code}\n' https://plane.example.com/api/cernanto/api/v1/ls` answers `401`, and the same request with the header `Authorization: Bearer <the operator token>` answers `200`.
 
 ## What a deploy to the servers does
 
@@ -67,9 +67,9 @@ From the workspace, with `prod` current, a bare `cernanto deploy` takes every ag
 - the files the source is granted are the ones the package carries
 - every agent it pins that the workspace holds still offers the contract it was compiled against
 
-The cli uploads each current package the plane doesn't hold yet, under its digest: `sha256:` and the SHA-256 hash of the file. Then it asks the gateway to land the workspace's own packages in one call, each package before the ones that use it. A package taken from the registry lands on its own ([Taking an agent from the registry](../write/SEARCH-AND-REGISTRY.md#taking-an-agent-from-the-registry)). If the plane refuses the batch, the cli asks again one package at a time, which names the package at fault and sends it to the compile.
+The cli uploads each current package the plane doesn't hold yet, under its digest: `sha256:` and the SHA-256 hash of the file. Then it asks the plane to land the workspace's own packages in one call, each package before the ones that use it. A package taken from the registry lands on its own ([Taking an agent from the registry](../write/SEARCH-AND-REGISTRY.md#taking-an-agent-from-the-registry)). If the plane refuses the batch, the cli asks again one package at a time, which names the package at fault and sends it to the compile.
 
-Whatever isn't current goes to the compile on the plane the context names. The cli sends the workspace's own files through the gateway, leaving out `node_modules` and any name that begins with a dot, and the packages go by their digests. The compile runs on that plane with the coding assistant the plane binds. The log says why, as in `its source moved since the package was compiled; compiling it`. The deploy asks for the plane's coding assistant then, and when a test fails in a package it verifies, for the triage that reads the failure.
+Whatever isn't current goes to the compile on the plane the context names. The cli sends the workspace's own files to the plane, leaving out `node_modules` and any name that begins with a dot, and the packages go by their digests. The compile runs on that plane with the coding assistant the plane binds. The log says why, as in `its source moved since the package was compiled; compiling it`. The deploy asks for the plane's coding assistant then, and when a test fails in a package it verifies, for the triage that reads the failure.
 
 A package shipped with `--no-verify` carries no stamp. The servers' deploy lands it as it is, then hands it to the compile, `deployed, not verified`. The compile runs the gates again with no coding session, runs the tests live on that plane and stamps the package. A worker and an interface never carry a stamp, and a package of another publisher lands as it stands, so none of these goes to the compile.
 
@@ -97,22 +97,31 @@ cernanto deploy -n default
 
 `-n default` names production explicitly. Logging in again under an existing context's name leaves that context's saved namespace in place, so a bare deploy could land somewhere else.
 
-`cernanto token list` shows each token's name, its state, live or revoked, and when it was minted. Its LAST USED column reads `never` for every token, because the auth agent keeps no record of when a token was used. `cernanto token revoke ci` ends one, and the next request that carries it is refused with `unauthorized: the operator token "ci" was revoked`. The gateway's source asks for this in one clause: a bearer's hash "names a live operator token, asked of auth at each request". Its compiled code does it in this function, in the `code/index.ts` of [`cernanto/.cern/gateway.cern`](../../cernanto/.cern/gateway.cern):
+`cernanto token list` shows each token's name, its state, live or revoked, and when it was minted. Its LAST USED column reads `never` for every token, because the auth agent keeps no record of when a token was used. `cernanto token revoke ci` ends one, and the next request that carries it is refused with `unauthorized: the operator token "ci" was revoked`. The router's source asks for this in one clause: a bearer "names a live operator token by its sha256 in hex, asked at each request". Its compiled code does it in this function, in the `code/index.ts` of [`cernanto/.cern/router.cern`](../../cernanto/.cern/router.cern):
 
 ```ts
-async function identify(
-  bearer: string,
-): Promise<{ name: string } | { revoked: string } | undefined> {
-  const secret = bootstrapToken();
-  if (secret !== undefined && sameText(secret, bearer)) return { name: 'bootstrap' };
-  const found = await auth.tokenCheck(sha256hex(bearer));
-  if (found === null || found === undefined) return undefined;
-  if (found.revokedAt !== undefined) return { revoked: found.name };
-  return { name: found.name };
+async function authenticate(req: InReq): Promise<{ operator: string } | { refusal: string }> {
+  const header = first(req.headers['authorization']);
+  const match = header === undefined ? null : /^bearer\s+(\S.*)$/i.exec(header.trim());
+  const bearer = match?.[1]?.trim();
+  if (bearer !== undefined && bearer !== '') {
+    const boot = bootstrapToken();
+    if (boot !== '' && sameText(bearer, boot)) return { operator: 'bootstrap' };
+    const checked = await tokenCheck(sha256Hex(bearer));
+    debug('token check: %s', inspect(checked, { depth: null }));
+    if (checked !== null) {
+      if (checked.revokedAt !== undefined) {
+        return { refusal: `unauthorized: the operator token "${checked.name}" was revoked` };
+      }
+      return { operator: checked.name };
+    }
+  }
+  if (madeAtThisMachine(req)) return { operator: 'local' };
+  return { refusal: UNAUTHORIZED };
 }
 ```
 
-`bootstrapToken` reads the plane's first token from its file, `secrets/operator-token`, and the bearer is compared with that file. For every token minted since, the gateway asks the auth agent by the token's hash, and the auth agent reads its records afresh each time. The first token isn't one of those records, so `token list` doesn't show it and `token revoke` can't end it. Use it for the first login, then give each laptop and pipeline a token of its own that you can revoke. Every operator token acts in every namespace, since a namespace is a name with no permissions of its own ([Limits of a namespace](../NAMESPACES.md#limits-of-a-namespace)). Publishing to the registry takes a registry token instead. Mint one with `cernanto registry token create <name>`, and the pipeline passes it to `cernanto registry login --token-stdin` ([Publishing an agent of yours](../write/SEARCH-AND-REGISTRY.md#publishing-an-agent-of-yours)).
+`bootstrapToken` reads the plane's first token from its file, `secrets/operator-token`, and the bearer is compared with that file. For every token minted since, the router asks the auth agent by the token's hash, and the auth agent reads its records afresh each time. The first token isn't one of those records, so `token list` doesn't show it and `token revoke` can't end it. Use it for the first login, then give each laptop and pipeline a token of its own that you can revoke. Every operator token acts in every namespace, since a namespace is a name with no permissions of its own ([Limits of a namespace](../NAMESPACES.md#limits-of-a-namespace)). Publishing to the registry takes a registry token instead. Mint one with `cernanto registry token create <name>`, and the pipeline passes it to `cernanto registry login --token-stdin` ([Publishing an agent of yours](../write/SEARCH-AND-REGISTRY.md#publishing-an-agent-of-yours)).
 
 ## Recorded: packages landed as they stood
 
@@ -124,7 +133,7 @@ For [Accounts and sign-ins](../write/ACCOUNTS-AND-SIGN-INS.md#recorded-the-ask-w
 
 ## Where it stops
 
-The plane provides neither TLS nor an address that still answers when a server dies. Both belong to the front you put before the gateway. Behind the front the gateway speaks plain http, so a token sent straight to port 7434 from outside would travel in clear. That's why the server guide opens that port to the front alone.
+The plane provides neither TLS nor an address that still answers when a server dies. Both belong to the front you put before the plane. Behind the front the plane speaks plain http, so a token sent straight to port 7434 from outside would travel in clear. That's why the server guide opens that port to the front alone.
 
 A plane's records also stay on that plane. The packages travel, but everything the first plane kept stays in its store. You set the settings and logins again on the servers, and the counter there starts at 1 ([The store](../inside/THE-STORE.md#where-it-stops)). A sign-in by consent in the browser also needs the plane's callback pointed at your front, a setup we haven't tested on servers ([Accounts and sign-ins](../write/ACCOUNTS-AND-SIGN-INS.md#where-it-stops)).
 

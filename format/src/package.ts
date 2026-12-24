@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 
 import { z } from 'zod';
 
-import { AGENT_PATH_PATTERN } from './naming.js';
+import { AGENT_PATH_PATTERN, usesLoopModule } from './naming.js';
 import { VERSION_PATTERN } from './version.js';
 
 /** The agent types. A `task` serves isolated calls and keeps nothing
@@ -134,10 +134,56 @@ export const PACKAGE_FOLDERS: readonly string[] = [
 const SHA256_HEX = /^[a-f0-9]{64}$/;
 const DIGEST_PATTERN = /^sha256:[a-f0-9]{64}$/;
 
-/** The one target this release emits and serves. A manifest names its
- * target so a reader can refuse one it does not know before a second
- * emission language exists. */
+/** The target of a compiled agent: its code is TypeScript and Node
+ * runs it. A manifest names its target so a reader can refuse one it
+ * does not know. */
 export const PACKAGE_TARGET = { language: 'typescript', runtime: 'node' } as const;
+
+/** The target of a loop agent: its package holds no code, and at each
+ * call a coding assistant is handed the source's sentences as its
+ * instructions and what the source uses as its tools. */
+export const LOOP_TARGET = { language: 'english', runtime: 'loop' } as const;
+
+/** The targets this release emits and serves. */
+export const PACKAGE_TARGETS: readonly { language: string; runtime: string }[] = [
+  PACKAGE_TARGET,
+  LOOP_TARGET,
+];
+
+/** Whether a target is a loop's. */
+export function isLoopTarget(target: { language: string; runtime: string } | undefined): boolean {
+  return (
+    target !== undefined &&
+    target.language === LOOP_TARGET.language &&
+    target.runtime === LOOP_TARGET.runtime
+  );
+}
+
+/** Whether a package of this type and target carries no stamp of a
+ * live verification by its nature, so that nothing which judges by the
+ * stamp holds it back: an interface, which is a contract alone; a
+ * worker, which cannot carry tests; and a loop agent, whose tests are
+ * not run. */
+export function carriesNoStamp(
+  type: string,
+  target?: { language: string; runtime: string },
+): boolean {
+  return type === 'interface' || type === 'worker' || isLoopTarget(target);
+}
+
+/** The type a reader is shown for an agent: `loop` for a loop agent,
+ * whose type on the plane is a task's, and the type itself for every
+ * other. A package is told by its target, and an entry by what it
+ * uses. */
+export function shownAgentType(
+  type: string,
+  facts: {
+    target?: { language: string; runtime: string } | undefined;
+    uses?: readonly string[] | Readonly<Record<string, unknown>> | undefined;
+  },
+): string {
+  return isLoopTarget(facts.target) || usesLoopModule(facts.uses) ? 'loop' : type;
+}
 
 export const packageTargetSchema = z.looseObject({
   language: z.string().min(1),
@@ -295,8 +341,8 @@ export type PackageManifestDraft = z.infer<typeof packageManifestDraftSchema>;
 
 /**
  * Parses a format 6 manifest: any other format is refused by its
- * number, an unknown target by name. Unknown fields pass through
- * (additive evolution).
+ * number, a target this release does not serve by name. Unknown fields
+ * pass through (additive evolution).
  */
 export function parsePackageManifest(value: unknown): PackageManifest {
   if (typeof value !== 'object' || value === null) {
@@ -309,12 +355,20 @@ export function parsePackageManifest(value: unknown): PackageManifest {
     );
   }
   const manifest = packageManifestSchema.parse(value);
-  if (
-    manifest.target.language !== PACKAGE_TARGET.language ||
-    manifest.target.runtime !== PACKAGE_TARGET.runtime
-  ) {
+  const served = PACKAGE_TARGETS.some(
+    (target) =>
+      target.language === manifest.target.language && target.runtime === manifest.target.runtime,
+  );
+  if (!served) {
     throw new Error(
-      `this package targets ${manifest.target.language} on ${manifest.target.runtime}; this tool serves ${PACKAGE_TARGET.language} on ${PACKAGE_TARGET.runtime}`,
+      `this package targets ${manifest.target.language} on ${manifest.target.runtime}; this tool serves ${PACKAGE_TARGETS.map((target) => `${target.language} on ${target.runtime}`).join(' and ')}`,
+    );
+  }
+  // A loop is a task on the plane, and nothing else of a package says
+  // a loop: a target the type does not go with is no package.
+  if (isLoopTarget(manifest.target) && manifest.type !== 'task') {
+    throw new Error(
+      `this package targets ${LOOP_TARGET.language} on ${LOOP_TARGET.runtime} and its type is ${manifest.type}; a loop agent's type is task`,
     );
   }
   return manifest;

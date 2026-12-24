@@ -54,7 +54,7 @@ Press **Deploy** in the editor. The assistant compiles the copy and writes its t
 
 ## 6. Get the other examples
 
-The optional Examples collection has a notebook for each lesson, from a call that waits for a person to a desk that approves invoices. The clone deploys the agents and starts their workers. Orders and Refund desk listen on ports 8080 and 8085 on every network interface. Use a trusted development machine with both ports free.
+The optional Examples collection has a notebook for each lesson, from a call that waits for a person to a desk that approves invoices. The clone deploys the agents and starts their workers.
 
 When the public `examples` branch is available, run this cell yourself. It creates the `examples` namespace if needed. Choose a fresh name if that namespace already holds your work.
 
@@ -64,11 +64,13 @@ $ cernanto git clone https://github.com/Cernanto/cernanto --branch examples --fo
 
 Press **Open the namespace examples** under the cell. The **Examples** index lists the lessons by what they need. With `--follow` the namespace never writes to the repository. You choose when to pull updates or enable [automatic sync](https://cernanto.com/docs/git#production-that-follows-a-branch).
 
-## 7. Try the ten solutions
+## 7. Try the solutions
 
 Mira returned her shoes. The reader picks the jacket. Can you stop the wrong refund, then recover the right one when the payment receipt goes missing?
 
-This optional cell brings the ten solutions, their notebooks and simulated systems into a separate namespace. Use a new name if you already have a namespace called `solutions`. The demos need no company logins or model key.
+Or compare two rules on 1,000 advertising campaigns. Both raise 200 budgets. Which campaigns change places? Open **11 · Advertising campaigns** and try your own limit.
+
+This optional cell brings the solutions, their notebooks and simulated systems into a separate namespace. Use a new name if you already have a namespace called `solutions`. The demos need no company logins or model key.
 
 The cell needs the public `solutions` branch. Until it is available, use the local setup in `agents/solutions/README.md` from a checkout.
 

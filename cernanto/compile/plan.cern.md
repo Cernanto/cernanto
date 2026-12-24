@@ -132,7 +132,9 @@ Step 2, EACH AGENT, in the workspace's order:
 - THE IMPLEMENTS, when the source parsed and its Implements names
   anything: a worker is `CE181` (no slots) and nothing more; else the
   entries split into the INTERFACE IDS and the OPENAPI TARGETS (the
-  entries starting with `openapi:`). For the openapi targets: a second
+  entries starting with `openapi:`). For the openapi targets: on a
+  module each is `CE195` (slot `written`, the text after `openapi:`)
+  and nothing more for it, since no request reaches a module; a second
   one is `CE191` (slot `agentId`) and nothing more for it; a target
   whose rest (the text after `openapi:`) is a remote url is checked no
   further here (the compile fetches it); any other rest resolves by the
@@ -183,6 +185,15 @@ Step 2, EACH AGENT, in the workspace's order:
   the section applies at every implementor's compile, where a file path
   of this source means nothing` and the hint `name the fact in the prose
   (a configuration key, a url) or move the file to each implementor`.
+- A LOOP, when the source parsed and its type is `loop`: each `npm`
+  grant of its Uses is `CE196` (slot `package`) and each `openapi`
+  grant of its Uses is `CE197` (slot `url`): a loop has no code of its
+  own to use either. Its Tests section is kept and not run, so nothing
+  of that section is a finding of this rule.
+- THE MODULE THAT RUNS A LOOP, when the source parsed: a grant of
+  `cernanto/loop`, in the source's Uses or the Tests section's, is
+  `CE198` (no slots), whatever the agent's type: a loop agent uses it
+  by its type's word, and no other agent can ask anything of it.
 - THE CODING ASSISTANT, when `runtimeAssistant` was given and the source parsed:
   a grant of `cernanto/search` in either the source's Uses or the
   Tests section's Uses is `CE160` (slots `agentId`, `capability` =
@@ -200,23 +211,34 @@ and a third of the target's length rounded down; else nothing.
 did not parse; else, in order and without repeats, the `agent` grants
 of its Uses, the interface ids it implements (an openapi target is a
 document, and stays out), and the `agent` grants of its Tests section
-except the agent's own id. `consumersOf`: every other id of the
+except the agent's own id. A LOOP'S DEPENDENCIES are the `agent`
+grants of its Uses, the interface ids it implements and, last,
+`cernanto/loop`, the module that runs a loop, which its type's word
+names: its Tests section, kept and not run, adds none. `consumersOf`: every other id of the
 workspace whose dependencies include the agent, sorted.
 
-`planCompile`, for the targets given and the deployed implementors
+`planCompile`, for the targets given, the deployed implementors
 (each interface id to the deployed agents stamped as implementing it;
-empty when no deployed agents were read):
+empty when no deployed agents were read) and, as its last parameter
+`defaults`, THE PLANE'S DEFAULTS (each interface id to the implementor
+the plane gives a consumer that names none, as the plane wrote it;
+absent or empty when none was read):
 1. An agent's TIER: 0 for a module or an interface, 2 for a worker, 1
-   for anything else (an unparsed source included).
+   for anything else (a loop, and an unparsed source, included).
 2. THE REACHABLE set: the targets and, transitively, their
    dependencies that are workspace ids; then THE IMPLEMENTORS THE
    TESTS NEED: for each reachable interface id that a reachable id
    grants (a Uses grant), when no reachable id implements it and no
-   deployed implementor is given for it, every workspace id whose source
-   implements it joins the reachable set, with its own dependencies
-   transitively (a consumer's live tests go through an implementor:
-   one deployed already is used as it is, else the workspace brings
-   its own).
+   deployed implementor is given for it: where a default is given for
+   the interface, THE ONE THE PLANE BINDS joins the reachable set alone,
+   the id the default names when that is a workspace id whose source
+   implements the interface, and nothing joins when it is not; where no
+   default is given for it, every workspace id whose source implements
+   it joins. What joins brings its own dependencies transitively (a
+   consumer's live tests go through the implementor the plane binds:
+   one deployed already is used as it is, else the workspace brings the
+   one the plane's default names, and all it holds only where the plane
+   names none).
 3. THE SEEDS: the reachable ids of tier 0 in sorted order, then the
    implementors so brought (sorted, those of tier 0 already among the
    first), then the targets sorted by tier and then by id (locale
@@ -398,6 +420,13 @@ an `agent.cern` file or a `dist` folder. A derived tester whose Tests
 section grants a local server's command beside an agent writes its
 grants as bullets, and its markdown parses back as a worker to both
 grants with the command whole.
+
+THE ONE THE PLANE BINDS, over a workspace of an agent that grants an
+interface and two sources that implement it, none deployed: a plan
+handed a default that names one of the two orders that one before the
+agent and leaves the other out; handed a default that names an id the
+workspace does not hold it orders neither; handed no default it orders
+both.
 
 Create real files inside a nested `node_modules` and a dot folder.
 Explicit file grants for them yield `CE172` and no files, even by

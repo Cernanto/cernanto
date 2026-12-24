@@ -113,7 +113,9 @@ sentence of the first that does not:
    from the tree`, or `the granted file <path> was added since the
    package was compiled`.
 5. It carries the proof of its tests, unless its type is `worker` or
-   `interface`: `its tests have not passed`.
+   `interface`, or its package is a loop agent's, which the package's
+   reader says and whose tests are not run: `its tests have not
+   passed`.
 6. Each pin and each claim on an agent of which the commit holds a
    package is that package's contract hash, or one of the hashes that
    package lists as compatible: `<id> moved: the package was compiled

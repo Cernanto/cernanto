@@ -1,7 +1,12 @@
 // Copyright (c) 2026 Cernanto.
 // SPDX-License-Identifier: Apache-2.0
 import type { Command } from 'commander';
-import { DEFAULT_NAMESPACE, printedAgent, wholeIdOf } from '@cernanto/package-format';
+import {
+  DEFAULT_NAMESPACE,
+  printedAgent,
+  usesLoopModule,
+  wholeIdOf,
+} from '@cernanto/package-format';
 
 import { currentContextName } from './context.js';
 import { commandNamespace, everyNamespace, keptNamespace } from './namespace.js';
@@ -80,6 +85,10 @@ export interface LsPlane {
   /** The agents parked on an ask, by their whole ids, for the status
    * column; absent in the proofs. */
   waitingAgents?: ServerClient['waitingAgents'];
+  /** The agents' entries, for the type a line shows: a loop agent is a
+   * task on the plane, told by the module its entry uses; absent in the
+   * proofs. */
+  entries?: ServerClient['entries'];
 }
 
 /** Renders one workload snapshot, or the selected agent's line with its
@@ -156,6 +165,21 @@ export async function getLs(
       .then(() => client.waitingAgents?.({ all }) ?? [])
       .catch((): string[] => []),
   );
+  // A loop agent's line says `loop`: its type on the plane is a task's,
+  // and its entry tells it by the module that runs a loop. Best effort:
+  // a plane that does not answer its entries shows the plane's own word.
+  const loops = new Set<string>(
+    await Promise.resolve()
+      .then(() => client.entries?.({ all }) ?? [])
+      .then((entries) =>
+        entries
+          .filter((entry) => usesLoopModule(entry.uses))
+          .map((entry) => wholeIdOf({ namespace: entry.namespace, agentId: entry.agentId })),
+      )
+      .catch((): string[] => []),
+  );
+  const shownType = (line: (typeof body.agents)[number]): string =>
+    loops.has(wholeIdOf(line)) ? 'loop' : line.type;
   // The statuses read in one case, lower, whatever the plane's words.
   const status = (line: (typeof body.agents)[number]): string => {
     if (waiting.has(wholeIdOf(line))) return 'waiting for login';
@@ -191,7 +215,7 @@ export async function getLs(
         // another, which a focus on a platform agent may list, by its
         // whole id.
         ...(all ? [line.namespace, line.agentId] : [printedAgent(line, viewed)]),
-        line.type,
+        shownType(line),
         status(line),
         line.cpuMillicores === undefined ? '-' : `${String(Math.round(line.cpuMillicores))}m`,
         ram(line.memoryMi),

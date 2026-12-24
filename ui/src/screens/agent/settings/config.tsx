@@ -2,7 +2,11 @@
 // SPDX-License-Identifier: BUSL-1.1
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { UseQueryResult } from '@tanstack/react-query';
-import { boundByThePlane } from '@cernanto/package-format/browser';
+import {
+  boundByThePlane,
+  isPlatformAgent,
+  PLATFORM_NAMESPACE,
+} from '@cernanto/package-format/browser';
 import { Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
@@ -38,7 +42,9 @@ import {
 /** What a place holds: each name with its value. */
 export type Settings = Record<string, unknown>;
 
-/** How what a place holds is asked for: one asking under one key, whoever reads it. */
+/** How what a place holds is asked for: one asking under one key,
+ * whoever reads it. A platform agent's settings are asked in the
+ * platform's namespace, so a page of every namespace reads them too. */
 export function settingsQuery(place: string): {
   queryKey: readonly unknown[];
   queryFn: () => Promise<Settings>;
@@ -47,8 +53,13 @@ export function settingsQuery(place: string): {
   return {
     queryKey: keys.config(place),
     queryFn: async (): Promise<Settings> =>
-      unwrap(await gateway.configList({ client: plane, query: { place } }), 'the config')
-        .configuration,
+      unwrap(
+        await gateway.configList({
+          client: plane,
+          query: { place, ...(isPlatformAgent(place) ? { namespace: PLATFORM_NAMESPACE } : {}) },
+        }),
+        'the config',
+      ).configuration,
     staleTime: 15_000,
   };
 }

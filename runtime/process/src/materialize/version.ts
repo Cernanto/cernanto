@@ -22,8 +22,8 @@ import { pathToFileURL } from 'node:url';
 
 import { readCernPackage, sha256DigestOf, writeCernPackage } from '@cernanto/package-format';
 import { wallElapsedMs } from '@cernanto/runtime-lib/machine';
-import { DEFAULT_SEAM, AGENTS_RECORD, SEAM } from '@cernanto/runtime-lib/serve';
-import type { AgentsRecord, AgentEntry, SeamFunction } from '@cernanto/runtime-lib/serve';
+import { DEFAULT_SEAM, SEAM, deployedAgent, entryOfAgent } from '@cernanto/runtime-lib/serve';
+import type { AgentEntry, SeamFunction } from '@cernanto/runtime-lib/serve';
 
 import type { DerivedFacts, VersionFacts } from '../version.js';
 import { readPackage } from './manifest.js';
@@ -263,9 +263,8 @@ export async function materializeVersion(
     const held = name === undefined ? undefined : releasedPackages().get(name);
     if (held !== undefined) {
       const pkg = readCernPackage(held.bytes);
-      const stamp = (await agentEntries()).find(
-        (e) => e.agentId === name && e.digest === digest,
-      )?.verified;
+      const entry = name === undefined ? undefined : await agentEntryOf(name);
+      const stamp = entry?.digest === digest ? entry.verified : undefined;
       for (const verified of stamp ? [undefined, stamp] : [undefined]) {
         const provenance = { ...pkg.manifest.provenance };
         if (verified) provenance.verified = verified;
@@ -292,26 +291,34 @@ export async function materializeVersion(
     const held = releasedPackages().get(id);
     return held === undefined ? undefined : factsOfPackage(held.pkg);
   };
-  let entriesPending: Promise<AgentEntry[]> | undefined;
-  /** The agents record's entries, the controller's record read off the plane's
-   * records: a deployed dependency's type, its functions and its package,
-   * without the package itself. A plane that cannot be read (the
-   * deployer's first processes boot before anything answers) reads as
-   * no entries. */
-  const agentEntries = (): Promise<AgentEntry[]> => {
-    entriesPending ??= (async (): Promise<AgentEntry[]> => {
-      try {
-        const { openStore } = await machineRoad();
-        const { value } = await (await openStore()).records.read(AGENTS_RECORD);
-        if (value === null) return [];
-        const document = JSON.parse(value) as AgentsRecord;
-        return document.agents ?? [];
-      } catch {
-        return [];
-      }
-    })();
-    return entriesPending;
+  /** The plane's records, read by this materialize's own road. A
+   * VERSION WHOSE FACTS NAME ITS PACKAGE IS A COPY OF A PLANE THAT
+   * STANDS, since its facts were read off that plane's record, so a
+   * store that could not be opened is never taken for a plane that
+   * holds nothing: every failure of the opening, like every failure of
+   * a read after it, fails the materialize, which is asked again. What
+   * the release carries of a dependency may not be what the plane
+   * runs, and a folder laid out from it would stand as current. */
+  const planeRecords = async (): Promise<{
+    read: (key: string) => Promise<{ value: string | null }>;
+  }> => {
+    const { openStore } = await machineRoad();
+    return (await openStore()).records;
   };
+  /** A deployed agent's entry, read off the agents record, the
+   * controller's; nothing when the record names no entry of it. */
+  const agentEntryOf = async (id: string): Promise<AgentEntry | undefined> =>
+    entryOfAgent(await planeRecords(), id);
+  /** A deployed dependency as the agents record keeps it: its entry,
+   * with its type, its functions and its package, and the text of its
+   * contract, which stands in the record beside the entry. Nobody is
+   * asked for it, so the packages agent lays a version of its own out
+   * at a cold start, when no copy of it serves. Nothing when the record
+   * names no entry of it, and for that alone. */
+  const deployedDependency = async (
+    id: string,
+  ): Promise<{ entry: AgentEntry; contract?: string } | undefined> =>
+    deployedAgent(await planeRecords(), id, true);
   /** A dependency's facts: a composed module from its own package, a
    * deployed agent from the agents record's entries and its package's contract in
    * the packages agent, and, for the deployer's first processes that boot
@@ -325,15 +332,9 @@ export async function materializeVersion(
       return factsOfPackage(readPackage(bytes));
     }
     if (bootsFromRelease) return releasedFacts(id);
-    const agentEntry = (await agentEntries()).find((entry) => entry.agentId === id);
-    if (agentEntry === undefined) return releasedFacts(id);
-    return deployedFacts(agentEntry, async (digest) => {
-      const { text } = await askPackages(SEAM.packages.packageEntry, {
-        digest,
-        name: 'contract.d.ts',
-      });
-      return text;
-    });
+    const deployed = await deployedDependency(id);
+    if (deployed === undefined) return releasedFacts(id);
+    return deployedFacts(deployed.entry, deployed.contract);
   };
   const dependencyFacts = (id: string): Promise<DependencyFacts | undefined> => {
     let found = factsOf.get(id);
@@ -343,7 +344,7 @@ export async function materializeVersion(
     }
     return found;
   };
-  const seam = { auth: DEFAULT_SEAM.auth.agent };
+  const seam = { auth: DEFAULT_SEAM.auth.agent, loop: DEFAULT_SEAM.loop.module };
   /** Each placed module, by the id it is placed under: the digest the
    * composition names its package by, and the functions the package
    * itself lists as its calls. */

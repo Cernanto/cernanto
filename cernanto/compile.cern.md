@@ -372,17 +372,17 @@ exactly those words is reported with them and nothing more.
    first, every candidate parsed and the workspace resolved through
    the plan module into `<compile root>/inputs/plan/workspace.json`,
    the workspace the loop reads, the parse failures kept for the
-   gates, and each note it has to say (`<id>: using the package in the
-   tree`, the tree packages' notes) recorded as the membership module
-   answers it.
+   gates, THE REGISTRY NEEDS of the compile's scope landed through the
+   controller, and each note it has to say (`<id>: using the package in
+   the tree`, the tree packages' notes, the landings' notes) recorded
+   as the membership module answers it.
 2. THE DOCTRINE is the sessions module's doctrine over
    `doctrine` when set, else its own folder; THE PINS are the
    plan module's empty pins with the doctrine version: a compile
    starts with no pin of the world and takes each agent's from its
    previous compile (the target module folds them in before prepare).
 3. THE MEMBERSHIP LADDER is the membership module's, run after the
-   workspace: THE REGISTRY NEEDS landed through the controller and
-   noted as it answers them, each granted id the workspace does not
+   workspace: each granted id the workspace does not
    hold resolved from its deployed entry (an interface's family Tests
    remembered) or the
    running contract, each resolution noted (`plan`) in the module's
@@ -429,7 +429,10 @@ exactly those words is reported with them and nothing more.
    difference adds the id. Use the existing maps and grants directly,
    using the same tester lookup as the target. Keep the request targets
    and contract cascade unchanged. The plan over these ids is handed
-   THE DEPLOYED IMPLEMENTORS; a cycle answers the report `{status:
+   THE DEPLOYED IMPLEMENTORS and, as its defaults, the membership's
+   `defaults`, the plane's default implementor of each interface the
+   workspace implements, which the membership module read with the
+   workspace; a cycle answers the report `{status:
    'source-gate-failure', issues: [{code: 'CE140', severity: 'error',
    agentId: <the cycle's first id, or ''>, message: 'the Uses graph
    has a cycle: <the ids joined by " -> ">'}], agents: []}`, written
@@ -450,7 +453,8 @@ exactly those words is reported with them and nothing more.
    plan module's consumers over the shape) not already queued or
    compiled that is a target or a deployed agent, a sub-plan (the
    compile plan with that consumer as the target, handed THE
-   DEPLOYED IMPLEMENTORS as THE PLAN was; a cycle answers the failure
+   DEPLOYED IMPLEMENTORS and the membership's `defaults` as THE PLAN
+   was; a cycle answers the failure
    `the cascade to "<consumer>" hits a Uses cycle: <the rest of the
    cycle joined by " -> ">`), whose order's steps not queued or
    compiled are appended to the queue, the SERVED ENTRIES rule above read

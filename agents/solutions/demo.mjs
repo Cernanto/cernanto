@@ -169,6 +169,7 @@ export async function openDemo(label, targets) {
     // Check the running copy's first wait. A retired worker's earlier
     // wait can still be visible after the replacement has failed.
     const sources = {
+      'solutions/campaign-optimization/intake': 'solutions/campaign-optimization/office',
       'solutions/supplier-invoices/bank-intake': 'solutions/shared/bank',
       'solutions/customer-deductions/payment-intake': 'solutions/shared/receivables',
       'solutions/corporate-actions/intake': area + '/filings',

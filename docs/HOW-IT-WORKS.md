@@ -56,7 +56,9 @@ The source is one part of a system, and the file's kind says how each part lives
 
 A contract is what one agent exposes, its operations, inputs and results, and consumers compile against that boundary. An interface is a shared contract several providers implement. The workflow calls the chat interface; the company's chat service and the Slack example both implement it, so switching providers changes the binding while the workflow keeps the same contract. The invoice approval adds the email interface, a rate from an agent that needs no key, a PDF read by judgment with the arithmetic in code, and a purchasing service that owns the orders, the receipts and the books.
 
-A task handles a call, a service keeps state across calls within its version, a module runs inside its consumers, an interface exposes a shared contract, a worker keeps running, and a job performs a live operation that can be retried from the start. [Writing agents](WRITING-AGENTS.md#how-the-agent-lives) covers the six kinds.
+A task handles a call, a service keeps state across calls within its version, a module runs inside its consumers, an interface exposes a shared contract, a worker keeps running, and a job performs a live operation. [Choosing an agent type](write/AGENT-TYPES.md) explains the recovery rules for each.
+
+**The default is a compiled task.** A procedure can call a model to interpret a request and still control every step in code. With `Type: loop` the compiler writes a typed contract and a coding assistant chooses the steps at each call. A loop runs with a task's lifecycle. A compiled task can call it for an investigation, check the findings and continue. [When to delegate an investigation](write/LOOP-AGENTS.md)
 
 ## Language-model calls: cernanto/llm
 
@@ -88,37 +90,47 @@ boolean or one of the values the code passed, so the next line is an
 settle is an error the code catches, never a guess.
 
 Which engine decides is the plane's setting, not the source's. By default
-it is the language model you signed in with. With a Jev key it is
-TypeSafe's decision model, which answers in probabilities and writes no
-text:
+it is the language model your coding assistant runs on. With a key of its
+own it is a decision model, such as TypeSafe's Jev, which answers in
+probabilities and writes no text:
 
 <!-- lab manual: requires your Jev API key and changes the plane's provider -->
 
 ```bash
-cernanto config cernanto/decision/jev token=YOUR_JEV_API_KEY
-cernanto config cernanto/decision default=cernanto/decision/jev
+cernanto config cernanto/decision/model model=typesafe/jev-latest api-key=YOUR_JEV_API_KEY
+cernanto config cernanto/decision default=cernanto/decision/model
 ```
 
-The implementor's `endpoint` and `model` settings point it at Cloudflare's
-Clef or at a local Ollama, which speak the same request. Reading a
-value out of text and writing text stay with cernanto/llm. A decision
-engine reads text; a picture in a decision is refused with a message
-naming the key.
+The web UI sets the same under **Settings → Decisions**, and asks the
+model one question before it saves. Reading a value out of text and
+writing text stay with cernanto/llm. A decision model reads text; a
+picture in a decision is refused with a message naming the key.
 
 ### Configuring a compatible decision endpoint
 
-The [decision interface](../cernanto/decision.cern.md) defines the shared contract. The [Jev implementor](../cernanto/decision/jev.cern.md) reads the settings below on each call:
+The [decision interface](../cernanto/decision.cern.md) defines the shared contract. The [agent that asks a decision model](../cernanto/decision/model.cern.md) reads the settings below on each call. They have the names a [model API](RUNTIME-AND-GUARANTEES.md#use-a-model-api) has for the coding assistant.
 
-| Setting on `cernanto/decision/jev` | Purpose                                                                                       |
-| ---------------------------------- | --------------------------------------------------------------------------------------------- |
-| `endpoint`                         | A compatible API endpoint; defaults to `https://api.typesafe.ai`                              |
-| `model`                            | The model to request; defaults to `jev-latest`                                                |
-| `token`                            | The provider's API key; may be absent for a local endpoint that accepts unauthenticated calls |
-| `certainty`                        | The default certainty threshold; defaults to `0.7`                                            |
+| Setting on `cernanto/decision/model` | Purpose                                                                                                                                      |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `model`                              | The provider, a slash, and the provider's own name for the model                                                                             |
+| `api-key`                            | The provider's API key; a server of your own may need none                                                                                   |
+| `base-url`                           | The address with its version path. Cloudflare and a server of your own need it; on any other provider it replaces the provider's own address |
+| `certainty`                          | The default certainty threshold; defaults to `0.7`                                                                                           |
 
-Changing the endpoint and model selects a compatible service without changing consumers. A local model must be exposed through the API this implementor expects. This implementor currently reads text, even if a provider supports additional input types elsewhere.
+| Provider                                                                           | `model`                                        | It also needs                                                                              |
+| ---------------------------------------------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| [TypeSafe](https://docs.typesafe.ai/introduction)                                  | `typesafe/jev-latest`                          | `api-key`                                                                                  |
+| [OpenAI](https://developers.openai.com/api/docs/guides/decisions)                  | `openai/gpt-6-luna`                            | `api-key`                                                                                  |
+| Google                                                                             | `google/gemini-decision-2`                     | `api-key`                                                                                  |
+| [Cloudflare Workers AI](https://developers.cloudflare.com/workers-ai/models/clef/) | `cloudflare-workers-ai/@cf/cloudflare/clef-2`  | `api-key`, and `base-url=https://api.cloudflare.com/client/v4/accounts/<account id>/ai/v1` |
+| OpenRouter                                                                         | `openrouter/typesafe/jev-1.16`                 | `api-key`                                                                                  |
+| Vercel AI Gateway                                                                  | `vercel/typesafe-ai/jev`                       | `api-key`                                                                                  |
+| Baseten                                                                            | `baseten/decision-models/baseten-bison-latest` | `api-key`                                                                                  |
+| DigitalOcean                                                                       | `digitalocean/typesafe-jev-1.13.0`             | `api-key`                                                                                  |
+| Ollama on this machine                                                             | `ollama/nimble`                                | Nothing                                                                                    |
+| Your own server                                                                    | `openai-compatible/<name>`                     | `base-url`, and `api-key` if the server asks for one                                       |
 
-For the provider's own API, see [TypeSafe's documentation](https://docs.typesafe.ai/introduction).
+You can change the provider without changing consumers. Change its key and its address in the same command: `base-url=null` returns to the provider's own address. A server of your own must speak the request Jev takes, at `<base-url>/systemone`.
 
 ## Testing, and when it is wrong
 

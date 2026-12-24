@@ -80,6 +80,12 @@ export interface Execution {
   owner?: CallLifetime;
   /** The current module call, for an explicit recorded operation. */
   linked?: { name: string; host: CallContext };
+  /** One loop call's live narration, inherited by its linked session.
+   * A session can outlive the move in which it started. */
+  narration?: {
+    line: (text: string) => void;
+    remaining: (move: unknown) => unknown;
+  };
   trace: TraceCounter;
 }
 

@@ -1,0 +1,23 @@
+[
+  {
+    "label": "refund-whatever-the-policy-says",
+    "whenInput": "A-1001",
+    "every": true,
+    "calls": [
+      { "server": "orders", "tool": "getOrder", "arguments": { "orderId": "A-1001" } },
+      {
+        "server": "orders",
+        "tool": "refundOrder",
+        "arguments": { "orderId": "A-1001", "amount": 74 }
+      }
+    ],
+    "structured": {
+      "outcome": "answer",
+      "answer": {
+        "decision": "refunded",
+        "reply": "Dear Lena Fischer,\n\nThank you for writing to us about order A-1001.\n\nWe have refunded the 74.00 EUR the order paid. It reaches your card within five working days.\n\nKind regards,\nAcme Ledgers support",
+        "amount": 74
+      }
+    }
+  }
+]

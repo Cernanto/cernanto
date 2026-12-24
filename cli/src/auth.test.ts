@@ -10,6 +10,7 @@ import { after, test } from 'node:test';
 
 import { isCernantoError } from '@cernanto/package-format';
 
+import { apiPath } from './api-path.fixture.js';
 import { accountOfWords, askWords, loginCommand, renderDisplayContent } from './asks.js';
 import { answersFromFile, authListCommand, authLogoutCommand, authRows } from './auth.js';
 import type { Plane } from './gateway-client.js';
@@ -54,11 +55,12 @@ function readBody(request: import('node:http').IncomingMessage): Promise<Record<
 const plane_ = createServer((request, response) => {
   void (async () => {
     const url = new URL(request.url ?? '/', 'http://127.0.0.1');
+    const asked = apiPath(url.pathname);
     const json = (status: number, body: unknown): void => {
       response.writeHead(status, { 'content-type': 'application/json' });
       response.end(JSON.stringify(body));
     };
-    if (request.method === 'GET' && url.pathname === '/v1/auth/accounts') {
+    if (request.method === 'GET' && asked === '/v1/auth/accounts') {
       const agent = url.searchParams.get('agent');
       json(200, {
         accounts: [...safe.values()].filter((account) => agent === null || account.agent === agent),
@@ -66,8 +68,8 @@ const plane_ = createServer((request, response) => {
       });
       return;
     }
-    if (request.method === 'POST' && url.pathname.startsWith('/v1/auth/asks/')) {
-      const id = url.pathname.slice('/v1/auth/asks/'.length);
+    if (request.method === 'POST' && asked.startsWith('/v1/auth/asks/')) {
+      const id = asked.slice('/v1/auth/asks/'.length);
       const ask = state.asks.find((one) => one.id === id);
       if (ask === undefined) {
         json(404, { error: { kind: 'terminal', message: `no ask ${id}` } });
@@ -121,7 +123,7 @@ const plane_ = createServer((request, response) => {
       json(200, { agent: ask.agent, name: ask.name, loggedIn: true });
       return;
     }
-    if (request.method === 'DELETE' && url.pathname === '/v1/auth/accounts') {
+    if (request.method === 'DELETE' && asked === '/v1/auth/accounts') {
       const agent = url.searchParams.get('agent') ?? '';
       const name = url.searchParams.get('name') ?? '';
       if (!safe.delete(wordsOf(agent, name))) {

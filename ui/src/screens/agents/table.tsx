@@ -9,7 +9,7 @@ import { patched } from '../../app/search.js';
 import type { AgentsSearch, Patch, TableView } from '../../app/search.js';
 import { TypeWord } from '../../components/agent-type.js';
 import { AgentName, Avatar, Button, Chip, cx, Moment, Quiet, Tip } from '../../components/ui.js';
-import { dotOf, notReady } from '../../model/agent.js';
+import { dotOf, notReady, shownTypeOf } from '../../model/agent.js';
 import { activeWord, costWord, countWord, cpuWord, mebibytesWord } from '../../model/figures.js';
 import { isActive } from '../../model/plane-agents.js';
 import type { PlaneAgents, PlaneAgent } from '../../model/plane-agents.js';
@@ -40,9 +40,9 @@ const COLUMNS: Column[] = [
     key: 'type',
     head: 'TYPE',
     hint: 'The kind of agent',
-    value: (agent) => agent.ls.type,
-    cell: (agent) => <TypeWord type={agent.ls.type} />,
-    text: (agent) => agent.ls.type,
+    value: (agent) => shownTypeOf(agent),
+    cell: (agent) => <TypeWord type={shownTypeOf(agent)} />,
+    text: (agent) => shownTypeOf(agent),
     left: true,
   },
   {
@@ -204,6 +204,8 @@ export function AgentsTable({ planeAgents }: { planeAgents: PlaneAgents }): Reac
       if (search.view === 'not-verified') {
         if (agent.entry === undefined || agent.entry.verified !== undefined) return false;
         if (agent.ls.type === 'interface' || agent.ls.type === 'worker') return false;
+        // A loop agent's tests are not run: it carries no stamp by its kind.
+        if (shownTypeOf(agent) === 'loop') return false;
       }
       if (search.view === 'restarted' && agent.ls.restarts === 0) return false;
       if (search.view === 'most-cost' && (agent.ls.costUsd ?? 0) === 0) return false;

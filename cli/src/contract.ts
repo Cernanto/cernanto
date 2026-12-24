@@ -10,9 +10,11 @@ import type { CernPackage } from '@cernanto/package-format';
 import { readSeams, readTarget, registryPackage } from './agent-package.js';
 import type { ReadPlane, ReadSeams } from './agent-package.js';
 import { cardOfPackage, cardOnPlane, workspaceRootOf } from './card.js';
+import type { PlaneAddress } from './card.js';
 import { cardLines, cardText } from './card-view.js';
 import type { AgentEntry } from './gateway/types.gen.js';
-import { pasted } from './namespace.js';
+import { currentPlane } from './gateway-client.js';
+import { commandNamespace, pasted } from './namespace.js';
 import { asNotDeployed, commandShell, fail, outputOf } from './output.js';
 import type { OutputOptions } from './output.js';
 import { registryLines } from './registry.js';
@@ -75,12 +77,17 @@ export function contractOfFile(file: string, options: OutputOptions): string {
 
 /** `contract <agent-id>`: the deployed agent's card. With the
  * registry, an installed agent's card says when a newer version is
- * published. */
+ * published: the registry is opened for such a card alone, and once
+ * the plane has answered, since a plane that runs names its registry.
+ * With the plane's address, the card says where the agent answers from
+ * outside. */
 export async function contractOfAgent(
   client: ReadPlane,
   agentId: string,
   options: OutputOptions,
-  registry?: Pick<RegistryClient, 'packageIndex'>,
+  registry?: () =>
+    Pick<RegistryClient, 'packageIndex'> | Promise<Pick<RegistryClient, 'packageIndex'>>,
+  address?: PlaneAddress,
 ): Promise<string> {
   let agent: AgentEntry;
   let contract: string | undefined;
@@ -109,11 +116,12 @@ export async function contractOfAgent(
   const card = await cardOnPlane(client, agentId, {
     known: { entry: agent, contract },
     shell,
+    ...(address === undefined ? {} : { address }),
   });
   // An installed package's card says when the registry holds a newer
   // version: a quiet read of its index, nothing when it answers none.
   if (card?.installed?.version !== undefined && registry !== undefined) {
-    const index = await registry.packageIndex(agentId).catch(() => undefined);
+    const index = await (await registry()).packageIndex(agentId).catch(() => undefined);
     if (index?.latest !== undefined && compareVersions(index.latest, card.installed.version) > 0) {
       card.installed.available = index.latest;
     }
@@ -144,12 +152,12 @@ export function contractTarget(
   target: string,
   options: OutputOptions,
   seams: ReadSeams,
+  address?: PlaneAddress,
 ): Promise<string> {
   return readTarget(target, seams, {
     file: (path) => contractOfFile(path, options),
     registry: (registry, ref) => contractOfRegistry(registry, ref, options),
-    plane: async (plane, agentId) =>
-      contractOfAgent(plane, agentId, options, await seams.registry()),
+    plane: (plane, agentId) => contractOfAgent(plane, agentId, options, seams.registry, address),
   });
 }
 
@@ -169,7 +177,12 @@ export function registerContract(program: Command): void {
     )
     .action(async (target: string, options: { output?: string }) => {
       try {
-        process.stdout.write(await contractTarget(target, outputOf(options), readSeams()));
+        process.stdout.write(
+          await contractTarget(target, outputOf(options), readSeams(), {
+            plane: currentPlane().baseUrl,
+            namespace: commandNamespace(),
+          }),
+        );
       } catch (error) {
         fail(error);
       }

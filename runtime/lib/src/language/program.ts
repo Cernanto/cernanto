@@ -13,4 +13,4 @@ export const PROGRAM_FUNCTION = 'run';
 
 // The runtime's own functions on an agent, which the platform asks by
 // name: the seam says them.
-export { END_LIFE_FUNCTION, HAND_ON_FUNCTION, LIFE_FUNCTION } from '../kernel/seam.js';
+export { END_LIFE_FUNCTION, LIFE_FUNCTION } from '../kernel/seam.js';

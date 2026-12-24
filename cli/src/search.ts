@@ -254,10 +254,8 @@ export async function search(reads: SearchReads, asked: Asked): Promise<SearchAn
   const most = asked.list === undefined ? OF_EACH : OF_ONE;
   // The plane's agents are read once, for their own list and for what
   // the registry's list of a search of every list leaves out. That list
-  // is read after the plane answered, since it asks the plane too, for
-  // the registry's address: of two requests that meet a local plane
-  // that is not running, one starts it and the other is told it is not
-  // running.
+  // is read after the plane answered: it takes the registry a running
+  // plane names, and the read of the agents is what starts a parked one.
   const plane = lists.includes('agents') ? reads.agents() : undefined;
   const running = async (): Promise<ReadonlySet<string>> => {
     if (plane === undefined || asked.list !== undefined) return new Set();

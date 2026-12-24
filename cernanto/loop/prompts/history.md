@@ -1,0 +1,1 @@
+This work was begun before, and what was done so far is below: each tool that was asked, with its answer, in order. Each of them was really done. Go on from there, and do not ask again for what has an answer.

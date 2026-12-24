@@ -232,7 +232,7 @@ test('ls lists modules and interfaces beside the running agents', async () => {
       }),
       line({
         namespace: 'cernanto',
-        agentId: 'cernanto/llm-prompt',
+        agentId: 'cernanto/decision',
         type: 'interface',
         status: '2 implementors',
       }),
@@ -254,7 +254,7 @@ test('ls lists modules and interfaces beside the running agents', async () => {
   // listed with the rest; a line the plane sent no active calls for
   // reads `-`.
   assert.match(text, /cernanto\/compile\/plan +module +linked +- +- +- +- +40 +- +12 +-/);
-  assert.match(text, /cernanto\/llm-prompt +interface +contract/);
+  assert.match(text, /cernanto\/decision +interface +contract/);
   assert.doesNotMatch(text, /hidden|--all|Modules: calls also count/);
   const byAgentId = { ...body, agents: [3, 4, 5, 0, 1, 2].map((i) => body.agents[i]) };
   assert.equal(await getLs(client, { output: 'json' }), `${JSON.stringify(byAgentId, null, 2)}\n`);

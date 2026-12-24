@@ -28,18 +28,20 @@ wrong by instinct.
 ## The loop
 
 1. **The plane.** `cernanto dev` starts the local plane and installs
-   the runtime the first time; any other verb starts a parked plane on
-   its own. A compile runs on the Claude Code, Codex, Antigravity or Grok Build login signed in on
+   the runtime the first time; a verb that needs the plane starts a
+   parked one on its own. A compile runs on the Claude Code, Codex, Antigravity or Grok Build login signed in on
    this machine, or on an API key set under that coding assistant's agent
-   (`cernanto config cernanto/assistant/claude-code api-key=<key>`, then
-   `mode=api-key`, then
-   `cernanto config cernanto/assistant default=cernanto/assistant/claude-code`;
+   (`cernanto config cernanto/assistant/claude-code api-key=<key> mode=api-key`,
+   then `cernanto config cernanto/assistant default=cernanto/assistant/claude-code`;
    for the other three, `codex`, `antigravity` or `grok-build` in its place).
-   To use a local Ollama model, install OpenCode 2, start Ollama and run
-   `cernanto dev --assistant opencode`. Set `model=ollama/<tag>` and
-   `effort=default` under `cernanto/assistant/opencode`.
+   With none of them it runs on a model API:
+   `cernanto config cernanto/assistant/opencode model=<provider>/<model> api-key=<key>`,
+   then `cernanto dev --assistant opencode`. The providers are `openai`,
+   `anthropic`, `google`, `openrouter`, `ollama` (a local model, no key)
+   and, for a server of the person's own with its `base-url`,
+   `openai-compatible` and `anthropic-compatible`.
    A judgment at run time uses the same unless the plane is pointed at a
-   decision engine.
+   decision model (`cernanto/decision/model`, the same settings).
 2. **Look first.** Read the sources already in the workspace, and the
    examples of the Cernanto repository (`agents/examples/basics/` is
    one lesson per file, `agents/examples/workflows/` the business
@@ -173,6 +175,51 @@ it is not the ordinary kind. A task is the default and needs no line.
 | job       | one live attempt, outcome may be unknown on interruption     |
 | module    | it runs inside the agents that use it, like a library         |
 | interface | it is only a contract that other agents implement             |
+| loop      | no code: a coding assistant does the work at each call        |
+
+### Choose who decides the next step
+
+Prefer compiled code. For user-facing conversations, define supported
+topics, a flow for each and a fallback to a person. Free-form input
+alone does not require a loop. A good first loop is a read-only
+internal investigation, such as diagnosing a new IT incident after
+the desk's standard checks fail. Use the first approach that fits.
+
+1. Write the rules, calculations and branches in English. A task is
+   the default. Choose a service, worker or job for its lifecycle.
+2. If a step needs judgment, keep the procedure in code. Ask
+   `cernanto/decision` to choose, `cernanto/llm` to extract or write,
+   or `cernanto/search` to research a known question on the web.
+   Give it only the context needed for that question.
+3. If the evidence determines which question to ask next, isolate
+   the investigation in a `Type: loop` agent. Have it return findings,
+   sources and missing facts to a compiled caller. Check eligibility,
+   amount, authorization and duplicate actions against trusted records
+   in code before issuing a payment, sending a message or making a write.
+4. Use a loop on its own when the requested output is the investigation.
+   Give it only the reads it needs. A varying input size or a long list
+   of rules alone is no reason to choose a loop.
+
+A loop exposes typed functions. Describe their inputs, results and
+failures in English. The compiler writes the contract. The runtime
+checks arguments and replies. A valid shape alone cannot prove a fact.
+A grant exposes all callable functions of the agent or server. Put
+narrow reads in a separate agent if the provider can also act. A tool
+can reach beyond the assistant's sandbox. Check the host's capabilities
+before relying on files or programs.
+
+A loop takes agents, MCP servers and files on `Uses:`. Wrap `npm:` and
+`openapi:` dependencies in compiled agents. `cernanto/search` grants
+web search. A loop uses its own model for judgment, so it skips
+`cernanto/llm` and `cernanto/decision` on that line.
+
+The loop's Tests section is retained without a generated suite or
+verification stamp. Inspect real calls and traces with safe inputs.
+Test the compiled caller against missing or wrong findings. For a
+compatible task and loop, change the type and redeploy under the same
+contract. Check the results and model usage on the same cases.
+
+### Grant the dependencies
 
 What the agent works with is granted on the `Uses:` line, exactly,
 and the prose says only the work, never the agent that does it and
@@ -197,9 +244,9 @@ fact the answer rests on (what a provider's code number means, a
 threshold) comes from the source, a file it names, a setting or a
 search. An implementor names
 its interface on its `Implements:` line (`Implements:
-interfaces/chat`); an API server names its document there
-(`Implements: openapi:orders/openapi.yaml`) and says in prose where it
-listens.
+interfaces/chat`); an agent that serves an API names its document there
+(`Implements: openapi:orders/openapi.yaml`) and names no port: the
+plane serves the document at `/api/<namespace>/<the agent's id>`.
 
 To find what an agent can use for a service, run `cernanto search
 <service>` (`cernanto search stripe`): it reads the agents the plane

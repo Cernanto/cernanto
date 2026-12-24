@@ -1,6 +1,6 @@
 # cernanto/llm
 
-Uses: cernanto/llm-prompt, cernanto/config, file:llm/prompts/
+Uses: cernanto/assistant, cernanto/config, file:llm/prompts/
 
 The plane's language-model agent: what only a language model does.
 Given a context object and a constant prompt, answer one typed value
@@ -23,12 +23,16 @@ images, is refused in words before any turn, naming the key.
 
 ## The engine
 
-Every turn is a one-shot of the plane's prompt engine: cernanto/llm-prompt
-bound with no name, so the implementor the plane binds answers. Read,
-fresh on every call through cernanto/config, `model` and
-`effort`: a one-shot's model and effort are the call's `tune` when
-given, else these settings, else nothing, so the engine fills its own
-defaults. Both turns of a judgment carry the same model and effort.
+Read this agent's `assistant`, `model` and `effort` together through
+cernanto/config on every judgment. Bind cernanto/assistant once, by
+the full agent id in `assistant` when set, otherwise with no name so
+the plane's default answers. An invalid selection fails the call.
+Use the same assistant for both turns. Each calls its `oneShot`
+directly, with the prompt, optional attachments and settings as
+separate arguments. Only the first carries attachments. Neither
+enables the web. For each of model and effort, the call's `tune`
+takes precedence over this agent's setting, then the assistant's
+own default. The assistant records each request.
 
 ## What the contract teaches its consumers
 
@@ -94,7 +98,7 @@ short example of a call and its answer:
 
 ## The judgment
 
-Make a judgment in two turns of the plane's prompt engine, one prompt
+Make a judgment in two turns of the coding assistant, one prompt
 at a time, the model and effort of THE ENGINE above handed to both
 turns. Each turn runs once. An answer the
 context cannot support is inconclusive: fail with an Error carrying

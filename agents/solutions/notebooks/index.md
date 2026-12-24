@@ -1,6 +1,6 @@
 # Solutions
 
-Take a turn at ten desks in simulated companies. Open the original document, give the reader a plausible wrong answer and check what actually changed in the company’s records.
+Take a turn at one of the desks in simulated companies. Open the original document, give the reader a plausible wrong answer and check what actually changed in the company’s records.
 
 ## Start with a refund
 
@@ -15,7 +15,7 @@ Prefer a quick first look? Open [the coffee invoice](solutions/supplier-invoices
 3. When you see **&**, the call can stay open while you act. When **Run all** pauses, check the waiting call, then continue to let the next cells answer it. If you open a trace, come back to the notebook to finish the case.
 4. **Check the destination.** A desk can lose a reply after a bank, shop or portal has acted. Compare its answer with the record the other system kept.
 
-You can run all ten in the same fresh namespace. A repeat call sees the records you just changed. To start a story from the beginning, make a fresh copy under a new namespace name. Clearing the page only clears what you see.
+You can run all the solutions in the same fresh namespace. A repeat call sees the records you just changed. To start a story from the beginning, make a fresh copy under a new namespace name. Clearing the page only clears what you see.
 
 ## What is an interface?
 
@@ -25,18 +25,19 @@ An interface is the name a desk uses to ask for a service. For example, `purchas
 
 ## Pick a decision
 
-| Solution                                                                       | Your challenge                                                                   |
-| ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
-| [01 · Medical record release](solutions/medical-record-release.md)             | Both visits are authorized. Stop the wrong month and decline an extra document.  |
-| [02 · Supplier invoices](solutions/supplier-invoices.md)                       | Keep a mistaken half bill off the books, then post a genuine one once.           |
-| [03 · Corporate actions](solutions/corporate-actions.md)                       | Change a share instruction while the bank is still cancelling the old one.       |
-| [04 · Contractor charges](solutions/contractor-acceptance.md)                  | Find the right crew when two genuine approvals are worth $3,000 each.            |
-| [05 · Customer deductions](solutions/customer-deductions.md)                   | Split a $12,000 deduction using three invoices and a memo that omits the season. |
-| [06 · Returns and warranty](solutions/returns.md)                              | Recover one €20 refund after the provider's duplicate protection expires.        |
-| [07 · Loan notices](solutions/loan-notices.md)                                 | Catch the wrong reversal even though the final balance would be right.           |
-| [08 · Sales orders](solutions/sales-orders.md)                                 | Stop a valid pack size from doubling a shipment.                                 |
-| [09 · Provider network corrections](solutions/provider-network-corrections.md) | Change a batch during review and prove a West clinic visit was left alone.       |
-| [10 · Lease recovery](solutions/lease-recovery.md)                             | Distinguish a repair from a replacement, then prove delivery of one objection.   |
+| Solution                                                                       | Your challenge                                                                                            |
+| ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
+| [01 · Medical record release](solutions/medical-record-release.md)             | Both visits are authorized. Stop the wrong month and decline an extra document.                           |
+| [02 · Supplier invoices](solutions/supplier-invoices.md)                       | Keep a mistaken half bill off the books, then post a genuine one once.                                    |
+| [03 · Corporate actions](solutions/corporate-actions.md)                       | Change a share instruction while the bank is still cancelling the old one.                                |
+| [04 · Contractor charges](solutions/contractor-acceptance.md)                  | Find the right crew when two genuine approvals are worth $3,000 each.                                     |
+| [05 · Customer deductions](solutions/customer-deductions.md)                   | Split a $12,000 deduction using three invoices and a memo that omits the season.                          |
+| [06 · Returns and warranty](solutions/returns.md)                              | Recover one €20 refund after the provider's duplicate protection expires.                                 |
+| [07 · Loan notices](solutions/loan-notices.md)                                 | Catch the wrong reversal even though the final balance would be right.                                    |
+| [08 · Sales orders](solutions/sales-orders.md)                                 | Stop a valid pack size from doubling a shipment.                                                          |
+| [09 · Provider network corrections](solutions/provider-network-corrections.md) | Change a batch during review and prove a West clinic visit was left alone.                                |
+| [10 · Lease recovery](solutions/lease-recovery.md)                             | Distinguish a repair from a replacement, then prove delivery of one objection.                            |
+| [11 · Advertising campaigns](solutions/campaign-optimization.md)               | Two rules increase 200 settings apiece. Change one cent and follow the allocation into the compiled code. |
 
 ## Make one change of your own
 

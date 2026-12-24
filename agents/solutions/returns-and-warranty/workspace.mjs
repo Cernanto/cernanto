@@ -26,7 +26,7 @@ const [command, ...prefix] = existsSync(built) ? [process.execPath, built] : ['c
 
 // Preserve agent ids even when this folder alone is copied out of the repository.
 // The compiler discovers providers in its workspace. Keep the real ones outside.
-export function stageShop(destination, ordinary = false) {
+export function stageShop(destination, ordinary = false, asLoop = false) {
   writeFileSync(join(destination, 'cernanto.json'), '{"version":1}\n', { flag: 'wx' });
   const omitted = new Set(
     [
@@ -40,6 +40,12 @@ export function stageShop(destination, ordinary = false) {
     recursive: true,
     filter: (file) => !omitted.has(file),
   });
+  // The loop agent of a comparison is the desk's own source with the one
+  // line that makes it a loop, in the temporary copy alone.
+  if (asLoop) {
+    const desk = join(destination, shop, 'returns.cern.md');
+    writeFileSync(desk, readFileSync(desk, 'utf8').replace(/^(# .*\n)/, '$1\nType: loop\n'));
+  }
 }
 
 // Only the temporary copy can change. Verification also rejects a compile.
@@ -63,6 +69,8 @@ export async function openShop({
   comparison = false,
   compiled = true,
   withReader = true,
+  asLoop = false,
+  model,
 } = {}) {
   const namespace = 'demo-' + label + '-' + randomUUID().slice(0, 8);
   const reader = ordinary ? shop + 'reader' : simulation + 'scripted-reader';
@@ -86,8 +94,9 @@ export async function openShop({
     const temp =
       args[0] === 'deploy' ? mkdtempDisposableSync(join(tmpdir(), 'refund-shop-')) : null;
     try {
-      if (temp) stageShop(temp.path, ordinary);
-      const check = temp && checkPackages(temp.path);
+      if (temp) stageShop(temp.path, ordinary, asLoop);
+      // A desk staged as a loop is a package of its own by design.
+      const check = temp && !asLoop ? checkPackages(temp.path) : null;
       const { stdout } = await run(command, [...prefix, ...args], {
         cwd: temp?.path ?? folder,
         maxBuffer: 16 * 1024 * 1024,
@@ -107,6 +116,8 @@ export async function openShop({
     await cli('config', '-n', namespace, shop + 'interfaces/' + name, 'default=' + provider);
   }
   if (compiled) await deploy(shop + (comparison ? 'returns' : 'care'));
+  // A loop agent names its own model, where the comparison names one.
+  if (asLoop && model) await cli('config', '-n', namespace, shop + 'returns', 'model=' + model);
   async function call(id, operation, input, files = {}) {
     const args = input === undefined ? [] : ['--args', JSON.stringify(input)];
     for (const [name, file] of Object.entries(files)) {

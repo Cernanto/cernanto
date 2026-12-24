@@ -4,24 +4,27 @@
 // The request road of a served task, job or worker. A request a post
 // hands over is taken by its ack in the copy's log (the write-ahead
 // record, before the post is answered); one the log holds already is
-// answered from the log, with its response when one stands. A request
-// for a gone sibling (the destination's slot removed) is taken under the
-// sibling's dead log, owned by a grant of this process's own. The body
-// runs under its ack with its effects recorded in its lane of the log (a
+// answered from the log, with its response when one stands. A copy
+// takes a request for itself alone, into its own log: a request named
+// to a copy that has left is no other copy's to take. The body runs
+// under its ack with its effects recorded in its lane of the log (a
 // job's live body records nothing). Its result or failure is written
 // once, posted to the caller and resent until acked. A process that
 // comes back meets every request its log took and never answered by its
 // type: a task's and a worker's body runs again from its records, a
-// job's ends in the dead-job words, a request whose history lay in a
-// snapshot that is gone in the lost-snapshot words, and a service's, met at a
-// takeover of a dead sibling's log alone, in the replaced words, since
-// the memory it ran in is gone with the sibling. A pointer in a dead log
-// (a request a live sibling took as its own, program.ts) is met by
-// nobody: the taker's log holds its answer.
+// job's ends in the dead-job words, and a request whose history lay in
+// a snapshot that is gone ends in the lost-snapshot words.
 
-import { createHash } from 'node:crypto';
 import { debuglog } from 'node:util';
-import { admitWhenFree, callSlot, holdDrain, isDraining, release } from './admission.js';
+import {
+  admitWhenFree,
+  callSlot,
+  closedFor,
+  holdDrain,
+  isDraining,
+  isLeaving,
+  release,
+} from './admission.js';
 import type { CallSlot } from './admission.js';
 import { CernantoError, failureForRecord, markSecretFailure } from '../language/errors.js';
 import { countTotals } from '../traces/trace.js';
@@ -29,8 +32,9 @@ import { checkReplayShape, ofOtherShape, runUnrecorded, traceCounter } from './e
 import { openFunctionRecords, runUnderExecution, wireResult } from './function-run.js';
 import { secretRequest, stateOver, storyOfRun } from './stories.js';
 import { callHandle, planeStore } from './connection.js';
-import { AGENTS_RECORD, compatiblePins } from './seam.js';
-import type { AgentsRecord, InterfaceStamp } from './seam.js';
+import { entryOfAgent } from './agents-record.js';
+import { compatiblePins } from './seam.js';
+import type { InterfaceStamp } from './seam.js';
 import { CallLifetime, retireProcess } from './lifetime.js';
 import { wallElapsedMs, wallNowMs } from './clock.js';
 import { durableBackend } from './durable-backend.js';
@@ -41,12 +45,10 @@ import {
   callIdOfRequest,
   cancelledOutcome,
   deadJobWords,
-  destinationOfLog,
   requestIdFor,
   logNameOf,
   lostSnapshotWords,
   recoveryOf,
-  replacedOutcome,
   storyOfLog,
 } from './log.js';
 import type {
@@ -58,16 +60,14 @@ import type {
   Taken,
   RequestSent,
 } from './log.js';
-import { anotherCopy, considerResend, forwardRequest, postResponse } from './transport.js';
+import { considerResend, postResponse } from './transport.js';
 import { callerAgentOf, parentCallOf } from './envelope.js';
 import type { CallEnvelope } from './envelope.js';
 import { FIRST_RECORDING_SHAPE, RECORDING_SHAPE, processFacts } from './facts.js';
 import { failureRecord, noteRoom, ServedUnit, callParentField, writableOutcome } from './units.js';
 import type { PostedCall } from './units.js';
-import type { CallMessage, HandedMessage, PostAnswer } from './call-server.js';
 import type { CallContext } from './execution.js';
 import type { AgentFunction } from '../language/function-types.js';
-import { takeOverLog } from './resume.js';
 import { kernelSay } from '../traces/observe.js';
 
 const debug = debuglog('cernanto-serve');
@@ -79,13 +79,9 @@ async function acrossRollout(
   caller: string,
   method: string,
 ): Promise<boolean> {
-  const { value } = await (await planeStore()).records.read(AGENTS_RECORD);
-  if (value === null) return false;
-  const entry = (JSON.parse(value) as AgentsRecord).agents?.find(
-    (item) => item.agentId === stamp.id,
-  );
-  if (entry?.type !== 'interface' || !entry.contract) return false;
-  const current = createHash('sha256').update(entry.contract).digest('hex');
+  const entry = await entryOfAgent((await planeStore()).records, stamp.id);
+  if (entry?.type !== 'interface' || !entry.contractHash) return false;
+  const current = entry.contractHash;
   const { compatible, requiresMethod } = compatiblePins(
     caller,
     current,
@@ -150,6 +146,7 @@ export function ackOf(envelope: CallEnvelope): RequestAck {
   return {
     request: envelope.request,
     from: envelope.replyTo ?? '',
+    ...(envelope.sender === undefined ? {} : { sender: envelope.sender }),
     function: envelope.function,
     args: envelope.args,
     ...(envelope.replyTo === undefined ? {} : { replyTo: envelope.replyTo }),
@@ -176,14 +173,13 @@ export function ackFrom(known: Known): { outcome: unknown } | undefined {
   return known.as === 'answered' ? { outcome: known.response.outcome } : undefined;
 }
 
-/** A request a post handed to a task, a job or a worker: refused in
- * words when the agent does not serve it; answered from the log when
- * the log holds it; taken under a dead sibling's log when it names
- * one; else taken here and run. */
+/** A request a post handed to a task, a job or a worker: given back
+ * when it names another copy; refused in words when the agent does not
+ * serve it; answered from the log when the log holds it; else taken
+ * here and run. */
 export async function serveRequest(
   unit: ServedUnit,
   posted: PostedCall,
-  handed: HandedMessage,
   envelope: CallEnvelope,
 ): Promise<void> {
   const own = unit.journal;
@@ -191,19 +187,18 @@ export async function serveRequest(
     posted.giveBack(1000);
     return;
   }
-  const to = logNameOf(envelope.to);
-  let journal: Journal;
-  if (to === own.log) journal = own;
-  else {
-    const { id, kind, call, from, body } = handed;
-    const taken = await takeOrForward(unit, posted, { id, kind, call, from, body }, to);
-    if (taken === undefined) return;
-    journal = taken;
+  // A REQUEST NAMED TO ANOTHER COPY IS NOT THIS COPY'S: it is given
+  // back, its sender reads the record of the copy it named again, and
+  // no log but this copy's own is read here.
+  if (logNameOf(envelope.to) !== own.log) {
+    posted.giveBack(1000);
+    return;
   }
+  const journal = own;
   const known = journal.knows(envelope.request);
   if (known !== undefined) {
-    // The log knows the request, this copy's own or the dead sibling's:
-    // the post is acked from it, and nothing runs.
+    // The log knows the request: the post is acked from it, and
+    // nothing runs.
     debug('%s %s: %s in the log', unit.service, envelope.request, known.as);
     posted.confirm(ackFrom(known));
     return;
@@ -212,7 +207,19 @@ export async function serveRequest(
   // request a log knows is answered from it whatever the function is
   // here now.
   const check = refusalOf(unit.agentId, unit.functions, envelope);
-  const refused = check instanceof Promise ? await check : check;
+  let refused: RecordedError | undefined;
+  try {
+    refused = check instanceof Promise ? await check : check;
+  } catch (error) {
+    // The check reads the agents record, and the read failed: nothing is
+    // known of the pin, so the request is neither taken nor refused, and
+    // its sender asks again.
+    kernelSay(
+      `${unit.service}/${envelope.function} ${envelope.callId}: its pin could not be checked: ${failureForRecord(error).error}; the post is given back\n`,
+    );
+    posted.giveBack(1000);
+    return;
+  }
   if (check instanceof Promise) {
     const landed = journal.knows(envelope.request);
     if (landed !== undefined) {
@@ -224,7 +231,10 @@ export async function serveRequest(
     posted.refuse(refused);
     return;
   }
-  if (isDraining()) {
+  // A process that drains, and one in the middle of leaving, take
+  // nothing new: the post is answered "ask again", with nothing of the
+  // request recorded.
+  if (isDraining() || isLeaving()) {
     posted.giveBack(1000);
     return;
   }
@@ -267,56 +277,17 @@ export async function serveRequest(
   drive(unit, journal, ack, envelope.args);
 }
 
-/** A dead sibling's log, for a request named to it: taken over by this
- * process (the journal answered), or, when a live sibling holds it
- * already, the request handed to that sibling and the post answered
- * with its answer (nothing answered); a takeover that fails gives the
- * post back. */
-export async function takeOrForward(
-  unit: ServedUnit,
-  posted: PostedCall,
-  message: CallMessage,
-  log: string,
-): Promise<Journal | undefined> {
-  let taken: Journal | { forward: string };
-  try {
-    taken = await takeOverLog(unit, log);
-  } catch (error) {
-    kernelSay(
-      `${unit.service}: the log ${log} could not be taken over: ${failureForRecord(error).error}\n`,
-    );
-    posted.giveBack(1000);
-    return undefined;
-  }
-  if (!('forward' in taken)) return taken;
-  const answer = await forwardRequest(taken.forward, message).catch((): PostAnswer => ({
-    acked: false,
-  }));
-  if (answer.acked) posted.confirm(answer.response);
-  else if (answer.refused !== undefined) posted.refuse(answer.refused);
-  else posted.giveBack(answer.retryInMs ?? 1000);
-  return undefined;
-}
-
-/** Meets a request the log took and never answered, at a boot or a
- * takeover: by its recovery and the agent's type. */
+/** Meets a request this copy's own log took and never answered, at the
+ * copy's start: by its recovery and the agent's type. A service's
+ * program meets its own by its replay, so none comes here. */
 export function meetTaken(unit: ServedUnit, journal: Journal, taken: Taken): void {
   const ack = taken.ack;
   if (ack === undefined || taken.response !== undefined) return;
-  // A pointer: the request is the taker's, answered in its log.
-  if (ack.takenBy !== undefined) return;
   if (unit.bodies.has(ack.request)) return;
   if (ack.cancelled) {
     void answerInPlace(unit, journal, ack, {
       error: cancelledOutcome(ack.request, unit.service, ack.function),
     });
-    return;
-  }
-  if (unit.definition.kind === 'service') {
-    // A service meets a taken request only in a dead sibling's log: the
-    // memory the request ran in went with the sibling, and no body of
-    // it runs here.
-    void answerInPlace(unit, journal, ack, { error: replacedOutcome(unit.service, ack.request) });
     return;
   }
   if (unit.definition.kind === 'job') {
@@ -325,9 +296,8 @@ export function meetTaken(unit: ServedUnit, journal: Journal, taken: Taken): voi
     });
     return;
   }
-  // A task's or a worker's request whose history lay in a snapshot: the
-  // record names the snapshot no more (a log is taken over by nobody while
-  // it does), so the history went with it.
+  // A task's or a worker's request whose history lay in a snapshot that
+  // the record names no more: the history went with it.
   if (recoveryOf(taken, false) === 'lost') {
     void answerInPlace(unit, journal, ack, {
       error: {
@@ -345,14 +315,19 @@ export function meetTaken(unit: ServedUnit, journal: Journal, taken: Taken): voi
   drive(unit, journal, ack, ack.args);
 }
 
-// A publish has no waiting caller to reissue it on replacement. Make
-// the new pin part of the old response, with no second write or retry loop.
-export async function forwardOnReplacement(
+/** A SERVICE'S CALL THAT NOBODY WAITS FOR, ENDED BECAUSE ITS VERSION IS
+ * REPLACED, GOES ON TO THE COPY THAT SERVES IN ITS PLACE. It has no
+ * caller to ask it again, so the ending copy sends it on itself: the
+ * request is made part of the old one's answer, in the same write, and
+ * this copy holds it, as anything it sent, until that copy took it.
+ * The program ends such a call only once a copy serves in its place,
+ * and names it here. */
+export function forwardOnReplacement(
   unit: ServedUnit,
   journal: Journal,
   ack: RequestAck,
   outcome: Outcome,
-): Promise<{ forward?: RequestSent }> {
+): { forward?: RequestSent } {
   if (
     ack.cancelled ||
     unit.definition.kind !== 'service' ||
@@ -361,22 +336,19 @@ export async function forwardOnReplacement(
     !outcome.error.replaced
   )
     return {};
-  // Transfer directly to a ready successor if one exists. Never wait
-  // for a version that can only start after the draining copy exits.
-  // Without one the logical slot carries delivery through takeover.
-  const destination = destinationOfLog(unit.journal?.log ?? journal.log);
-  if (destination === undefined) throw new Error('a service journal needs a logical destination');
-  const slot = { ...destination, life: journal.life };
-  const to =
-    unit.journal === journal
-      ? ((await anotherCopy(unit.agentId, slot, undefined, ack)) ?? slot)
-      : slot;
+  const to = unit.program?.successor;
+  if (to === undefined) {
+    kernelSay(
+      `${unit.service}/${ack.function} ${callIdOfRequest(ack.request)}: ended as replaced with no copy serving in this version's place; nobody waits for it, and it goes on to none\n`,
+    );
+    return {};
+  }
   return {
     forward: {
       request: requestIdFor(callIdOfRequest(ack.request)),
       parent: 'forward/' + ack.request,
       ordinal: 1,
-      to,
+      to: { ...to, life: journal.life },
       function: ack.function,
       args: ack.args,
       ...(ack.caller === undefined ? {} : { caller: ack.caller }),
@@ -443,7 +415,7 @@ async function answer(
     return;
   }
   const written = await journal.answer({
-    ...(await forwardOnReplacement(unit, journal, ack, outcome)),
+    ...forwardOnReplacement(unit, journal, ack, outcome),
     request: ack.request,
     outcome,
     ...(ack.replyTo === undefined ? {} : { replyTo: ack.replyTo }),
@@ -569,7 +541,7 @@ async function runCall(
       return 'cut';
     } else if (journal.takenOf(request)?.ack?.cancelled) {
       return { error: cancelledOutcome(request, unit.service, functionName) };
-    } else if (owner.abortOnDrain && isDraining()) {
+    } else if (owner.abortOnDrain && (isDraining() || closedFor() !== undefined)) {
       return 'cut';
     } else {
       // A failure of the body's own code is its end as much as a

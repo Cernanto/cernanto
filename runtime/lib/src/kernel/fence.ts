@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 // The words the plane says to a copy, taken at its call server: `stop`
-// (the copy finishes the calls it holds and exits), `park` (it exits
-// with its journal kept, started again when a call comes) and
-// `draining` (a newer version serves: no new call lands, the calls
-// held finish, then the exit). Each is a drain of the process with its
-// own words for why. The boot check catches a word issued before the
+// (the copy finishes the calls it holds and exits) and `draining` (the
+// one copy of an agent leaves a host that is emptied: no new call
+// lands, the calls held finish, then the exit). Each is a drain of the
+// process with its own words for why. A copy that is closed is told
+// its gate instead, and leaves by itself (`leave.ts`). The boot check catches a word issued before the
 // server opened. After boot the host sends stop to a displaced tenure.
 // An idle copy can miss that word and never try another journal write.
 // WAL writes are conditional on the owner throughout the drain.
@@ -22,7 +22,7 @@ import { ownEntryKey } from './copy-entry.js';
 import { kernelSay } from '../traces/observe.js';
 
 /** A word the plane said to the copy. */
-export type Word = 'stop' | 'park' | 'draining';
+export type Word = 'stop' | 'draining';
 
 /** What a reading of the record found: confirmed, a word, or fenced. */
 export type Reading = 'confirmed' | { word: Word; why: string } | { fenced: string };
@@ -70,7 +70,6 @@ export async function readWords(watched: Watched): Promise<Reading> {
   // launch, as the host job's words have it, and stops nobody now.
   if (stopStandsFor(record, watched.attempt))
     return { word: 'stop', why: `the record ${watched.key} says stop` };
-  if (record.park === true) return { word: 'park', why: `the record ${watched.key} says park` };
   if (record.draining === true)
     return { word: 'draining', why: `the record ${watched.key} says draining` };
   return 'confirmed';
@@ -95,6 +94,29 @@ export function installWords(options: {
     onWord = undefined;
     onDrain = undefined;
   };
+}
+
+let onGate: ((closed: boolean, why: string) => void) | undefined;
+
+/** Installs what the copy does when it is told its gate; answers what
+ * uninstalls it. */
+export function installGate(listener: (closed: boolean, why: string) => void): () => void {
+  onGate = listener;
+  return () => {
+    onGate = undefined;
+  };
+}
+
+/** Takes the gate the plane told this copy: closed, or open again. It
+ * is no word: nothing drains on it, and it may be told any number of
+ * times in either direction. What the copy does at last rests on its
+ * record and never on what it was told. Answers whether the process
+ * takes a gate (one the plane does not run takes none). */
+export function takeGate(closed: boolean, why: string): boolean {
+  const listener = onGate;
+  if (listener === undefined) return false;
+  listener(closed, why);
+  return true;
 }
 
 /** Takes a word the plane posted to this copy: said once, and the

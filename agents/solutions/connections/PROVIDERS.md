@@ -71,3 +71,7 @@ different scope and authentication. Compare the [openIMIS implementation](https:
 [Fineract](fineract.cern.md) uses the tenant-aware [REST API](https://fineract.apache.org/docs/stable/).
 Retest the [local comparison](README.md#compare-the-providers) whenever
 a shared contract or its provider changes.
+
+## Advertising campaigns
+
+[Every contract and provider](BINDINGS.md#advertising-campaigns) has a separate [readiness entry](README.md#advertising-campaigns). Preserve reporting dates, units, original resource identity, revision and completeness across substitutions. Replacing a source of reports cannot authorize a change to a budget. The local [PostgreSQL check](campaign-sql/README.md) exercises this boundary.

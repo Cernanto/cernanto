@@ -713,12 +713,14 @@ function placeGroup(
   const within = (x: number, hop: Hop): boolean => x > leftOf(hop) + 0.5 && x < rightOf(hop) - 0.5;
   // What it costs to lay the stretch of `p` over the stretch of `q`: a
   // crossing where `p` goes down through `q`, one where `q` comes down
-  // through `p`, and, heavier than any crossing, the two going down
-  // side by side closer than lines may run.
+  // through `p`, and, heavier than every crossing a room can hold, the
+  // two going down side by side closer than lines may run. A stretch
+  // crosses each other one twice at the most, so no sum of crossings
+  // in a room outweighs one such pair, however many lines turn there.
   const over = (p: Hop, q: Hop): number =>
     (within(p.b.x, q) ? 1 : 0) +
     (within(q.a.x, p) ? 1 : 0) +
-    (Math.abs(p.b.x - q.a.x) < SIZES.near ? 8 : 0);
+    (Math.abs(p.b.x - q.a.x) < SIZES.near ? 2 * hops.length + 1 : 0);
   for (let room = 0; room < rowYs.length - 1; room += 1) {
     const inRoom = hops.filter((hop) => hop.room === room);
     const turning = inRoom.filter((hop) => rightOf(hop) - leftOf(hop) > 1 && !laneOf.has(hop.line));

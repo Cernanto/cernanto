@@ -42,7 +42,9 @@ Long runs differ too. An engine that recovers by replay alone has to bound what 
 
 ## Coming from an agent framework: LangGraph, CrewAI, Mastra or an agent SDK
 
-There you write and maintain the orchestration in Python or TypeScript, and where you hand the steps to an agent loop, a model chooses each one at run time. Here you maintain the English and the compiler writes the TypeScript; a model is asked only at the sentences that call for a judgment, and its answer is recorded, so a restart takes the same path without asking again. Use a framework when you want direct control of its Python or TypeScript code, including open-ended agent loops, predefined workflows or a combination of the two.
+With many frameworks you maintain the orchestration in Python or TypeScript. They can combine workflows and model-driven agents. The [OpenAI Agents SDK](https://openai.github.io/openai-agents-python/tools/#agents-as-tools) supports agents as tools with structured inputs as well as handoffs. [LangGraph](https://docs.langchain.com/oss/python/langgraph/persistence) supports persistence and recovery.
+
+In Cernanto you maintain the procedure in English. The compiler generates TypeScript and tests. The code can ask a model a typed question or call a [loop agent](write/LOOP-AGENTS.md) for an investigation. The loop exposes named, typed functions and the caller decides what to do with the answer. Change a compatible loop to a task and redeploy under the same contract. Both run on the same infrastructure, with durable calls and traces.
 
 The agent SDKs stand on the same side of this comparison: the OpenAI Agents SDK, the Claude Agent SDK, Google's Agent Development Kit (ADK) and the Microsoft Agent Framework, the successor of AutoGen and Semantic Kernel. With each, the orchestration is code you write and keep, in the languages its SDK offers.
 
@@ -61,21 +63,24 @@ What you keep of your existing stack:
 
 ```python
 import requests
-r = requests.post("http://127.0.0.1:8085/refund-requests",
+r = requests.post("http://127.0.0.1:7434/api/default/examples/workflows/refund-desk/refund-requests",
                   json={"orderId": "A-1012", "message": "The notebooks arrived but I ordered the wrong size. They are unused, still in the box. Could I get a refund?"})
 print(r.json())
 ```
 
 ```ts
-const r = await fetch('http://127.0.0.1:8085/refund-requests', {
-  method: 'POST',
-  headers: { 'content-type': 'application/json' },
-  body: JSON.stringify({
-    orderId: 'A-1012',
-    message:
-      'The notebooks arrived but I ordered the wrong size. They are unused, still in the box. Could I get a refund?',
-  }),
-});
+const r = await fetch(
+  'http://127.0.0.1:7434/api/default/examples/workflows/refund-desk/refund-requests',
+  {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      orderId: 'A-1012',
+      message:
+        'The notebooks arrived but I ordered the wrong size. They are unused, still in the box. Could I get a refund?',
+    }),
+  },
+);
 console.log(await r.json());
 ```
 
@@ -102,12 +107,13 @@ Microservices without the infrastructure: a call to a service is a function call
 
 The same library can support more than one architecture. In particular, a framework does not require a model to choose every step.
 
-| Approach                                    | Source you maintain                                                   | What determines the next step                                 | Verification and recovery                                 |
-| ------------------------------------------- | --------------------------------------------------------------------- | ------------------------------------------------------------- | --------------------------------------------------------- |
-| A prompt-driven agent loop                  | Instructions plus application code                                    | A model, within the tools and limits the application provides | Depends on the application's tests and persistence design |
-| A coding assistant writing application code | Usually the application code, often with a specification alongside it | The resulting program                                         | The checks and runtime you configure                      |
-| A durable workflow engine                   | Workflow code or a state-machine definition                           | The program, including any model calls you add                | Your tests and the engine's recovery semantics            |
-| Cernanto                                    | The source and its compiled package                                   | Generated TypeScript, with declared model judgments           | Static gates, independent tests and journaled execution   |
+| Approach                                    | Source you maintain                                                   | What determines the next step                                 | Verification and recovery                                                      |
+| ------------------------------------------- | --------------------------------------------------------------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| A prompt-driven agent loop                  | Instructions plus application code                                    | A model, within the tools and limits the application provides | Depends on the application's tests and persistence design                      |
+| A coding assistant writing application code | Usually the application code, often with a specification alongside it | The resulting program                                         | The checks and runtime you configure                                           |
+| A durable workflow engine                   | Workflow code or a state-machine definition                           | The program, including any model calls you add                | Your tests and the engine's recovery semantics                                 |
+| Cernanto compiled agent                     | English source and its package                                        | Generated TypeScript, with model judgments where needed       | Static checks, independent tests and durable execution according to agent type |
+| Cernanto loop agent                         | English source and its package                                        | A coding assistant choosing among the granted tools           | Checked arguments and return values, journaled moves, no generated test suite  |
 
 To inspect Cernanto's claims, read an agent's source and package, inspect its generated code and tests, and follow a restart walkthrough. Recompile the same source with another coding assistant and run the retained tests against the new implementation.
 
@@ -117,7 +123,7 @@ The [comparison examples](../agents/examples/comparison/README.md) put a refund 
 
 Cernanto fits services, integrations, AI workflows, approval chains and other programs whose policy can be described and tested. Examples include document assistants, support desks, refund APIs and scheduled conversations.
 
-Consider another approach when you want to wire each step on a canvas, want to own the implementation directly in another programming language, or need an open-ended agent to discover its own procedure. Kernels, games and numerical systems have different control and validation requirements.
+Consider another approach when you want to wire each step on a canvas or own the implementation directly in another programming language. To choose between compiled code and model-driven exploration, [compare the invoice, refund and investigation examples](write/LOOP-AGENTS.md).
 
 [Examples](../agents/README.md) · [Verification and runtime limits](RUNTIME-AND-GUARANTEES.md)
 

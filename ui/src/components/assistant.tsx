@@ -6,7 +6,6 @@ import antigravityMark from '../assets/marks/antigravity.svg?raw';
 import claudeCodeMark from '../assets/marks/claude-code.svg?raw';
 import codexMark from '../assets/marks/codex.svg?raw';
 import grokMark from '../assets/marks/grok-build.svg?raw';
-import openCodeMark from '../assets/marks/opencode.svg?raw';
 import { assistantName } from '../model/package.js';
 import { cx } from './ui.js';
 import { drawing } from './vector.js';
@@ -14,14 +13,14 @@ import { drawing } from './vector.js';
 /**
  * The coding assistants the UI has a mark for, each under the last part
  * of its id, with how much of a mark's box its drawing takes so that
- * they read as one size: Claude Code's is short and wide.
+ * they read as one size: Claude Code's is short and wide. A model API is
+ * no maker's tool and has none.
  */
 export const ASSISTANT_MARKS: Record<string, { svg: string; fit: number }> = {
   'claude-code': { svg: drawing(claudeCodeMark), fit: 1.15 },
   codex: { svg: drawing(codexMark), fit: 1 },
   antigravity: { svg: drawing(antigravityMark), fit: 1 },
   'grok-build': { svg: drawing(grokMark), fit: 1 },
-  opencode: { svg: drawing(openCodeMark), fit: 1 },
 };
 
 /** A mark's box beside a word, in the word's own measure. */

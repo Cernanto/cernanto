@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Regenerates the cli's gateway client from the gateway's OpenAPI
-// document: `cernanto/gateway/openapi.yaml` is the contract the
+// document: `cernanto/api/openapi.yaml` is the contract the
 // gateway implements, and `cli/src/gateway/` is what the pinned
 // type engine makes of it (types, one function per operation, the
 // fetch client). The output is committed; `gateway-regen.test.ts`
@@ -19,7 +19,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-export const DOCUMENT = join(ROOT, '..', 'cernanto', 'gateway', 'openapi.yaml');
+export const DOCUMENT = join(ROOT, '..', 'cernanto', 'api', 'openapi.yaml');
 export const OUTPUT = join(ROOT, 'src', 'gateway');
 
 const HEADER = ['// Copyright (c) 2026 Cernanto.', '// SPDX-License-Identifier: Apache-2.0'];

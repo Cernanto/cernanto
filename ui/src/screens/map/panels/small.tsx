@@ -1,9 +1,11 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
+import { namespaceAddresses } from '@cernanto/package-format/browser';
 import { Check, FlaskConical } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 
+import { PLANE_ORIGIN } from '../../../api/plane.js';
 import { chosenOnMap } from '../../../app/map-place.js';
 import type { MapSearch } from '../../../app/search.js';
 import { FoldHead } from '../../../components/fold-head.js';
@@ -16,6 +18,7 @@ import { factMoment } from '../../../model/time.js';
 import { NAMESPACE } from '../../../state/namespace.js';
 import { useDrafts } from '../../../state/drafts.js';
 import { useClock, usePref } from '../../../state/prefs.js';
+import { AddressRows } from '../../agent/addresses.js';
 import { NewSource, SourceTab } from '../../agent/source/tab.js';
 import { Party } from './parts.js';
 
@@ -61,7 +64,12 @@ export function TestsPanel({
           to={chosenOnMap(search, { kind: 'agent', id: agent.id })}
         />
         <div className="flex items-start gap-2 text-[13px] text-ink">
-          {agent.unborn ? (
+          {agent.type === 'loop' ? (
+            <span className="text-ink-muted">
+              A loop agent: a coding assistant does the work at each call, and its tests are not
+              run.
+            </span>
+          ) : agent.unborn ? (
             <span className="text-ink-muted">Not deployed: its first deploy runs its tests.</span>
           ) : verified === undefined ? (
             <>
@@ -428,6 +436,9 @@ export function NamespacePanel({
             {figures.kinds.map(([kind, count]) => `${String(count)} ${kind}`).join(' · ')}
           </div>
         )}
+        <div className="pb-3">
+          <AddressRows addresses={namespaceAddresses(PLANE_ORIGIN, NAMESPACE)} />
+        </div>
         <FoldHead
           word="Legend"
           id="map-legend"

@@ -157,6 +157,8 @@ export async function regionCallNamed(
     credentials?: string[] | undefined;
     /** Told the moment the call is accepted. */
     accepted?: ((call: AcceptedCall) => void) | undefined;
+    /** The call is for this process's own copy and no other. */
+    own?: boolean | undefined;
   },
 ): Promise<{ callId: string; requestId?: string; result?: unknown }> {
   const service = serviceNameOf(agentId);
@@ -181,6 +183,7 @@ export async function regionCallNamed(
     identity,
     ...addressed,
     ...(options.accepted === undefined ? {} : { accepted: options.accepted }),
+    ...(options.own === true ? { own: true } : {}),
   });
   const result = unwrapReply(reply);
   return {

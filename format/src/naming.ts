@@ -6,7 +6,7 @@
 // of the rule, since the plane runs without this kit.
 
 /** The store's name for an agent: its id as it is, no sign of it
- * rewritten, so `cernanto/gateway` serves as `cernanto/gateway` and no
+ * rewritten, so `cernanto/api` serves as `cernanto/api` and no
  * two ids are ever one name. */
 export function serviceNameOf(agentId: string): string {
   return agentId;
@@ -160,10 +160,72 @@ export function agentNamedIn(namespace: string, agentId: string): AgentName {
   return namespace === PLATFORM_NAMESPACE ? agentOfWholeId(agentId) : { namespace, agentId };
 }
 
+/** The two addresses a thing of a plane answers at from outside it:
+ * its API, where a `GET` answers its OpenAPI document, and the MCP
+ * server over it. */
+export interface OutsideAddresses {
+  api: string;
+  mcp: string;
+}
+
+/** A plane's address with no slash at its end. */
+function originOf(plane: string): string {
+  return plane.replace(/\/+$/, '');
+}
+
+/** An id as an address writes it: its segments, each spelled for a url. */
+function addressPathOf(id: string): string {
+  return id.split('/').map(encodeURIComponent).join('/');
+}
+
+/** The addresses of one agent: the plane's own address, `/api/` or
+ * `/mcp/`, and the agent's whole id, so an agent of the platform is
+ * written with its namespace once.
+ * @param plane - The plane's address as a client reaches it.
+ * @param agent - The agent, by its namespace and its id there.
+ * @returns The agent's API address and its MCP address.
+ * @example agentAddresses('http://127.0.0.1:7434', { namespace: 'staging', agentId: 'desk/router' }).mcp; // 'http://127.0.0.1:7434/mcp/staging/desk/router'
+ */
+export function agentAddresses(plane: string, agent: AgentName): OutsideAddresses {
+  const path = addressPathOf(wholeIdOf(agent));
+  return { api: `${originOf(plane)}/api/${path}`, mcp: `${originOf(plane)}/mcp/${path}` };
+}
+
+/** The addresses of a whole namespace, every agent of it at once: a
+ * slash at an address's end means everything below.
+ * @param plane - The plane's address as a client reaches it.
+ * @param namespace - The namespace.
+ * @returns The namespace's API address and its MCP address.
+ * @example namespaceAddresses('http://127.0.0.1:7434', 'staging').mcp; // 'http://127.0.0.1:7434/mcp/staging/'
+ */
+export function namespaceAddresses(plane: string, namespace: string): OutsideAddresses {
+  const path = `${encodeURIComponent(namespace)}/`;
+  return { api: `${originOf(plane)}/api/${path}`, mcp: `${originOf(plane)}/mcp/${path}` };
+}
+
 /** Whether a resolved workspace path contains an entry omitted from uploads.
  * @param path A single name or a slash-separated path relative to the workspace.
  * @example excludedFromUpload('app/node_modules/pkg/index.js') // true
  */
 export function excludedFromUpload(path: string): boolean {
   return path.split('/').some((part) => part === 'node_modules' || part.startsWith('.'));
+}
+
+/** The module that runs a loop: every loop agent's package pins it and
+ * no other package does, so an entry of a plane, which carries what
+ * its package uses and no target, is told as a loop agent's by it. */
+export const LOOP_MODULE = 'cernanto/loop';
+
+/** Whether what a package or an entry uses names the module that runs
+ * a loop: the ids it uses, as a list or as the keys of its pins.
+ * @param uses - The ids an agent uses, or its pins by id.
+ * @example usesLoopModule(['shop/orders', 'cernanto/loop']) // true
+ */
+export function usesLoopModule(
+  uses: readonly string[] | Readonly<Record<string, unknown>> | undefined,
+): boolean {
+  if (uses === undefined) return false;
+  return (Array.isArray(uses) ? (uses as readonly string[]) : Object.keys(uses)).includes(
+    LOOP_MODULE,
+  );
 }

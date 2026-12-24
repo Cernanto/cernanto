@@ -15,6 +15,8 @@ export { ensureNamespace } from './namespace-make.js';
 export type { NamespaceMakePlane } from './namespace-make.js';
 export * from './version.js';
 export * from './mcp-registry.js';
+export * from './mcp-setup.js';
+export * from './model-provider.js';
 export * from './openapi-directory.js';
 export * from './npm-search.js';
 export {

@@ -73,6 +73,33 @@ test('the card says what compiled the agent, in one line of plain words', () => 
   assert.ok(!unstamped.some((line) => line.startsWith('compiled by')));
 });
 
+test('the card says where the agent answers from outside: its api and its mcp address, after its relations', () => {
+  const lines = cardLines({
+    agentId: 'ops/greeter',
+    contract: 'export declare function greet(name: string): Promise<string>;\n',
+    usedBy: ['ops/kiosk'],
+    addresses: {
+      api: 'http://127.0.0.1:7434/api/default/ops/greeter',
+      mcp: 'http://127.0.0.1:7434/mcp/default/ops/greeter',
+    },
+  });
+  assert.deepEqual(lines.slice(1, 5), [
+    'used by  ops/kiosk',
+    'api      http://127.0.0.1:7434/api/default/ops/greeter',
+    'mcp      http://127.0.0.1:7434/mcp/default/ops/greeter',
+    'setup    cernanto mcp ops/greeter',
+  ]);
+  // A card with no address says none.
+  const bare = cardLines({
+    agentId: 'ops/greeter',
+    contract: 'export declare function greet(name: string): Promise<string>;\n',
+  });
+  assert.equal(
+    bare.some((line) => /^(api|mcp|setup) /.test(line)),
+    false,
+  );
+});
+
 test('the card speaks plain words: takes, answers, and the call to paste', () => {
   assert.equal(
     cardText({

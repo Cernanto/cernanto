@@ -35,7 +35,7 @@ import { pasted } from './namespace.js';
 // source grants where its grant lines name them, so the agent is the
 // reader's own from then on: a deploy lands it with nothing to compile,
 // and an edit of its source is an amend. Nothing is deployed and no plane
-// is asked. A get is all or nothing and over nothing: every package is
+// is needed. A get is all or nothing and over nothing: every package is
 // fetched and every path it would write is held before the first file
 // is written.
 

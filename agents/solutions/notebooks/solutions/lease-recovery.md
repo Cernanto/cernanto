@@ -95,4 +95,4 @@ In a separate pilot, bring in a read-only lease and work order through the [evid
 
 The `solutions/connections/business-central-rent` draft reads applied estimates and credits through the [rent ledger](#/agents/solutions/shared/rent-ledger?tab=contract). Match one landlord credit to the exact site and year.
 
-[All ten solutions](../index.md)
+[All solutions](../index.md)

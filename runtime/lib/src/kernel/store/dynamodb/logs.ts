@@ -587,10 +587,9 @@ export class DynamoLogs implements Logs {
           KeyConditionExpression: 'pk = :pk AND begins_with(sk, :prefix)',
           ExpressionAttributeValues: { ':pk': LOGS_INDEX, ':prefix': `${ofLife}${prefix}` },
           ProjectionExpression: 'sk',
-          // Read as the store holds them now: a hand-on that listed a
-          // version's logs a moment behind would take over none of a
-          // log just written, answer that it handed nothing on, and the
-          // version would be retired over calls it still held.
+          // Read as the store holds them now: the cleanup of the logs
+          // whose copy is gone, the one reader of this list, sees every
+          // log there is.
           ConsistentRead: true,
           ...(start === undefined ? {} : { ExclusiveStartKey: start }),
         }),

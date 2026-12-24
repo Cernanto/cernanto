@@ -79,7 +79,7 @@ Back at the theater, say the box office wants queue numbers for the returns line
 $ cernanto search registry examples
 USES                                  DESCRIPTION
 examples/basics/counter               Hand out queue numbers from one count this agent keeps for everyone who calls it.
-examples/workflows/refund-desk        Serve the storefront's refund requests as the API document describes, over http on port 8085.
+examples/workflows/refund-desk        Serve the storefront's refund requests as the API document describes.
 
 $ cernanto search registry weather
 nothing found for "weather" in the registry

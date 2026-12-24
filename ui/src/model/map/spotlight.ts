@@ -94,6 +94,7 @@ export function litBy(
 const KIND_WORDS: readonly [string, string, string][] = [
   ['service', 'service', 'services'],
   ['task', 'task', 'tasks'],
+  ['loop', 'loop', 'loops'],
   ['job', 'job', 'jobs'],
   ['worker', 'worker', 'workers'],
   ['module', 'module', 'modules'],

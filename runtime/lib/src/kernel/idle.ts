@@ -73,6 +73,30 @@ export interface IdleReport {
    * snapshot whatever it is doing. */
   snapshotForced: boolean;
   at: number;
+  /** Whether the copy holds nothing: nobody waits for anything it
+   * has. Its host job counts how long that has been so. */
+  holdsNothing?: boolean;
+  /** The how-manieth time the copy came to hold nothing: another
+   * number is another rest, counted from its own start. */
+  rests?: number;
+  /** What the copy holds, by kind, while it holds something. */
+  holding?: Record<string, number | boolean>;
+  /** The copy's load: the lowest of the steps of the time to add and
+   * the highest of the steps of the time to close, each zero to one
+   * and absent until the copy served that long, the whole steps it
+   * served, whether a call of it is at work, the share of its heap's
+   * limit it used after its last whole collection, and how many whole
+   * collections it took that figure after. */
+  load?: {
+    low?: number;
+    high?: number;
+    steps: number;
+    runs: boolean;
+    memory?: number;
+    collections?: number;
+  };
+  /** How many requests the copy holds. */
+  calls?: number;
 }
 
 /** The file the report is written to, under the working folder. */
@@ -178,6 +202,15 @@ export function idleReport(unit: ServedUnit): IdleReport {
   };
 }
 
+/** Writes this copy's report in the very turn it is asked, when a
+ * copy writes one: what a copy says before a call's code starts. */
+let writeNow: () => void = () => undefined;
+
+/** Writes the copy's report now, in this turn. */
+export function writeReportNow(): void {
+  writeNow();
+}
+
 /** Writes the report into the version's agent folder (`work/agent`
  * under the working folder) on every change of the books, coalesced,
  * and at every look of a copy at work; answers what ends the writing.
@@ -190,6 +223,7 @@ export function installIdleFile(
   unit: ServedUnit,
   workingDir: string | undefined,
   elapsed: () => number = wallElapsedMs,
+  rest?: () => object,
 ): () => void {
   if (workingDir === undefined) return () => undefined;
   const file = join(workingDir, 'work', 'agent', idleFileName(processFacts().copy));
@@ -200,12 +234,13 @@ export function installIdleFile(
     if (ended) return;
     try {
       const staged = `${file}.tmp`;
-      writeFileSync(staged, `${JSON.stringify(idleReport(unit))}\n`);
+      writeFileSync(staged, `${JSON.stringify({ ...idleReport(unit), ...rest?.() })}\n`);
       renameSync(staged, file);
     } catch {
       // The folder is gone with the version.
     }
   };
+  writeNow = write;
   // A change of the books starts the looks; each look tells the rate
   // since the one before, and the looks go on while the process uses
   // processor time. A look that finds none is the last: its report

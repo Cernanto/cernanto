@@ -85,6 +85,22 @@
     "message": "\"{{agentId}}\" implements more than one openapi document; one document per agent",
     "hint": "merge the paths into one document, or split the agent"
   },
+  "CE195": {
+    "message": "a module implements no openapi document: it is code inside the agents that link it, and no request reaches it",
+    "hint": "drop openapi:{{written}} from the Implements line, or make the agent a task, a service or a job"
+  },
+  "CE196": {
+    "message": "a loop agent grants no npm package: it has no code of its own to link \"{{package}}\" into",
+    "hint": "drop npm:{{package}} from the Uses line; where the source grants the web, the loop installs what a script of its own needs in its own folder"
+  },
+  "CE197": {
+    "message": "a loop agent grants no openapi document: \"{{url}}\" is written for code, and nobody turns its operations into a loop's tools",
+    "hint": "put the document behind a compiled agent that shows the few functions the work needs, and use that agent"
+  },
+  "CE198": {
+    "message": "\"cernanto/loop\" is the module that runs a loop agent, and no Uses line names it",
+    "hint": "drop it from the Uses line; an agent whose Type: line says loop uses it by that word"
+  },
   "CE237": {
     "message": "Mocks names \"{{agentId}}\", which cannot be mocked: {{reason}}",
     "hint": "list an agent, a module or an interface this agent's own Uses names; the agent itself is never mocked"

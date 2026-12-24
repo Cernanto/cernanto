@@ -167,12 +167,25 @@ async function recordedOperation(
     `openapi ${binding.module}/${binding.operation}`,
     () => {
       const request = openApiRequestOf(binding, args, openApiAuthOf(binding, secret));
-      return (signal) => attemptOpenApiRequest(request, fetchOf(options, signal));
+      return async (signal) => {
+        const result = await attemptOpenApiRequest(request, fetchOf(options, signal));
+        // The journal is JSON. Keep the byte marker outside the provider's
+        // value so a JSON response can never be mistaken for a download.
+        if ('ok' in result && result.ok instanceof Uint8Array) {
+          return { ok: Buffer.from(result.ok).toString('base64'), binary: true };
+        }
+        return result;
+      };
     },
     options,
     { acceptance, waitAsked: waitAskedBy },
   );
-  if ('ok' in outcome) return outcome.ok;
+  if ('ok' in outcome) {
+    if ('binary' in outcome && outcome.binary === true && typeof outcome.ok === 'string') {
+      return new Uint8Array(Buffer.from(outcome.ok, 'base64'));
+    }
+    return outcome.ok;
+  }
   throw Object.assign(new Error(outcome.failed.message), {
     ...(outcome.failed.status === undefined ? {} : { status: outcome.failed.status }),
   });

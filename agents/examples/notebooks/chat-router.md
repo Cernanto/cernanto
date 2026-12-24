@@ -2,8 +2,6 @@
 
 People ask everything in one channel. A worker follows the channel and hands each message to the router, which sends it where it belongs: an order question is answered at once, a refund goes to the refund desk, a question about the company goes to the helpdesk, and anything else goes to a person. It runs on the sandbox, so it needs no account. It asks a model, so it needs a coding assistant connected in [Settings](#/settings/assistant).
 
-It brings the refund desk, which listens on port 8085 of the machine the plane runs on, so one namespace of a plane runs it at a time.
-
 Press `Shift Enter` to go down the page: each press runs the command it reaches.
 
 ## 1. Install it

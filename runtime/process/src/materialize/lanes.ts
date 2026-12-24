@@ -19,6 +19,7 @@ import {
   mcpSchemaHashOf,
   parseMcpCommand,
 } from '@cernanto/runtime-lib/mcp';
+import { isJsonMedia, mediaName } from '@cernanto/runtime-lib/openapi';
 import { parse as parseYaml } from 'yaml';
 
 import type { WireParameters } from './declarations.js';
@@ -236,11 +237,94 @@ function collectParameters(document: Json, walked: WalkedOperation): BindingPara
   return [...byKey.values()];
 }
 
-function hasJsonBody(document: Json, operation: Json): boolean {
+const OCTET_STREAM = 'application/octet-stream';
+
+// Match the compiler's rule at the media entry. A file part in a form
+// does not make the entire form a stream of bytes.
+function contentMedia(document: Json, content: Json) {
+  const keys = Object.keys(content);
+  const json = keys.find((key) => mediaName(key) === 'application/json') ?? keys.find(isJsonMedia);
+  const raw: string[] = [];
+  const text: string[] = [];
+  for (const key of keys) {
+    const type = mediaName(key);
+    if (type.includes('*')) continue;
+    if (isJsonMedia(type)) {
+      text.push(key);
+      continue;
+    }
+    const entry = content[key];
+    const schema = isRecord(entry) ? deref(document, entry['schema']) : undefined;
+    const string = schema?.['type'] === 'string';
+    const binary = string && schema['format'] === 'binary';
+    if (
+      type === OCTET_STREAM ||
+      (binary &&
+        !type.startsWith('multipart/') &&
+        type !== 'application/x-www-form-urlencoded' &&
+        type !== 'text/event-stream')
+    ) {
+      raw.push(key);
+    } else if (string && !binary) {
+      text.push(key);
+    }
+  }
+  return { json, raw, text };
+}
+
+function requestMedia(document: Json, operation: Json) {
   const body = deref(document, operation['requestBody']);
-  if (body === undefined) return false;
-  const content = body['content'];
-  return isRecord(content) && isRecord(content['application/json']);
+  const content = body?.['content'];
+  if (!isRecord(content)) return { hasBody: false };
+  const { json, raw } = contentMedia(document, content);
+  if (json)
+    return { hasBody: true, ...(json === 'application/json' ? {} : { bodyMediaType: json }) };
+  const selected = raw.find((type) => mediaName(type) === OCTET_STREAM) ?? raw[0];
+  if (selected)
+    return {
+      hasBody: false,
+      binaryBody: true,
+      ...(selected === OCTET_STREAM ? {} : { bodyMediaType: selected }),
+    };
+  const first = Object.keys(content)[0];
+  return {
+    hasBody: false,
+    ...(body?.['required'] === true && first ? { bodyMediaType: first } : {}),
+  };
+}
+
+function responseMedia(document: Json, entry: WalkedOperation) {
+  const responses = entry.operation['responses'];
+  if (!isRecord(responses)) return {};
+  const binaryResponses: number[] = [];
+  const binaryMedia: Record<string, string[]> = {};
+  const textMedia: Record<string, string[]> = {};
+  const hasRange = Object.hasOwn(responses, '2XX');
+  for (const [code, value] of Object.entries(responses)) {
+    const range = code === '2XX';
+    if (!range && !/^2[0-9]{2}$/.test(code)) continue;
+    const content = deref(document, value)?.['content'];
+    if (
+      entry.method === 'head' ||
+      code === '204' ||
+      code === '205' ||
+      !isRecord(content) ||
+      !Object.keys(content).length
+    ) {
+      textMedia[code] = [];
+      continue;
+    }
+    const { raw, text } = contentMedia(document, content);
+    if (text.length || (hasRange && !range && !raw.length)) textMedia[code] = text;
+    if (!raw.length) continue;
+    if (!range && !text.length) binaryResponses.push(Number(code));
+    if (range || text.length || raw.some((type) => type !== OCTET_STREAM)) binaryMedia[code] = raw;
+  }
+  return {
+    ...(binaryResponses.length ? { binaryResponses } : {}),
+    ...(Object.keys(binaryMedia).length ? { binaryMedia } : {}),
+    ...(Object.keys(textMedia).length ? { textMedia } : {}),
+  };
 }
 
 /** An oauth2 scheme's authorization-code flow, as the document
@@ -578,7 +662,8 @@ export function openApiModuleSource(lane: OpenApiLane, authAgent: LaneAuth): str
       method: entry.method,
       path: entry.path,
       parameters: collectParameters(document, entry),
-      hasBody: hasJsonBody(document, entry.operation),
+      ...requestMedia(document, entry.operation),
+      ...responseMedia(document, entry),
     };
     if (security !== undefined) binding['security'] = wireSecurity(security);
     return { fn, binding, security };
@@ -661,7 +746,7 @@ function authMember(name: string, local: string, declared: WireParameters | unde
  * order: each under its function's name, refused in words before a
  * module is written when two read as one function or one reads as no
  * function. */
-function mcpToolsOf(lane: McpLane): { name: string; fn: string }[] {
+export function mcpToolsOf(lane: McpLane): { name: string; fn: string }[] {
   const shown = shownServer(lane.server);
   const tools = [...lane.tools]
     .sort((a, b) => a.name.localeCompare(b.name))
@@ -892,32 +977,27 @@ export function servedFunctions(document: Json): [operationId: string, name: str
 }
 
 /** The server module of an implemented document: the document itself
- * and `createHandler`, which binds the server lane to the agent's own
- * operations (imported from the agent's module beside it) and to a
- * call of the agent's own function for an operation that answers a
- * value, so a served request is a call like any other, its credentials
- * named for the call's records to leave out. The lane names an
- * operation by its id and the agent exports a function, whose name the
- * id is not always: the module holds the one name of each, and hands
- * the lane the agent's functions by their operations' ids. An agent
- * that exports a function under the id as the document writes it is
- * served by that one, whatever name the id folds to: a package keeps
- * the functions it was compiled with. The agent's own id is the
- * runtime's, the whole id the copy is launched under, never the os
- * module's, which answers the id as the agent's code writes it. */
+ * and `served`, the document as the copy's own road takes it, the road
+ * a request of the world comes by to the copy's call server. The road
+ * names an operation by its id and the agent exports a function, whose
+ * name the id is not always: the module holds the one name of each, and
+ * hands the road the agent's functions by their operations' ids,
+ * imported from the agent's module beside it. An agent that exports a
+ * function under the id as the document writes it is served by that
+ * one, whatever name the id folds to: a package keeps the functions it
+ * was compiled with. The agent's code imports nothing of this module:
+ * the runtime serves the document, and the code is the operations. */
 export function openApiServerModuleSource(lane: OpenApiServerLane): string {
   const literal = JSON.stringify(lane.document);
   return [
     `// Generated by the platform from ${lane.target}. Do not edit.`,
-    "import { createOpenApiHandler, callOperation } from '@cernanto/runtime-lib/openapi-server';",
-    "import { agentId } from '@cernanto/runtime-lib';",
     '',
     `export const document = ${literal};`,
     '',
     "const own = '../index.js';",
     `const functions = new Map(${JSON.stringify(servedFunctions(lane.document))});`,
     '',
-    'const served = async () => {',
+    'const names = async () => {',
     '  const exported = await import(own);',
     '  return new Map(',
     '    [...functions].map(([operationId, name]) => [',
@@ -927,28 +1007,16 @@ export function openApiServerModuleSource(lane: OpenApiServerLane): string {
     '  );',
     '};',
     '',
-    'export function createHandler(options) {',
-    '  return createOpenApiHandler({',
-    '    document,',
-    '    operations: async () => {',
-    '      const exported = await import(own);',
-    '      return Object.fromEntries(',
-    '        [...(await served())].map(([operationId, name]) => [operationId, exported[name]]),',
-    '      );',
-    '    },',
-    '    call: async (operationId, args, credentials) =>',
-    '      (',
-    '        await callOperation(',
-    '          agentId(),',
-    '          (await served()).get(operationId) ?? operationId,',
-    '          args,',
-    '          credentials ?? [],',
-    '        )',
-    '      ).result,',
-    '    ...(options !== undefined && options.admit !== undefined ? { admit: options.admit } : {}),',
-    '    ...(options !== undefined && options.bodyCap !== undefined ? { bodyCap: options.bodyCap } : {}),',
-    '  });',
-    '}',
+    'export const served = {',
+    '  document,',
+    '  operations: async () => {',
+    '    const exported = await import(own);',
+    '    return Object.fromEntries(',
+    '      [...(await names())].map(([operationId, name]) => [operationId, exported[name]]),',
+    '    );',
+    '  },',
+    '  functionOf: async (operationId) => (await names()).get(operationId) ?? operationId,',
+    '};',
     '',
   ].join('\n');
 }

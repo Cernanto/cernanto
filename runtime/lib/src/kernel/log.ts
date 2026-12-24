@@ -11,6 +11,7 @@
 // alone, so what the model proves is what the runtime does.
 
 import { freshUUID } from './entropy.js';
+import { HOST_AGENT } from './seam.js';
 import { encodeJson } from './json.js';
 import { storyOf } from '../traces/story.js';
 import { isLogType } from './store.js';
@@ -19,13 +20,9 @@ import type { LogRow, LogType } from './store.js';
 /** How often an unacked record is sent again while any stands. */
 export const RESEND_EVERY_MS = 10_000;
 
-/** How long a response is sent again after it was written: past it the
- * record stays and the caller's own resend fetches it. */
-const RESPONSE_RESEND_FOR_MS = 300_000;
-
-/** How long a dead log's rows are kept after its slot went, for a
- * caller away to come back and a sibling to answer from it. An answer
- * a live log still owes its caller is kept as long. */
+/** How long the id of a request nobody waits for is remembered after
+ * its sender confirmed the taking, and how long a log with no record
+ * of its copy is left before it is retired. */
 export const DEAD_LOG_RETENTION_MS = 24 * 60 * 60 * 1000;
 
 /** Retain an acknowledged caller's id for several resend intervals.
@@ -234,6 +231,11 @@ export interface RequestAck {
   function: string;
   args?: unknown;
   replyTo?: string;
+  /** For a request nobody waits for, the inbox of the process that
+   * sent it: its taking is said there until the sender confirmed it,
+   * as an answer is said to its caller. A sender that names none can
+   * be told nothing, and is owed nothing once its post was answered. */
+  sender?: string;
   caller?: CallerIdentity;
   credentials?: string[];
   bound?: Binding;
@@ -637,16 +639,12 @@ function stillUnacked(entry: Sent): boolean {
   return entry.ack === undefined && !entry.superseded;
 }
 
-/** Whether a response is still posted: its caller's ack not heard, a
- * caller named, written within the resend window. */
-function stillOwed(
-  response: ResponseSent | undefined,
-  acked: Heard,
-  now: number,
-  forMs: number,
-): response is ResponseSent {
+/** Whether a response is still posted: a caller named, and its ack not
+ * heard. AN ANSWER IS OWED UNTIL ITS CALLER HAS IT, for as long as that
+ * takes: the copy holds it and posts it again, and its log keeps it. */
+function stillOwed(response: ResponseSent | undefined, acked: Heard): response is ResponseSent {
   if (response === undefined || acked.has(response.request)) return false;
-  return response.replyTo !== undefined && now - response.at <= forMs;
+  return response.replyTo !== undefined;
 }
 
 /** THE UNACKED, the requests' half: every request sent with no
@@ -668,29 +666,17 @@ export function requestUnacked(state: LogState, request: string): boolean {
 export type Heard = ReadonlyMap<string, number>;
 
 /** THE UNACKED, the responses' half: every response sent whose caller's
- * ack was not heard (`acked` holds the ones heard, in memory), written
- * within the resend window. */
-export function owedResponses(
-  state: LogState,
-  acked: Heard,
-  now: number,
-  forMs: number = RESPONSE_RESEND_FOR_MS,
-): ResponseSent[] {
+ * ack was not heard (`acked` holds the ones heard, in memory). */
+export function owedResponses(state: LogState, acked: Heard): ResponseSent[] {
   const owed: ResponseSent[] = [];
   for (const entry of state.taken.values())
-    if (stillOwed(entry.response, acked, now, forMs)) owed.push(entry.response);
+    if (stillOwed(entry.response, acked)) owed.push(entry.response);
   return owed;
 }
 
 /** Whether the response of one request is among THE UNACKED now. */
-export function responseOwed(
-  state: LogState,
-  acked: Heard,
-  request: string,
-  now: number,
-  forMs: number = RESPONSE_RESEND_FOR_MS,
-): boolean {
-  return stillOwed(state.taken.get(request)?.response, acked, now, forMs);
+export function responseOwed(state: LogState, acked: Heard, request: string): boolean {
+  return stillOwed(state.taken.get(request)?.response, acked);
 }
 
 /** WHAT A LOG KNOWS OF A REQUEST, read one way by whoever is posted
@@ -724,8 +710,8 @@ export function knownOf(state: LogState, request: string): Known | undefined {
  * and not answered, and every request sent and not answered, the
  * newest of its command, each whole. Of a request answered: its
  * response whole while its caller is owed it (a caller named, its ack
- * not heard), for as long as a dead log is kept for a caller away, a
- * day. A caller's acknowledgement starts the short retention for a
+ * not heard), for as long as that takes. A caller's acknowledgement
+ * starts the short retention for a
  * closed id. A publish stays until its sender confirms acceptance,
  * plus a day for delayed posts. Losing a confirmation only delays GC. */
 export function openOf(state: LogState, acked: Heard, now: number): OpenState {
@@ -760,7 +746,7 @@ export function openOf(state: LogState, acked: Heard, now: number): OpenState {
       );
     } else if (heard !== undefined) {
       remember(response.request, heard + CLOSED_KEPT_FOR_MS);
-    } else if (now - response.at < DEAD_LOG_RETENTION_MS) open.owed.push(response);
+    } else open.owed.push(response);
   }
   if (closed.length > 0) open.closed = closed;
   open.sent = unackedRequests(state);
@@ -826,6 +812,75 @@ export function saysReplaced(error: RecordedError, service: string, request: str
     error.message ===
       `the version of ${service} that held the call ${callIdOfRequest(request)} is replaced: the caller asks the newer one`
   );
+}
+
+/** WHAT A LOG HOLDS FOR ITS COPY, in three counts. `taken`: the
+ * requests acked here and not answered (a pointer to a taker's log is
+ * none of this log's). `unconfirmed`: the answers whose caller has not
+ * said it has them, and the requests nobody waits for whose sender has
+ * not said it knows they were taken, what is owed to a host's job
+ * aside. `sent`: the requests sent from
+ * here that nobody acknowledged, a word named to a host aside. A copy whose logs hold none of the
+ * three owes nobody anything. */
+export function holdingOf(
+  state: LogState,
+  acked: Heard,
+): { taken: number; unconfirmed: number; sent: number } {
+  let taken = 0;
+  let unconfirmed = 0;
+  for (const entry of state.taken.values()) {
+    const { ack, response } = entry;
+    if (response === undefined) {
+      if (ack !== undefined && ack.takenBy === undefined) taken += 1;
+      continue;
+    }
+    const heard = acked.has(response.request);
+    if (response.replyTo === undefined) {
+      if (takingUnconfirmed(entry, acked) && !ofHostJob(ack?.sender)) unconfirmed += 1;
+    } else if (!heard && !ofHostJob(response.replyTo)) unconfirmed += 1;
+  }
+  // A request named to a host is the plane's own word to that host's
+  // job, told again at every pass of the controller: a host that is
+  // gone never takes it, and a copy that waited for it would never
+  // leave. It is no request the copy holds.
+  const sent = unackedRequests(state).filter((request) => request.host === undefined).length;
+  return { taken, unconfirmed, sent };
+}
+
+/** Whether an inbox is a host job's copy's. WHAT IS OWED TO A HOST'S JOB
+ * IS SAID AGAIN AND IS NOT HELD: its words are the plane's own, said
+ * again as they stand, and its record never leaves its host, so a copy
+ * that waited for the job of a host that left the plane would never
+ * leave. */
+function ofHostJob(inbox: string | undefined): boolean {
+  return inbox?.startsWith(`${HOST_AGENT}/`) === true;
+}
+
+/** Whether the taking of a request nobody waits for is still to be
+ * confirmed: it ran to its end, its sender named an inbox, and neither
+ * a mark nor this process heard the sender's confirmation. */
+function takingUnconfirmed(entry: Taken, acked: Heard): boolean {
+  const { ack, response } = entry;
+  if (ack === undefined || response === undefined || response.replyTo !== undefined) return false;
+  if (ack.sender === undefined) return false;
+  return ack.publishConfirmed !== true && !acked.has(response.request);
+}
+
+/** THE TAKINGS TO CONFIRM: for each request nobody waits for whose
+ * sender has not confirmed that it knows of the taking, the request and
+ * the sender's inbox. The copy says the taking there until the sender
+ * has it, or is owed nothing. */
+export function unconfirmedTakings(
+  state: LogState,
+  acked: Heard,
+): { request: string; sender: string }[] {
+  const takings: { request: string; sender: string }[] = [];
+  for (const entry of state.taken.values()) {
+    const sender = entry.ack?.sender;
+    if (sender !== undefined && entry.ack !== undefined && takingUnconfirmed(entry, acked))
+      takings.push({ request: entry.ack.request, sender });
+  }
+  return takings;
 }
 
 /** Whether a log holds work unfinished: a request taken and not

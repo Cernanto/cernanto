@@ -1,0 +1,98 @@
+{
+  "allocationId": "LANTERN",
+  "accountId": "LANTERN-EU",
+  "currency": "EUR",
+  "timeZone": "Europe/Amsterdam",
+  "asOf": "2026-10-14T10:00:00Z",
+  "closedThrough": "2026-10-09",
+  "snapshotId": "CLOSE-9",
+  "planId": "P7",
+  "settingsLimitCents": 23000,
+  "openHoldsCents": 0,
+  "maximumCpaCents": 700,
+  "lowerCpaCents": 1200,
+  "minimumTargetCents": 6000,
+  "maximumTargetCents": 15000,
+  "minimumOrders": 30,
+  "bids": {
+    "maximumMicros": "1300000",
+    "maximumCpaCents": 700,
+    "minimumOrders": 30,
+    "stepPercent": 5
+  },
+  "expectedCampaignIds": ["G14", "G19"],
+  "campaigns": [
+    {
+      "id": "G14",
+      "budgetId": "B14",
+      "name": "Harbour Lights 14:00",
+      "currentCents": 8000,
+      "priority": 2,
+      "days": [
+        {
+          "date": "2026-10-07",
+          "costCents": 15000,
+          "qualifiedOrders": 30,
+          "complete": true,
+          "revision": "1"
+        },
+        {
+          "date": "2026-10-08",
+          "costCents": 15000,
+          "qualifiedOrders": 30,
+          "complete": true,
+          "revision": "1"
+        },
+        {
+          "date": "2026-10-09",
+          "costCents": 15000,
+          "qualifiedOrders": 30,
+          "complete": true,
+          "revision": "1"
+        }
+      ],
+      "eligible": false,
+      "dedicated": true,
+      "frozen": false,
+      "cooling": false,
+      "inventory": "unavailable",
+      "exclusion": "closed"
+    },
+    {
+      "id": "G19",
+      "budgetId": "B19",
+      "name": "Harbour Lights 19:30",
+      "currentCents": 12000,
+      "priority": 1,
+      "days": [
+        {
+          "date": "2026-10-07",
+          "costCents": 45000,
+          "qualifiedOrders": 50,
+          "complete": true,
+          "revision": "1"
+        },
+        {
+          "date": "2026-10-08",
+          "costCents": 48000,
+          "qualifiedOrders": 80,
+          "complete": true,
+          "revision": "1"
+        },
+        {
+          "date": "2026-10-09",
+          "costCents": 49000,
+          "qualifiedOrders": 70,
+          "complete": true,
+          "revision": "1"
+        }
+      ],
+      "eligible": true,
+      "dedicated": true,
+      "frozen": false,
+      "cooling": false,
+      "inventory": "on_sale"
+    }
+  ],
+  "minimumClosedDay": "2026-10-09"
+}

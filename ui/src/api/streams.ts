@@ -1,5 +1,7 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
+import { answeredCheck } from '@cernanto/package-format/browser';
+
 import type {
   AgentCallStreamEvent,
   AssistantAnswer,
@@ -10,7 +12,7 @@ import type {
   TraceRecord,
 } from '../gateway/types.gen.js';
 import { OPENING_MS, SILENCE_MS } from '../model/again.js';
-import { askPlane, PLANE_ORIGIN, PlaneError, refusalOf } from './plane.js';
+import { askPlane, PLANE_API, PlaneError, refusalOf } from './plane.js';
 
 // The gateway's streams, read with `fetch` and a reader: the browser's
 // own event source can send neither a bearer nor a POST, and a call
@@ -242,7 +244,7 @@ export function followAgent(
   const what = `the stream of ${agentId}`;
   void (async () => {
     const response = await openStream(
-      `${PLANE_ORIGIN}/v1/agents/${enc(agentId)}/calls/stream?${query.toString()}`,
+      `${PLANE_API}/v1/agents/${enc(agentId)}/calls/stream?${query.toString()}`,
       controller.signal,
       what,
     );
@@ -287,7 +289,7 @@ export function followNamespace(
   const controller = new AbortController();
   void (async () => {
     const what = "the stream of the namespace's calls";
-    const response = await openStream(`${PLANE_ORIGIN}/v1/calls/stream`, controller.signal, what);
+    const response = await openStream(`${PLANE_API}/v1/calls/stream`, controller.signal, what);
     if (!response.ok) throw await refused(response, what);
     options.onOpen?.();
     await readEvents(response, (data) => {
@@ -330,7 +332,7 @@ export function followCall(
   if (options.view !== undefined) viewQuery(query, options.view, options);
   const suffix = query.size === 0 ? '' : `?${query.toString()}`;
   void (async () => {
-    const response = await askPlane(`${PLANE_ORIGIN}/v1/calls/${enc(callId)}/stream${suffix}`, {
+    const response = await askPlane(`${PLANE_API}/v1/calls/${enc(callId)}/stream${suffix}`, {
       signal: controller.signal,
       headers: { accept: 'text/event-stream' },
     });
@@ -405,7 +407,7 @@ export async function sendCall(
     ...(options.contractHash === undefined ? {} : { contractHash: options.contractHash }),
   };
   return postAndFollow(
-    `${PLANE_ORIGIN}/v1/agents/${enc(agentId)}/call/${enc(fn)}/stream?${query.toString()}`,
+    `${PLANE_API}/v1/agents/${enc(agentId)}/call/${enc(fn)}/stream?${query.toString()}`,
     body,
     `the call of ${fn}`,
     options,
@@ -423,11 +425,26 @@ export async function sendAsk(
   options: SendHearing,
 ): Promise<SendOutcome<AssistantAnswer>> {
   return postAndFollow(
-    `${PLANE_ORIGIN}/v1/assistant/ask`,
+    `${PLANE_API}/v1/assistant/ask`,
     turn,
     "the coding assistant's turn",
     options,
   ) as Promise<SendOutcome<AssistantAnswer>>;
+}
+
+/**
+ * Asks a coding assistant for one word (`assistantCheck`), to know that
+ * its model answers before it becomes the plane's.
+ *
+ * @throws In the coding assistant's own words, when it did not answer.
+ */
+export async function checkAssistant(assistant: string): Promise<void> {
+  const what = "the model's test";
+  const outcome = await postAndFollow(`${PLANE_API}/v1/assistant/check`, { assistant }, what, {});
+  if (outcome.state === 'failed') throw new PlaneError(outcome.error.message);
+  if (outcome.state !== 'completed') throw outcome.error;
+  if (!answeredCheck(outcome.result))
+    throw new PlaneError('The model answered, and not with the one word it was asked for.');
 }
 
 /**
@@ -456,7 +473,7 @@ export async function sendGitAct<Result>(
       if (typeof value === 'string') query.set(name, value);
     }
     return postAndFollow(
-      `${PLANE_ORIGIN}/v1/git/${operation}?${query.toString()}`,
+      `${PLANE_API}/v1/git/${operation}?${query.toString()}`,
       undefined,
       `git ${operation}`,
       options,
@@ -464,7 +481,7 @@ export async function sendGitAct<Result>(
     ) as Promise<SendOutcome<Result>>;
   }
   return postAndFollow(
-    `${PLANE_ORIGIN}/v1/git/${operation}${named}`,
+    `${PLANE_API}/v1/git/${operation}${named}`,
     { ...body, idempotencyKey },
     `git ${operation}`,
     options,
@@ -520,7 +537,9 @@ async function postAndFollow(
         options.onRecord?.(event.record, event.lines ?? []);
       } else if (event.error !== undefined) {
         outcome = { state: 'failed', error: event.error, ...withCall() };
-      } else if (event.lines === undefined) {
+      } else if (event.lines === undefined && event.traces === undefined) {
+        // The answer. The word that the agent's traces are off
+        // (`traces`) is none: the answer follows it.
         outcome = { state: 'completed', result: event.result, ...withCall() };
       }
     });

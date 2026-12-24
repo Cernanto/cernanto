@@ -8,7 +8,7 @@ Cernanto's local runtime is called a plane. This guide covers setup, execution b
 
 Use Node.js 26 or later on macOS, Linux or Windows. Claude Code on Linux also needs `bubblewrap` and `socat`. Run it as an ordinary user: `cernanto dev` runs the local plane as the user who starts it, and it refuses root, since an agent never runs as root ("start it as a user of your own, any user but root"). Where your shell is root, as on a fresh cloud machine, make a user first.
 
-Development requires [a coding assistant with model access](#coding-assistants-model-access-and-local-services). Sign in with your provider’s tool or set up a local model. Startup sends a short test prompt that can use provider quota.
+Development requires [a coding assistant with model access](#coding-assistants-model-access-and-local-services). Sign in with your provider’s tool, or use a model API with your own key or a local model. Startup sends a short test prompt that can use provider quota.
 
 ```bash
 npm install -g cernanto
@@ -19,11 +19,11 @@ Run that block on its own and wait for `Cernanto is ready!` on the first success
 
 The first successful start lists commands for the terminal and the optional web UI. Later starts run the same checks, including the model request, and print the version, gateway address and verified assistant. A reset starts a fresh runtime and shows the commands again.
 
-The same commands work in scripts. Startup never asks a question or opens a browser. Use `cernanto ui` to open the browser. Use `cernanto doctor` to repeat the checks on the running local runtime, including the model request, without installing anything or changing settings. A successful check exits with code 0. An incomplete setup exits with code 1.
+The same commands work in scripts. Startup asks a question only at a terminal, and only while no coding assistant is connected. In a script it prints what is missing and exits. Startup never opens a browser: use `cernanto ui` for that. Use `cernanto doctor` to repeat the checks on the running local runtime, including the model request, without installing anything or changing settings. A successful check exits with code 0. An incomplete setup exits with code 1.
 
 For a guided first run, type `cernanto ui` before deploying anything. Open **Notebooks → Welcome** in `default` and use **Shift Enter** to try the counter. Then [choose an example or a simulated company](write/NOTEBOOKS.md#choose-a-notebook). The first five Welcome cells use the precompiled counter. They make no further model requests.
 
-For the terminal walkthrough below, use a fresh namespace. Choose one way to deploy the full collection on this plane. Orders and Refund desk need the same ports even in a different namespace.
+For the terminal walkthrough below, use a fresh namespace. Choose one way to deploy the full collection on this plane. Orders and Refund desk share the runtime’s port. Use the address for the namespace and agent you deployed.
 
 ```bash
 git clone https://github.com/cernanto/cernanto
@@ -66,45 +66,98 @@ The registry supplies the source beside each package. [The examples guide](../ag
 
 ### Coding assistants, model access and local services
 
-Install one of the following assistants on the machine that runs Cernanto. Run the sign-in command in your own terminal. Cernanto leaves login credentials with the provider's tool.
+Cernanto writes and tests code with a coding assistant. Use one you already have: install the provider's tool on the machine that runs Cernanto and sign in from your terminal. Cernanto leaves login credentials with the provider's tool. Or use a model API, hosted or local, with no coding assistant CLI.
 
-| Coding assistant                                             | Sign in or start locally                                      | Select and verify                   |
-| ------------------------------------------------------------ | ------------------------------------------------------------- | ----------------------------------- |
-| [Claude Code](https://code.claude.com/docs/en/setup)         | `claude auth login`                                           | `cernanto dev --assistant claude`   |
-| [Codex](https://developers.openai.com/codex/cli/)            | `codex login`                                                 | `cernanto dev --assistant codex`    |
-| [Antigravity](https://antigravity.google/docs/cli/tutorial/) | `agy login`                                                   | `cernanto dev --assistant agy`      |
-| [Grok Build](https://docs.grok.com/build/overview)           | `grok login`                                                  | `cernanto dev --assistant grok`     |
-| [OpenCode 2](https://opencode.ai/docs/)                      | [Run Ollama with a local coding model](#opencode-with-ollama) | `cernanto dev --assistant opencode` |
+| Coding assistant                                             | Sign in                                                  | Select and verify                   |
+| ------------------------------------------------------------ | -------------------------------------------------------- | ----------------------------------- |
+| [Claude Code](https://code.claude.com/docs/en/setup)         | `claude auth login`                                      | `cernanto dev --assistant claude`   |
+| [Codex](https://developers.openai.com/codex/cli/)            | `codex login`                                            | `cernanto dev --assistant codex`    |
+| [Antigravity](https://antigravity.google/docs/cli/tutorial/) | `agy login`                                              | `cernanto dev --assistant agy`      |
+| [Grok Build](https://docs.grok.com/build/overview)           | `grok login`                                             | `cernanto dev --assistant grok`     |
+| None: a model API                                            | [Choose a provider, a model and a key](#use-a-model-api) | `cernanto dev --assistant opencode` |
 
-On a fresh plane, `cernanto dev` prefers a signed-in Claude Code, then Codex, then a suitable local OpenCode installation. Antigravity and Grok Build also apply your personal rules to the plane's judgments and searches. Choose either explicitly with `--assistant` to agree. The runtime remembers a successful selection and checks that assistant on later starts. If a check fails, follow the printed fix and rerun the command. You can also choose another assistant. A failed check keeps the existing selection.
+On a fresh plane, `cernanto dev` takes a signed-in Claude Code, then Codex. With neither, it asks you to sign in to a coding assistant or to choose a model API. It never picks a model API by itself, even where your environment holds an API key. Antigravity and Grok Build also apply your personal rules to the plane's judgments and searches. Choose either explicitly to agree. The runtime remembers a successful selection and checks that assistant on later starts. If a check fails, follow the printed fix and rerun the command. You can also choose another assistant. A failed check keeps the existing selection.
 
-A hosted assistant needs model access through your account or an API key. OpenCode with Ollama needs neither a subscription nor a key. The compiler uses the assistant to write and test code, and the default model, decision and search agents use it at run time. Each startup check asks the selected assistant for a short answer inside the compiler. It sends no workspace files and runs no compile. Web search and external accounts can have additional requirements.
+A hosted model needs your account or an API key. A local model through Ollama needs neither. The compiler uses the selected assistant to write and test code. Search uses it at run time. By default, language-model values and decisions use it too. You can [select a separate assistant for either](RUNNING-A-PLANE.md#using-a-separate-assistant-for-values-or-decisions), or answer decisions with a [decision model](HOW-IT-WORKS.md#decision-models-jev-and-llms) such as Jev, on its own key.
 
-- An API key works instead, by three settings: the key and the mode under the coding assistant's own agent, then that agent named as the plane's coding assistant (`cernanto config cernanto/assistant/claude-code api-key=YOUR_API_KEY`, then `mode=api-key` under the same agent, then `cernanto config cernanto/assistant default=cernanto/assistant/claude-code`; for Codex, Antigravity or Grok Build, `cernanto/assistant/codex`, `cernanto/assistant/antigravity` or `cernanto/assistant/grok-build` in all three, the key a Gemini or an xAI API key for the last two). Each coding assistant compiles on its own coding default (Claude Code's Sonnet 5.5 at medium, Codex's GPT-6.2 Sol at medium, Antigravity's Gemini 4 Hydrogen at medium, Grok Build's Composer 2.5); `model` and `effort` set under the coding assistant's own agent change it for that one alone. After all three settings, run `cernanto dev` to verify access. A plane on servers always runs on a key.
-- A decision engine the plane is pointed at, such as Jev, answers decisions on its own key.
+Each startup check asks the selected assistant for a short answer inside the compiler. It sends no workspace files and runs no compile. Web search and external accounts can have additional requirements.
 
-The first `cernanto dev` installs the local runtime (`@cernanto/runtime` from npm at the same version) under `~/.cernanto`, pulls the platform's agents, which are packages of the Cernanto registry like any agent's, then starts the plane: it lands the platform's npm dependencies under `~/.cernanto`, starts its gateway on port 7434, and touches nothing else. The gateway listens on every address of the machine and takes a request with no operator token from this machine alone. An agent that serves an API of its own listens on its port as any server does, on every address: of the examples, `examples/basics/orders` on 8080 and `examples/workflows/refund-desk` on 8085, whose requests run on your sign-in, so land those two on a network you trust. `cernanto dev down` stops it, `cernanto dev reset` wipes its data but its settings and logins (`--purge` wipes those too), and `npm uninstall -g cernanto` with `rm -rf ~/.cernanto` removes it. A new release arrives with `npm install -g cernanto@latest`; it updates the runtime under your agents at their next start and none of your generated code until you recompile.
+The four coding assistants also take an API key in place of a sign-in. Set the key and the mode under the assistant's own agent, name that agent as the plane's coding assistant, then run `cernanto dev` to verify access:
 
-### OpenCode with Ollama
-
-Install [OpenCode 2](https://opencode.ai/docs/) and start [Ollama](https://ollama.com/) on the same machine as the plane. Choose an installed local model that supports tools. The example below uses the Apple Silicon model tested on a Mac with 128 GB of memory. On other machines choose a suitable tag from `ollama list`.
+<!-- lab manual: requires your provider's API key and changes the plane's coding assistant -->
 
 ```sh
-ollama pull qwen4:35b-a3b-dflash2-nvfp4
-cernanto dev --assistant opencode
-cernanto config cernanto/assistant/opencode model=ollama/qwen4:35b-a3b-dflash2-nvfp4
-cernanto config cernanto/assistant/opencode effort=low
+cernanto config cernanto/assistant/claude-code api-key=YOUR_API_KEY mode=api-key
+cernanto config cernanto/assistant default=cernanto/assistant/claude-code
 ```
 
-OpenCode in `plan` mode uses Ollama on the loopback address, port 11434, without a sign-in. When no model is selected, startup checks the accelerated tag above, then `qwen4:35b-a3b`, then other installed tags in alphabetical order. It skips cloud models and models without tool support. After a successful check it saves the exact tag that answered. Use `effort=default` for a model with no adjustable reasoning level. Only vision models accept images. The assistant refuses PDFs. Models are never downloaded by a compile. Web tools and agents that use an external service can still make network requests.
+For Codex, Antigravity or Grok Build, write `codex`, `antigravity` or `grok-build` in place of `claude-code`. The key is a Gemini API key for Antigravity and an xAI API key for Grok Build. Each coding assistant compiles on its own coding default (Claude Code's Sonnet 5.6 at medium, Codex's GPT-6.2 Sol at medium, Antigravity's Gemini 4 Hydrogen at medium, Grok Build's Composer 2.5); `model` and `effort` set under the coding assistant's own agent change it for that one alone. A plane on servers always runs on a key.
 
-OpenCode budgets 131,072 tokens by default for local inference, including up to 16,384 output tokens. Check the actual allocation in `ollama ps` while the model runs. The `context-window` setting under `cernanto/assistant/opencode` controls OpenCode's budget, bounded by the model and any known active allocation. Raising it does not change Ollama's own configuration.
+The first `cernanto dev` installs the local runtime (`@cernanto/runtime` from npm at the same version) under `~/.cernanto`, pulls the platform's agents, which are packages of the Cernanto registry like any agent's, then starts the plane: it lands the platform's npm dependencies under `~/.cernanto`, starts the plane on port 7434, and touches nothing else. The plane listens on every address of the machine and takes a request with no operator token from this machine alone. An agent that serves an API of its own opens no port: it answers at its own address on that one port, under the same rule, as `examples/basics/orders` and `examples/workflows/refund-desk` do among the examples. `cernanto dev down` stops it, `cernanto dev reset` wipes its data but its settings and logins (`--purge` wipes those too), and `npm uninstall -g cernanto` with `rm -rf ~/.cernanto` removes it. A new release arrives with `npm install -g cernanto@latest`; it updates the runtime under your agents at their next start and none of your generated code until you recompile.
 
-To keep different settings for the same weights, create a named [Ollama model](https://docs.ollama.com/modelfile) with `FROM` and `PARAMETER` lines in a Modelfile. The assistant honors smaller positive `num_ctx` and `num_predict` limits there. It sends the output limit as `max_tokens` to Ollama. Set the reasoning level separately with `cernanto config cernanto/assistant/opencode effort=low` or `effort=off` where supported. Model names alone do not change the reasoning level.
+### Use a model API
 
-For an OpenAI-compatible endpoint, configure `base-url` (including the API version path), `api-key`, `model` and `mode=api-key` under `cernanto/assistant/opencode`. Select `cernanto/assistant/opencode` as the `default` under `cernanto/assistant`. To return to local inference, set `cernanto config cernanto/assistant/opencode mode=plan`, choose a local model and run `cernanto dev --assistant opencode`.
+A model API needs no coding assistant CLI. [OpenCode](https://opencode.ai/docs/sdk/) runs the session inside Cernanto, with nothing more to install. Run `cernanto dev --assistant opencode`. It asks for the provider, the model and the key, sends the model a short test and keeps your choice once the model answered. The web UI offers the same under **Settings → Coding assistant**, as **Model API**.
 
-OpenCode can fetch URLs on web-enabled turns. To also allow web searches through Exa, set `cernanto config cernanto/assistant/opencode websearch-provider=exa`. This sends search queries to Exa. Clear the setting with `websearch-provider=null`. The operator's own OpenCode session keeps its own provider settings.
+For a script, or to change a setting later, use `cernanto config`:
+
+<!-- lab manual: requires your provider's API key and changes the plane's coding assistant -->
+
+```sh
+cernanto config cernanto/assistant/opencode model=anthropic/claude-sonnet-5-6 api-key=YOUR_API_KEY
+cernanto dev --assistant opencode
+```
+
+`model` names the provider, a slash, and the model by the provider's own name for it, as OpenCode's configuration does.
+
+| Provider                          | `model`                                  | It also needs                                                                                                  |
+| --------------------------------- | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| OpenAI                            | `openai/gpt-6.2-sol`                     | `api-key`                                                                                                      |
+| Anthropic                         | `anthropic/claude-sonnet-5-6`            | `api-key`                                                                                                      |
+| Google                            | `google/gemini-4-hydrogen`               | `api-key`                                                                                                      |
+| OpenRouter                        | `openrouter/anthropic/claude-sonnet-5.6` | `api-key`                                                                                                      |
+| Ollama on this machine            | `ollama/<tag>`                           | Nothing. See [a local model](#a-local-model-with-ollama)                                                       |
+| Your own server, OpenAI format    | `openai-compatible/<name>`               | `base-url` with its version path, such as `http://localhost:8000/v1`, and `api-key` if the server asks for one |
+| Your own server, Anthropic format | `anthropic-compatible/<name>`            | The same                                                                                                       |
+
+vLLM, LM Studio and LiteLLM speak the OpenAI format. Other [providers OpenCode knows](https://opencode.ai/docs/providers) take the same settings under their own id. If the assistant can't reach one by itself, it says so before any request.
+
+- **The key and the address belong to one provider.** When you change the provider, change them in the same command. `base-url=null` returns to the provider's own address, and `base-url` on a hosted provider sends its requests through your proxy.
+- **`effort` and `context-window` are optional.** Without them the model uses its own default effort, and a hosted model its own limits. An effort the model doesn't offer is refused with the ones it does.
+- **A hosted provider bills every request to your key**, for compiles and judgments alike. `cernanto ls` shows the tokens, and the cost where the model's price is known.
+
+OpenCode can fetch URLs on web-enabled turns. To also allow web searches through Exa, set `cernanto config cernanto/assistant/opencode websearch-provider=exa`. This sends search queries to Exa. Clear the setting with `websearch-provider=null`.
+
+### A local model with Ollama
+
+For local coding on Apple Silicon, we recommend [Inkling 2 Mini 26B DFlash 2](https://ollama.com/library/inkling-2-mini/tags) with **`minimal` reasoning effort and a 262,144-token context**. Thinking stays on at `minimal`. You need [Ollama](https://ollama.com/) on the same machine as the plane. No subscription or API key is required.
+
+Start Ollama. In an empty directory, download the model and create a [named copy](https://docs.ollama.com/modelfile) with its own context setting. This leaves Ollama's global settings alone.
+
+```sh
+ollama pull inkling-2-mini:26b-a5b-dflash2-nvfp4
+cat > Modelfile.inkling <<'EOF'
+FROM inkling-2-mini:26b-a5b-dflash2-nvfp4
+PARAMETER num_ctx 262144
+EOF
+ollama create inkling-2-mini-cernanto:256k -f Modelfile.inkling
+ollama show inkling-2-mini-cernanto:256k --parameters
+```
+
+Check that the output includes `num_ctx 262144`. If this is your first start, run `cernanto dev --assistant opencode` to install the [local runtime](#local-setup), choose Ollama and enter `inkling-2-mini-cernanto:256k`. Then set the model with its context and effort on your local plane and verify access.
+
+```sh
+cernanto --context local config cernanto/assistant/opencode model=ollama/inkling-2-mini-cernanto:256k context-window=262144 effort=minimal
+cernanto dev --assistant opencode
+```
+
+**Check the active window during a compile.** Run `ollama ps` in a second terminal. Look for `inkling-2-mini-cernanto:256k` with `262144` under `CONTEXT`. In the compile log, check for `effort minimal` and `context limit 262144 tokens`. The startup check only sends a short prompt.
+
+Both settings matter. `num_ctx` sets Ollama's window for this model. `context-window` sets the coding assistant's budget, which defaults to 131,072 tokens for a local model and includes up to 16,384 output tokens. It respects the model's limits, smaller positive `num_ctx` and `num_predict` values, and the known active allocation. It sends the output limit to Ollama as `max_tokens`.
+
+**What to expect.** On a Mac with an M4 Max and 128 GB of memory, this configuration passed all 13 trials on the first round, including 11 fresh compiles and two platform recompiles with the original contract and tests. With the model warm, [Orders](../agents/examples/basics/orders.cern.md) took 73–95 seconds across five runs. The large OpenAPI and npm connector exercises took about 2½ to 7 minutes. During one OpenAPI compile, a single model request used 100,809 input tokens. We haven't verified this setup on a 64 GB Mac.
+
+Cernanto reaches Ollama on the loopback address, port 11434. It uses the exact tag you name, checks that it is installed and supports tools, and never downloads a model. Use `effort=default` to follow the model's own reasoning setting. Only vision models accept images. The assistant refuses PDFs. Web tools and agents that use external services can still make network requests.
 
 ### Check recovery with the counter
 
@@ -206,12 +259,18 @@ The global form uses `~/.claude/skills/cernanto/` and `~/.agents/skills/cernanto
 - **Verified means:** the type checker, the import and structure gates, then tests written in a separate session from the source and the contract, run against the deployed agent and its real dependencies. It is not a proof of equivalence to English: two sessions can share a misunderstanding, and a live dependency cannot supply a rule the author left out.
 - **Durable means:** every call to another agent, every OpenAPI and MCP operation, every timer and every judgment is journaled, so after a crash or a restart the procedure resumes where it stopped, its recorded steps answered from the journal. What the journal does not hold (a fetch, a query, a command written straight into an agent) runs again on a replay, which is why the world is reached through an agent whose job is that reach. A new version of a service starts its waiting calls again from their first line, with fresh memory. The one boundary every durable system shares: a crash between an external write and its record can repeat the write, so the source's "never twice" sentence is what the code keys on, and a supporting API deduplicates the retry. In the trade's words this is durable execution: a step the journal holds is not run again, a write to the outside world is at-least-once, and the idempotency key is what makes it exactly once at an API that honors one.
 - **Long-running by design:** a call can wait for a timer or for a person, the human-in-the-loop step, for as long as it takes; the wait costs nothing and resumes after a restart. On Linux servers a long-running agent's journal is cut at a snapshot, so its recovery replays the short journal after the snapshot.
-- **Deterministic where it can be:** the procedure is code and takes the same path every time; a fresh judgment can vary; a replay reuses the recorded one and never asks the model again.
+- **Control flow.** A compiled procedure fixes the checks and branches. Fresh judgments can vary. Replay reuses recorded answers. A loop chooses its own next step when the journal has no recorded move.
 - **A judgment cannot act.** It answers a typed question into a branch you wrote, behind the same thresholds as every answer; it cannot invent an action or reach a tool the source did not name. A source that asks for no judgment, and names nothing that does, makes no model calls when it runs.
 - **Two models, kept apart.** The package names the model that wrote the code, the version of the compiler's instructions it was given and when the tests passed; changing the coding model changes nothing until you recompile. A judgment uses the judgment model the runtime is configured with, and recovery reuses its recorded result.
 - **What leaves your machine:** during a compile, the source, the contracts and the files it names go to your coding assistant, which may also read a library's public documentation; at run time, a judgment's context goes to the judgment model; your agents talk to the services you named; a webhook delivery crosses the relay on its way to you. Nothing else, on a laptop or on servers. The plane's [web UI](UI.md) adds two reads that your browser makes itself, with nothing of the plane in either: the public list of the Cernanto registry's packages, and npm's search for a package name typed into a source's grants.
 
 [The journal and snapshots](inside/JOURNAL-AND-SNAPSHOTS.md) follows a call through a killed process and tells what each kind of agent records, and [The security model](inside/SECURITY-MODEL.md) what a judgment can and cannot change.
+
+### When a task calls a loop
+
+A [loop agent](write/LOOP-AGENTS.md) uses the task lifecycle and pays for a model session on each call. The runtime reuses recorded moves during replay. An interrupted tool request can have an uncertain outcome. In particular an MCP server may receive the same request again if it acted before the result reached the journal. Give external writes an idempotency key or check a receipt before retrying.
+
+The assistant can start a fresh session with the recorded history and choose a different next step. Its scratch files and local commands have no replay guarantee. A loop has a checked contract and currently carries no generated test suite or verification stamp. Its source instructions, inputs, tool results and history can reach the model provider.
 
 ## Deploying over running work
 
@@ -222,11 +281,11 @@ A deploy does not stop your system, and you write nothing for what follows: vers
 - **A module rolls the agents that use it.** It runs inside them, so each of them gets a new version of its own, by its own kind's rule, a few at a time.
 - **What calls the agent keeps running.** When the agent's contract held, its callers are neither recompiled nor restarted, and their next call reaches the new version. When the contract broke, the compile recompiles the callers in the same run. A call that is already running in an older caller still speaks the old contract, so where calls in flight matter, keep a change compatible: add to a contract rather than change what it already promises.
 
-**How a call finds a version.** Every copy of every agent keeps a record in the plane's store: the server and the port it listens on, the version it runs, and whether it serves. A caller reads the records, chooses one live copy and sends the call straight to it, server to server, and the call is journaled. A copy that is leaving is chosen for no new call. A call sent to it a moment before stays with it: the caller sends the same call again until the copy is back and takes it, or, once the copy is gone, another copy of the agent answers for it, and the call runs once either way. An agent with no live copy is started for the call, which waits for it.
+**How a call finds a version.** Every copy of every agent keeps a record in the plane's store: the server and the port it listens on, the version it runs, whether it serves and whether it is closed. A caller reads the records, takes the open copies in turn and sends the call straight to one, server to server, and the call is journaled. A copy that runs takes every call sent to it and starts it at once: it turns none away for being closed or busy, and there is no limit of calls at a time. A closed copy is offered no new call and finishes the ones it has. A call belongs to the copy it was sent to: the caller asks that same copy again until it hears, also while the copy is being started again. Only when the copy has left for good does the caller choose another, and a copy leaves only when it holds nothing, so it never took that call. The call runs once either way. An agent with no open copy gets one started for the call, which waits for it.
 
-**Two limits.** A call is finished by the version that took it for as long as that version's process lives. When that process is lost while its version is leaving, as when its server dies, the newest version takes the call over. A task's call is replayed from its journal: the steps it had recorded are answered and not run again, and the step that was cut short runs again. A job keeps no journal, so its call is answered to its caller as an error and is not run again. And a service's memory belongs to its version: what must outlive a deploy lives in an agent that owns storage.
+**Two limits.** A call is finished by the copy that took it, under the version that took it. When that copy's process is lost, as when its server dies, the copy is started again as itself, on its server or on another, and finishes what its log holds. A task's call is replayed from its journal: the steps it had recorded are answered and not run again, and the step that was cut short runs again. A job keeps no journal, so its call is answered to its caller as an error and is not run again. And a service's memory belongs to its version: what must outlive a deploy lives in an agent that owns storage.
 
-**Publishing a call.** Await the call with `wait: false` to learn that the receiving copy accepted it. The sender keeps an unacknowledged request through parent completion and checkpoints. After recording acceptance, the sender confirms it to the receiver. The receiver retains the ID for a day after both confirmation and completion, then drops it at a checkpoint. If confirmation is lost, the ID stays protected until confirmation or log retirement. If a service is replaced or a sibling takes over its log, the final record of an unfinished publish carries the request to forward. A confirmed cancellation survives a restart or takeover and prevents that transfer. That request can run a function on fresh service memory. External effects still need idempotency keys. Deleting the deployment or retiring its log ends the retention guarantee.
+**Publishing a call.** Await the call with `wait: false` to learn that the receiving copy accepted it. The sender keeps an unacknowledged request through parent completion and checkpoints. After recording acceptance, the sender confirms it to the receiver. The receiver says the taking to the sender again until it is confirmed, or until the sender is owed nothing because its copy has left for good or its agent's life has ended. It retains the ID for a day after both confirmation and completion, then drops it at a checkpoint. A service replaced while an unfinished publish waits on its memory keeps the request until a copy of the new version serves, and forwards it there. A confirmed cancellation survives a restart and prevents that forward. That request can run a function on fresh service memory. External effects still need idempotency keys. Deleting the deployment or retiring its log ends the retention guarantee.
 
 The runtime waits for an in-flight WAL write before deciding whether a request was sent. A function that returns while a call still has no durable request or outcome gets an error naming the unsent call. Cancelling a parent does not retract an already committed child request. Delivery continues under the same request ID. A request still pending after a day is reported during resend. An unfinished linked write or prompt also prevents a successful return. Its effect may already have reached the provider. Check the outcome before retrying. A timeout can still win a race against an already issued call. Its late answer cannot resume a function that has returned.
 
@@ -241,12 +300,12 @@ AGENT                           TYPE       STATUS    CPU  RAM    SNAPSHOT  JOURN
 examples/basics/triage          task       ready     1m   389Mi  -         4Ki      2         1          6          0           20.7K      $0.0534
 ```
 
-- **STATUS** is `ready`, `starting` or `parked` for an agent that runs, `waiting for login` for one whose call waits for an account, `linked` for a module, which runs inside the agents that use it, and `contract` for an interface. A module called by itself is listed beside its own line as `<module>-standalone`, a service.
+- **STATUS** is `ready`, `starting`, `closing` or `parked` for an agent that runs, `closing` while its closed copies finish what they hold, `waiting for login` for one whose call waits for an account, `linked` for a module, which runs inside the agents that use it, and `contract` for an interface. A module called by itself is listed beside its own line as `<module>-standalone`, a service.
 - **CPU and RAM** are what the agent's own processes use, in thousandths of a core and in mebibytes. Each copy measures itself, every ten seconds while it works; a command or a local MCP server it started is in no count.
 - **SNAPSHOT and JOURNAL** are the snapshot the plane holds of the agent and the journal written since: what a restart loads and what it replays. A laptop keeps the journal alone.
 - **CALLS IN and CALLS OUT** are the calls it took and the calls it made since the totals began; `cernanto ls <agent>` says since when.
 - **ACTIVE IN and ACTIVE OUT** are the calls its copies hold right now, asked of the copies themselves. A `+` after the number says a copy did not answer, and `?` that none did.
-- **AI TOKENS and AI COST** are the tokens of the model requests made for the agent, and their price where the provider reports one. They are counted for your agent that asked, whichever of the platform's agents made the request. Claude Code reports a price, and Jev when its answer carries one; Codex and an OpenAI-compatible endpoint report the tokens alone. On a subscription the figure is the provider's price for those tokens, never a charge.
+- **AI TOKENS and AI COST** are the tokens of the model requests made for the agent, and their price where the provider reports one. They are counted for your agent that asked, whichever of the platform's agents made the request. Claude Code reports a price, a hosted model API has one where the model's price is known, and a decision model when its answer carries one; Codex, a local model and a server of your own report the tokens alone. On a subscription the figure is the provider's price for those tokens, never a charge.
 
 `cernanto ls -w` prints the table again whenever it changes, and `-o json` gives the exact numbers. `cernanto ls <agent>` adds the agent's functions, the agents a module runs inside and an interface's implementors. `cernanto calls <agent>` lists its recent calls, and `cernanto trace <agent>` reads the latest one as a conversation, `-f` following the agent live.
 
@@ -272,7 +331,7 @@ The runtime on your laptop is the same platform on one machine, converged the sa
 | Deterministic where it can be | what can be fixed is fixed at compile time; what cannot is recorded once and never re-asked                                                                                | the gates, the journaled judgment, replay                                                                             | yes          | yes             |
 | Durable                       | a crash or a restart resumes the procedure where it stopped                                                                                                                | every call, timer and judgment journaled                                                                              | yes          | yes             |
 | State preserving              | a service keeps its memory across calls and restarts                                                                                                                       | the journal, the version's memory                                                                                     | yes          | yes             |
-| Scales out and to zero        | a task runs its calls in parallel and parks when idle                                                                                                                      | placement by the runtime                                                                                              | across cores | across servers  |
+| Scales out and to zero        | a task gets copies by its measured load and goes to zero when nobody uses it                                                                                               | each copy's own measure of its load, the controller's slow rules, placement by the runtime                            | across cores | across servers  |
 | Capacity beyond one machine   | when one server's CPU and memory are not enough, agent copies spread across servers                                                                                        | placement by the controller onto the host with the least measured load, with no budget per copy                       | no           | yes             |
 | Survives a dead server        | the plane's store across three zones, a dead server replaced in minutes                                                                                                    | DynamoDB and S3 under the store seam, a server's copies coming back elsewhere from their journals and their snapshots | no           | yes             |
 | Changed while it runs         | a deploy starts the new version beside the calls in progress, and the old one finishes what it holds                                                                       | versions side by side for a task, replacement for a service, each call routed by the copies' records                  | yes          | yes             |

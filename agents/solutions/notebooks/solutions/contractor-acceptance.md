@@ -66,4 +66,4 @@ In a separate pilot, connect a read-only export through the [signed shifts contr
 
 The `solutions/connections/shift-import` draft is a starting point for a signed shift export.
 
-[All ten solutions](../index.md)
+[All solutions](../index.md)

@@ -10,13 +10,16 @@ import { executeSync, usualToolFolders } from './programs.js';
 export type SelectableAssistant =
   'claude-code' | 'codex' | 'antigravity' | 'grok-build' | 'opencode';
 
-/** How the selected coding assistant is credentialed: `plan` is the machine's own
- * login where it lies (the local plane); `api-key` and `bedrock` are a plane's
- * own keys, secret settings of the plane. */
+/** How a coding assistant with a tool of its own is credentialed: `plan` is the
+ * machine's own login where it lies (the local plane); `api-key` and `bedrock`
+ * are a plane's own keys, secret settings of the plane. */
 export type AssistantMode = 'plan' | 'api-key' | 'bedrock';
 
 /** A coding assistant available to the local plane. */
 export type Assistant = SelectableAssistant;
+/** The ones with a tool of their own on the machine. `opencode` ships inside
+ * the plane and runs on a model API, which its settings name. */
+export type CommandAssistant = Exclude<Assistant, 'opencode'>;
 
 export const ASSISTANT_WORDS: Record<Assistant, string> = {
   'claude-code': 'claude',
@@ -25,22 +28,43 @@ export const ASSISTANT_WORDS: Record<Assistant, string> = {
   'grok-build': 'grok',
   opencode: 'opencode',
 };
-export const LOGIN_WORDS: Record<Assistant, string> = {
+/** Each tool's name as its maker writes it, and where it is installed from. */
+export const TOOLS: Record<CommandAssistant, { name: string; install: string; plan: string }> = {
+  'claude-code': {
+    name: 'Claude Code',
+    install: 'https://code.claude.com/docs/en/setup',
+    plan: 'a Claude plan',
+  },
+  codex: {
+    name: 'Codex',
+    install: 'https://developers.openai.com/codex/cli/',
+    plan: 'a ChatGPT plan',
+  },
+  antigravity: {
+    name: 'Antigravity',
+    install: 'https://antigravity.google/docs/cli/tutorial/',
+    plan: 'a Google AI plan',
+  },
+  'grok-build': {
+    name: 'Grok Build',
+    install: 'https://docs.grok.com/build/overview',
+    plan: 'a Grok or Cursor plan',
+  },
+};
+export const LOGIN_WORDS: Record<CommandAssistant, string> = {
   'claude-code': "this machine's Claude login",
   codex: "this machine's ChatGPT login",
   antigravity: "this machine's Google login (Antigravity)",
   'grok-build': "this machine's Grok login",
-  opencode: 'local Ollama',
 };
 /** How each tool says whether this machine is signed in, and how it signs in. */
-export const STATUS_WORDS: Record<Assistant, readonly string[]> = {
+export const STATUS_WORDS: Record<CommandAssistant, readonly string[]> = {
   'claude-code': ['auth', 'status'],
   codex: ['login', 'status'],
   antigravity: ['login', '--status'],
   'grok-build': ['whoami', '--format', 'json'],
-  opencode: ['--version'],
 };
-export const SIGN_IN_WORDS: Record<Exclude<Assistant, 'opencode'>, readonly string[]> = {
+export const SIGN_IN_WORDS: Record<CommandAssistant, readonly string[]> = {
   'claude-code': ['auth', 'login'],
   codex: ['login'],
   antigravity: ['login'],
@@ -59,7 +83,7 @@ export function carriesOwnSetup(assistant: Assistant): boolean {
  * from a tool or a service may lack them), or the file of that word
  * under a folder handed in (a test's fakes). The login the plane
  * compiles on is the machine's own. */
-export function assistantCommand(assistant: Assistant, binDir?: string): string {
+export function assistantCommand(assistant: CommandAssistant, binDir?: string): string {
   return binDir === undefined
     ? ASSISTANT_WORDS[assistant]
     : join(binDir, ASSISTANT_WORDS[assistant]);
@@ -78,7 +102,7 @@ export function pathForAssistantTools(path: string | undefined): string {
  * every system (a `.cmd` shim included); the words are constants of
  * this file. */
 export function runAssistantTool(
-  assistant: Assistant,
+  assistant: CommandAssistant,
   words: readonly string[],
   binDir: string | undefined,
   options: SpawnSyncOptionsWithStringEncoding,
@@ -115,16 +139,20 @@ function firstWords(text: string): string {
  * a failure of theirs that does not say the machine is signed out is
  * answered as could not tell, with its words, and starts no sign-in. The
  * login store itself is left to the tool. */
-export function probeMachineLogin(assistant: Assistant, binDir?: string): LoginProbe {
+export function probeMachineLogin(assistant: CommandAssistant, binDir?: string): LoginProbe {
   const status = inspectLogin(assistant, binDir, false);
   return typeof status === 'string' ? false : status;
 }
 
 /** Startup distinguishes a missing executable from a signed-out tool and a
  * broken status command. Compile retains its existing login semantics. */
-export type ToolStatus = LoginProbe | 'missing' | 'incompatible';
+export type ToolStatus = LoginProbe | 'missing';
 
-export function inspectLogin(assistant: Assistant, binDir?: string, diagnostic = true): ToolStatus {
+export function inspectLogin(
+  assistant: CommandAssistant,
+  binDir?: string,
+  diagnostic = true,
+): ToolStatus {
   const run = runAssistantTool(assistant, STATUS_WORDS[assistant], binDir, {
     encoding: 'utf8',
     timeout: diagnostic ? 10_000 : 30_000,
@@ -151,8 +179,6 @@ export function inspectLogin(assistant: Assistant, binDir?: string, diagnostic =
     if (diagnostic && !/logged in/i.test(words)) return { unknown: firstWords(words) };
     return /logged in/i.test(words) && !/not logged in/i.test(words);
   }
-  if (assistant === 'opencode')
-    return /^(?:opencode\s+)?v?2\./i.test(run.stdout.trim()) || 'incompatible';
   // agy answers its status in words, exit 0 signed in.
   if (assistant === 'antigravity') return true;
   try {

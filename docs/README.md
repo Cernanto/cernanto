@@ -18,13 +18,16 @@ Cernanto is a new programming language whose sources are plain English. The guid
 ## Write agents
 
 - [Writing agents](WRITING-AGENTS.md): the language, dependencies, tests and development loop.
-- [The skill your coding assistant reads](../cli/skills/cernanto/SKILL.md): the loop and the rules a coding assistant follows when it writes, deploys and changes an agent.
-- [Choosing an agent type](write/AGENT-TYPES.md): the six kinds, what each one's journal keeps, and what a crash or a deploy does to its calls.
+- [The skill your coding assistant reads](../cli/skills/cernanto/SKILL.md): the rules a coding assistant follows when it writes, deploys and changes an agent.
+- [Choosing an agent type](write/AGENT-TYPES.md): how your choice affects memory, scaling, recovery and deployment.
+- [When to use a loop agent](write/LOOP-AGENTS.md): compare two IT tickets, automate the known steps and delegate a read-only investigation through a typed function.
 - [Interfaces](write/INTERFACES.md): a contract alone, the agents that implement it, and the one setting that picks the provider.
 - [Judgments](write/JUDGMENTS.md): typed questions to a model or a decision engine, and when a rule in code fits better.
 - [What a model sees](write/WHAT-A-MODEL-SEES.md): the context the code hands each question, and why a judgment answers from it alone.
-- [OpenAPI and MCP](write/OPENAPI-AND-MCP.md): an API document or an MCP server as typed functions, checked at the compile and tested live.
-- [Serving an API](write/SERVING-AN-API.md): an agent that implements an OpenAPI document, on a port every server answers.
+- [OpenAPI and MCP](write/OPENAPI-AND-MCP.md): an agent that uses an API or an MCP server, its operations as typed functions, checked at the compile and tested live.
+- [Agents as MCP servers and APIs](write/MCP-AND-API.md): any deployed agent called from outside, as an MCP server for your coding assistant and as an HTTP API with its OpenAPI document, with no server to write.
+- [Connect your agent to an AI assistant](write/CONNECT-MCP.md): choose your MCP client, connect to an agent or a namespace, and check which tools the client can see.
+- [Serving an API](write/SERVING-AN-API.md): an agent that implements an OpenAPI document of your own, served by it at the same address.
 - [Accounts and sign-ins](write/ACCOUNTS-AND-SIGN-INS.md): keys, browser sign-ins and several accounts, asked for by the call that needs them.
 - [Settings and files](write/SETTINGS-AND-FILES.md): what goes in the source, in a granted file and in a setting, and what a change of each takes.
 - [Waiting for people, events and time](write/WAITING.md): an approval, an event or a timer written as a sentence and kept across a crash.
@@ -45,7 +48,7 @@ Cernanto is a new programming language whose sources are plain English. The guid
 - [Versions side by side](inside/VERSIONS-SIDE-BY-SIDE.md): a new version takes new calls while the old one finishes its own.
 - [The store](inside/THE-STORE.md): files and SQLite on a laptop, DynamoDB and S3 on servers, and no line of the source for either.
 - [The security model](inside/SECURITY-MODEL.md): the steps fixed at the compile, the accounts kept apart, and what a judgment can decide.
-- [The platform in its own language](inside/PLATFORM-IN-ITS-OWN-LANGUAGE.md): the compiler, the controller and the gateway as sources you can read.
+- [The platform in its own language](inside/PLATFORM-IN-ITS-OWN-LANGUAGE.md): the compiler, the controller and the plane's API as sources you can read.
 - [Platform source](../cernanto/): the compiler and the controller, written in Cernanto.
 
 ## Run a plane
@@ -65,7 +68,7 @@ Cernanto is a new programming language whose sources are plain English. The guid
 
 - [Welcome](../agents/notebooks/index.md): run `cernanto ui` and choose **Notebooks → Welcome** in `default`. Try the counter, recover it after a crash or change one sentence in a copy.
 - [Example notebooks](../agents/examples/notebooks/index.md): choose a lesson by what it needs. Open **Notebooks → Examples** in the examples namespace to run one.
-- [Solution notebooks](../agents/solutions/notebooks/index.md): play the buyer, send a document or interrupt a payment in one of ten simulated business processes.
+- [Solution notebooks](../agents/solutions/notebooks/index.md): play the buyer, send a document or interrupt a payment in a simulated business process.
 - [Helpdesk tutorial](../agents/examples/workflows/helpdesk/README.md): use your handbook, add a chat bot and change its policy.
 - [Support follow-up tutorial](../agents/examples/workflows/support-follow-up/README.md): route a ticket, wait, interrupt, recover and connect Slack or Jira.
 

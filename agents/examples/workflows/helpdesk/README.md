@@ -95,15 +95,15 @@ $ cernanto call examples/workflows/helpdesk ask question="How do I book leave?"
 ```
 
 - **Your application.** The bot is the road for people in the chat;
-  a system asks the task through the plane's gateway, one function and
-  one JSON argument, as the support desk's recipe shows:
+  a system asks the task at its own address on the plane, one function
+  and its arguments as JSON, as the support desk's recipe shows:
 
 <!-- lab exercise -->
 
 ```
-$ curl -s -X POST "http://127.0.0.1:7434/v1/agents/examples%2Fworkflows%2Fhelpdesk/call/ask" \
-    -H 'content-type: application/json' -d '{"args":{"question":"Who approves an expense above five thousand euros?"}}'
-{"result":{"answered":true,"answer":"Dana Swope, the finance lead.","page":"expenses.md"},"callId":"examples_workflows_helpdesk:20027:c-..."}
+$ curl -s -X POST "http://127.0.0.1:7434/api/default/examples/workflows/helpdesk/ask" \
+    -H 'content-type: application/json' -d '{"question":"Who approves an expense above five thousand euros?"}'
+{"answered":true,"answer":"Dana Swope, the finance lead.","page":"expenses.md"}
 ```
 
 Replace `docs/` with your own handbook and deploy; nothing in the

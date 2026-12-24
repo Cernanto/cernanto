@@ -1,6 +1,8 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
-import type { LsLine } from '../gateway/types.gen.js';
+import { usesLoopModule } from '@cernanto/package-format/browser';
+
+import type { AgentEntry, LsLine } from '../gateway/types.gen.js';
 
 /** The folder the platform's own agents live under. */
 const PLATFORM_FOLDER = 'cernanto/';
@@ -9,6 +11,22 @@ const PLATFORM_FOLDER = 'cernanto/';
  * stylesheet declares (`--ui-tone-0` and on, `styles/tokens.css`). The
  * two change together. */
 export const TONES = 12;
+
+/**
+ * The type an agent is shown under. A loop agent is a task on the
+ * plane, and its entry tells it by the module that runs a loop: such
+ * an agent reads `loop` wherever a type is told.
+ *
+ * @param agent - The agent's line of the listing, and its entry when
+ *   the plane was read.
+ * @returns `loop` for a loop agent, and the listing's type otherwise.
+ */
+export function shownTypeOf(agent: {
+  ls: Pick<LsLine, 'type'>;
+  entry: Pick<AgentEntry, 'uses'> | undefined;
+}): string {
+  return usesLoopModule(agent.entry?.uses) ? 'loop' : agent.ls.type;
+}
 
 /** Whether an agent is one of the platform's own. */
 export function isPlatform(agentId: string): boolean {
@@ -87,6 +105,7 @@ export function dotOf(line: Pick<LsLine, 'type' | 'status' | 'incomingActive'>):
     case 'Ready':
       return (line.incomingActive ?? 0) > 0 ? 'busy' : 'ready';
     case 'Running':
+    case 'Closing':
       return 'busy';
     case 'Degraded':
       return 'degraded';

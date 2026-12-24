@@ -5,13 +5,14 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { PlaceLink } from '../../app/place.js';
-import { wordsOf } from '../../api/plane.js';
+import { PLANE_ORIGIN, wordsOf } from '../../api/plane.js';
 import { useHistory } from '../../api/queries.js';
 import { TypeWord } from '../../components/agent-type.js';
 import { AssistantWord } from '../../components/assistant.js';
 import { partyKind, PartyPicture } from '../../components/party.js';
 import { AgentName, Avatar, cx, Moment } from '../../components/ui.js';
-import { dotOf } from '../../model/agent.js';
+import { addressesOf } from '../../model/addresses.js';
+import { dotOf, shownTypeOf } from '../../model/agent.js';
 import { activeWord, costWord, countWord, cpuWord, mebibytesWord } from '../../model/figures.js';
 import { usersOf } from '../../model/plane-agents.js';
 import type { PlaneAgents, PlaneAgent } from '../../model/plane-agents.js';
@@ -19,6 +20,7 @@ import { codeWord, MODIFIED_WORDS, useVersions } from '../../model/package.js';
 import { factMoment, tableMoment } from '../../model/time.js';
 import { useClock, usePref } from '../../state/prefs.js';
 import { Column } from '../column.js';
+import { AddressRows } from './addresses.js';
 import { CopyButton } from './trace/body.js';
 import { Running } from './trace/message.js';
 
@@ -198,6 +200,7 @@ export function SidePanel({
     .filter((other) => other.entry?.implements?.some((entry) => entry.id === agent.id) === true)
     .map((other) => other.id);
   const runs = line.type !== 'module' && line.type !== 'interface';
+  const addresses = addressesOf(PLANE_ORIGIN, agent);
   const [ready, wanted] = line.ready.split('/');
   const partial =
     (line.copiesAsked ?? 0) > 0 &&
@@ -217,7 +220,7 @@ export function SidePanel({
               <CopyButton text={agent.id} label="Copy the id" className="size-5" size={11} />
             </div>
             <div className="flex items-center gap-1.5 text-xs text-ink-muted">
-              <TypeWord type={line.type} />
+              <TypeWord type={shownTypeOf(agent)} />
               <span aria-hidden="true">·</span>
               <span className={cx(line.status === 'Failed' && 'text-bad')}>{line.status}</span>
             </div>
@@ -316,7 +319,7 @@ export function SidePanel({
                         patch={{ tab: 'code', version: entry.version }}
                         className="text-xs text-accent-text hover:underline"
                       >
-                        its compiled code
+                        {shownTypeOf(agent) === 'loop' ? 'its declarations' : 'its compiled code'}
                       </PlaceLink>
                     </div>
                     <div className="mono truncate text-[11px] text-ink-muted" title={entry.digest}>
@@ -368,10 +371,12 @@ export function SidePanel({
         <Part name="about" title="About">
           <Facts
             rows={[
-              ['Type', <TypeWord key="type" type={line.type} />],
+              ['Type', <TypeWord key="type" type={shownTypeOf(agent)} />],
               [
                 'Live tests',
-                shipped?.verified === undefined ? (
+                shownTypeOf(agent) === 'loop' ? (
+                  "A loop agent's tests are not run"
+                ) : shipped?.verified === undefined ? (
                   'Not run on this package'
                 ) : (
                   <span key="verified">
@@ -425,6 +430,12 @@ export function SidePanel({
             </p>
           )}
         </Part>
+
+        {addresses !== undefined && (
+          <Part name="address" title="Address">
+            <AddressRows addresses={addresses} />
+          </Part>
+        )}
       </div>
     </Column>
   );

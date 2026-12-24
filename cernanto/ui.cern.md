@@ -1,34 +1,43 @@
 # cernanto/ui
 
-Type: module
+Implements: openapi:./ui/openapi.yaml
 
 Uses: file:ui/bundle/
 
-The plane's web UI, answered file by file: the page's document, a
-script by its name and a stylesheet by its name, each as its text.
-The files are the UI whole, a web page made to run in a browser, and
-each is answered as it lies.
+The plane's web UI, answered to a browser file by file: the page's
+document, a script by its name and a stylesheet by its name, each as
+it lies. The files are the UI whole, a web page made to run in a
+browser.
 
 ## The files
 
-The document is the file `index.html`. The scripts are the files of
-the folder `js` and the stylesheets the files of the folder `css`,
-each a file of its folder itself. `document` answers the document's
-text. `script` takes a name and answers the text of the script of
-that name, and `stylesheet` takes a name and answers the text of the
-stylesheet of that name. A name is answered when its folder's own
-listing holds it, the listing read at the call; for every other name
-the answer is null. Each text is read as UTF-8 at the call.
+The document is the file `index.html` of the bundle. The scripts are
+the files of its folder `js` and the stylesheets the files of its
+folder `css`, each a file of its folder itself. Each file is answered
+as its bytes, read at the request.
+
+`uiDocument` answers the document. It judges the request's
+`sec-fetch-dest` before it reads anything: `iframe`, `frame`, `embed`
+and `object` are refused 403, kind terminal, `the UI is not answered
+into a frame`. A bundle with no `index.html` is refused 404, kind
+terminal, `this release carries no UI`.
+
+`uiScript` answers the script of the name the request's path gives,
+and `uiStylesheet` the stylesheet of that name. A name is answered
+when its folder's own listing holds it, the listing read at the
+request; every other name is refused 404, kind terminal, `no script
+"<file>"` and `no stylesheet "<file>"`.
 
 ## Tests
 
-`document` answers a text that begins with `<!doctype html>`, in any
-case of its letters. The document names the files it loads: the name
+`uiDocument` answers bytes whose text begins with `<!doctype html>`,
+in any case of its letters, and refuses a `sec-fetch-dest` of `iframe`
+403 in its words. The document names the files it loads: the name
 after `/ui/js/` in the address of a script it loads is answered by
-`script` with a text of one character or more, and the name after
-`/ui/css/` in the address of its stylesheet the same by `stylesheet`.
-`script` and `stylesheet` answer null for `none.js` and for
-`../index.html`.
+`uiScript` with one byte or more, and the name after `/ui/css/` in the
+address of its stylesheet the same by `uiStylesheet`. `uiScript` and
+`uiStylesheet` refuse `none.js` and `../index.html` 404, each in its
+words.
 
 ## License
 

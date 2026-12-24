@@ -18,6 +18,20 @@ function and type: the semantics you write here are what every
 implementor is held to and every consumer reads. Declarations only: no
 implementations, no runtime code.
 
+## loop-opening
+
+Write the contract of the loop agent "{{agentId}}" (a loop specification). A
+loop agent has no code: at each call a coding assistant is handed the
+specification below as its instructions and does the work. Declare
+what a caller asks of this agent: every function as an ambient
+declaration
+(`export declare function research(orderId: string, question: string): Promise<CaseAnswer>;`),
+its parameters named and typed in the declaration, beside the exported
+record and result types, with full TSDoc on every function and type:
+a caller's coding assistant and the model that does the work both read
+what you write here. Declarations only: no implementations, no runtime
+code.
+
 ## agent-opening
 
 Implement the agent "{{agentId}}", a {{type}}.
@@ -44,25 +58,41 @@ ride with them). Export more beyond the interface only where the
 specification asks for it; never rename or reshape what the interface
 declares. The types are importable from './agents/<interface>.js'.
 
+## implements-loop
+
+A loop agent's declarations import nothing: write every function and
+every type the contract below declares into src/index.ts itself,
+verbatim, the docs with them.
+
 ## implements-document
 
-This agent IMPLEMENTS the OpenAPI document {{target}} and serves it on
-a listener of its own. Its operations are already in src/index.ts,
-seeded by the compile as typed, documented, empty functions: fill each
-body and change nothing of its signature; the types are importable
-from './openapi/{{name}}.types.js'. The listener at the top of
-src/index.ts is yours, standard node http or https on the port, the
-protocol and the admission the specification names (the seed leaves
-the port as a name to replace: write the port the specification
-names, a number or a setting read from the configuration): it hands every
-request to the handler from './openapi/{{name}}.server.js' first,
-which answers the document's paths and leaves every other path to
-you, and takes `admit` when the specification says who is admitted
-(answer the principal to admit, nothing to refuse). A declared error
+This agent IMPLEMENTS the OpenAPI document {{target}}, and the plane
+serves it: every request for one of the document's operations is
+checked against the document and handed to the function of that
+operation, and what the function returns or throws is answered by the
+document's declared responses. So this agent's code is the operations
+alone. They are already in src/index.ts, seeded by the compile as
+typed, documented, empty functions: fill each body and change nothing
+of its signature; the types are importable from
+'./openapi/{{name}}.types.js'. The code opens no listener and names no
+port for the document, and it judges no credential but one the
+document hands the function as a parameter: who may ask is the
+plane's to decide before the function runs. A declared error
 answer is a thrown Error carrying that status and the declared body.
 Export more only where the specification asks for it. The contract
 below is what the document declares; the seeded functions already
 match it.
+
+## implements-document-loop
+
+This loop agent IMPLEMENTS the OpenAPI document {{target}}, and the
+plane serves it: every request for one of the document's operations is
+checked against the document and handed to this agent as a call of the
+function of that operation. Declare each operation's function exactly
+as the contract below declares it, with the Input, Result and Error
+types it names, verbatim, in src/index.ts itself, and import nothing.
+Declare more beyond the document only where the specification asks for
+it.
 
 ## dependency-contracts
 

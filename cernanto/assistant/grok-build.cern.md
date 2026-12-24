@@ -3,7 +3,7 @@
 Type: module
 
 Implements: cernanto/assistant
-Uses: cernanto/config, cernanto/machine, npm:cross-spawn, npm:fs-extra, npm:ajv
+Uses: cernanto/config, cernanto/machine, npm:cross-spawn, npm:fs-extra, npm:ajv, npm:@modelcontextprotocol/sdk
 
 The Grok Build coding assistant: it runs xAI's `grok` CLI as a child of
 its own process, to evaluate one prompt and to drive a coding session
@@ -17,6 +17,13 @@ is proven without a model. Every function of this module works outside
 a call as it does inside one, standing on its arguments, the
 configuration and the machine alone. Every session turn ends with the
 call that owns it, its commands ended with it.
+
+Record each `oneShot` as one billable write with
+`operation('write', { prompt, attachments, settings }, async input => ...)`
+from `./os.js`. Use the supplied input copy. Keep the whole evaluation,
+including configuration, retries and usage, inside that callback. Return
+the complete JSON reply, omitting absent fields. Do not nest operations
+or wrap session, loop or operator turns.
 
 ## The credential
 
@@ -547,6 +554,17 @@ runs unchecked either way. `models` answers no `efforts` of its own.
 `commands` answers none: grok lists its commands
 in print mode only inside a run.
 
+## Turns with supplied servers
+
+For a self-contained turn with caller-supplied servers give Grok
+a private project and only its supplied MCP servers. A duplicate server
+name or a failed listing must be reported even on a machine in plan
+mode. Only after checking both, require API-key mode with a fresh
+home because project settings can otherwise merge
+with the operator's settings. The policy hook may authorize the
+listed tools of those servers and files in the turn folder. Give it
+no shell, and web access only through the supplied search server.
+
 ## Tests
 
 Uses:
@@ -662,6 +680,12 @@ that writes a text and then an `error` carrying the `sessionId` `s-1`,
 the words `the server went away` and a usage of 12 input tokens: the
 turn answers `failed`, its session `s-1`, its final text holding those
 words and its usage 12 input tokens.
+
+Two supplied servers named `twin` return a result with status
+`failed` and final text naming `twin`, without throwing. With only
+`orders` at `http://127.0.0.1:1/orders`, expect a returned result
+whose status is `failed` and final text names `orders`. Neither
+case needs a credential or model. Ending an absent turn answers false.
 
 ## License
 

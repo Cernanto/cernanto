@@ -25,23 +25,32 @@ export const CONTROLLER_AGENT = 'cernanto/controller';
  * launcher's privileges, asked for a copy's start and its snapshot, rung
  * by `cernanto-agent` and told the host's stop. */
 export const HOST_AGENT = 'cernanto/host';
-/** The configuration: asked which implementor an interface defaults to. */
+/** The configuration: asked which implementor an interface defaults
+ * to, and for a loop agent's own settings. */
 export const CONFIG_AGENT = 'cernanto/config';
 /** The packages agent: asked for a package the release does not carry. */
 export const PACKAGES_AGENT = 'cernanto/packages';
 /** The auth agent: the auth agent a lane module asks for its credentials. */
 export const AUTH_AGENT = 'cernanto/auth';
+/** The module that runs a loop: linked into every loop agent, and
+ * asked for the model's next move by the body the materialize writes
+ * for one. */
+export const LOOP_MODULE = 'cernanto/loop';
 
-/** A generic gateway call can wrap another gateway operation. The
- * outer record carries the same arguments and answer, so it inherits
- * the operation's secret mark. Token creation also has a direct auth
- * entry point with the same name. */
+/** The plane's API: the agent whose two generic operations call any
+ * function of any agent for a person. */
+const API_AGENT = 'cernanto/api';
+
+/** A generic call of the plane's API can wrap another of its
+ * operations. The outer record carries the same arguments and answer,
+ * so it inherits the operation's secret mark. Token creation also has
+ * a direct auth entry point with the same name. */
 export function forwardedOperation(
   agentId: string,
   name: string,
   input: unknown,
 ): string | undefined {
-  if (agentId !== 'cernanto/gateway') return undefined;
+  if (agentId !== API_AGENT) return undefined;
   while (name === 'callAgent' || name === 'callAgentStream') {
     const request = input as
       { path?: { agentId?: string; function?: string }; body?: { args?: unknown } } | undefined;
@@ -142,6 +151,73 @@ export interface SnapshotNamed {
   journals: { subject: string; position: number }[];
 }
 
+/** A granted file of a loop agent's version: its name as the source
+ * grants it, and the place it is laid at. */
+export interface LoopFile {
+  name: string;
+  path: string;
+}
+
+/** One entry of a loop agent's `Uses:` line, as its version was laid:
+ * its key in the version, what it is, its id as the package wrote it
+ * (a granted server's module name), its description when it has one,
+ * and the contract its stub was made from, or a granted server's
+ * listing. */
+export interface LoopEntry {
+  key: string;
+  kind: 'agent' | 'interface' | 'module' | 'server';
+  id: string;
+  description?: string;
+  contract?: string;
+  listing?: string;
+}
+
+/** What a loop agent's version was laid from, handed to the module
+ * once, when the copy loads: the source's text, the agent's own
+ * contract, the folder of this copy's turns, the granted files and the
+ * entries of the `Uses:` line. */
+export interface LoopVersion {
+  source: string;
+  contract: string;
+  folder: string;
+  files: LoopFile[];
+  entries: LoopEntry[];
+}
+
+/** What a tool's call came to, as the body hands it to the next move:
+ * its value as JSON carries it, or its failure in its own words. */
+export interface LoopAnswer {
+  value?: unknown;
+  failed?: { message: string; kind?: string; status?: number };
+}
+
+/** The model's final reply: an answer of the function's type, or the
+ * function's way of failing. */
+export interface LoopReply {
+  outcome: 'answer' | 'failed';
+  answer?: unknown;
+  failed?: { message: string; status?: number; kind?: string; body?: unknown };
+}
+
+/** One move of a loop's turn, as the body reads it: a tool to call,
+ * by its entry's key in the laid version, with its arguments; the
+ * reply; or the turn's end, in words. */
+export interface LoopMove {
+  call?: { entry: string; tool: string; arguments: Record<string, unknown> };
+  reply?: LoopReply;
+  end?: { message: string };
+}
+
+/** The settings of a loop agent's own that its body reads for the
+ * module, in one ask, at each call. */
+export const LOOP_SETTINGS: readonly string[] = [
+  'assistant',
+  'model',
+  'effort',
+  'turn-minutes',
+  'wait-seconds',
+];
+
 /** One credential field the operator fills, as the auth agent is asked it. */
 export interface AuthField {
   name: string;
@@ -179,6 +255,24 @@ export const SEAM = {
       CONFIG_AGENT,
       'defaultOf',
     ),
+    /** Several of the asking agent's own settings in one ask: the body
+     * of a loop agent reads the settings its turn runs on. */
+    settings: secret<string[], { values: Record<string, unknown> }>(CONFIG_AGENT, 'settings'),
+  },
+  loop: {
+    /** What the version was laid from, handed when the copy loads the
+     * body: a helper, so no call and no record. */
+    laid: plain<LoopVersion, unknown>(LOOP_MODULE, 'laid'),
+    /** A call's turn begun: the function, its arguments under their
+     * names as the wire carried them, and the agent's settings. */
+    open: plain<
+      { functionName: string; args: Record<string, unknown>; settings: Record<string, unknown> },
+      unknown
+    >(LOOP_MODULE, 'open'),
+    /** The model's next move, after the answer of the last tool's call. */
+    next: plain<LoopAnswer | undefined, LoopMove>(LOOP_MODULE, 'next'),
+    /** The call's turn let go. */
+    close: plain<Record<string, never>, unknown>(LOOP_MODULE, 'close'),
   },
   packages: {
     /** How many slices and bytes a package has, when the plane holds it. */
@@ -190,11 +284,6 @@ export const SEAM = {
     packageSlice: plain<{ digest: string; index: number }, { data: string | null }>(
       PACKAGES_AGENT,
       'packageSlice',
-    ),
-    /** One entry of a package, as text. */
-    packageEntry: plain<{ digest: string; name: string }, { text: string | null }>(
-      PACKAGES_AGENT,
-      'packageEntry',
     ),
   },
   auth: {
@@ -260,9 +349,48 @@ export const STORE_IMPLEMENTORS: Readonly<
 
 // --- The records of other owners ---------------------------------------
 
-/** The agents record, the controller's: the entries the materialize reads
- * a deployed dependency's facts off. */
+/** The agents record, the controller's, kept in parts: the names, which
+ * hold a line for each agent that has an entry, and each agent's part,
+ * which holds its entry. The materialize and a copy that serves read a
+ * deployed agent's facts off its entry. */
 export const AGENTS_RECORD = 'controller/agents';
+
+/** A line of the names: the agent's whole id, the token of its part,
+ * and the token of its contract when its entry has one. */
+export interface AgentLine {
+  agentId: string;
+  part: string;
+  contract?: string;
+}
+
+/** The names as the runtime reads them: the lines of the agents that
+ * have an entry. */
+export interface AgentNames {
+  agents?: AgentLine[];
+}
+
+/** The key of an agent's part: under the names' own key, the agent's
+ * whole id and the token its line names. */
+export function agentPartKey(agentId: string, part: string): string {
+  return `${AGENTS_RECORD}/${agentId}/${part}`;
+}
+
+/** An agent's part as the runtime reads it: its entry, when it has
+ * one. */
+export interface AgentPart {
+  agent?: AgentEntry;
+}
+
+/** The key of an agent's contract: the agent's whole id and the token
+ * its line names. */
+export function agentContractKey(agentId: string, contract: string): string {
+  return `controller/contracts/${agentId}/${contract}`;
+}
+
+/** An agent's contract as the runtime reads it: its text. */
+export interface AgentContract {
+  text?: string;
+}
 
 /** A provider can export functions outside the interface. Only the
  * interface matching its stamp can establish which methods it implements. */
@@ -287,26 +415,24 @@ export function compatiblePins(
   };
 }
 
-/** One entry of the agents record, as the materialize reads it: what the agents record
- * says of a deployed agent. An interface's entry carries its contract as
- * text (the contract is its whole package); any entry may name the
- * package it came from. */
+/** One entry of the agents record, as its part holds it and the runtime
+ * reads it: what the agents record says of a deployed agent. An entry
+ * names its contract by its hash; the text stands in the contract its
+ * line names. */
 export interface AgentEntry {
   agentId: string;
   digest?: string | undefined;
   verified?: { at: string; mocks?: string[] } | undefined;
   type?: 'service' | 'task' | 'job' | 'module' | 'worker' | 'interface' | undefined;
   functions?: string[] | undefined;
-  /** The contract text the entry carries: an interface's whole package. */
-  contract?: string | undefined;
+  /** The sha256 hex of the text of the agent's contract, when it has
+   * one. */
+  contractHash?: string | undefined;
   /** The earlier contracts this one is compatible with, as the compile
    * judged them and the landing wrote them on the entry. */
   contractCompatibleWith?: string[] | undefined;
-}
-
-/** The agents record as the materialize reads it. */
-export interface AgentsRecord {
-  agents?: AgentEntry[];
+  /** What the agent does, in the sentence its package carries. */
+  description?: string | undefined;
 }
 
 /** The orders, the controller's records: one per version under its
@@ -327,7 +453,7 @@ export const TRACE_RETENTION_RECORD = 'config/setting/cernanto/trace/retention-m
 /** A copy's record, `copies/<version>/<copy>`, in the fields the
  * platform's agents write on it and the kernel reads: the controller's
  * (the host it placed the copy on and the epoch of that tenure, the
- * launch, the words `draining` and `park`, the host found gone) and the
+ * launch, the word `draining`, the closed mark, the host found gone) and the
  * host job's (the stop word, the snapshot). The runtime writes the rest of
  * the record itself, the launcher the process it started and the copy's
  * own kernel its entry; `kernel/copy-record.ts` reads the whole. */
@@ -342,8 +468,19 @@ export interface CopyRecord {
   /** The word that the copy drains: a newer version serves, or its
    * host leaves. */
   draining?: true;
-  /** The word that the copy parks. */
-  park?: true;
+  /** The mark that the copy is closed, with why: the lookup passes it
+   * by, it still takes what reaches it, and it leaves by itself at the
+   * first moment it holds nothing. Taken off, the copy is open again. */
+  closed?: string;
+  /** The mark of a copy of an agent that runs on every server, which
+   * its host job writes: a caller takes the one on its own server
+   * first. */
+  everyHost?: true;
+  /** The step of the copy's load in milliseconds, and the time to add
+   * and the time to close in steps: they reach a copy when it starts. */
+  stepMs?: number;
+  addSteps?: number;
+  closeSteps?: number;
   /** The moment the plane found the copy's host gone. */
   hostGoneAt?: number;
   /** The stop word: the attempt it stops, when it names one, and the
@@ -353,34 +490,37 @@ export interface CopyRecord {
   snapshot?: SnapshotNamed;
 }
 
-// --- The kernel's own words --------------------------------------------
+/** WHY A COPY IS CLOSED, as its record's `closed` says. The plane
+ * decides by them which closed copy it may open again. They change
+ * what the copy itself does: a copy closed to `park` writes at its
+ * leave that it is parked, and its record stays for the same copy to
+ * wake under; a copy closed for a newer `version` follows its kind's
+ * own rule at an upgrade; and a copy closed for a reason the plane
+ * opens no copy again from has another copy in its place, and opens
+ * no port of its agent's (`listeners.ts`). */
+export const CLOSED_FOR = {
+  /** The load fell: the agent needs fewer copies. */
+  load: 'load',
+  /** Nobody used the agent for the idle time. */
+  idle: 'idle',
+  /** The one copy of an agent that may park is put to sleep. */
+  park: 'park',
+  /** A newer version of the agent serves in its place. */
+  version: 'version',
+  /** Its server is emptied, or pressed. */
+  server: 'server',
+  /** The copy is in trouble. */
+  trouble: 'trouble',
+} as const;
 
-/** The runtime's own function on every task and job: the agent's newest
- * version takes over the calls a retired version still held when
- * its copies died. No exported function can carry the name. The
- * controller asks it. */
-export const HAND_ON_FUNCTION = '#handOn';
-
-/** What a hand-on asks: the version whose logs are taken over, by
- * its port, every copy's, or with `owner` (`copy-<n>`) the one dead
- * copy's of the taker's own version. Nothing when the arguments name
- * no version. Read here once, for the copy that takes the hand-on
- * and for whoever chooses that copy, which is never one it hands on. */
-export function handOnAsked(args: unknown): { version: string; copy?: number } | undefined {
-  const asked = args as { version?: unknown; owner?: unknown } | null | undefined;
-  const named = asked?.version;
-  const version =
-    typeof named === 'string' ? named : typeof named === 'number' ? String(named) : undefined;
-  if (version === undefined) return undefined;
-  const owner = asked?.owner;
-  const copy =
-    typeof owner === 'string' && owner.startsWith('copy-')
-      ? Number(owner.slice('copy-'.length))
-      : typeof owner === 'number'
-        ? owner
-        : undefined;
-  return copy === undefined ? { version } : { version, copy };
+/** Whether a copy closed for this reason may be opened again: one the
+ * load closed, one nobody used, one put to sleep. Every other reason
+ * means that another copy takes the closed copy's place. */
+export function mayBeOpenedAgain(closed: string): boolean {
+  return closed === CLOSED_FOR.load || closed === CLOSED_FOR.idle || closed === CLOSED_FOR.park;
 }
+
+// --- The kernel's own words --------------------------------------------
 
 /** The runtime's own function on every agent that answers the life an
  * agent's name stands under, made when none stands:
@@ -397,15 +537,19 @@ export const LIFE_FUNCTION = '#life';
 export const END_LIFE_FUNCTION = '#endLife';
 
 /** The roads of a copy's call server the platform comes by, beside the
- * two the copies speak to each other on: the three words the host job
- * says to a copy, the stream a follower of its traces reads, and the
- * workload a listing asks. */
+ * two the copies speak to each other on: the two words the host job
+ * says to a copy and the gate it tells it (closed or open, as the
+ * copy's record says), the stream a follower of its traces reads, the
+ * workload a listing asks, and the road a request of the world comes
+ * by to an agent that implements an OpenAPI document, the request's
+ * own path after it. */
 export const COPY_ROADS = {
   stop: '/stop',
-  park: '/park',
   drain: '/drain',
+  gate: '/gate',
   stream: '/stream',
   workload: '/workload',
+  openapi: '/openapi',
 } as const;
 
 /** `cernanto-agent`'s words about the machine it runs on, which the

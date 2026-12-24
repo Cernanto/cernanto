@@ -10,7 +10,8 @@ a value stored, a provider's callback received) holds in this agent's
 waits, `cernanto/auth/waits`, which keeps the asks: tell the
 waits what was stored, and wait there, the ask handed in with
 the wait. The plane's operator tokens, the bearers its API admits, are
-kept here too, served to the gateway.
+kept here too, served to the gateway, which is the plane's API, and
+checked for its router.
 
 ## An agent's account
 
@@ -44,7 +45,7 @@ words: an account belongs to the agent whose code calls.
 An account is asked for, waited for, read, stored and forgotten by
 its owner alone, and two callers act on another agent's account by
 naming it, as `agent` and `namespace`, its two values, in every function
-that takes an `agent`: the gateway (`cernanto/gateway`), whose calls
+that takes an `agent`: the gateway (`cernanto/api`), whose calls
 answer the operator's asks, list and forget for them, and the compile
 family (a caller whose id is `cernanto/compile` or starts with
 `cernanto/compile/`), which lists an mcp server's tools before the
@@ -382,9 +383,11 @@ stored, mint one:
 AN OPERATOR TOKEN is the plane's own, kept apart from the accounts:
 the bearer an operator presents at the plane's API, kept by its name
 and the hex sha256 of its value. The token functions are
-served to the gateway (`cernanto/gateway`) and to this agent (its
+served to the gateway (`cernanto/api`) and to this agent (its
 tester calls as this agent), and refused to any other caller with
-exactly `the operator tokens are the gateway's alone`.
+exactly `the operator tokens are the gateway's alone`. `tokenCheck`
+alone is served to the router (`cernanto/router`) too, which asks it of
+every request that presents a bearer.
 
 - `tokenCreate` takes the name and mints a token. The name is letters,
   digits, dots and dashes, up to 64, starting with a letter or a
@@ -414,7 +417,7 @@ exactly `the operator tokens are the gateway's alone`.
 - `tokenCheck` takes the hex sha256 of a bearer and answers the token
   it names, `{name, createdAt, revokedAt?}`, or null when no token has
   that digest, read fresh from the records every time: it is what
-  the gateway asks of every request that presents a bearer.
+  the router asks of every request that presents a bearer.
 
 ## The oauth callback
 

@@ -1,0 +1,86 @@
+{
+  "first": {
+    "desk": "sha256:18ceac9e2886c7e28bbec230cb9ad3ed719552c40a6a4f7025049f7f2965eab7",
+    "policy": "sha256:97536d21f0dff487977e94f086edee2e945040abfbacd8a223df3babb3faf708",
+    "setting": "132000000",
+    "scope": "LANTERN-EU",
+    "currency": "EUR",
+    "closed": "2026-10-09",
+    "manifest": "CLOSE-9",
+    "days": [
+      ["2026-10-07", 45000, 50, true],
+      ["2026-10-08", 48000, 80, true],
+      ["2026-10-09", 49000, 70, true],
+      ["2026-10-10", 51000, 0, false]
+    ]
+  },
+  "second": {
+    "desk": "sha256:18ceac9e2886c7e28bbec230cb9ad3ed719552c40a6a4f7025049f7f2965eab7",
+    "policy": "sha256:97536d21f0dff487977e94f086edee2e945040abfbacd8a223df3babb3faf708",
+    "setting": "132000000",
+    "scope": "LANTERN-EU",
+    "currency": "EUR",
+    "closed": "2026-10-09",
+    "manifest": "CLOSE-9",
+    "days": [
+      ["2026-10-07", 45000, 50, true],
+      ["2026-10-08", 48000, 80, true],
+      ["2026-10-09", 49000, 70, true],
+      ["2026-10-10", 51000, 0, false]
+    ]
+  },
+  "denied": {
+    "id": "SHADOW-19-C",
+    "status": "denied",
+    "attempts": 0,
+    "heldCents": 0
+  },
+  "changes": {
+    "ended": {
+      "PAIR-19": "confirmed",
+      "PAIR-14": "confirmed",
+      "HALT-14": "confirmed",
+      "HALT-M14": "confirmed"
+    },
+    "heldCents": 0,
+    "settings": {
+      "B14": 8800,
+      "B19": 13200
+    }
+  },
+  "bid": {
+    "ended": {
+      "BID-17": "confirmed"
+    },
+    "heldCents": 0,
+    "settings": {
+      "B14": 8000,
+      "B19": 12000
+    }
+  },
+  "imports": [
+    {
+      "campaignId": "G14",
+      "reportRevision": "2",
+      "ledgerRevision": "1",
+      "closedThrough": "2026-10-09",
+      "days": [
+        ["2026-10-07", 15000, 30, true, "1"],
+        ["2026-10-08", 15000, 30, true, "1"],
+        ["2026-10-09", 15000, 30, true, "1"]
+      ]
+    },
+    {
+      "campaignId": "G19",
+      "reportRevision": "2",
+      "ledgerRevision": "1",
+      "closedThrough": "2026-10-09",
+      "days": [
+        ["2026-10-07", 45000, 50, true, "1"],
+        ["2026-10-08", 48000, 80, true, "1"],
+        ["2026-10-09", 49000, 70, true, "1"],
+        ["2026-10-10", 51000, 0, false, "1"]
+      ]
+    }
+  ]
+}

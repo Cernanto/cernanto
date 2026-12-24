@@ -117,6 +117,11 @@ export const CLI_COMMANDS: Readonly<Record<string, CliCommand>> = {
     arguments: [{ name: 'agent-id-or-package', required: true, variadic: false }],
     options: { '-o': true, '--output': true, '-n': true, '--namespace': true },
   },
+  mcp: {
+    description: 'print MCP setup instructions for your client without changing its settings',
+    arguments: [{ name: 'agent-id', required: false, variadic: false }],
+    options: { '--client': true, '-n': true, '--namespace': true },
+  },
   compiled: {
     description: 'the code the compile wrote for an agent, every file under its name',
     arguments: [{ name: 'agent-id-or-package', required: true, variadic: false }],
@@ -212,10 +217,10 @@ export const CLI_COMMANDS: Readonly<Record<string, CliCommand>> = {
   },
   config: {
     description:
-      "the plane's configuration, a setting under the agent that reads it: show it all, one agent's, one value, or set one with name=value",
+      "the plane's configuration, a setting under the agent that reads it: show it all, one agent's, one value, or set one or several with name=value",
     arguments: [
       { name: 'agent', required: false, variadic: false },
-      { name: 'setting', required: false, variadic: false },
+      { name: 'settings', required: false, variadic: true },
     ],
     options: { '-n': true, '--namespace': true, '-A': false, '--all-namespaces': false },
   },

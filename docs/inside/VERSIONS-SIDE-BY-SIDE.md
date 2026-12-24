@@ -24,9 +24,11 @@ The controller, `cernanto/controller`, is the platform agent that makes what run
 
 ```md
 A TASK OR A JOB ROLLS WITH OVERLAP: the new version is appended
-beside the one it has, and both serve until the older one is retired.
+beside the one it has, and the older one's copies are closed once the
+new one serves, each leaving when it holds nothing.
 A SERVICE OR A WORKER ROLLS BY REPLACEMENT, its older versions marked
-draining as above.
+draining as above, so their copies are closed before the new
+version's copy starts.
 ```
 
 In the code the compile wrote for that module, the choice takes two lines. From the root of a clone, `cernanto compiled cernanto/controller/.cern/rollout.cern` prints the whole module. These two lines decide whether an agent's older versions start draining before its new one is added:
@@ -38,7 +40,7 @@ if (!overlap) working = drain(working, (v) => v.agentId === agentId && ofLife(v,
 
 A version is an entry of the agents record. It names the agent's package by its digest and carries a status: `pending`, `active` or `draining`. It also carries a port, taken from a counter that starts at 20000 ([`reconcile.cern.md`](../../cernanto/controller/reconcile.cern.md)), so a newer version has a higher one. That number names the version in a trace and in the CALL column: `quote` went from `20183` to `20195`, and `rates` from `20186` to `20192`.
 
-A copy is one process running one version, and its call server listens at a port of its own. The copy's record in the plane's store says where that is and whether the copy serves. Once the copy is told to stop taking calls, the record says it's draining ([`copy-record.ts`](../../runtime/lib/src/kernel/copy-record.ts)). A caller reads those records, picks a live copy and posts the call straight to it ([The road between two copies](A-CALL-IS-A-FUNCTION-CALL.md#the-road-between-two-copies)).
+A copy is one process running one version, and its call server listens at a port of its own. The copy's record in the plane's store says where that is, whether the copy serves and whether it's _closed_. A closed copy is offered no new call. It runs on, takes a call that still reaches it and leaves by itself once it holds nothing ([`copy-record.ts`](../../runtime/lib/src/kernel/copy-record.ts)). A caller reads those records, takes the open copies in turn and posts the call straight to one ([The road between two copies](A-CALL-IS-A-FUNCTION-CALL.md#the-road-between-two-copies)).
 
 ## How a version comes and goes
 
@@ -46,25 +48,28 @@ For a task or a job, in the order it happens:
 
 1. **Planned.** The deploy ships the agent's entry, which names the new package by its digest. The controller's next pass appends a version, `pending`, on a fresh port.
 2. **Serving once its copy is ready.** The host job on the host the placement chose starts the copy. As soon as the copy's record says it serves, callers can choose it. The copy's runtime tells the controller with a word of its own, `copyReady`, and the pass that word asks for makes the version `active` ([`controller.cern.md`](../../cernanto/controller.cern.md)). No health check over HTTP decides it.
-3. **The old version drains.** The same pass marks the older version `draining`, and its copies' records say so. From then on, callers send those copies no new call. In the execution module's words, "draining a version tells its copies to stop taking new calls and finish what they hold, so its retirement finds them idle" ([`execution.cern.md`](../../cernanto/controller/execution.cern.md)). The host job posts the word to each copy and leaves the copy alone while it holds a call. A copy still running five minutes after the word, with no call left, is ended. One that "still holds a call is looked at again a minute later" ([`host.cern.md`](../../cernanto/host.cern.md)).
-4. **Retired.** A draining copy leaves once it holds nothing. At its clean end it says `copyExited`, which asks for a pass. Once the version's last copy has left, a pass retires the version and removes its entry.
+3. **The old version's copies are closed.** The same pass marks the older version `draining`. Every copy on its list is closed, and each copy's record says so. From then on, callers pass those copies by. In the execution module's words, "Its copies are CLOSED, each to finish what it holds and leave by itself, and none is told to stop" ([`execution.cern.md`](../../cernanto/controller/execution.cern.md)). The host job tells each copy that it's closed and does nothing more to it: "NOTHING ELSE IS ASKED OF A CLOSED COPY: it leaves by its own acts, at a moment of its own, and writes on its record that it has left; no grace runs for it and no last resort ends it" ([`host.cern.md`](../../cernanto/host.cern.md)).
+4. **Retired.** A closed copy leaves at the first moment it holds nothing. It stops taking calls, writes on its record that it has left, and exits. Its last word is `copyExited`, which asks for a pass. Once the version's last copy has left, a pass retires the version and removes its entry.
 
 Step 3 is one line in every caller's runtime, at the point where it chooses a copy ([`transport.ts`](../../runtime/lib/src/kernel/transport.ts)):
 
 ```ts
 // A copy told to leave takes no new call: a call is posted to one
 // that stays, or waits for one, never pinned to a copy that will
-// only decline it. A call named to a host reaches the copy there.
-if (host === undefined && saysLeave(record)) continue;
+// only decline it. A closed copy is passed by the same way, though
+// it would take the call: it is on its way out, and a call sent to
+// it would only keep it. A call named to a host reaches the copy
+// there.
+if (host === undefined && (saysLeave(record) || saysClosed(record))) continue;
 ```
 
-A service or a worker goes the other way round. The pass that plans its new version marks the older one `draining` first. It holds the new version at no copy while another version of the agent exists, "so nothing of the new version runs beside the old" ([`reconcile.cern.md`](../../cernanto/controller/reconcile.cern.md)). A call made in that moment waits for the new version to start.
+A service or a worker goes the other way round. The pass that plans its new version marks the older one `draining` first, so its copy is closed. The new version gets its copy only once the old copy knows that it's closed. "So the old copy has stopped listening on its fixed port, a worker's run has ended and a service's waits are being answered before the new copy starts" ([`reconcile.cern.md`](../../cernanto/controller/reconcile.cern.md)). A call made in that moment waits for the new version to start.
 
-The draining copy keeps every call that has recorded work outstanding, such as an armed timer or a call to another agent in flight. In the runtime's words, "A call with durable work outstanding finishes here" ([`program.ts`](../../runtime/lib/src/kernel/program.ts)). A call that only waits on the version's memory can't finish there, since "whatever would wake it now arrives at the newer one". So the copy answers that its version is replaced, and the caller asks the new version, which takes it as a new call. A worker's run ends, and the new version starts its own.
+The closed copy keeps every call that has recorded work outstanding, such as an armed timer or a call to another agent in flight. In the runtime's words, "A call with durable work outstanding finishes here" ([`program.ts`](../../runtime/lib/src/kernel/program.ts)). A call that only waits on the version's memory can't finish there, since "whatever would wake it now arrives at the newer one". So the copy answers that its version is replaced, and the caller asks the new version, which takes it as a new call. A worker's run ends, and the new version starts its own.
 
 When a change is compatible, the agents that call the changed one across the wire keep their packages and their processes, and none is recompiled or restarted. The exception is an interface: a compatible change to one recompiles its implementors and consumers too ([How a change is classed](CONTRACTS.md#how-a-change-is-classed)).
 
-A module runs inside the agents that link it. So a deploy that changes a module gives each of those agents a new version of its own, by its own kind's rule, up to eight such changes a pass by default ([`rollout.cern.md`](../../cernanto/controller/rollout.cern.md), [`reconcile.cern.md`](../../cernanto/controller/reconcile.cern.md)). A call to a module's function from outside, made through the gateway as `cernanto call` makes it, runs the module as deployed. Right after a deploy, the gateway keeps asking for up to a minute while the agent the module runs inside rolls onto the new package ([A module and its user](../WRITING-AGENTS.md#a-module-and-its-user)).
+A module runs inside the agents that link it. So a deploy that changes a module gives each of those agents a new version of its own, by its own kind's rule, up to eight such changes a pass by default ([`rollout.cern.md`](../../cernanto/controller/rollout.cern.md), [`reconcile.cern.md`](../../cernanto/controller/reconcile.cern.md)). A call to a module's function from outside, made through the plane's API as `cernanto call` makes it, runs the module as deployed. Right after a deploy, the API keeps asking for up to a minute while the agent the module runs inside rolls onto the new package ([A module and its user](../WRITING-AGENTS.md#a-module-and-its-user)).
 
 The `ofLife` in the controller's lines above holds each version to its agent's life. A life runs from the agent's first deploy to its delete, and a new version doesn't start a new one: both versions of `quote` below served one life. A call is held to the life it began in. If you delete an agent while a call to it waits, the call ends with an error that says so, and an agent deployed later under the same id doesn't take it.
 
@@ -83,7 +88,7 @@ Quote · Quote stay  ok  5m00s  docs-demo/quote:20183:…
 
 09:55:28  · slept 5m00s
 
-09:55:28  → Gateway  5m00s
+09:55:28  → API  5m00s
             Total:     360
             Available: true
 ```
@@ -119,7 +124,7 @@ Quote · Quote stay  ok  6ms  docs-demo/quote:20195:…
             Currency:        euros
             Free:            1
 
-09:56:00  → Gateway  6ms
+09:56:00  → API  6ms
             Total:     600
             Available: true
 ```
@@ -148,11 +153,11 @@ A service's call that only waited on the version's memory starts over in the new
 
 A call with recorded work outstanding stays on the old version instead, and the event that would wake it may no longer arrive there. The basics tour's approval service is that case. Its compiled code arms a timer for a request's time limit ([`approval.cern`](../../agents/examples/basics/.cern/approval.cern), `code/index.ts`), so a request pending at a deploy stays on the old version. An `approve` sent after the deploy reaches the new version, which holds no request of that name and ignores it. The old request answers `expired` when its time runs out.
 
-A call can reach a copy just as the copy starts draining. If the caller records its calls in a journal, the call stays pinned to that copy: it waits until the copy is gone, then goes to another one. That's usually a few seconds, but it can be as long as the longest call the draining copy still holds. In one case it waits forever: when the draining copy's own work calls back into the caller that waits on it. A sender that keeps no journal, such as `cernanto call` through the gateway, moves its call to another copy after the refusal ([`transport.ts`](../../runtime/lib/src/kernel/transport.ts)).
+A call can reach a task's copy a moment after the copy was closed, from a caller whose look at the records was a moment old. The copy takes it and runs it like any other, since a running copy turns no call away for being closed. It leaves only once it holds nothing, so a call it took is finished there. A call goes to another copy only when its own has left for good, and a copy that left never took it ([`transport.ts`](../../runtime/lib/src/kernel/transport.ts)).
 
-The old version finishes a call for as long as its process lives. If the process is lost first, as when its server dies, the newest version takes the call over as far as the agent's kind allows. A task's call is replayed from its journal. A job's call ends with an error in words and doesn't run again ([The journal and snapshots](JOURNAL-AND-SNAPSHOTS.md#where-it-stops)).
+If the old version's process is lost while it holds a call, as when its server dies, its copy is started again as itself: closed, under the same number and with its own log, on its server or on another. It finishes what its log holds as far as the agent's kind allows. A task's call is replayed from its journal, under the version that took it. A job's call ends with an error in words and doesn't run again ([The journal and snapshots](JOURNAL-AND-SNAPSHOTS.md#where-it-stops)).
 
-A call made without waiting for its answer has two risks of its own, told in [Deploying over running work](../RUNTIME-AND-GUARANTEES.md#deploying-over-running-work). A service replaced while such a call waits in its memory may not finish it. And a sender that never heard the call was taken, and stays away for more than a minute, may deliver it again after a mark cut the receiver's journal, so the call runs twice.
+A call made without waiting for its answer has one risk of its own, told in [Deploying over running work](../RUNTIME-AND-GUARANTEES.md#deploying-over-running-work). A service replaced while such a call waits in its memory hands it to the new version once that serves, where it starts again from its first line.
 
 ## Try it
 

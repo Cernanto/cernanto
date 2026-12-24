@@ -332,11 +332,45 @@ directory (created when missing) as `document.json`, serialized with
 `JSON.stringify(document, null, 2)`, with the options `input` (that
 file), `output: { path: <scratch>/out, tsConfigPath: null }` (the
 engine's tsconfig discovery OFF, so it runs on its own defaults, the
-same bytes everywhere), `plugins: ['@hey-api/typescript']` (the
-typescript plugin alone: no sdk, no client, no engine code at run
-time) and `logs: { level: 'silent', path: <scratch> }` (its crash
-reports kept in the scratch folder); the emitted
-`<scratch>/out/types.gen.ts` is the answer, read whole. The engine is
+same bytes everywhere), the `@hey-api/typescript` plugin alone and
+`logs: { level: 'silent', path: <scratch> }` (its crash reports kept
+in the scratch folder).
+
+Only a whole raw HTTP payload is a `Uint8Array`. A string with
+`format: binary` inside JSON is a string on the wire. Keep it a
+string even at the top of a JSON body, inside arrays, in a nullable
+property or behind a shared schema reference. Do no base64 conversion.
+
+For the engine's scratch input only, visit the dereferenced request
+bodies and responses of the document's operations. For a request
+keep only the selected representation. For each success response
+collect every concrete JSON schema, including all `+json` alternatives
+and local references, and add one plain string schema if any
+non-JSON text representation is supported. Preserve a lone JSON schema.
+Give multiple alternatives to the engine as one `anyOf` under
+`application/json`, retaining references. A missing JSON schema
+means unknown. The generated client adds the bytes alternative to
+this union when the same response also offers raw bytes.
+For a raw request or raw-only response use a fresh inline string
+schema with a private format unique to this input (choose a name
+absent from the document).
+Do this at the media entry, never change a shared component schema.
+The same schema can serve a JSON property and a PDF. The plugin's
+`$resolvers.string` returns `$.type('Uint8Array')` for that private
+format alone and `$.type('string')` for ordinary `binary`.
+For a bodyless success use the same technique with a second private
+format (append `-empty` to the bytes format) and return
+`$.type('undefined')`. An empty response left to the engine becomes
+`unknown` and swallows the other alternatives. For a `2XX` range,
+also give the scratch input bodyless 204 and 205 entries when absent.
+These synthetic entries never enter the binding. Let the resolver
+return `undefined` for other formats. Keep the original document for
+bindings and hashes.
+Return the emitted `<scratch>/out/types.gen.ts` whole.
+Never rewrite a union by name. A document may define its own
+`Blob` and `File` and use their union as JSON. Keep the engine's
+TypeScript peer dependency. Never add the DOM library to a workspace.
+The engine is
 deterministic over pinned bytes, so a failure is terminal at once (an
 error tagged `kind: 'terminal'`), worded `the openapi type engine
 could not elaborate the document: <the engine's words>`, with no
@@ -632,12 +666,87 @@ parse. The parameters are the path item's shared ones then the
 operation's own, each dereferenced, keyed by `<in>:<name>` (a later
 one replacing an earlier), kept when `in` is `path`, `query` or
 `header` (a path parameter is always required), with its description
-and schema. The request body is the operation's (dereferenced) body's
-`application/json` content: present when that content exists,
-required when the body says so. The success response is the lowest
-`2xx` code's (dereferenced) response; its result type is its
-`application/json` schema's type, `unknown` when the response has
-content of another kind, `undefined` when it has no content.
+and schema. A request body is required when the body says so.
+The lowest numeric success code supplies the example status. The result
+type covers every supported representation of each numeric success and
+the `2XX` response range. Include the range in the same collection
+as the individual codes when writing the client, with and without
+elaboration. In particular a raw 200 with a JSON `2XX` fallback returns
+the union of bytes and JSON. Never drop the engine's range alternative
+by checking only the numeric statuses for an all-bytes result.
+
+Decide which successes have no body before selecting media, in the
+engine input, the binding and both paths for writing the result type.
+Every success of HEAD and statuses 204 and 205 are bodyless even
+with a declared media type. So is a response with no `content` or
+an empty content map. Ignore any media for these responses. Their
+type is `undefined`. A HEAD result or a result whose successes are all
+bodyless is exactly `undefined`. Include `undefined` in every `2XX`
+union since the range can return 204 or 205, even if its only
+declared medium is binary. Preserve the types of all other outcomes,
+including zero-length byte and text payloads.
+
+Throughout the granted client compare media types in lower case after
+discarding parameters and trimming spaces. For a request prefer
+`application/json` then the first concrete type ending in `+json`.
+Both are JSON, even when declared beside bytes.
+Keep the original media strings including parameters in
+bindings so HTTP can send the declared Content-Type and Accept.
+
+For a granted client, inspect each dereferenced request body and
+success response separately. Collect raw media types in document
+order. `application/octet-stream` is always bytes, even with a plain
+string or no schema. A different concrete media type such as
+`application/pdf` is bytes when its dereferenced schema has
+`type: string` and `format: binary`. Exclude JSON (including +json),
+wildcards, multipart, form encoding and event streams. Use the same
+rule for the binding and the types, with or without elaboration.
+
+For requests prefer JSON (`hasBody: true`). Include `bodyMediaType`
+if the selected key differs from the literal `application/json`. When
+the request offers no JSON, send octet-stream if present, else the
+first raw media type.
+Set `binaryBody: true` for either. Only the exact literal
+`application/octet-stream` can omit `bodyMediaType`. Preserve a
+parameterized or differently cased key verbatim. If a required body offers neither
+JSON nor raw bytes, carry its first media type in `bodyMediaType`
+with both flags false or absent so the runtime refuses it before
+dispatch. For raw bytes the input's body is always `Uint8Array`,
+keeping its requiredness. Even when paired use
+`Omit<<Data name>, 'url' | 'body'> & { body: Uint8Array }` (or
+`body?` for optional) so the engine's body cannot disagree.
+
+For each success, collect in document order all its
+concrete JSON media including the literal `application/json`, and its
+concrete non-JSON media whose dereferenced schema declares a string without
+binary format and which are not raw. Store these original names
+in `textMedia` at that status. This lets the wire
+recognize a service's own text format without a list of known types.
+
+Put numeric statuses offering bytes without JSON or declared text
+in `binaryResponses` in increasing order.
+For each status offering bytes alongside JSON or text, or any raw
+media key differing from the exact literal `application/octet-stream`
+(including its parameters or case), set `binaryMedia` at that status to
+the array of all its raw media types. Thus JSON is preferred on
+a mixed status and the returned content type can still select bytes.
+Keep a `2XX` fallback under the literal key `2XX` in the same
+`textMedia` and `binaryMedia` maps. Always list the fallback's raw
+media, even a lone `application/octet-stream`. Keep `binaryResponses`
+numeric. A numeric response overrides the whole fallback. Write an
+empty array in `textMedia` for every declared bodyless success,
+with or without a fallback, including a bodyless range. Also keep
+the empty array for an unsupported numeric response beside a range
+so it cannot inherit the range. Keep the range compact.
+Omit unused fields. Use `Uint8Array` alone only when all successes
+are raw and none can be bodyless. Otherwise use the paired response
+type with `Uint8Array` added
+when bytes are offered. Without elaboration, form the same union
+directly from all the successes. Include each JSON schema's type,
+`string` for declared text and `Uint8Array` for raw bytes, deduplicated.
+Include `undefined` for a status without content and `unknown` for
+a status with content but no supported schema. Leave the served
+document's interface and server rules unchanged.
 
 Each operation renders `export type <Pascal>Input = Omit<<Data name>,
 'url'>;` when paired, else `export interface <Pascal>Input {}` with
@@ -667,7 +776,7 @@ account)) as <Pascal>Result;` (secured) or `  return (await
 callThroughOpenApi(<the binding as json>, args)) as <Pascal>Result;`
 (open), `}` and a trailing newline. The BINDING is `{ module,
 operation: <fn>, baseUrl, method, path, parameters: [{ name, in,
-required, style?, explode? }, ...], hasBody, security? }` in that key
+required, style?, explode? }, ...], hasBody, binaryBody?, bodyMediaType?, binaryResponses?, binaryMedia?, textMedia?, security? }` in that key
 order. For a query parameter carry the dereferenced parameter's
 explicit string `style` and boolean `explode`, including false. Leave
 absent fields absent, including on an operation override, and keep
@@ -797,7 +906,7 @@ one`. An operation fails `CE194: the operation <operationId> of
 cookies`). A request body whose content has no `application/json`
 entry renders `Uint8Array` for an `application/octet-stream` content,
 `string` for a `text/*` content and `unknown` for any other: the
-agent serves its document on a listener of its own, so a stream,
+runtime serves the document in the agent's own process, so a stream,
 bytes and a text body are every implementor's. Every failure is an
 Error tagged `kind: 'terminal'`, the code its first word.
 
@@ -853,12 +962,48 @@ and re-exports nothing: it is self-contained, as an interface
 contract must be, and its every type is inline (a `$ref` resolves to
 its shape, written out in place).
 
+## A document a loop implements
+
+A loop agent answers every operation of a document it implements in a
+call of its own, where a model's work is journaled, and a model is
+handed whatever the function is. `loopDocumentFaults({target, raw})`
+answers `{faults}`, what of the document a loop cannot answer, the
+document read and walked exactly as the openapi interface above reads
+and walks it, with the same failures; a document a loop can answer
+whole has none. Per operation, in walk order, each fault in these
+words:
+
+- THE RUNTIME ANSWERS A STREAM AND BYTES OUTSIDE A CALL. An operation
+  whose success response (the lowest `2xx` code's, dereferenced) has a
+  `text/event-stream` content: `the operation <operationId> of
+  <target> answers a stream, which the plane serves outside a call`.
+  One whose success response has an `application/octet-stream`
+  content, or whose every content is a schema that is a string of the
+  format `binary`: `the operation <operationId> of <target> answers
+  bytes, which the plane serves outside a call`.
+- A CREDENTIAL OF THE CALLER WOULD REACH A MODEL. An operation that
+  carries a security requirement, its own `security` when it names
+  any requirement, else the document's: `the operation <operationId>
+  of <target> asks a credential of its caller, which a loop would hand
+  to a model`. An operation whose own `security` is an empty list asks
+  none.
+- A HEADER IS HANDED AS TEXT. A `header` parameter of the operation,
+  its own or the path item's, dereferenced, whose schema's `type` is
+  anything but `string` (one with no schema or no type is a text):
+  `the operation <operationId> of <target> declares the header <the
+  parameter's name> as <the type>, and the plane hands a header as
+  text`.
+
 ## The openapi server
 
-An implementor serves its document itself, on a listener of its own,
-through code this module renders beside the contract: the server
-module the agent's listener hands requests to, the types module the
-coding assistant imports, and the stubs the coding assistant's file is seeded with.
+An implementor's document is served by the runtime, on the call server
+its copy has: every request for one of the document's operations is
+read by the document, checked against it and handed to the agent's
+exported function of the operation's name. So an implementor's code is
+its operations alone, with no listener, no port and no admission of
+its own, and this module renders what stands beside the contract: the
+types module the coding assistant imports, the document's own module,
+and the stubs the coding assistant's file is seeded with.
 `renderOpenApiServer({target, raw})` answers `{name, types, server,
 stubs}`, the document read and walked exactly as the openapi
 interface above reads and walks it, with the same failures.
@@ -880,84 +1025,27 @@ them, the `export declare function` line and its doc block left out.
 
 THE SERVER text is the module `src/openapi/<name>.server.ts`, in
 order: the line `// Generated by the platform from <target>. Do not
-edit.`; `import type { IncomingMessage, ServerResponse } from
-'node:http';`; `import { createOpenApiHandler, type OpenApiAdmit }
-from '@cernanto/runtime-lib/openapi-server';`; `import { agentId,
-call } from '../os.js';`; a blank line; `export const document:
-Record<string, unknown> = <the document as compact JSON>;`; a blank
-line; the doc block `/** The document's request handler for node's http
-or https server: answers true when the request was one of the
-document's paths and it served it, false when the path is not the
-document's and it touched nothing. `admit` decides who is admitted to a
-secured operation, `bodyCap` the bytes a body is read under. */`; and
-the function
-
-```ts
-const own = '../index.js';
-
-export function createHandler(options?: { admit?: OpenApiAdmit; bodyCap?: number }): (req: IncomingMessage, res: ServerResponse) => Promise<boolean> {
-  return createOpenApiHandler({
-    document,
-    operations: () => import(own),
-    call: async (operationId, args) => (await call(agentId(), operationId, args, {})).result,
-    ...(options?.admit === undefined ? {} : { admit: options.admit }),
-    ...(options?.bodyCap === undefined ? {} : { bodyCap: options.bodyCap }),
-  });
-}
-```
-
-ending in a newline: the handler binds the runtime's server lane to
-the agent's own operations, imported from the module beside it (the
-specifier held in a variable: the workspace's type-check of the
-overlay leaves it unresolved, since the agent's own module lives
-beside the overlay and not inside it, and the materialized process
-resolves it beside the generated module), and to a call of the
-agent's own function by its id for an operation that answers a value,
-so a served request is a call like any other, journaled and traced.
+edit.`; a blank line; the doc block `/** The document this agent
+implements, as the runtime serves it: a request for one of its
+operations is read by it, checked against it and handed to the agent's
+exported function of the operation's name. */`; and the line `export
+const document: Record<string, unknown> = <the document as compact
+JSON>;`, ending in a newline.
 
 THE STUBS text is the coding assistant's `src/index.ts` as it is seeded: the
 line `// The operations the document <target> declares, seeded by the
-compile: fill each body. The listener is yours.`; `import {
-createServer } from 'node:http';`; `import { createHandler } from
-'./openapi/<name>.server.js';`; `import type { <every Input and
+compile: fill each body. The runtime serves the document and calls
+them.`; `import type { <every Input and
 Result name the operations use, in walk order> } from
 './openapi/<name>.types.js';` and, on the next line, `export type {
-<the same names> } from './openapi/<name>.types.js';` (the re-export
+<every Input, Result and declared Error name, in operation order,
+each operation's errors following its Result in contract order> }
+from './openapi/<name>.types.js';` (the import still names only the
+types used in the signatures. The re-export
 puts the types on the agent's emitted contract, where the coverage
 gate reads them through the sibling the types module emits, so the
-coding assistant declares none of them again by hand); a blank line; the
-listener:
-
-```ts
-// The listener: the port, the protocol and the admission the specification names; write the port.
-const PORT = THE_PORT_THE_SPECIFICATION_NAMES;
-let api: ReturnType<typeof createHandler> | undefined;
-const server = createServer(async (req, res) => {
-  api ??= createHandler();
-  if (await api(req, res)) return;
-  res.statusCode = 404;
-  res.end();
-});
-server.on('error', (error: Error & { code?: string }) => {
-  if (error.code !== 'EADDRINUSE') throw error;
-  setTimeout(() => server.listen(PORT), 2000);
-});
-server.listen(PORT);
-```
-
-(written in what the coding assistant's declaration of `node:http` offers, a
-`statusCode` and an `end`, and an `Error` with a `code`, which that
-declaration has; `writeHead` and `NodeJS.ErrnoException` lie outside
-it; `createHandler` is called at the first request, inside the
-listener's function, since the gates refuse a call of a generated
-module's function at the top level of a file)
-
-(the bind tried again every two seconds while the port is held: the
-previous version lets it go at a roll; the port's value is a name
-no module defines, so a seed left as it is fails the type-check and
-the session writes the port the source names, a number or a
-setting read from the configuration, and `node:https` where the
-source says so); then per operation in walk order, after a
+coding assistant declares none of them again by hand); then per
+operation in walk order, after a
 blank line, the contract's doc block for it and `export async function
 <fn>(args: <Pascal>Input): Promise<<Pascal>Result> {`, `  throw new
 Error('not implemented: <fn>');`, `}`; a trailing newline.
@@ -990,6 +1078,27 @@ Uses:
 
 The auth agent in both modules is the adapters typed by the runtime's
 auth interfaces, and the module type-checks with them.
+
+Render a served document with typed error bodies. The seed re-exports
+all those error types alongside its input and result types, but imports
+only the signature types. On a granted document combine a binary
+upload, a binary download and a JSON operation. Check the generated
+types and bindings, preserving text that merely mentions Blob or File.
+In particular a nullable binary-formatted string in a JSON reply
+remains a string or null. Exercise a shared binary schema in both
+a raw response and a JSON property. Check JSON with a charset
+parameter and a type ending in `+json` beside bytes and a textual
+application response. Prove that a single success offering a JSON
+object, a different `+json` number, CSV text and PDF bytes covers
+all four types with and without elaboration. Its binding must name
+all four media types.
+Test a binary 200 beside a JSON `2XX` fallback, the reverse, and
+an empty numeric response beside a raw fallback. Check the return
+types and the binding of each, with and without elaboration.
+Check HEAD with a declared binary success, 204 and 205 with content,
+a binary `2XX` range and an empty 201 alongside a JSON range. Prove
+the bodyless types, including the engine's types, and verify that
+a binary 200 alone is still exactly `Uint8Array`.
 
 The listing needs a server: the public reference server at
 `https://mcp.deepwiki.com/mcp` lists its tools anonymously (three

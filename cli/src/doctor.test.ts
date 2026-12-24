@@ -9,11 +9,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 
+import { apiPath } from './api-path.fixture.js';
 import { inspectLogin } from './assistant-tools.js';
-import { checkAssistant, checkRuntime, localModel } from './dev-checks.js';
+import { checkAssistant, checkRuntime } from './dev-checks.js';
 import { homeEnvironment } from './programs.js';
+import type { ConnectIo } from './terminal.js';
 
 const execute = promisify(execFile);
 
@@ -61,24 +64,27 @@ test('missing program, signed out and failed status check are different outcomes
 /** A real gateway client and stream, with a controlled provider response. */
 async function fixture(t: TestContext) {
   const state = {
-    current: null as { assistant: string; mode: string } | null,
+    current: null as { assistant: string; mode?: string } | null,
     event: { result: { text: 'OK' } } as unknown,
     calls: [] as { path: string; body: unknown }[],
     messages: [] as string[],
-    settings: new Map<string, string>(),
+    settings: new Map<string, unknown>(),
     assistantError: false,
     emptyUi: false,
     emptyNotebook: false,
+    /** Whether the check waits, and what lets its answer go once it was asked. */
+    held: false,
+    release: undefined as (() => void) | undefined,
   };
   const server = createServer((req, res) => {
-    const path = decodeURIComponent((req.url ?? '').split('?')[0] ?? '');
+    const path = apiPath(decodeURIComponent((req.url ?? '').split('?')[0] ?? ''));
     let body = '';
     req.setEncoding('utf8');
     req.on('data', (chunk: string) => {
       body += chunk;
     });
     req.on('end', () => {
-      const input = body ? (JSON.parse(body) as { key: string }) : undefined;
+      const input = body ? (JSON.parse(body) as { key: string; value?: unknown }) : undefined;
       state.calls.push({ path, body: input });
       res.setHeader('content-type', 'application/json');
       if (path === '/') {
@@ -101,10 +107,17 @@ async function fixture(t: TestContext) {
       } else if (path === '/v1/config/get') {
         res.end(JSON.stringify({ value: state.settings.get(input?.key ?? '') ?? null }));
       } else if (path === '/v1/config/set') {
-        res.end(JSON.stringify({ present: true }));
+        const { key = '', value = null } = input ?? {};
+        if (value === null) state.settings.delete(key);
+        else state.settings.set(key, value);
+        res.end(JSON.stringify({ present: value !== null }));
       } else if (path === '/v1/assistant/check') {
         res.setHeader('content-type', 'text/event-stream');
-        res.end('data: ' + JSON.stringify(state.event) + '\n\n');
+        const answer = (): void => {
+          res.end('data: ' + JSON.stringify(state.event) + '\n\n');
+        };
+        if (state.held) state.release = answer;
+        else answer();
       } else {
         res.statusCode = 404;
         res.end('{}');
@@ -142,7 +155,21 @@ test('UI and the real release notebook are both required', async (t) => {
   await assert.rejects(checkRuntime(plane, say), /notebooks agent/);
 });
 
-test('missing tools list all five providers and login help without a selection or prompt', async (t) => {
+/** A terminal whose answers are given in order. */
+function terminal(shown: string[], ...answers: string[]): ConnectIo {
+  return {
+    write: (line) => {
+      shown.push(line);
+    },
+    ask: (label) => {
+      shown.push(label);
+      return Promise.resolve(answers.shift() ?? assert.fail(`nothing answers "${label}"`));
+    },
+    sleep: () => Promise.resolve(),
+  };
+}
+
+test('with nobody to ask, a start with nothing connected names the four tools and a model API', async (t) => {
   const { plane, state, say } = await fixture(t);
   await assert.rejects(checkAssistant(plane, say, { probe: () => 'missing' }), (error: Error) => {
     for (const words of [
@@ -150,22 +177,28 @@ test('missing tools list all five providers and login help without a selection o
       'Codex',
       'Antigravity',
       'Grok Build',
-      'OpenCode 2',
-      'Ollama',
-      'no subscription',
+      'a model API, with no coding assistant CLI',
+      'cernanto config cernanto/assistant/opencode model=',
+      'cernanto dev --assistant opencode',
       'API keys',
     ])
       assert.ok(error.message.includes(words), words);
-    assert.doesNotMatch(error.message, /connect which|ENOENT|--demo/);
+    assert.doesNotMatch(error.message, /ENOENT|--demo|install OpenCode/i);
     return true;
   });
   await assert.rejects(
     checkAssistant(plane, say, { assistant: 'codex', probe: () => false }),
-    /codex login\n  cernanto dev --assistant codex/,
+    /codex login\n {2}cernanto dev --assistant codex/,
   );
   await assert.rejects(
-    checkAssistant(plane, say, { probe: (name) => (name === 'antigravity' ? true : 'missing') }),
-    /personal rules[\s\S]*--assistant agy/,
+    checkAssistant(plane, say, {
+      probe: (name) => (name === 'antigravity' ? true : 'missing'),
+    }),
+    /personal rules[\s\S]*--assistant agy[\s\S]*model API[\s\S]*opencode model=/,
+  );
+  await assert.rejects(
+    checkAssistant(plane, say, { assistant: 'opencode', probe: () => 'missing' }),
+    /The model API needs a model[\s\S]*cernanto config cernanto\/assistant\/opencode model=/,
   );
   state.assistantError = true;
   await assert.rejects(
@@ -248,36 +281,142 @@ test('failed, truncated and incorrect replies never replace a working binding or
   assert.ok(!state.calls.some((c) => c.path === '/v1/assistant' && c.body));
 });
 
-test('OpenCode discovery rejects cloud aliases and models without tools, then verifies the local tag and saves it', async (t) => {
+test('a person at the terminal is asked, and a model that answers is kept and made the default', async (t) => {
   const { plane, state, say } = await fixture(t);
-  const ollama: typeof fetch = async (url, init) => {
-    assert.ok(typeof url === 'string' && url.startsWith('http://127.0.0.1:11434/api/'));
-    if (url.endsWith('/tags'))
-      return Response.json({ models: ['alias', 'chat', 'coding'].map((name) => ({ name })) });
-    assert.ok(typeof init?.body === 'string');
-    const { model } = (await new Response(init.body).json()) as { model: string };
-    return Response.json({
-      capabilities: model === 'chat' ? ['completion'] : ['completion', 'tools'],
-      ...(model === 'alias' ? { remote_host: 'external' } : {}),
-    });
-  };
-  await assert.rejects(localModel('ollama/chat', ollama), /unsuitable/);
-  await assert.rejects(localModel('ollama/alias', ollama), /unsuitable/);
-  await assert.rejects(
-    localModel(undefined, () => Promise.reject(new Error('offline'))),
-    /Start Ollama/,
+  const shown: string[] = [];
+  const using = await checkAssistant(plane, say, {
+    probe: (name) => (name === 'codex' ? { unknown: 'offline' } : false),
+    io: terminal(shown, '2', '2', '', 'sk-private'),
+  });
+  assert.match(using, /^Model API, anthropic\/claude-sonnet-/);
+  // A login that could not be checked is told before the question.
+  assert.match(
+    shown.join('\n'),
+    /Could not verify Codex[\s\S]*No coding assistant is connected yet/,
   );
+  assert.doesNotMatch(shown.join('\n') + state.messages.join('\n'), /sk-private/);
+  const model = state.settings.get('cernanto/assistant/opencode/model');
+  assert.match(String(model), /^anthropic\/claude-sonnet-/);
+  assert.equal(state.settings.get('cernanto/assistant/opencode/api-key'), 'sk-private');
+  assert.deepEqual(
+    state.calls.filter((c) => c.body && !c.path.startsWith('/v1/config/')),
+    [
+      { path: '/v1/assistant/check', body: { assistant: 'opencode', model } },
+      { path: '/v1/assistant', body: { assistant: 'opencode' } },
+    ],
+  );
+});
+
+test('a model that does not answer is not kept, and the words of its provider are not shown', async (t) => {
+  const { plane, state, say } = await fixture(t);
+  const asked = '(provider openai, model m, address https://api.openai.com/v1)';
+  const remedy = `. Set a valid api-key: cernanto config cernanto/assistant/opencode api-key=<key>`;
+  for (const [said, reason] of [
+    [`Incorrect API key sk-private ${asked}${remedy}`, 'The provider did not accept the API key.'],
+    [`no such sk-private ${asked}${remedy}`, 'The provider did not accept the API key.'],
+    [
+      `sk-private is odd ${asked}`,
+      'The provider refused the request. Check the model and the address.',
+    ],
+  ] as const) {
+    state.settings.clear();
+    state.settings.set('cernanto/assistant/opencode/model', 'ollama/before');
+    state.event = { error: { kind: 'terminal', message: said } };
+    await assert.rejects(
+      checkAssistant(plane, say, {
+        probe: () => 'missing',
+        io: terminal([], '2', '1', 'm', 'sk-private'),
+      }),
+      (error: Error) => {
+        assert.ok(
+          error.message.includes(
+            `Model API, openai/m failed the model access check. ${reason}\nNothing was saved`,
+          ),
+          error.message,
+        );
+        assert.doesNotMatch(error.message, /sk-private/);
+        return true;
+      },
+    );
+    assert.deepEqual([...state.settings], [['cernanto/assistant/opencode/model', 'ollama/before']]);
+  }
+  assert.ok(!state.calls.some((c) => c.path === '/v1/assistant' && c.body));
+});
+
+test('a check that takes long says what it waits for, and nothing once it was answered', async (t) => {
+  const { plane, state, say } = await fixture(t);
+  state.held = true;
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const checked = checkAssistant(plane, say, {
+    probe: () => 'missing',
+    io: terminal([], '2', '6', 'mine', 'http://localhost:9/v1', ''),
+  });
+  while (state.release === undefined) await delay(5);
+  const before = state.messages.length;
+  t.mock.timers.tick(15_000);
+  assert.deepEqual(state.messages.slice(before), [
+    'Waiting for http://localhost:9/v1 to answer...',
+  ]);
+  state.release();
+  await checked;
+  const after = state.messages.length;
+  t.mock.timers.tick(60_000);
+  assert.equal(state.messages.length, after);
+});
+
+test('a sign-in picked at the terminal is checked like any other', async (t) => {
+  const { plane, state, say } = await fixture(t);
   await checkAssistant(plane, say, {
-    probe: (name) => (name === 'opencode' ? true : 'missing'),
-    ollama,
+    probe: () => 'missing',
+    io: terminal([], '1', '2'),
+    signIn: (name) => Promise.resolve({ ok: name === 'codex', detail: 'signed in' }),
   });
-  assert.match(state.messages.join('\n'), /Checking local model access/);
-  assert.doesNotMatch(state.messages.join('\n'), /provider quota/);
-  const writes = state.calls.filter((c) => c.body && c.path !== '/v1/config/get');
-  assert.match(JSON.stringify(writes[0]?.body), /ollama\/coding/);
-  assert.deepEqual(writes[1]?.body, {
-    key: 'cernanto/assistant/opencode/model',
-    value: 'ollama/coding',
-  });
-  assert.deepEqual(writes[2]?.body, { assistant: 'opencode', mode: 'plan' });
+  assert.deepEqual(state.calls.at(-1)?.body, { assistant: 'codex', mode: 'plan' });
+  assert.equal(state.calls.at(-2)?.path, '/v1/assistant/check');
+});
+
+test('the model API starts and is checked on its configured model, with no program and no mode', async (t) => {
+  const { plane, state, say } = await fixture(t);
+  const probe = () => assert.fail('a model API has no program of its own');
+  for (const model of ['ollama/local-tools', 'openai/hosted']) {
+    state.current = null;
+    state.messages.length = 0;
+    state.settings.set('cernanto/assistant/opencode/model', model);
+    await checkAssistant(plane, say, { assistant: 'opencode', probe });
+    assert.deepEqual(state.calls.at(-1)?.body, { assistant: 'opencode' });
+    assert.match(
+      state.messages.join('\n'),
+      model.startsWith('ollama/') ? /Checking local model access/ : /provider quota/,
+    );
+    state.current = { assistant: 'opencode' };
+    state.calls.length = 0;
+    state.messages.length = 0;
+    await checkAssistant(plane, say, { doctor: true, probe });
+    assert.deepEqual(
+      state.calls.filter((c) => c.body && c.path !== '/v1/config/get'),
+      [{ path: '/v1/assistant/check', body: { assistant: 'opencode', model } }],
+    );
+    assert.equal(state.messages[0], '✓ Coding assistant  Model API, ' + model);
+  }
+  // The agent's own words, and Ollama's, say what to do and are shown.
+  for (const words of [
+    'OpenCode needs the setting api-key; set it: cernanto config cernanto/assistant/opencode api-key=<key>',
+    'Ollama model local-tools is absent. Run ollama pull local-tools',
+    'out of memory (provider ollama, model local-tools, address http://127.0.0.1:11434/v1)',
+  ]) {
+    state.event = { error: { kind: 'terminal', message: words } };
+    await assert.rejects(checkAssistant(plane, say, { probe }), (error: Error) =>
+      error.message.includes(words.split(' (provider ')[0] ?? words),
+    );
+  }
+});
+
+test('a model set by hand is never turned on by itself', async (t) => {
+  const { plane, state, say } = await fixture(t);
+  state.settings.set('cernanto/assistant/opencode/model', 'openai/gpt-6.2-sol');
+  await assert.rejects(
+    checkAssistant(plane, say, { probe: () => 'missing' }),
+    /No coding assistant is connected/,
+  );
+  assert.ok(state.calls.every((c) => !c.body || c.path === '/v1/config/get'));
 });

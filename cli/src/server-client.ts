@@ -5,6 +5,7 @@ import { CernantoError, PLATFORM_NAMESPACE, wholeIdOf } from '@cernanto/package-
 import {
   accepted,
   currentPlane,
+  gatewayBase,
   gatewayClients,
   kindOfRefusal,
   planeFetch,
@@ -531,7 +532,7 @@ export class ServerClient {
     options: StreamEvents,
     suffix = '',
   ): Promise<{ result: unknown; callId?: string }> {
-    const response = await planeFetch(this.plane, `${this.plane.baseUrl}${path}${suffix}`, {
+    const response = await planeFetch(this.plane, `${gatewayBase(this.plane)}${path}${suffix}`, {
       longHaul: true,
       ...(options.signal === undefined ? {} : { signal: options.signal }),
       json,
@@ -579,10 +580,11 @@ export class ServerClient {
             message: event.error.message,
             ...(event.error.details === undefined ? {} : { details: event.error.details }),
           });
-        } else if (event.lines === undefined) {
+        } else if (event.lines === undefined && event.traces === undefined) {
           // The answer: what the function answered, absent for a function
           // that answered nothing, which JSON drops as the plain call's
-          // answer drops it.
+          // answer drops it. The word that the agent's traces are off
+          // (`traces`) is no answer: the answer follows it.
           return { result: event.result, ...(callId === undefined ? {} : { callId }) };
         }
       }
@@ -751,7 +753,7 @@ export class ServerClient {
     void (async () => {
       const response = await planeFetch(
         this.plane,
-        `${this.plane.baseUrl}/v1/calls/${enc(callId)}/stream${suffix}`,
+        `${gatewayBase(this.plane)}/v1/calls/${enc(callId)}/stream${suffix}`,
         { signal: controller.signal, longHaul: true },
       );
       if (!response.ok) {
@@ -1057,7 +1059,7 @@ export class ServerClient {
     void (async () => {
       const response = await planeFetch(
         this.plane,
-        `${this.plane.baseUrl}/v1/agents/${enc(agentId)}/calls/stream${suffix}`,
+        `${gatewayBase(this.plane)}/v1/agents/${enc(agentId)}/calls/stream${suffix}`,
         { signal: controller.signal, longHaul: true },
       );
       if (!response.ok) {

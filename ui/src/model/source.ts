@@ -24,7 +24,7 @@ export type LabelName = 'Uses' | 'Implements' | 'Mocks' | 'Copyright' | 'License
 /** Where a label stands: the agent's own head, or its Tests section. */
 export type Scope = 'source' | 'tests';
 
-/** The six kinds of agent, each with the guide's own line of when it fits. */
+/** The seven kinds of agent, each with the guide's own line of when it fits. */
 export const AGENT_TYPES: { type: string; when: string }[] = [
   { type: 'task', when: 'The default: each call its own world, scaling out and to zero.' },
   { type: 'service', when: 'It keeps its own state between calls, or a call waits for another.' },
@@ -32,6 +32,7 @@ export const AGENT_TYPES: { type: string; when: string }[] = [
   { type: 'job', when: 'One live attempt. An interruption can leave the outcome unknown.' },
   { type: 'module', when: 'It runs inside the agents that use it.' },
   { type: 'interface', when: 'A contract alone that other agents implement.' },
+  { type: 'loop', when: 'No code: a coding assistant does the work at each call.' },
 ];
 
 /** A label's own lines in a text. */

@@ -3,7 +3,7 @@
 Type: module
 
 Implements: cernanto/assistant
-Uses: cernanto/config, cernanto/machine, npm:cross-spawn, npm:fs-extra
+Uses: cernanto/config, cernanto/machine, npm:cross-spawn, npm:fs-extra, npm:@modelcontextprotocol/sdk
 
 The Antigravity coding assistant: it runs Google's `agy` CLI as a child
 of its own process, to evaluate one prompt and to drive a coding
@@ -18,6 +18,13 @@ the policy as `decideCall` and the reading of a run's end as
 module works outside a call as it does inside one, standing on its
 arguments, the configuration and the machine alone. Every session turn
 ends with the call that owns it, its commands ended with it.
+
+Record each `oneShot` as one billable write with
+`operation('write', { prompt, attachments, settings }, async input => ...)`
+from `./os.js`. Use the supplied input copy. Keep the whole evaluation,
+including configuration, retries and usage, inside that callback. Return
+the complete JSON reply, omitting absent fields. Do not nest operations
+or wrap session, loop or operator turns.
 
 ## The credential
 
@@ -471,6 +478,16 @@ not, so no step runs unchecked either way. `models` answers no
 `efforts` of its own. `commands` answers none: agy lists no commands in
 print mode.
 
+## Turns with supplied servers
+
+For a self-contained turn with caller-supplied servers use agy's
+private project and embedded server. Check the supplied server names
+and connections before preparing agy's credentials. Its custom agent
+may inherit only this project's MCP list. Require API-key mode with a fresh
+home because agy's ordinary login also inherits personal servers.
+Confine file tools to the turn folder. Give it no terminal and only
+the supplied search server for the web.
+
 ## Tests
 
 Uses:
@@ -559,6 +576,12 @@ tenth of a second apart: the turn completes with a final text holding
 in the implementor's own check. `resultOf`
 is proven on recorded ends: a whole reply, a reply cut by the token
 budget, a turn stopped by its budget, an error.
+
+Two supplied servers named `twin` return a result with status
+`failed` and final text naming `twin`, without throwing. With only
+`orders` at `http://127.0.0.1:1/orders`, expect a returned result
+whose status is `failed` and final text names `orders`. Neither
+case needs a credential or model. Ending an absent turn answers false.
 
 ## License
 

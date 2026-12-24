@@ -29,6 +29,8 @@ export interface PackageManifest {
   /** The package's own record of what it holds: a path to its weight. */
   record?: Record<string, { size: number; sha256: string }>;
   uses?: Record<string, { type?: string; contractHash?: string }>;
+  /** What runs the package: a loop agent's says `english` on `loop`. */
+  target?: { language?: string; runtime?: string };
   npm?: Record<string, unknown>;
   mcp?: Record<string, unknown>;
   openapi?: Record<string, unknown>;
@@ -134,7 +136,7 @@ export function assistantName(assistant: string | undefined): string {
   if (last === 'codex') return 'Codex';
   if (last === 'antigravity') return 'Antigravity';
   if (last === 'grok-build') return 'Grok Build';
-  if (last === 'opencode') return 'OpenCode';
+  if (last === 'opencode') return 'Model API';
   if (last === 'fake') return 'the rehearsal assistant';
   return last === '' ? 'a coding assistant' : last;
 }
@@ -177,4 +179,15 @@ export function weightWord(bytes: number): string {
   if (bytes < 1024) return `${String(bytes)} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(bytes < 10240 ? 1 : 0)} KiB`;
   return `${(bytes / 1024 / 1024).toFixed(1)} MiB`;
+}
+
+/**
+ * Whether a package is a loop agent's: its target says so, and its
+ * type is a task's.
+ *
+ * @param manifest - The package's manifest, when it was read.
+ * @returns True for a loop agent's package.
+ */
+export function isLoopPackage(manifest: Pick<PackageManifest, 'target'> | undefined): boolean {
+  return manifest?.target?.language === 'english' && manifest.target.runtime === 'loop';
 }

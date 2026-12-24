@@ -101,4 +101,4 @@ Start a separate pilot with a read-only copy of your purchase receipts. Match on
 
 Try `solutions/connections/erpnext` or `solutions/connections/postgres` against a test instance.
 
-[All ten solutions](../index.md)
+[All solutions](../index.md)

@@ -17,16 +17,20 @@ export const CHOOSABLE_ASSISTANTS: readonly Assistant[] = [
   'opencode',
 ];
 
-/** A way a coding assistant is credentialed: local inference or the machine's login,
+/** The coding assistant that runs on a model API. It is part of Cernanto
+ * and has no login: its settings name the provider, the model and the key. */
+export const MODEL_API: Assistant = 'opencode';
+
+/** A way a coding assistant is credentialed: the machine's own login,
  * an API key, or Bedrock. */
 export type Credential = 'plan' | 'api-key' | 'bedrock';
 
 /**
  * The ways a coding assistant is credentialed, in the order they are
- * offered. Bedrock is Claude Code's alone. The plan setting selects
- * local Ollama for OpenCode.
+ * offered: none for a model API. Bedrock is Claude Code's alone.
  */
 export function credentialsOf(assistant: Assistant): readonly Credential[] {
+  if (assistant === MODEL_API) return [];
   return assistant === 'claude-code' ? ['plan', 'api-key', 'bedrock'] : ['plan', 'api-key'];
 }
 

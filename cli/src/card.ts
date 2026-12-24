@@ -3,7 +3,13 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
-import { readCernPackage } from '@cernanto/package-format';
+import {
+  agentAddresses,
+  agentWrittenIn,
+  isLoopTarget,
+  readCernPackage,
+  usesLoopModule,
+} from '@cernanto/package-format';
 import type { CernPackage, PackageManifest } from '@cernanto/package-format';
 
 import { readCompiledBy } from './compiled-view.js';
@@ -74,6 +80,16 @@ export interface PlaneCardOptions {
   /** The shell the `call it` line is pasted into; this machine's
    * when absent. */
   shell?: CommandShell;
+  /** Where the plane is reached and the namespace the agent was named
+   * in: given, the card says the two addresses the agent answers at
+   * from outside. */
+  address?: PlaneAddress;
+}
+
+/** A plane's own address and a namespace of it. */
+export interface PlaneAddress {
+  plane: string;
+  namespace: string;
 }
 
 /** A read of the plane that answers undefined for whatever the plane
@@ -180,11 +196,18 @@ export async function cardOnPlane(
           ...(entry.package.version === undefined ? {} : { version: entry.package.version }),
           ...(entry.package.publisher === undefined ? {} : { publisher: entry.package.publisher }),
         };
+  // An implementor serves an interface. Verification pairs and standalone
+  // copies of modules have no tools of their own, as in Agent info.
+  const addresses =
+    options.address === undefined || entry.type === 'interface' || entry.form !== undefined
+      ? undefined
+      : agentAddresses(options.address.plane, agentWrittenIn(options.address.namespace, agentId));
   return {
     agentId,
     contract,
     functions: entry.functions,
     shell: options.shell ?? commandShell(),
+    ...(addresses === undefined ? {} : { addresses }),
     ...(entry.type === undefined ? {} : { type: entry.type }),
     ...(implemented.length === 0 ? {} : { implements: implemented }),
     ...(implementedBy === undefined ? {} : { implementedBy }),
@@ -193,6 +216,7 @@ export async function cardOnPlane(
     ...(links.length === 0 ? {} : { links }),
     ...(usedBy.length === 0 ? {} : { usedBy }),
     ...(entry.verified === undefined ? {} : { verified: entry.verified }),
+    ...(usesLoopModule(entry.uses) ? { loop: true } : {}),
     ...(installed === undefined ? {} : { installed }),
     ...(deployedAt === undefined ? {} : { deployedAt }),
     ...(compiled === undefined ? {} : { compiled }),
@@ -295,6 +319,7 @@ export function cardOfPackage(pkg: CernPackage, options: PackageCardOptions = {}
     ...(uses.length === 0 ? {} : { uses }),
     ...(usedBy.length === 0 ? {} : { usedBy }),
     ...(provenance.verified === undefined ? {} : { verified: { at: provenance.verified.at } }),
+    ...(isLoopTarget(manifest.target) ? { loop: true } : {}),
     ...(compiled === undefined ? {} : { compiled }),
   };
 }
