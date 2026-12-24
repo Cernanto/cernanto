@@ -927,6 +927,147 @@ test("a stale implementor of a landed interface goes to the compile with the con
   );
 });
 
+test("a deploy of an agent that uses an interface brings the implementor the plane's default names and no other, and every implementor the workspace holds only where the plane names none", async () => {
+  const root = mkdtempSync(join(tmpdir(), 'plane-land-default-'));
+  mkdirSync(join(root, 'x', '.cern'), { recursive: true });
+  const contract = 'export declare function serve(): Promise<{ ok: true }>;\n';
+  const contractHash = createHash('sha256').update(contract).digest('hex');
+  const packageWith = (
+    name: string,
+    type: 'interface' | 'module' | 'task',
+    source: string,
+    extra: { uses?: Record<string, string>; implements?: { id: string; contractHash: string }[] },
+  ): Buffer =>
+    writeCernPackage({
+      manifest: composePackageManifest({
+        name,
+        version: '1.0.0',
+        type,
+        source,
+        contract,
+        functions: type === 'interface' ? [] : ['serve'],
+        uses: Object.fromEntries(
+          Object.entries(extra.uses ?? {}).map(([id, pinned]) => [
+            id,
+            { type: 'interface', contractHash: pinned },
+          ]),
+        ),
+        ...(extra.implements === undefined ? {} : { implements: extra.implements }),
+        provenance: {},
+      }),
+      source,
+      contract,
+      code:
+        type === 'interface'
+          ? {}
+          : { 'index.ts': Buffer.from('export async function serve() { return { ok: true }; }\n') },
+      tests: {},
+      files: {},
+      openapi: {},
+      mcp: {},
+    });
+  const write = (name: string, source: string, bytes: Buffer): void => {
+    writeFileSync(join(root, 'x', `${name.split('/')[1] ?? name}.cern.md`), source);
+    writeFileSync(join(root, 'x', '.cern', `${name.split('/')[1] ?? name}.cern`), bytes);
+  };
+  write(
+    'x/backend',
+    sourceOf('x/backend'),
+    packageWith('x/backend', 'interface', sourceOf('x/backend'), {}),
+  );
+  const backendContract = readCernPackage(readFileSync(join(root, 'x', '.cern', 'backend.cern')))
+    .manifest.contractHash;
+  assert.ok(backendContract);
+  const claim = { implements: [{ id: 'x/backend', contractHash: contractHash }] };
+  // Two implementors whose packages are current, and one whose source
+  // moved since its package was written.
+  for (const name of ['x/first', 'x/second'])
+    write(name, sourceOf(name), packageWith(name, 'module', sourceOf(name), claim));
+  write(
+    'x/third',
+    sourceOf('x/third, reworded'),
+    packageWith('x/third', 'module', sourceOf('x/third'), claim),
+  );
+  write(
+    'x/user',
+    sourceOf('x/user'),
+    packageWith('x/user', 'task', sourceOf('x/user'), { uses: { 'x/backend': backendContract } }),
+  );
+  // The plane as a landing reads it: its setting `default` of an
+  // interface, asked by the setting's whole key.
+  const planeBinding = (bound: string | undefined) => {
+    const asked: string[] = [];
+    return {
+      asked,
+      client: {
+        ...fakeCompileClient({ callId: 'inv-d', stream: [], doneAfter: 1 }),
+        configGet: (key: string): Promise<{ value?: unknown }> => {
+          asked.push(key);
+          return Promise.resolve(bound === undefined ? {} : { value: bound });
+        },
+      },
+    };
+  };
+
+  // The plane names none: every implementor the workspace holds comes,
+  // the current ones landed and the moved one handed to the compile.
+  const open = planeBinding(undefined);
+  const all = await landPackages(open.client, ['x/user'], { agentsRoot: root });
+  assert.deepEqual(open.asked, ['x/backend/default']);
+  assert.deepEqual(
+    all.landed.map((one) => one.agentId),
+    ['x/backend', 'x/first', 'x/second', 'x/user'],
+  );
+  assert.deepEqual(all.toCompile, [
+    { agentId: 'x/third', reason: 'its source moved since the package was compiled' },
+  ]);
+
+  // The plane names one: that one alone comes.
+  const bound = await landPackages(planeBinding('x/second').client, ['x/user'], {
+    agentsRoot: root,
+  });
+  assert.deepEqual(
+    bound.landed.map((one) => one.agentId),
+    ['x/backend', 'x/second', 'x/user'],
+  );
+  assert.deepEqual(bound.toCompile, []);
+
+  // The one it names moved since its package was written: it goes to
+  // the compile, and the current ones stay where they are.
+  const moved = await landPackages(planeBinding('x/third').client, ['x/user'], {
+    agentsRoot: root,
+  });
+  assert.deepEqual(
+    moved.landed.map((one) => one.agentId),
+    ['x/backend', 'x/user'],
+  );
+  assert.deepEqual(moved.toCompile, [
+    { agentId: 'x/third', reason: 'its source moved since the package was compiled' },
+  ]);
+
+  // It names an agent the workspace does not hold: nothing comes from
+  // the workspace in its place.
+  const elsewhere = await landPackages(planeBinding('y/installed').client, ['x/user'], {
+    agentsRoot: root,
+  });
+  assert.deepEqual(
+    elsewhere.landed.map((one) => one.agentId),
+    ['x/backend', 'x/user'],
+  );
+  assert.deepEqual(elsewhere.toCompile, []);
+
+  // An implementor that is named itself comes whatever the plane names.
+  const named = await landPackages(planeBinding('x/second').client, ['x/user', 'x/first'], {
+    agentsRoot: root,
+  });
+  assert.deepEqual(named.landed.map((one) => one.agentId).sort(), [
+    'x/backend',
+    'x/first',
+    'x/second',
+    'x/user',
+  ]);
+});
+
 test('a stale front with a stale module below it hands both to the compile', async () => {
   const root = mkdtempSync(join(tmpdir(), 'plane-land-deep-'));
   mkdirSync(join(root, 'ops', '.cern'), { recursive: true });
@@ -1418,7 +1559,7 @@ test("a platform folder lands by its record: exactly the record's packages, a pa
   const contractOf = (id: string): string =>
     readCernPackage(packageOf(id, sourceOf(id), {})).manifest.contractHash ?? '';
   const stamped = platformFolder(folder, '0.5.3', {
-    'cernanto/gateway': { 'cernanto/compile/judge': contractOf('cernanto/compile/judge') },
+    'cernanto/api': { 'cernanto/compile/judge': contractOf('cernanto/compile/judge') },
     'cernanto/compile/judge': {},
     'cernanto/auth': {},
   });
@@ -1430,9 +1571,9 @@ test("a platform folder lands by its record: exactly the record's packages, a pa
   const platform = readPlatformFolder(folder);
   assert.equal(platform.body.version, '0.5.3');
   assert.deepEqual(platform.packages.map((one) => one.id).sort(), [
+    'cernanto/api',
     'cernanto/auth',
     'cernanto/compile/judge',
-    'cernanto/gateway',
   ]);
   const client = fakeCompileClient({ callId: 'inv-p', stream: [], doneAfter: 1 });
   const landing = await landPlatformFolder(client, platform);
@@ -1441,9 +1582,9 @@ test("a platform folder lands by its record: exactly the record's packages, a pa
     {
       body: {
         targets: [
-          digestOf('cernanto/auth'),
           digestOf('cernanto/compile/judge'),
-          digestOf('cernanto/gateway'),
+          digestOf('cernanto/api'),
+          digestOf('cernanto/auth'),
         ],
         installed: true,
       },
@@ -1452,9 +1593,9 @@ test("a platform folder lands by its record: exactly the record's packages, a pa
   assert.deepEqual(
     landing.landed.map((one) => [one.agentId, one.version]),
     [
-      ['cernanto/auth', '0.5.3'],
       ['cernanto/compile/judge', '0.5.3'],
-      ['cernanto/gateway', '0.5.3'],
+      ['cernanto/api', '0.5.3'],
+      ['cernanto/auth', '0.5.3'],
     ],
   );
   assert.deepEqual([...client.store.keys()].sort(), Object.keys(stamped).map(digestOf).sort());
@@ -1471,7 +1612,7 @@ test("a platform folder lands by its record: exactly the record's packages, a pa
 test('a platform folder that disagrees with its record is refused in words naming the package', () => {
   const made = (): string => {
     const folder = mkdtempSync(join(tmpdir(), 'plane-platform-bad-'));
-    platformFolder(folder, '0.5.3', { 'cernanto/gateway': {}, 'cernanto/auth': {} });
+    platformFolder(folder, '0.5.3', { 'cernanto/api': {}, 'cernanto/auth': {} });
     return folder;
   };
   // A package the record names is not there.

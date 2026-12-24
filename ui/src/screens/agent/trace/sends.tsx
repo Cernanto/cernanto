@@ -13,7 +13,7 @@ import type { TraceRecord } from '../../../gateway/types.gen.js';
 import { previewLines } from '../../../model/contract.js';
 import type { FunctionCard } from '../../../model/contract.js';
 import {
-  GATEWAY,
+  PLANE_API_AGENT,
   answerWords,
   moduleCallOf,
   sendStanding,
@@ -103,11 +103,11 @@ function RequestBubble({ send }: { send: Send }): ReactNode {
   return (
     <div className="arrive flex gap-3 pt-2.5 pr-16 pb-1">
       <div className="w-7 shrink-0">
-        <PartyPicture id={GATEWAY} ground="var(--ground)" />
+        <PartyPicture id={PLANE_API_AGENT} ground="var(--ground)" />
       </div>
       <div className="flex min-w-0 flex-1 flex-col items-start">
         <div className="mb-1 flex items-center gap-x-2 text-xs text-ink-muted">
-          <PartyName id={GATEWAY} own />
+          <PartyName id={PLANE_API_AGENT} own />
         </div>
         <div
           className={cx(

@@ -146,6 +146,145 @@ test('the request that started the local plane goes again with the token the sta
   }
 });
 
+/** A plane that is parked on a port of its own: nothing listens there
+ * until `comesUp` is called, and from then on every request is answered. */
+async function parkedPlane(): Promise<{
+  baseUrl: string;
+  comesUp: () => Promise<void>;
+  asked: string[];
+  close: () => void;
+}> {
+  const port = await closedPort();
+  // The contexts of these tests live under a home of their own.
+  Object.assign(process.env, homeEnvironment(mkdtempSync(join(tmpdir(), 'gateway-client-home-'))));
+  const asked: string[] = [];
+  const server = createServer((request, response) => {
+    asked.push(request.url ?? '');
+    response.setHeader('content-type', 'application/json');
+    response.end('{}');
+  });
+  // A start that ends after its test did opens no port that holds the run.
+  server.unref();
+  return {
+    baseUrl: `http://127.0.0.1:${String(port)}`,
+    comesUp: () =>
+      new Promise<void>((resolve) => {
+        server.listen(port, '127.0.0.1', resolve);
+      }),
+    asked,
+    close: () => {
+      server.close();
+    },
+  };
+}
+
+test('requests refused together wait for the one start of the local plane, and each goes again', async () => {
+  const parked = await parkedPlane();
+  let starts = 0;
+  whenLoopbackDown(async () => {
+    starts += 1;
+    // A start takes far longer than a refused connection does to come back.
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    await parked.comesUp();
+    return true;
+  });
+  try {
+    const plane: Plane = { baseUrl: parked.baseUrl, token: undefined };
+    const answers = await Promise.all(
+      ['/a', '/b', '/c'].map((path) => planeFetch(plane, `${parked.baseUrl}${path}`)),
+    );
+    assert.deepEqual(
+      answers.map((answer) => answer.status),
+      [200, 200, 200],
+    );
+    assert.deepEqual([...parked.asked].sort(), ['/a', '/b', '/c']);
+    assert.equal(starts, 1);
+  } finally {
+    whenLoopbackDown(undefined);
+    parked.close();
+  }
+});
+
+// Under a time limit: a start that waited for itself would wait for good.
+test(
+  'what the start itself asks of the plane is refused at once: a start never waits for its own end',
+  { timeout: 10_000 },
+  async () => {
+    const parked = await parkedPlane();
+    let starts = 0;
+    let within = '';
+    whenLoopbackDown(async () => {
+      starts += 1;
+      // The wait for the platform's agents reads the plane while it comes up.
+      const reading = gatewayClients({ baseUrl: parked.baseUrl, token: undefined });
+      within = await planeFetch(reading.plane, `${parked.baseUrl}/v1/agents`).then(
+        () => 'answered',
+        (error: unknown) => (error instanceof Error ? error.message : String(error)),
+      );
+      const read = await gateway.agents({ client: reading.client });
+      assert.equal(accepted(read), false);
+      await parked.comesUp();
+      return true;
+    });
+    try {
+      const plane: Plane = { baseUrl: parked.baseUrl, token: undefined };
+      const answer = await planeFetch(plane, `${parked.baseUrl}/healthz`);
+      assert.equal(answer.status, 200);
+      assert.equal(within, 'the local plane is not running; start it with: cernanto dev');
+      assert.equal(starts, 1);
+    } finally {
+      whenLoopbackDown(undefined);
+      parked.close();
+    }
+  },
+);
+
+test('a start that failed is tried once, and every request that waited for it says the plane is not running', async () => {
+  const parked = await parkedPlane();
+  let starts = 0;
+  whenLoopbackDown(async () => {
+    starts += 1;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    throw new Error('the release is not complete');
+  });
+  try {
+    const plane: Plane = { baseUrl: parked.baseUrl, token: undefined };
+    const read = (): Promise<Response> => planeFetch(plane, `${parked.baseUrl}/healthz`);
+    await Promise.all([
+      assert.rejects(read(), /the local plane is not running/),
+      assert.rejects(read(), /the local plane is not running/),
+    ]);
+    // Nor does a later request start it again.
+    await assert.rejects(read(), /the local plane is not running/);
+    assert.equal(starts, 1);
+  } finally {
+    whenLoopbackDown(undefined);
+  }
+});
+
+test('the clients of a command that needs no plane ask one that runs and start none', async () => {
+  const parked = await parkedPlane();
+  let starts = 0;
+  whenLoopbackDown(() => {
+    starts += 1;
+    return Promise.resolve(false);
+  });
+  try {
+    const plane: Plane = { baseUrl: parked.baseUrl, token: undefined };
+    const gateways = gatewayClients(plane, { startsPlane: false });
+    for (const client of [gateways.client, gateways.longHaul, gateways.within(5000)]) {
+      const refused = await gateway.healthz({ client });
+      assert.throws(() => unwrap(refused, '/healthz'), /the local plane is not running/);
+    }
+    assert.equal(starts, 0);
+    await parked.comesUp();
+    assert.equal(accepted(await gateway.healthz({ client: gateways.client })), true);
+  } finally {
+    whenLoopbackDown(undefined);
+    parked.close();
+  }
+});
+
 test('a time limit runs from each issue: the request that started the local plane has the whole of it', async () => {
   const port = await closedPort();
   Object.assign(process.env, homeEnvironment(mkdtempSync(join(tmpdir(), 'gateway-client-home-'))));

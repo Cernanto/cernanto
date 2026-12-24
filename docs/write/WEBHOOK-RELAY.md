@@ -105,7 +105,7 @@ payment.succeeded
 The waiting call answered `"payment.succeeded"`. Here is its trace as recorded, without its two header lines:
 
 ```text
-10:32:08  ← Gateway
+10:32:08  ← API
             Next delivery
 
 10:32:08  → Webhook
@@ -136,7 +136,7 @@ The waiting call answered `"payment.succeeded"`. Here is its trace as recorded, 
 10:32:13  ← Webhook  9ms
             Done
 
-10:32:13  → Gateway  4.6s
+10:32:13  → API  4.6s
             payment.succeeded
 ```
 

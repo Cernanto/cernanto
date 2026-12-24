@@ -10,10 +10,8 @@ import type { Command } from 'commander';
 
 import {
   CernantoError,
-  REGISTRY_GATE_DEFAULT,
-  REGISTRY_INDEX_DEFAULT,
-  REGISTRY_SUMMARY_PATH,
-  RELEASE_VERSION_PATTERN,
+  isLoopTarget,
+  listedTokenSchema,
   loginConfigSchema,
   loginResponseSchema,
   packageFileName,
@@ -23,13 +21,16 @@ import {
   pickVersion,
   publishBeginResponseSchema,
   publishCommitResponseSchema,
+  readCernPackage,
+  REGISTRY_GATE_DEFAULT,
+  REGISTRY_INDEX_DEFAULT,
+  REGISTRY_SUMMARY_PATH,
   registryErrorSchema,
   registryIndexPath,
   registryStatsPath,
+  RELEASE_VERSION_PATTERN,
   stampCernPackage,
   tokenCreatedSchema,
-  listedTokenSchema,
-  readCernPackage,
 } from '@cernanto/package-format';
 import type {
   LoginResponse,
@@ -41,10 +42,11 @@ import type {
 } from '@cernanto/package-format';
 
 import { agentsRootOf, resolveAgentSelector, treePackagePath } from './deploy/landing.js';
+import * as gateway from './gateway/sdk.gen.js';
+import { currentPlane, gatewayClients, unwrap } from './gateway-client.js';
 import { openInBrowser } from './open-url.js';
 import { dateTime, fail } from './output.js';
 import { writePrivateFile } from './private-file.js';
-import { ServerClient } from './server-client.js';
 
 // The registry client: the CLI's half of the gate protocol plus the
 // static index reads. Reads go to the packages host (search and
@@ -88,6 +90,19 @@ export async function registryEndpoints(
     gateUrl: (gate ?? REGISTRY_GATE_DEFAULT).replace(/\/+$/, ''),
     indexUrl: (index ?? REGISTRY_INDEX_DEFAULT).replace(/\/+$/, ''),
   };
+}
+
+/** The two hosts for a command that does its work without the plane,
+ * as every registry command does: the ones a plane that is running
+ * names, the public registry's otherwise. A parked local plane is not
+ * started to be asked. A deploy of a registry package needs the plane,
+ * and reads them through its own client, which starts it. */
+export function registryHosts(): Promise<RegistryEndpoints> {
+  const { client } = gatewayClients(currentPlane(), { startsPlane: false });
+  return registryEndpoints({
+    configGet: async (key) =>
+      unwrap(await gateway.configGet({ client, body: { key } }), '/v1/config/get'),
+  });
 }
 
 /** Where the registry sign-in lives: under the user's cernanto folder. */
@@ -520,9 +535,16 @@ export async function registryTokenLogin(
  * say so to everyone; nothing when it is stamped, or when the
  * publisher asked for it unverified. */
 export function unverifiedPublishWords(
-  manifest: { name: string; provenance?: { verified?: unknown } },
+  manifest: {
+    name: string;
+    provenance?: { verified?: unknown };
+    target?: { language: string; runtime: string };
+  },
   unverified: boolean,
 ): string | undefined {
+  // A loop agent's tests are not run, so its package carries no stamp
+  // by its kind and nothing is asked of it.
+  if (isLoopTarget(manifest.target)) return undefined;
   if (unverified || manifest.provenance?.verified !== undefined) return undefined;
   return `${manifest.name} carries no verified stamp: deploy it first (cernanto deploy ${manifest.name}), or publish it as it is with --unverified`;
 }
@@ -568,7 +590,7 @@ export async function registryClient(requireAuth: boolean): Promise<{
   gateUrl: string;
   login?: string;
 }> {
-  const endpoints = await registryEndpoints(new ServerClient());
+  const endpoints = await registryHosts();
   const auth = loadRegistryAuth(endpoints.gateUrl);
   if (requireAuth && auth === undefined) {
     throw new CernantoError({
@@ -649,7 +671,7 @@ export function registerRegistry(program: Command): Command {
     .action(async (options: { tokenStdin?: boolean }) => {
       try {
         if (options.tokenStdin === true) {
-          const endpoints = await registryEndpoints(new ServerClient());
+          const endpoints = await registryHosts();
           const token = readFileSync(0, 'utf8').trim();
           if (token === '') {
             throw new CernantoError({ kind: 'terminal', message: 'no token on standard input' });
@@ -676,7 +698,7 @@ export function registerRegistry(program: Command): Command {
     .description('forget the saved registry sign-in')
     .action(async () => {
       try {
-        saveRegistryAuth((await registryEndpoints(new ServerClient())).gateUrl, undefined);
+        saveRegistryAuth((await registryHosts()).gateUrl, undefined);
         process.stdout.write('signed out\n');
       } catch (error) {
         fail(error);

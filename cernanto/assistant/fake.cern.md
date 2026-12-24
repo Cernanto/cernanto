@@ -3,17 +3,25 @@
 Type: module
 
 Implements: cernanto/assistant
-Uses: cernanto/config, npm:fs-extra
+Uses: cernanto/config, npm:fs-extra, npm:@modelcontextprotocol/sdk
 
 The rehearsal coding assistant: it answers
-every one-shot and every session turn from script files, so a test
-plane runs whole compiles with no model and no cost. Read two
-JSON-array files, `ai-script.json` for one-shots and
-`ai-session-script.json` for sessions, under the folder the
+every one-shot, every session turn and every loop turn from script files, so a test
+plane runs whole compiles and whole loops with no model and no cost. Read three
+JSON-array files, `ai-script.json` for one-shots,
+`ai-session-script.json` for sessions and `ai-loop-script.json` for
+loop turns, under the folder the
 configuration's `rehearsal` names (an absolute path, read
 through cernanto/config fresh at every turn), else under this agent's
 own data folder, the literal `agents/assistant_fake` under the working
 folder, spelled exactly; a missing file is an empty script.
+
+Record each `oneShot` as one billable write with
+`operation('write', { prompt, attachments, settings }, async input => ...)`
+from `./os.js`. Use the supplied input copy. Keep the whole evaluation,
+including configuration, retries and usage, inside that callback. Return
+the complete JSON reply, omitting absent fields. Do not nest operations
+or wrap session, loop or operator turns.
 
 A one-shot takes the first entry whose every condition holds (`text`,
 optional `truncated`, `structured` and `usage`, read as a session
@@ -78,14 +86,69 @@ of the JSON object in `ai-models.json` beside them, and with no file
 one model, its `value` `fake`, its `name` `Fake`, its `description`
 empty, no efforts and `auto` true, with no efforts of its own.
 
-WHAT A TURN COST: a served entry, a one-shot's or a session turn's,
+A LOOP TURN is served from the loop script, and plays a model that
+asks the tools its entry names. An entry may carry `when` (served to a
+turn whose folder path contains this text), `whenInput` (served to a
+turn whose input contains this text), `whenInstructions` (served to a
+turn whose instructions contain this text), `every`, `label`, `usage`
+and `status`, each read as a session entry's; `calls`, a list of `{server,
+tool, arguments, delayMs}`; `structured`, any JSON value; `text`; and
+`lines`. A turn takes the first entry whose every condition holds and
+consumes it, an `every` entry excepted, the file written back; every
+served entry appends one line to `ai-loop-served.log` beside the
+scripts, the entry's `label` (its index in the file when it has none),
+a space and the turn's folder. A turn with no entry left for it answers
+`completed` with its input as the final text and no `structured`.
+
+The turn first connects to each server it was handed, as an MCP client
+over the streamable HTTP transport at the server's `url`, with the MCP
+library's own client: one that does not connect ends the turn
+`failed`, with `the server <its name> did not connect: <the failure's
+words>` as its final text. It has no tools of its own, so it hands on
+every server, the one marked `web` among them, and answers `given`
+with `shell` `none` and `web` `server` when a server is marked so and
+`none` otherwise. Then it makes the entry's `calls` in order, each
+after its `delayMs` when it names one: the tool `tool` of the server
+named `server`, with `arguments` (an empty object when the call names
+none), given as long as the call's `toolTimeoutMs`, ten minutes when
+it names none. A CALL'S RESULT is what the server answered: its
+structured content when the result carries one; else the texts of its
+content joined by a line end, read as JSON when they parse and kept as
+the text when they do not; and for a result the server marks as an
+error, or a call that failed, `{error: <the words>}`. A call that names
+a server the turn was not handed is such a failure, and the calls
+after a failed one are still made. `structured` is answered as the
+entry writes it, with one thing filled in: wherever a text in it is
+exactly `$call:<n>`, the result of the entry's call of that number,
+counted from zero, stands in its place. The final text is the entry's
+`text`, else the results of the calls as one JSON list.
+
+It narrates on the console, each line stamped with the seconds since
+the turn began: first `session model fake tools mcp`; each call when
+it is asked, `mcp__<the server>__<the tool>`, and again with ` failed:
+` and the words when it failed; each text of the entry's `lines` as it
+is; and the final text a line at a time, `said` and the line. Every
+line is also added, with a line end, to the file the call names under
+`narrationFile`, when it names one. The answered `model` is `fake`.
+
+`loopEnd` ends the loop turn that runs in the folder it is handed:
+this agent keeps the turns that run now in its process's memory, each
+by the real path of its folder, stops the one kept there, its waits
+and its call under way, and answers `ended` true, and `ended` false
+with none there. A turn ended so answers `status` `failed` with the
+final text `the loop turn was ended`. A turn that ran past the call's
+`turnTimeoutMs` answers `failed` with `the coding assistant did not
+finish its work in time`.
+
+WHAT A TURN COST: a served entry, a one-shot's, a session turn's or a
+loop turn's,
 that carries `usage` is reported through the os module's `usage` as it
 is served (its tokens, and its cost when it names one), so a rehearsal
 is accounted as a real run is.
 
 ## Tests
 
-Uses: npm:fs-extra
+Uses: npm:fs-extra, npm:@modelcontextprotocol/sdk
 Mocks: cernanto/config
 
 The scripted compiles of the test planes prove sessions and one-shots
@@ -99,7 +162,19 @@ operator's turn whose input contains a `whenInput` entry's text
 answers that entry's text with the mode the call names, that an
 entry's `command`, a node program that writes a file, runs in the
 workspace before the turn answers and leaves that file there, and that
-`models` with no file answers the one model `fake`.
+`models` with no file answers the one model `fake`. A loop turn is
+proven with a server the tests open themselves: an MCP server over
+HTTP on the loopback, on a port the system picks, made with the MCP
+library's own server and streamable HTTP transport, with one tool
+`lookup` that takes a `key` and answers the text `{"value": 7319}`. A
+turn handed that server under the name `facts`, served by a loop entry
+whose `calls` ask `lookup` of `facts` with the key `alpha` and whose
+`structured` is `{outcome: 'answer', answer: '$call:0'}`, ends
+`completed` with a `structured` whose `answer` is an object with the
+`value` 7319 and with `given.shell` `none`; a turn handed a server at
+an address where nothing listens ends `failed` with a final text that
+names the server; and `loopEnd` asked for a folder where no turn runs
+answers `ended` false.
 
 ## License
 

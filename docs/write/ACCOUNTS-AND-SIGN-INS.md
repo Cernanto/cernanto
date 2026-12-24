@@ -162,12 +162,12 @@ From the moment the ask carries that url, in order:
 ```text
 the operator     opens the url, signs in at Google and gives consent
 Google           sends the browser to the redirect url with the state and a code
-the gateway      takes it at /oauth/callback and redeems the state through the auth agent, once
+the plane's API  takes it at /oauth/callback and redeems the state through the auth agent, once
 the auth agent   tells its waits, and the call parked on that state wakes with the code and its verifier
 the client       exchanges the code for tokens and saves them as the account's state
 ```
 
-The redirect url is the setting `oauth-redirect` when the operator set one, else `http://127.0.0.1:7434/oauth/callback`, right on a laptop, where the browser and the plane share the machine. The gateway takes `/oauth/callback` with no operator token, as it takes `/healthz` and the UI's own files. A state counts for a day and is claimed once, so a replayed or forged callback ends on the gateway's page "This link was already used or never issued." The code hands its PKCE verifier to the auth agent with the state, and the auth agent seals it beside the state, so a call that comes back after a restart still holds the verifier its challenge was made from.
+The redirect url is the setting `oauth-redirect` when the operator set one, else `http://127.0.0.1:7434/oauth/callback`, right on a laptop, where the browser and the plane share the machine. The plane takes `/oauth/callback` with no operator token, as it takes `/healthz` and the UI's own files. A state counts for a day and is claimed once, so a replayed or forged callback ends on the page "This link was already used or never issued." The code hands its PKCE verifier to the auth agent with the state, and the auth agent seals it beside the state, so a call that comes back after a restart still holds the verifier its challenge was made from.
 
 From then on the client keeps the account signed in itself. It refreshes the tokens, and when Google answers a refresh with `invalid_grant` it asks for consent again; any other refusal fails the call in Google's words. When an agent asks for a scope the account hasn't granted, it signs in again for every scope asked so far. While the consent screen is in testing, Google forgets a sign-in after seven days, so the ask comes back weekly ([Connect a Google account](../../agents/examples/connections/google/README.md#connect)). No app of ours stands between the plane and Google: the client is the operator's own, in their Google Cloud project.
 
@@ -225,7 +225,7 @@ Two habits carry over to any stack: keep keys in a process apart from the one wh
 - [Examples on real services](../../agents/examples/connections/README.md), each with its Connect steps, and [Connect a Google account](../../agents/examples/connections/google/README.md#connect).
 - [The built-in agents](../WRITING-AGENTS.md#the-built-in-agents), the author's rules for granting `cernanto/auth`.
 - [The auth agent's source](../../cernanto/auth.cern.md) and [its waits](../../cernanto/auth/waits.cern.md), the rules in their own words.
-- [Reaching the gateway from outside](../RUNNING-A-PLANE.md#reaching-the-gateway-from-outside), for a plane's front and the operator tokens, which the auth agent keeps too.
+- [Reaching the plane from outside](../RUNNING-A-PLANE.md#reaching-the-plane-from-outside), for a plane's front and the operator tokens, which the auth agent keeps too.
 
 ---
 

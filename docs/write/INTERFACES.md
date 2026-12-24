@@ -102,9 +102,9 @@ Formal is a module, and the plane's rule is that a module implementor answers in
 
 ```text
 Welcome · Welcome  ok  17ms  docs-demo/examples/basics/welcome:20234:…
-2026-12-05 12:12:49  from Gateway  cernanto/gateway:20097:…
+2026-12-05 12:12:49  from API  cernanto/api:20097:…
 
-12:12:49  ← Gateway
+12:12:49  ← API
             Welcome
             Name:       Ada
             Greeter Id: examples/basics/usher
@@ -115,11 +115,11 @@ Welcome · Welcome  ok  17ms  docs-demo/examples/basics/welcome:20234:…
 12:12:49  ← Usher  16ms  docs-demo/examples/basics/usher:20233:…
             Greeting: Good day, Ada. You are number 1.
 
-12:12:49  → Gateway  17ms
+12:12:49  → API  17ms
             Good day, Ada. You are number 1.
 ```
 
-`→ Usher` is welcome's call of `greet` on the id the gateway handed in. The answer came from the usher's own copy, in a call that took 16 ms of welcome's 17. There's no `Config` call in the trace, because the code named its greeter and no setting was read.
+`→ Usher` is welcome's call of `greet` on the id our call handed in. The answer came from the usher's own copy, in a call that took 16 ms of welcome's 17. There's no `Config` call in the trace, because the code named its greeter and no setting was read.
 
 When a bind names no implementor, it asks `cernanto/config` for the interface's default. The trace shows that ask as a `Config` call. The call's arguments and answer stay out of the trace, since the whole configuration is secret ([Judgments](JUDGMENTS.md#the-same-beach-asked-four-times) shows one). The store's three interfaces are the exception: the machine binds them before any read of the configuration, so their bind shows no `Config` call.
 
@@ -162,18 +162,17 @@ The id is left `undefined`, so the runtime asks for `interfaces/chat/default`. T
 
 Here are the interfaces you'll meet first, the two for authors and the platform's own. The same rule binds each one:
 
-| Interface                                                         | Implementors                                                                                                                    | A bind that names none gets                                                               |
-| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `interfaces/chat`                                                 | `examples/sandbox/chat`, `examples/connections/slack`                                                                           | `interfaces/chat/default`, else the code's fallback                                       |
-| `interfaces/email`                                                | the sandbox inbox, `examples/connections/google/gmail`                                                                          | `interfaces/email/default`, else the code's fallback                                      |
-| `cernanto/decision`                                               | `cernanto/decision/llm`, `cernanto/decision/jev`                                                                                | its default, `cernanto/decision/llm` from the host job where none stands                  |
-| `cernanto/llm-prompt`                                             | `cernanto/llm-prompt/assistant`, `cernanto/llm-prompt/openai`                                                                   | its default, `cernanto/llm-prompt/assistant` from the host job where none stands          |
-| `cernanto/assistant`                                              | `cernanto/assistant/claude-code`, `cernanto/assistant/codex`, `cernanto/assistant/antigravity`, `cernanto/assistant/grok-build` | its default, set by `cernanto dev` from the login it finds, or by an operator on a server |
-| `cernanto/documents`, `cernanto/objects`, `cernanto/trace/reader` | `sqlite`, `files` and `sqlite` on a laptop; `dynamodb`, `s3` and `dynamodb` on AWS                                              | the implementor the machine installed for the plane's place, with no setting              |
+| Interface                                                         | Implementors                                                                                                                                                   | A bind that names none gets                                                                                           |
+| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `interfaces/chat`                                                 | `examples/sandbox/chat`, `examples/connections/slack`                                                                                                          | `interfaces/chat/default`, else the code's fallback                                                                   |
+| `interfaces/email`                                                | the sandbox inbox, `examples/connections/google/gmail`                                                                                                         | `interfaces/email/default`, else the code's fallback                                                                  |
+| `cernanto/decision`                                               | `cernanto/decision/llm`, `cernanto/decision/model`                                                                                                             | its default, `cernanto/decision/llm` from the host job where none stands                                              |
+| `cernanto/assistant`                                              | `cernanto/assistant/claude-code`, `cernanto/assistant/codex`, `cernanto/assistant/antigravity`, `cernanto/assistant/grok-build`, `cernanto/assistant/opencode` | its default, set by `cernanto dev` from the login it finds or the model API you choose, or by an operator on a server |
+| `cernanto/documents`, `cernanto/objects`, `cernanto/trace/reader` | `sqlite`, `files` and `sqlite` on a laptop; `dynamodb`, `s3` and `dynamodb` on AWS                                                                             | the implementor the machine installed for the plane's place, with no setting                                          |
 
-On our dev plane, `cernanto config cernanto/decision` answered with its default, `cernanto/decision/llm`. Once Jev's key is set, `cernanto config cernanto/decision default=cernanto/decision/jev` moves every decision that names no engine to Jev, and no consumer is compiled again ([How a judgment runs](JUDGMENTS.md#how-a-judgment-runs)). The host job writes its two defaults only where no setting exists yet, so your own choice survives a restart ([`host.cern.md`](../../cernanto/host.cern.md)).
+On our dev plane, `cernanto config cernanto/decision` answered with its default, `cernanto/decision/llm`. Once a [decision model](../HOW-IT-WORKS.md#decision-models-jev-and-llms) is set up, `cernanto config cernanto/decision default=cernanto/decision/model` moves every decision that names no engine to it, and no consumer is compiled again ([How a judgment runs](JUDGMENTS.md#how-a-judgment-runs)). The host job sets the decision default only when it is absent, so your own choice survives a restart ([`host.cern.md`](../../cernanto/host.cern.md)).
 
-The prompt engine a fresh plane binds is itself a consumer. Its compiled code binds the coding assistant with empty parentheses, `await cernantoAssistant()` (`code/index.ts` in [`assistant.cern`](../../cernanto/llm-prompt/.cern/assistant.cern)). Its source says why that matters: "one binding, the coding assistant's, moves compiles, values and decisions together". [The platform in its own language](../inside/PLATFORM-IN-ITS-OWN-LANGUAGE.md#the-proof-one-platform-agent-read-whole) reads it whole.
+[`cernanto/llm`](../../cernanto/llm.cern.md) and [`cernanto/decision/llm`](../../cernanto/decision/llm.cern.md) each bind `cernanto/assistant` once per judgment and use the same assistant for both turns. Either can [select its own assistant](../RUNNING-A-PLANE.md#using-a-separate-assistant-for-values-or-decisions). [`cernanto/search`](../../cernanto/search.cern.md) uses the plane's default and enables the web only on the first turn.
 
 ## Initial providers for a workspace
 
@@ -262,7 +261,7 @@ cernanto call -n greeters examples/basics/welcome welcome name=Ada greeterId=exa
 cernanto namespace delete greeters
 ```
 
-The first two calls repeat ours. Next you call the interface by its own id, before and after the setting. Such a call goes through the gateway, which hands it to the interface's default the way a consumer's bind would ([`gateway.cern.md`](../../cernanto/gateway.cern.md)). With no default yet, the gateway refuses it in words that name the implementors: `agent "<agentId>" is an interface with no default implementor; it is implemented by`, then the list. After the setting the usher answers, with a queue number, and nothing was compiled in between. Welcome, handed formal's id again, still greets through formal, since an id the code hands in comes before the default. The last line deletes the namespace with its agents and its setting.
+The first two calls repeat ours. Next you call the interface by its own id, before and after the setting. Such a call goes through the plane's API, which hands it to the interface's default the way a consumer's bind would ([`api.cern.md`](../../cernanto/api.cern.md)). With no default yet, the API refuses it in words that name the implementors: `agent "<agentId>" is an interface with no default implementor; it is implemented by`, then the list. After the setting the usher answers, with a queue number, and nothing was compiled in between. Welcome, handed formal's id again, still greets through formal, since an id the code hands in comes before the default. The last line deletes the namespace with its agents and its setting.
 
 On an agent you run today, list the lines that name its chat service or its model's provider. Look for the SDK it imports, the key it reads and the ids in its tool code. Look too for the service's own words, wherever a prompt or a tool's description uses them. In the comparison loop the list starts at `import Anthropic` and includes the line under `case 'post_to_support':`, while its prompt names only the tool. Those are the lines a move to another provider touches, in every agent that has them.
 

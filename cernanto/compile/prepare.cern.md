@@ -202,6 +202,23 @@ and the partial pins beside it.
 THE DEPENDENCY CONTRACTS are the resolved contracts of the distinct
 agent grants of the uses, those with a non-empty text, by id.
 
+A LOOP'S INPUTS. For an agent of the type `loop`:
+
+- ITS TESTS SECTION GIVES IT NOTHING: the section is kept and not run,
+  so its grants are not located (`testsAssetHashes` is empty), its
+  servers are not listed and its grants take no part in the pin slice.
+- THE MODULE THAT RUNS A LOOP, `cernanto/loop`, counts among the agent
+  grants of the uses, last, wherever the dependency contracts and the
+  change record's contract sides are made, though no Uses line names
+  it: a loop's package pins it, and a pin that went stale has to move
+  the record.
+- A DOCUMENT IT IMPLEMENTS is held to what a loop can answer before
+  its contract is rendered: the lanes module's faults of the document
+  for a loop, and with any the answer is ok false, with the detail `a
+  loop agent cannot implement the document <the target as written>:
+  <the faults joined by "; ">; put the document behind a compiled
+  agent and let the loop use that agent`.
+
 ## The previous compile and the change decision
 
 `chooseCodeOrigin` takes the agent and its source (the id, the
@@ -494,6 +511,52 @@ does an entry whose Tests section moved: the test phase updates the tests for th
   sentence>`. The code phase re-gates the seed under that note where
   it opens no amendment session.
 
+## A loop
+
+A loop agent's package holds the declarations its compile wrote and no
+code (the package module's answer `loop`), and a source of the type
+`loop` asks for such a package. THE PREVIOUS COMPILE IS A LOOP'S when
+the package it was read from answers `loop`, a held package or an
+entry's alike, and the ladder's `previous` and the answer carry it as
+`loop`. What the rules above mean where a loop stands on either side:
+
+- A LOOP COUNTS AS VERIFIED, as an interface does: its tests are not
+  run, and its package carries no stamp by its kind, so the rule of a
+  held package whose stamp is missing leaves a loop's aside as it
+  leaves an interface's. THE TESTS SECTION STANDS for a source of the
+  type `loop` whatever the section says, and its files are not
+  compared. The seed proof of a reading is `unverified` for a loop, as
+  an interface's is, with no failure evidence.
+- TO A LOOP: the source's type is `loop` and the previous compile is
+  no loop's, the agent having been compiled code. It is an amend with
+  one difference and one shortcut refused. THE DIFFERENCE: the
+  previous compile's files, for the seed and in the previous compile
+  answered, are one file alone, `index.ts`, holding THE PREVIOUS
+  CONTRACT's text and written to `<the previous root>/declared/index.ts`,
+  and the seed's directory is that folder: a loop's declarations are
+  its contract's own text, so the contract stands and its callers keep
+  what they compiled against. THE SHORTCUT REFUSED: such a target
+  answers neither `current` nor `refreshed`, whatever stood, and takes
+  no SOURCE REFRESH; where no reading is made it takes THE AMEND SEED
+  with the note `the agent becomes a loop: its contract stands as its
+  declarations, and nothing is compiled`, so the code phase re-gates
+  the declarations and no session opens. A record that needs a reading
+  goes through THE READING as any amend does, the judge reading the
+  declarations as the code.
+- FROM A LOOP: the source's type is not `loop` and the previous
+  compile is a loop's. There is no code to amend: once THE CHANGE
+  RECORD is made and THE FILES are written, the origin is made `fresh`
+  (AN ORIGIN MADE FRESH above) with the note `the agent was a loop and
+  has no code: writing it from the source`, the record and its entries
+  answered with it, and no reading is asked.
+- A LOOP UNDER A LOOP is an amend as any, its code the declarations.
+- THE MODULE THAT RUNS A LOOP ASKS NO READING: a drift of
+  `cernanto/loop`'s contract, of any kind, an unknown one included,
+  is left out where a loop's record is asked whether it needs a
+  reading, since a loop's declarations rest on nothing of that module.
+  The record still carries the drift, so a pin that went stale is no
+  empty record and the package is written again with the pin of today.
+
 ## The contract decision
 
 `decideContract` takes the source (its type, its whole text, its prose
@@ -511,6 +574,11 @@ previous contract, is `none`. Then the ladder:
 
 - a GIVEN previous contract is preserved (note `previous contract
   given; preserving it as is`);
+- under an origin that is not `amend`, a change record that is `empty`
+  preserves (note `the source's words did not change; preserving the
+  contract`): the agent was a loop and is compiled code now, by its
+  Type line alone, and its callers keep the contract they compiled
+  against;
 - the interfaces the agent implements come next, whatever the source's
   text and the plan say, because the contract covers them: a record
   whose `implements.added` is not empty makes the previous contract

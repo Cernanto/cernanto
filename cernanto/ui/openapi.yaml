@@ -1,0 +1,114 @@
+openapi: 3.1.0
+info:
+  title: Cernanto web UI
+  version: 1.0.0
+  description: "The plane's web UI, answered file by file to a browser: its document, its scripts and its stylesheets. The files hold nothing of the plane; what a reader does in the UI is the plane's API, asked operation by operation."
+paths:
+  /:
+    get:
+      operationId: uiDocument
+      summary: "The web UI's document, as the release this plane runs from carries it."
+      parameters:
+        - name: sec-fetch-dest
+          in: header
+          required: false
+          description: "What the browser says the request is for. A request for a frame is refused, so no other site's page shows the UI inside itself."
+          schema:
+            type: string
+        - name: ns
+          in: query
+          required: false
+          description: "The namespace the page opens in, a word of the page's own address. The page reads it for itself: the document answered is the same for every namespace."
+          schema:
+            type: string
+        - name: all
+          in: query
+          required: false
+          description: "The page opens on every namespace of the plane at once, a word of the page's own address, which the page reads for itself."
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The document.
+          content:
+            text/html:
+              schema:
+                type: string
+                format: binary
+        "403":
+          description: "Exactly `the UI is not answered into a frame`, for a request whose `sec-fetch-dest` is `iframe`, `frame`, `embed` or `object`; kind terminal."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: "Exactly `this release carries no UI`, when the release has no document for it; kind terminal."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /ui/js/{file}:
+    get:
+      operationId: uiScript
+      summary: "One of the web UI's scripts, by the name the UI's document gives it."
+      parameters:
+        - $ref: "#/components/parameters/uiFile"
+      responses:
+        "200":
+          description: The script.
+          content:
+            text/javascript:
+              schema:
+                type: string
+                format: binary
+        "404":
+          description: "Exactly `no script \"<file>\"`, for a name that is not one of the UI's own scripts; kind terminal."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /ui/css/{file}:
+    get:
+      operationId: uiStylesheet
+      summary: "One of the web UI's stylesheets, by the name the UI's document gives it."
+      parameters:
+        - $ref: "#/components/parameters/uiFile"
+      responses:
+        "200":
+          description: The stylesheet.
+          content:
+            text/css:
+              schema:
+                type: string
+                format: binary
+        "404":
+          description: "Exactly `no stylesheet \"<file>\"`, for a name that is not one of the UI's own stylesheets; kind terminal."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+components:
+  parameters:
+    uiFile:
+      name: file
+      in: path
+      required: true
+      description: "The file's own name, as the UI's document names it."
+      schema:
+        type: string
+  schemas:
+    ErrorResponse:
+      description: A refusal, in words.
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            kind:
+              type: string
+            message:
+              type: string
+          required:
+            - message
+      required:
+        - error

@@ -83,4 +83,4 @@ Start a separate pilot with a read-only [loan records provider](#/agents/solutio
 
 The `solutions/connections/loan-files` draft accepts a loan snapshot and booking CSV together. Try a file with an orphan reversal before trusting the import.
 
-[All ten solutions](../index.md)
+[All solutions](../index.md)

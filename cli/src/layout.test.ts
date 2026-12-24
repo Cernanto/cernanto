@@ -23,6 +23,7 @@ import { registerDev } from './dev.js';
 import { registerDoctor } from './doctor.js';
 import { registerCall } from './call.js';
 import { registerLogin } from './login.js';
+import { registerMcp } from './mcp.js';
 import { registerRegistry } from './registry.js';
 import { registerRestart } from './restart.js';
 import { registerCrash } from './crash.js';
@@ -133,6 +134,7 @@ const LAYOUT: Module[] = [
       registerContract(p);
     },
   },
+  { file: 'mcp.ts', verbs: ['mcp'], register: registerMcp },
   {
     file: 'compiled.ts',
     verbs: ['compiled'],

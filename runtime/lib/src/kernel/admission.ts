@@ -19,7 +19,7 @@
 
 import { CernantoError } from '../language/errors.js';
 import { CLOSE_MS, processFacts } from './facts.js';
-import { noteIdleChange } from './idle-signal.js';
+import { noteIdleChange, onIdleChange } from './idle-signal.js';
 import { abortCalls, retirementPending } from './lifetime.js';
 
 function slotCap(): number {
@@ -53,20 +53,47 @@ function roomMade(): void {
   for (const listener of roomListeners) listener();
 }
 
-/** The process's admission state, for tests and the shutdown: the
- * calls in flight, how many of them only wait, and the slots. */
+/** The process's admission state, for tests, the shutdown and the
+ * copy's count of what it holds: the calls in flight, how many of them
+ * only wait, the holds on the drain, and the slots. */
 export function admissionState(): {
   inFlight: number;
   waiting: number;
+  holds: number;
   draining: boolean;
   slots: number;
 } {
-  return { inFlight: inFlightCalls, waiting: waitingCalls, draining, slots: slotCap() };
+  return {
+    inFlight: inFlightCalls,
+    waiting: waitingCalls,
+    holds: drainHolds,
+    draining,
+    slots: slotCap(),
+  };
 }
 
 /** The calls at work: the ones in flight that do not only wait. */
 function atWork(): number {
   return inFlightCalls - waitingCalls;
+}
+
+/** How many calls of this process are at work now. */
+export function callsAtWork(): number {
+  return Math.max(0, atWork());
+}
+
+/** Told, in the very turn, when a call is at work where none was: a
+ * call that starts, or one that goes on after a wait. */
+let workListener: (() => void) | undefined;
+
+/** Hears each time work begins in a process that had none at work. */
+export function onWorkBegins(listener: (() => void) | undefined): void {
+  workListener = listener;
+}
+
+/** One more call is at work: said when it is the first. */
+function workBegan(): void {
+  if (atWork() === 1) workListener?.();
 }
 
 /** One admitted call's place among the slots. `waits` says the call
@@ -102,7 +129,10 @@ export function callSlot(): CallSlot {
       if (closed || ended) return;
       closed = true;
       open -= 1;
-      if (open === 0) waitingCalls -= 1;
+      if (open === 0) {
+        waitingCalls -= 1;
+        workBegan();
+      }
     };
   };
   return {
@@ -149,24 +179,61 @@ export function isDraining(): boolean {
   return draining;
 }
 
-/** Admits one function call, which its caller found a slot for, or
- * refuses it retryably when the process drains; `release` returns the
- * slot. */
+/** Whether the process is in the middle of leaving by itself: it has
+ * stopped taking, and writes on its record that it has left. A post
+ * that comes meanwhile is answered "ask again" and nothing of it is
+ * taken. Unlike a drain this can be called off: a copy whose record
+ * says it was opened again takes calls as before. */
+let leavingNow = false;
+
+export function isLeaving(): boolean {
+  return leavingNow;
+}
+
+/** Begins or calls off the leave's first act. */
+export function setLeaving(on: boolean): void {
+  leavingNow = on;
+}
+
+/** Why this copy knows itself closed, as its record says it
+ * (`CLOSED_FOR`), and nothing while it is open. A closed copy runs on
+ * and takes what reaches it; what its kind does of its own when it is
+ * closed reads this. */
+let closedWhy: string | undefined;
+
+/** Why the copy is closed; nothing for an open copy. */
+export function closedFor(): string | undefined {
+  return closedWhy;
+}
+
+/** The copy's gate, as it was told it or read it on its record. */
+export function setClosedFor(why: string | undefined): void {
+  closedWhy = why;
+}
+
+/** Admits one function call, which its caller found a slot for;
+ * `release` returns the slot. WHAT A PROCESS ACKNOWLEDGED, IT STARTS: a
+ * drain stops the taking of new requests and never the start of one
+ * already taken, so no request is left acknowledged and not begun by a
+ * process that leaves in order. Only a process that retires over a
+ * fault of its own starts nothing more: its log is read again by the
+ * next one. */
 function admit(functionName: string): void {
-  if (draining || retirementPending()) {
+  if (retirementPending()) {
     throw new CernantoError({
       kind: 'retryable',
-      message: `this process is draining and takes no new call to ${functionName}; retry elsewhere`,
+      message: `this process retires and starts no call to ${functionName}; its next start takes it from the log`,
     });
   }
   inFlightCalls += 1;
+  workBegan();
   noteIdleChange();
 }
 
-/** Waits for a free slot, then admits; a draining process refuses. */
+/** Waits for a free slot, then admits; a process that retires refuses. */
 export async function admitWhenFree(functionName: string): Promise<void> {
   for (;;) {
-    if (draining || retirementPending()) admit(functionName);
+    if (retirementPending()) admit(functionName);
     const cap = slotCap();
     if (cap === 0 || atWork() < cap) {
       admit(functionName);
@@ -195,6 +262,7 @@ export function release(): void {
  */
 export function holdDrain(): () => void {
   drainHolds += 1;
+  noteIdleChange();
   let released = false;
   return () => {
     if (released) return;
@@ -202,6 +270,9 @@ export function holdDrain(): () => void {
     drainHolds -= 1;
     if (drainHolds < 0) drainHolds = 0;
     wakeDrainWhenEmpty();
+    // The last hold let go is a change of the books like any other:
+    // whoever waits for the process to hold nothing hears it.
+    noteIdleChange();
   };
 }
 
@@ -213,6 +284,7 @@ export function holdDrain(): () => void {
  */
 export function holdInFlight(): () => void {
   inFlightCalls += 1;
+  workBegan();
   noteIdleChange();
   let released = false;
   return () => {
@@ -231,6 +303,10 @@ interface DrainOptions {
   /** The code a signal's drain leaves with: zero where every call
    * finishes, a worker's own where the drain cuts its run. */
   signalCode?: number;
+  /** Whether the process still holds a request on its way in: one it
+   * is receiving, or one it acknowledged and has not started yet. The
+   * drain waits for these as for a call in flight. */
+  arriving?: () => boolean;
 }
 
 /** Installs the SIGTERM and SIGINT drain: no new calls (the intake
@@ -261,12 +337,27 @@ export function installGracefulShutdown(
     // host job's grace ends one that never does.
     abortCalls();
     stopIntake();
+    const quiet = (): boolean =>
+      inFlightCalls === 0 && drainHolds === 0 && options.arriving?.() !== true;
     const settled = new Promise<void>((done) => {
-      if (inFlightCalls === 0 && drainHolds === 0) {
+      let over = false;
+      let unlisten: () => void = () => undefined;
+      const look = (): void => {
+        if (over) return;
+        if (!quiet()) {
+          drainWaiters.push(look);
+          return;
+        }
+        over = true;
+        unlisten();
         done();
-        return;
-      }
-      drainWaiters.push(done);
+      };
+      // A request on its way in ends with no slot coming back, so the
+      // drain also looks whenever the process's books change.
+      unlisten = onIdleChange(() => {
+        if (!over && quiet()) look();
+      });
+      look();
     });
     // The closers run one after another, in the order they were given:
     // the trace sinks ship what the drained calls recorded last, over a

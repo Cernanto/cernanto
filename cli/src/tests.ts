@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { Command } from 'commander';
 
-import { PACKAGE_TESTS_DIR } from '@cernanto/package-format';
+import { PACKAGE_TESTS_DIR, isLoopTarget } from '@cernanto/package-format';
 import type { CernPackage } from '@cernanto/package-format';
 
 import { folderOfTarget, readSeams } from './agent-package.js';
@@ -17,10 +17,13 @@ import type { OutputOptions } from './output.js';
 // package in the registry.
 
 /** What a package without tests says: an interface's tests are its
- * implementors', a worker carries none, and any other package says it
- * holds none. */
+ * implementors', a worker carries none, a loop agent's are not run
+ * yet, and any other package says it holds none. */
 export function noTestsWords(pkg: CernPackage): string {
   const { name, type } = pkg.manifest;
+  if (isLoopTarget(pkg.manifest.target)) {
+    return `${name} is a loop agent: its Tests section is kept and not run, and its package carries no tests`;
+  }
   if (type === 'interface') {
     return `${name} is an interface: the agents that implement it carry the tests`;
   }

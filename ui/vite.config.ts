@@ -288,7 +288,8 @@ export default defineConfig({
     port: 5183,
     strictPort: true,
     proxy: {
-      '/v1': PLANE,
+      '/api': PLANE,
+      '/mcp': PLANE,
       '/healthz': PLANE,
       '/oauth': PLANE,
     },

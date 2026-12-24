@@ -12,8 +12,8 @@ import { humanMs } from './figures.js';
 // answers beside it, so the screen and `cernanto trace` say one thing
 // one way.
 
-/** The gateway's own id: the caller of a call an operator sent. */
-export const GATEWAY = 'cernanto/gateway';
+/** The id of the plane's API: the caller of a call an operator sent. */
+export const PLANE_API_AGENT = 'cernanto/api';
 
 /** Who a call that names no caller is from: the plane itself, which
  * starts a worker's program and asks its own agents what it needs. The
@@ -429,6 +429,23 @@ export class Conversation {
 
   private read(record: TraceRecord, lines: string[], key: string): Message | undefined {
     const base = { key, record, callId: record.callId, at: record.at };
+    // A next record starts with the actual update, not a request header.
+    // Older calls and file-only assistants carry their narration here.
+    // Server tool requests, answers and failures can also be a single line.
+    if (
+      (record.kind === 'agent-call' || (record.kind === 'begin' && record.of === 'call')) &&
+      record.target === 'cernanto/loop' &&
+      record.function === 'next'
+    ) {
+      return {
+        ...base,
+        kind: 'log',
+        level: record.kind === 'agent-call' && record.error !== undefined ? 'error' : 'info',
+        author: record.agentId,
+        body: lines.map((line) => line.replace(INDENT, '').replace(/^\d{2}:\d{2}:\d{2}  /, '')),
+        open: false,
+      };
+    }
     switch (record.kind) {
       case 'begin': {
         if (record.of === 'function') {

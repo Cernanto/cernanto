@@ -52,6 +52,13 @@ contract to keep and the api documents, and the implemented document's
 module name (`documentName`), handed to the sessions module beside the
 implemented contracts for its prompt.
 
+THE AGENT'S TYPE this phase reads, for the doctrine's code session
+text and wherever it decides by a type, is the prompt input's. The
+workspace's description carries a type of its own, and for a loop the
+two differ: a loop's workspace is laid as an interface's, a folder of
+declarations, while its session and its gates are a loop's. A loop's
+contract is flattened as an interface's is.
+
 The workspace module materializes the directory and the session root
 beside it, handed the names of the npm packages the target's parsed
 source grants (`npmPackages`), since that module reads no source; the coding assistant's sessions run in that session root, and the

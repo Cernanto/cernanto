@@ -247,7 +247,7 @@ and its limits.
 
 Most agents are the ordinary kind, a task: each call is its own
 world, nothing carries to the next, and the plane runs as many copies
-as the calls need. You write nothing about that. Five kinds beside it
+as the calls need. You write nothing about that. Six kinds beside it
 change how an agent runs, and an agent that is one of them says so on a
 `Type:` line, one line in its head, the kind's one home; an agent
 without one is a task, and the prose still says what the kind means
@@ -261,6 +261,7 @@ for the work ("keep one count for everyone who calls this agent"):
 | job       | one live run, nothing in it recorded, never resumed                         |
 | module    | it runs inside the agents that use it                                       |
 | interface | a contract alone that other agents implement                                |
+| loop      | no code: a coding assistant does the work at each call                      |
 
 The compile prints the kind for every agent, so look at the line when
 it matters, and `cernanto ls` lists it:
@@ -321,11 +322,19 @@ What each kind means on the plane, for when you want the detail:
   providers exist. A source that grants `email/client` reaches email
   clients; one that names it on its `Implements:` line is one of
   them.
+- **loop**: an agent with no code. Its source is compiled to a
+  contract alone, and at each call a coding assistant is handed the
+  source's sentences as its instructions and what the `Uses:` line
+  grants as its tools, and chooses its own steps. It fits open-ended
+  work, where the steps cannot be written down in advance. On the
+  plane it is a task: each call its own world, scaling out and to
+  zero. [A loop agent](#a-loop-agent) below has the whole of it.
 
 The compile holds you to the kind it read: a task that keeps memory
 between calls is refused by name, a worker cannot be used by another
-agent, an interface cannot carry a body, and services and workers run
-no commands; they call a task or a job that does.
+agent, an interface cannot carry a body, a loop grants no package and
+no API document, and services and workers run no commands; they call
+a task or a job that does.
 
 An agent owns one responsibility and reaches for other agents for the
 rest. A how-to several agents share becomes a module; a step that
@@ -532,7 +541,7 @@ delivery options fails replay. Await each storage mutation and prompt
 as well. Returning with one still pending fails the function, and the
 external effect may already have happened.
 
-The built-in prompt engines record each `oneShot` separately. A completed
+The built-in coding assistants record each `oneShot` separately. A completed
 request replays its original answer or refusal, including a rate limit
 after the provider exhausted its retries. If a process dies after dispatch
 and before the reply is durable, check the provider before making a new
@@ -897,42 +906,188 @@ a source that names one on its `Implements:` line.
 ## Implementing an OpenAPI document
 
 When the API an agent must serve is already fixed, the document is the
-contract: the agent names it on its `Implements:` line and says in one
-sentence where the agent listens. `orders/orders.cern.md`, beside its
-folder `orders/orders/` holding the document:
+contract: the agent names it on its `Implements:` line, and the plane
+serves it. `orders/orders.cern.md`, beside its folder `orders/orders/`
+holding the document:
 
 ```md
 # Orders
 
 Implements: openapi:orders/openapi.yaml
 
-Uses: acme/accounts, acme/orders-store, file:orders/certs/
+Uses: acme/orders-store
 
-Serve the API that the document describes, over https on port 8443
-with the granted certificate and key, admitting a bearer of an active
-account. Orders are kept under their id. Reading an unknown id is the
-document's not-found answer with the id as the problem's detail.
+Serve the API that the document describes. Orders are kept under their
+id. Reading an unknown id is the document's not-found answer with the
+id as the problem's detail.
 ```
 
 The document becomes the contract, one function per operation named
-by its operationId, and the compile generates the server: the typed,
-documented, empty functions the coding assistant fills, and the handler that
-turns each request into a call of one of them and answers by the
-document. Nothing about paths, statuses or shapes is written anywhere:
-they are the document's. The port, the protocol, the certificate and
-who is admitted are yours, in that one sentence, since the agent
-listens for itself, on the port you named, with the document's paths
-exactly as written; a certificate is a file beside the source like any
-file a source grants, or a setting of the configuration. A declared error
-answer is a refusal answered as the document declares; your source says
-which case gets which. Authentication is the agent's: the document's
-security scheme says what a request carries, your sentence says who is
-admitted, and the agent refuses the rest. A served request is a call
-of the agent, listed and traced like any other. An agent that listens
-keeps one copy up and never parks to zero. A task is the usual kind for an
-API; a service serves the operations beside its other calls. The
-document may also be named by a url, so an agent can implement an API
-someone else published.
+by its operationId, and the compile generates the typed, documented,
+empty functions the coding assistant fills. Nothing about paths,
+statuses or shapes is written anywhere: they are the document's. The
+source names no port and the agent opens no server. The plane serves
+the document at the agent's own address on the plane's one port,
+`/api/<namespace>/<the agent's id>`, with the document's paths after it
+exactly as written: for the agent `orders/orders` in the namespace
+`default` of a plane at `https://plane.example.com`, the document's
+`POST /orders` is `POST
+https://plane.example.com/api/default/orders/orders/orders`. A `GET`
+of the agent's address itself answers the document, with that address
+as its server, ready for a tool that makes a client from it.
+
+A request is checked against the document before any function is
+called. A declared error answer is a refusal answered as the document
+declares; your source says which case gets which. Who may ask is the
+plane's rule, the same for every agent: a request carries one of the
+plane's tokens (`cernanto token create <name>`) as a bearer, or is made
+on the plane's own machine, and the token stays with the plane, so the
+agent never sees it. A login of the agent's own is not part of this
+release. TLS is the front's you put before the plane, as for the
+plane's own API. A served request is a call of the agent, listed and
+traced like any other. An agent that implements a document keeps one
+copy up and never parks to zero. A task is the usual kind for an API;
+a service serves the operations beside its other calls. The document
+may also be named by a url, so an agent can implement an API someone
+else published.
+
+An agent with no document has an API as well, made from its contract:
+each function is a `POST` at `/api/<namespace>/<the agent's id>/<the
+function>`, its arguments a JSON object by their names, and every
+deployed agent is a tool of the plane's MCP server at
+`/mcp/<namespace>/<the agent's id>`.
+[Agents as MCP servers and APIs](write/MCP-AND-API.md) has both.
+
+## A loop agent
+
+Prefer a compiled task when you can describe the steps. A model can
+answer a question inside a task without controlling its tools. Use a
+loop when the work is discovering which question to ask next. See
+[When to use a loop agent](write/LOOP-AGENTS.md) for the decision guide,
+recorded costs and a caller that combines both kinds.
+
+Give the loop the records it needs to investigate. Here is a
+read-only example.
+
+```md
+# Incident investigation
+
+Type: loop
+Uses: examples/workflows/incident-records
+
+Given an IT ticket ID, investigate the reported failure for the engineer
+on duty. Follow the evidence, compare affected and unaffected cases
+and test competing explanations. Check whether a recorded change
+explains the timing before reporting a cause.
+
+Return the likely cause or null if the records cannot establish one,
+the IDs of the records supporting the conclusion, including an
+inconclusive one, what remains unknown and the next check for an engineer.
+
+A ticket that does not exist fails with status 404.
+```
+
+`cernanto deploy` compiles it to a contract and nothing else: the
+functions a caller asks of it, with their types, written by one
+session from your sentences. There is no code. At each call the
+plane's coding assistant is handed your sentences as its instructions
+and what the `Uses:` line grants as its tools, does the work, and
+replies; the reply is held to the function's return type, so a caller
+is handed a value of the contract's type or a failure, never a wrong
+shape. A caller cannot tell a loop from a compiled agent: it is called
+the same way, has the same addresses, and stands in `cernanto ls` with
+the type `loop`.
+
+What its `Uses:` line means:
+
+- **An agent** is a tool: every function of its contract. An interface
+  is a tool by the interface's own functions, and a module's functions
+  run inside the loop agent.
+- **An MCP server**, by its address or by the command that runs it, is
+  a tool too, with the login the plane holds for this agent.
+- **A file** stands in the loop's own folder, where it reads it.
+- **`cernanto/search`** gives the loop a web search tool. The coding
+  assistant can use that server even when its own browser is disabled.
+  `cernanto/llm` and `cernanto/decision`
+  are no tools of a loop, whose own model judges and decides; the
+  source may keep naming them, so the same source compiles too.
+- **A package (`npm:`) and an API document (`openapi:`) are refused**:
+  a loop has no code to use one. Put the document behind a compiled
+  agent that shows the few functions the work needs, and let the loop
+  use that agent.
+
+The loop agent makes the calls to its granted tools. The called agent
+sees the loop agent as its caller. It uses its own settings and logins,
+and the trace records the calls. A grant gives the model access to the
+whole tool. If the loop needs two read operations on a service that
+can issue refunds, give it a small agent exposing just those reads.
+
+The coding assistant also gets a fresh working folder. Its local tools
+depend on the provider and host. Claude Code can run scripts where its
+sandbox is available. Codex uses supplied servers without a shell.
+Antigravity, Grok Build and a model API can use workspace files without
+a shell. If a script is essential, check the assistant on the target
+host or put that step in a compiled task.
+
+With tracing on, watch the assistant's updates in the running notebook
+cell, on the agent's **Trace** tab or with `cernanto trace <agent> -f`.
+The provider's messages appear as `said`. A `thought` line can contain a
+reasoning summary or a marker that the provider withheld the text.
+Open the call under **Calls** or use `cernanto trace <call-id>` to read
+the saved updates alongside the tools it used. When a task calls a loop,
+open the loop's own call to see its investigation.
+
+**A loop is durable the way its compiled twin is.** The model's every
+move is recorded. A call that was cut is run again by the plane: the
+recorded moves are answered from the journal, no answered call of an
+agent is made again, and a new session of the coding assistant goes on
+with what was done. A granted MCP server's tool that was cut after its
+work and before its record is asked again, as for a compiled agent, so
+an act that must happen once needs the server's own guard. What the
+model did with its own tools, a file it wrote or a page it read, is
+not recorded and is done again where it is needed.
+
+**Switch between a task and a loop.** For a source with grants both
+support, change `Type: loop` to `Type: task` and deploy. The compiler
+writes code and tests against the existing contract. Restore `Type: loop`
+and redeploy to let the model choose the steps again. Callers keep
+the same function signature. Check both forms on the same cases, as
+the results, cost and verification can change.
+
+What to know before choosing it:
+
+- **Its tests are not run.** A `## Tests` section is kept, so the
+  source flips with no edit, and the compile says that it was kept and
+  not run. A loop carries no proof of its tests: you see that it works
+  by calling it and reading its trace.
+- **A model chooses the steps, at every call.** It can choose
+  otherwise tomorrow, and words it reads on the way, in a message or
+  on a page, can steer it. A rule that must hold (never refund more
+  than the order's price) belongs in a compiled agent the loop uses,
+  never in a sentence of the loop.
+- **A granted tool that opens addresses or reads files opens the
+  machine to the model**: an MCP server that fetches a url or reads a
+  path runs outside the sandbox, and a model drives it. The compile
+  prints a line for every server a loop is granted. Grant a loop what
+  the work needs and nothing more.
+- **It costs a model at every call**, where compiled code costs one at
+  the sentences that need a judgment. `cernanto ls` shows what each
+  agent's calls cost, in the same columns for both.
+- **Check how the assistant signs in.** Claude Code and Codex can use
+  the machine's login. A model API uses its provider's key, or a local
+  model with none. Antigravity and Grok Build require API-key mode for
+  these turns so they can start with private settings. Use the
+  provider's API key for company work.
+
+A loop agent takes each call on its own and remembers nothing; a
+conversation is one call that waits for its messages. A loop's own
+settings, each set as any setting is (`cernanto config <the agent>
+model=...`): `assistant`, the coding assistant that runs it, by its id
+(the plane's default when unset); `model` and `effort`; `turn-minutes`,
+how long one session may run, sixty when unset; and `wait-seconds`,
+how long the coding assistant is kept open while a tool's answer is
+awaited, a hundred and twenty when unset, after which the call simply
+waits and a new session goes on when the answer comes.
 
 ## What the compile warns about
 
@@ -1051,7 +1206,7 @@ whose traces are off still stores what it sent it and what it
 answered, and at every setting the journal of a task, a service or a
 worker keeps the arguments and answers a replay needs. The platform's agents, the ones a release installs, stand
 at off unless you set them, so a trace ends at the call your agent
-made of them; turn one on (`cernanto traces cernanto/gateway on`) to
+made of them; turn one on (`cernanto traces cernanto/api on`) to
 read what it did from then on. A few of them start at on, since the
 plane reads their records back: the compiler (`cernanto/compile`), the
 language-model agent (`cernanto/llm`) and the decision agents (under

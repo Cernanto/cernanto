@@ -4,7 +4,7 @@ Uses: cernanto/controller, cernanto/documents
 
 Set a workspace's initial interface providers after its first installation.
 There are exactly three permitted callers. Accept a call whose caller
-has no agent id. Also accept the agents cernanto/gateway and
+has no agent id. Also accept the agents cernanto/api and
 cernanto/git in the platform namespace. Refuse every other caller
 before reading any record.
 

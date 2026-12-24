@@ -12,7 +12,10 @@
 
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { installGracefulShutdown, isDraining } from './admission.js';
+import { callsAtWork, installGracefulShutdown, isDraining, onWorkBegins } from './admission.js';
+import { installLeave, readGateAtBoot } from './leave.js';
+import { holdingOf, restNow, trackRest } from './holds.js';
+import { LoadMeter } from './load.js';
 import {
   askingAgain,
   dueWaitMoments,
@@ -42,7 +45,7 @@ import { closeBootCall, openBootCall } from '../traces/boot-call.js';
 import { installConsoleCapture, installStreamCapture } from '../traces/observe.js';
 import { traceSink } from '../traces/sink.js';
 import type { TraceSink } from '../traces/trace.js';
-import { HAND_ON_FUNCTION, PROGRAM_FUNCTION } from '../language/program.js';
+import { PROGRAM_FUNCTION } from '../language/program.js';
 import { callIdOfKey } from './durable-backend.js';
 import { HOST_AGENT, SEAM } from './seam.js';
 import type { CopyNamed, CopyWord } from './seam.js';
@@ -72,26 +75,34 @@ import {
 } from './trace-facts.js';
 import { workerRunKey } from './status.js';
 import { entrySaid, forgetEntry, ownEntryKey, sayEntry } from './copy-entry.js';
-import { closeCallServer, openCallServer, setTraceFollow, setWorkload } from './call-server.js';
+import {
+  arrivingCalls,
+  closeCallServer,
+  openCallServer,
+  setDocument,
+  setTraceFollow,
+  setWorkload,
+} from './call-server.js';
+import type { ServeDocument } from './call-server.js';
 import { workloadOf } from './workload.js';
 import { closeListeners } from './listeners.js';
 import { CallLane, ServedUnit } from './units.js';
 import { meetTaken, serveRequest } from './serve.js';
 import { ProgramUnit } from './program.js';
-import { dropTakenLog, serveHandOn, sweepDeadLogs } from './resume.js';
+import { sweepDeadLogs } from './resume.js';
 import { asksLifeWord, serveLifeWord } from './life-words.js';
 import type { CallEnvelope } from './envelope.js';
 import { CONTROL_FOLDER } from './control.js';
 import { drainAdapter } from './drain.js';
 import { drainRandomness, installPause } from './pause.js';
-import { installIdleFile } from './idle.js';
+import { installIdleFile, writeReportNow } from './idle.js';
 import { installSnapshotBound, refuseStartOverSnapshot } from './snapshot.js';
 import { announceListeners, installListenerObserver, learnPortSharing } from './listeners.js';
 import { fence, installWords, readWordsAtBoot, watchOwnership } from './fence.js';
 import { Journal, newerHolderOwns, onUnsureWrite } from './journal.js';
 import { callIdOfRequest, serviceOfLog } from './log.js';
 import { callEnvelopeOf } from './envelope.js';
-import { agentKey } from './store.js';
+import { nameInDirectory } from './lives.js';
 import type { Store } from './store.js';
 import type { Holding } from './plane.js';
 import type { Definition } from '../language/core.js';
@@ -151,13 +162,12 @@ function refuseOtherLife(
   });
 }
 
-/** The journals of a resume, run with every reach held and the
- * identity installed: the own log is owned anew under the new grant
- * when the life changed (a restore), and the rows it gained past what
- * this process knows are taken in (a restored life reads what the
- * first life wrote after the freeze); a log taken over is let go under
- * a new life (the sibling road takes it again on demand) and taken in
- * otherwise. Answers how many records came in. */
+/** The journal of a resume, run with every reach held and the
+ * identity installed: the copy's own log is owned anew under the new
+ * grant when the life changed (a restore), and the rows it gained past
+ * what this process knows are taken in (a restored life reads what the
+ * first life wrote after the freeze). A copy holds its own log alone.
+ * Answers how many records came in. */
 async function resumeJournals(
   unit: ServedUnit,
   handles: Store,
@@ -199,15 +209,6 @@ async function resumeJournals(
       body.end();
     }
   }
-  for (const [log, journal] of [...unit.taken]) {
-    if (attemptChanged) {
-      dropTakenLog(unit, log);
-      continue;
-    }
-    journal.useHandles(handles);
-    records += await askingAgain(`the tail of ${log}`, () => journal.takeInTail(handles));
-    journal.useHandles(undefined);
-  }
   // What the tail left owed (a response the first life recorded and
   // never posted, a request it never heard the ack of) is posted now,
   // not at the loop's next tick.
@@ -235,6 +236,10 @@ export interface ServeOptions {
    * a resume holds the record to it. None in a process the plane does
    * not run. */
   hostNow?: () => string | undefined;
+  /** What answers a request of the world by the OpenAPI document the
+   * agent implements, on the copy's own call server. None for an agent
+   * that implements none. */
+  document?: ServeDocument | undefined;
 }
 
 /**
@@ -346,22 +351,13 @@ export async function serveAgent(definition: Definition, options: ServeOptions):
     unregisterJournal();
     return Promise.resolve();
   });
-  // The directory names the agent from here.
-  const entry = await handles.records.read(agentKey(agentId));
-  if (entry.value === null) {
-    await handles.records
-      .write(
-        agentKey(agentId),
-        JSON.stringify({
-          service: unit.service,
-          agentId,
-          type: definition.kind,
-          since: Date.now(),
-        }),
-        null,
-      )
-      .catch(() => undefined);
-  }
+  // The directory names the agent from here, under the life this copy
+  // runs.
+  await nameInDirectory(
+    handles,
+    { service: unit.service, agentId, type: definition.kind },
+    life,
+  ).catch(() => undefined);
   const lanes = (
     room: ConstructorParameters<typeof CallLane>[1],
     handle: ConstructorParameters<typeof CallLane>[2],
@@ -386,7 +382,6 @@ export async function serveAgent(definition: Definition, options: ServeOptions):
         notACall(posted, handed.id);
         return;
       }
-      if (envelope.function === HAND_ON_FUNCTION) return serveHandOn(unit, posted, envelope);
       if (asksLifeWord(envelope.function)) return serveLifeWord(posted, envelope);
       if (otherLife(envelope)) {
         refuseOtherLife(posted, envelope);
@@ -403,13 +398,12 @@ export async function serveAgent(definition: Definition, options: ServeOptions):
           notACall(posted, handed.id);
           return;
         }
-        if (envelope.function === HAND_ON_FUNCTION) return serveHandOn(unit, posted, envelope);
         if (asksLifeWord(envelope.function)) return serveLifeWord(posted, envelope);
         if (otherLife(envelope)) {
           refuseOtherLife(posted, envelope);
           return;
         }
-        return serveRequest(unit, posted, handed, envelope);
+        return serveRequest(unit, posted, envelope);
       },
     );
   }
@@ -500,6 +494,11 @@ export async function serveAgent(definition: Definition, options: ServeOptions):
     setWorkload(undefined);
     return Promise.resolve();
   });
+  setDocument(options.document);
+  closers.unshift(() => {
+    setDocument(undefined);
+    return Promise.resolve();
+  });
   const address = await openCallServer({
     lanes: () => (unit.lane === undefined ? [] : [unit.lane]),
   });
@@ -536,6 +535,7 @@ export async function serveAgent(definition: Definition, options: ServeOptions):
   const stopIntake = drainAdapter(unit);
   const shutdown = installGracefulShutdown(stopIntake, closers, {
     signalCode: definition.kind === 'worker' ? RUN_CUT_EXIT : 0,
+    arriving: () => arrivingCalls() > 0 || unit.starting.size > 0,
   });
   setRetireHook(() => {
     leaving = 'retired';
@@ -551,9 +551,33 @@ export async function serveAgent(definition: Definition, options: ServeOptions):
       shutdown(definition.kind === 'worker' ? RUN_CUT_EXIT : 0);
     },
   });
-  const endIdleFile = installIdleFile(unit, options.workingDir);
+  // The copy's own leave: closed, and holding nothing, it writes that
+  // it has left and the process ends as on a drain.
+  const endLeave = installLeave(unit, (why) => {
+    leaving = why;
+    shutdown(0);
+  });
   closers.unshift(() => {
+    endLeave();
+    return Promise.resolve();
+  });
+  const endRest = trackRest(unit);
+  // The copy's load: measured from the moment it serves, and said with
+  // its rest in the one report it writes.
+  const load = new LoadMeter(() => callsAtWork() > 0, writeReportNow);
+  onWorkBegins(() => {
+    load.workBegins();
+  });
+  const endIdleFile = installIdleFile(unit, options.workingDir, undefined, () => ({
+    ...restNow(),
+    load: load.report(),
+    calls: holdingOf(unit).taken,
+  }));
+  closers.unshift(() => {
+    onWorkBegins(undefined);
+    load.end();
     endIdleFile();
+    endRest();
     return Promise.resolve();
   });
   const endSnapshotBound = installSnapshotBound(unit);
@@ -598,6 +622,13 @@ export async function serveAgent(definition: Definition, options: ServeOptions):
     return Promise.resolve();
   });
   await readWordsAtBoot();
+  const standing = await readGateAtBoot();
+  load.configure({
+    ...(standing?.stepMs === undefined ? {} : { stepMs: standing.stepMs }),
+    ...(standing?.addSteps === undefined ? {} : { addSteps: standing.addSteps }),
+    ...(standing?.closeSteps === undefined ? {} : { closeSteps: standing.closeSteps }),
+  });
+  load.start();
   const endOwnership = watchOwnership(journal);
   closers.unshift(() => {
     endOwnership();

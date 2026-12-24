@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Cernanto.
 // SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -8,9 +9,13 @@ import { test } from 'node:test';
 
 import { Command } from 'commander';
 
-import { composePackageManifest, writeCernPackage } from '@cernanto/package-format';
+import {
+  composePackageManifest,
+  readCernPackage,
+  writeCernPackage,
+} from '@cernanto/package-format';
 
-import { compileEnding, registerCompile } from './compile.js';
+import { compileEnding, compileTargets, registerCompile } from './compile.js';
 
 // The compile verb's words: stage one of the pipeline, the same flags
 // as deploy where they mean the same thing, and the help lines a user
@@ -67,6 +72,143 @@ test("compile's flags are the design's: the force flag, the contracts and the lo
   );
   assert.match(words.get('--contracts') ?? '', /a JSON map of agent id to declaration file/);
   assert.equal(words.has('--dry-run'), false);
+});
+
+/** A task's package as a compile writes it beside its source, pinned to
+ * the contracts of what it uses. */
+function packageOf(name: string, source: string, uses: Record<string, string> = {}): Buffer {
+  const contract = `export declare function run(): Promise<{ ${name.replace('/', '_')}: number }>;\n`;
+  return writeCernPackage({
+    manifest: composePackageManifest({
+      name,
+      version: '0.0.0',
+      type: 'task',
+      source,
+      contract,
+      functions: ['run'],
+      uses: Object.fromEntries(
+        Object.entries(uses).map(([id, contractHash]) => [id, { type: 'task', contractHash }]),
+      ),
+      provenance: {},
+    }),
+    source,
+    contract,
+    code: { 'index.ts': 'export async function run() {\n  return {};\n}\n' },
+    tests: {},
+  });
+}
+
+test('a compile judges a named agent as its deploy does: a moved source beneath it is compiled, and nothing is called current while one stands', () => {
+  const root = mkdtempSync(join(tmpdir(), 'compile-targets-'));
+  mkdirSync(join(root, 'ops', '.cern'), { recursive: true });
+  writeFileSync(join(root, 'cernanto.json'), '{}\n');
+  const sourceOf = (title: string): string => `# ${title}\n\n${title}.\n`;
+  const util = packageOf('ops/util', sourceOf('Util'));
+  const utilContract = readCernPackage(util).manifest.contractHash;
+  assert.ok(utilContract);
+  writeFileSync(join(root, 'ops', 'util.cern.md'), sourceOf('Util'));
+  writeFileSync(join(root, 'ops', '.cern', 'util.cern'), util);
+  writeFileSync(join(root, 'ops', 'app.cern.md'), sourceOf('App'));
+  const app = packageOf('ops/app', sourceOf('App'), { 'ops/util': utilContract });
+  writeFileSync(join(root, 'ops', '.cern', 'app.cern'), app);
+  const appDigest = createHash('sha256').update(app).digest('hex').slice(0, 12);
+
+  // Everything current: nothing goes to the compile, and the verb says so.
+  assert.deepEqual(compileTargets(root, ['ops/app'], { asked: false }), {
+    toCompile: [],
+    lines: [`ops/app is current (sha256:${appDigest}...); nothing to compile\n`],
+  });
+
+  // The module's source moves. The agent's own package still reads
+  // current, since the module's package carries the contract it is
+  // pinned to: the moved module is the compile's target, said with why.
+  writeFileSync(join(root, 'ops', 'util.cern.md'), sourceOf('Util, reworded'));
+  assert.deepEqual(compileTargets(root, ['ops/app'], { asked: false }), {
+    toCompile: ['ops/util'],
+    lines: ['ops/util: its source moved since the package was compiled; compiling it\n'],
+  });
+
+  // Both moved: the agent and the module beneath it, each once, and a
+  // module that is named as well says nothing of itself.
+  writeFileSync(join(root, 'ops', 'app.cern.md'), sourceOf('App, reworded'));
+  assert.deepEqual(compileTargets(root, ['ops/app'], { asked: false }), {
+    toCompile: ['ops/app', 'ops/util'],
+    lines: ['ops/util: its source moved since the package was compiled; compiling it\n'],
+  });
+  assert.deepEqual(compileTargets(root, ['ops/app', 'ops/util'], { asked: false }), {
+    toCompile: ['ops/app', 'ops/util'],
+    lines: [],
+  });
+
+  // A compile that was asked for takes the agents named, whatever the
+  // tree says: what they use is the compile's own to answer.
+  assert.deepEqual(compileTargets(root, ['ops/app'], { asked: true }), {
+    toCompile: ['ops/app'],
+    lines: [],
+  });
+});
+
+test('a compile of an implementor takes the interface it implements with it: an interface whose source moved is compiled, and the implementor is not called current while it stands', () => {
+  const root = mkdtempSync(join(tmpdir(), 'compile-implements-'));
+  mkdirSync(join(root, 'ops', '.cern'), { recursive: true });
+  writeFileSync(join(root, 'cernanto.json'), '{}\n');
+  const portSource = '# Port\n\nType: interface\n\nEcho one number.\n';
+  const portContract = 'export declare function echo(value: number): Promise<{ value: number }>;\n';
+  const port = writeCernPackage({
+    manifest: composePackageManifest({
+      name: 'ops/port',
+      version: '0.0.0',
+      type: 'interface',
+      source: portSource,
+      contract: portContract,
+      functions: ['echo'],
+      provenance: {},
+    }),
+    source: portSource,
+    contract: portContract,
+    code: {},
+    tests: {},
+  });
+  const portHash = readCernPackage(port).manifest.contractHash;
+  assert.ok(portHash);
+  const memberSource = '# Member\n\nImplements: ops/port\n\nEcho the number.\n';
+  const member = writeCernPackage({
+    manifest: composePackageManifest({
+      name: 'ops/member',
+      version: '0.0.0',
+      type: 'module',
+      source: memberSource,
+      contract: portContract,
+      functions: ['echo'],
+      implements: [{ id: 'ops/port', contractHash: portHash }],
+      provenance: {},
+    }),
+    source: memberSource,
+    contract: portContract,
+    code: { 'index.ts': 'export async function echo(value: number) {\n  return { value };\n}\n' },
+    tests: {},
+  });
+  writeFileSync(join(root, 'ops', 'port.cern.md'), portSource);
+  writeFileSync(join(root, 'ops', '.cern', 'port.cern'), port);
+  writeFileSync(join(root, 'ops', 'member.cern.md'), memberSource);
+  writeFileSync(join(root, 'ops', '.cern', 'member.cern'), member);
+  const memberDigest = createHash('sha256').update(member).digest('hex').slice(0, 12);
+  assert.deepEqual(compileTargets(root, ['ops/member'], { asked: false }), {
+    toCompile: [],
+    lines: [`ops/member is current (sha256:${memberDigest}...); nothing to compile\n`],
+  });
+
+  // The interface's source gains a function. The implementor's own
+  // package still reads current, pinned as it is to the contract the
+  // interface's package carries: the interface is the compile's target.
+  writeFileSync(
+    join(root, 'ops', 'port.cern.md'),
+    `${portSource}Answer the twofold of one number as well.\n`,
+  );
+  assert.deepEqual(compileTargets(root, ['ops/member'], { asked: false }), {
+    toCompile: ['ops/port'],
+    lines: ['ops/port: its source moved since the package was compiled; compiling it\n'],
+  });
 });
 
 test('a compile ends on where each package landed and, beneath it, the card of the package', () => {

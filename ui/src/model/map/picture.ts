@@ -4,6 +4,7 @@ import { describeSource, isPlatformAgent, parsePackageRef } from '@cernanto/pack
 
 import type { AgentEntry, LsLine } from '../../gateway/types.gen.js';
 import type { Draft, TakenEntry } from '../../state/drafts.js';
+import { shownTypeOf } from '../agent.js';
 import type { PlaneAgent } from '../plane-agents.js';
 import { scanSource, typeOf } from '../source.js';
 import type { Scope, SourceLabels } from '../source.js';
@@ -582,7 +583,7 @@ export function pictureOf(input: PictureInput): Picture {
     const laid = lay(agent.id, shown, ran, false);
     agents.push({
       id: agent.id,
-      type: draft === undefined ? agent.ls.type : (shown.type ?? agent.ls.type),
+      type: draft === undefined ? shownTypeOf(agent) : (shown.type ?? shownTypeOf(agent)),
       ls: agent.ls,
       entry: agent.entry,
       says:

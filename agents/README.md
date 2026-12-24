@@ -18,20 +18,22 @@ $ cernanto deploy examples/basics/ examples/sandbox/ examples/workflows/   # lan
 
 ## Start from a problem you recognize
 
-| I want to...                                                  | start with                                                       | what it teaches                                                                    | to run it          |
-| ------------------------------------------------------------- | ---------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ------------------ |
-| check that the install works                                  | `examples/basics/counter`                                        | a service with memory, calls served side by side, a crash survived                 | nothing            |
-| answer questions from my own documents                        | `examples/basics/team-notes`, then `examples/workflows/helpdesk` | granted files and a judgment grounded in them; a chat bot on top                   | a coding assistant |
-| follow up on support tickets                                  | `examples/workflows/support-follow-up`                           | classify, tell the team, wait for a person, remind once                            | a coding assistant |
-| approve invoices against orders and receipts                  | `examples/workflows/invoice-approval`                            | a document read by judgment, exact arithmetic in code, an approval chain           | a coding assistant |
-| decide refunds under a written policy                         | `examples/workflows/refund-desk`                                 | a policy file, an OpenAPI server other systems call                                | a coding assistant |
-| approve expenses from a photo of the receipt                  | `examples/workflows/expense-desk`                                | a picture read by judgment, the receipt's fields one at a time                     | a coding assistant |
-| act on an alert from my homelab                               | `examples/basics/hook`, then `examples/basics/notice`            | a webhook through the cloud relay; a notice, its public board mocked               | nothing            |
-| route the shared inbox to the desks that handle it            | `examples/workflows/mail-router/desk`                            | two rules before one judgment; a handler reached by a forward, one called in place | a coding assistant |
-| put a front desk on the team chat that knows who handles what | `examples/workflows/chat-router/desk`                            | sessions, reroute and takeover; the same handlers behind mail and chat             | a coding assistant |
-| renew a contract by mail once a year                          | `examples/workflows/renewal-desk`                                | a conversation the agent starts: send, wait, counter once, record                  | a coding assistant |
-| shortlist the articles that answer a question                 | `examples/basics/shortlist`                                      | the items that pass and the best of them, two decisions over a list                | a coding assistant |
-| rate an incident and page at a threshold                      | `examples/basics/severity`                                       | a degree on a scale the code compares, two degrees weighed in arithmetic           | a coding assistant |
+| I want to...                                                  | start with                                                         | what it teaches                                                                    | to run it          |
+| ------------------------------------------------------------- | ------------------------------------------------------------------ | ---------------------------------------------------------------------------------- | ------------------ |
+| check that the install works                                  | `examples/basics/counter`                                          | a service with memory, calls served side by side, a crash survived                 | nothing            |
+| answer questions from my own documents                        | `examples/basics/team-notes`, then `examples/workflows/helpdesk`   | granted files and a judgment grounded in them; a chat bot on top                   | a coding assistant |
+| investigate an unexplained IT incident                        | [IT desk](examples/notebooks/loop-finds-out.md)                    | a compiled size check, then a read-only investigation for an engineer              | a coding assistant |
+| follow up on support tickets                                  | `examples/workflows/support-follow-up`                             | classify, tell the team, wait for a person, remind once                            | a coding assistant |
+| approve invoices against orders and receipts                  | `examples/workflows/invoice-approval`                              | a document read by judgment, exact arithmetic in code, an approval chain           | a coding assistant |
+| compare two advertising policies on 1,000 campaigns           | [Advertising campaigns](solutions/campaign-optimization/README.md) | compiled portfolio decisions, a local export and a signed exception                | local runtime      |
+| decide refunds under a written policy                         | `examples/workflows/refund-desk`                                   | a policy file, an OpenAPI server other systems call                                | a coding assistant |
+| approve expenses from a photo of the receipt                  | `examples/workflows/expense-desk`                                  | a picture read by judgment, the receipt's fields one at a time                     | a coding assistant |
+| act on an alert from my homelab                               | `examples/basics/hook`, then `examples/basics/notice`              | a webhook through the cloud relay; a notice, its public board mocked               | nothing            |
+| route the shared inbox to the desks that handle it            | `examples/workflows/mail-router/desk`                              | two rules before one judgment; a handler reached by a forward, one called in place | a coding assistant |
+| put a front desk on the team chat that knows who handles what | `examples/workflows/chat-router/desk`                              | sessions, reroute and takeover; the same handlers behind mail and chat             | a coding assistant |
+| renew a contract by mail once a year                          | `examples/workflows/renewal-desk`                                  | a conversation the agent starts: send, wait, counter once, record                  | a coding assistant |
+| shortlist the articles that answer a question                 | `examples/basics/shortlist`                                        | the items that pass and the best of them, two decisions over a list                | a coding assistant |
+| rate an incident and page at a threshold                      | `examples/basics/severity`                                         | a degree on a scale the code compares, two degrees weighed in arithmetic           | a coding assistant |
 
 "A coding assistant" is Claude Code, Codex, Antigravity or Grok Build installed on this machine and
 signed in with your own Claude, ChatGPT, Google AI or Grok subscription, or an API key
@@ -50,8 +52,9 @@ content, or writes text; `cernanto/search` answers a question about
 the world with a report and its sources. An example reads the same
 whichever engine the plane binds for decisions: the language model
 you signed in with unless `cernanto/decision/default` names another, such as
-TypeSafe's Jev (`cernanto config cernanto/decision/jev token=<key>` then
-`cernanto config cernanto/decision default=cernanto/decision/jev`), which
+TypeSafe's Jev
+(`cernanto config cernanto/decision/model model=typesafe/jev-latest api-key=<key>`
+then `cernanto config cernanto/decision default=cernanto/decision/model`), which
 answers in well under a second with a probability the trace shows.
 
 ## Three roads through the tree

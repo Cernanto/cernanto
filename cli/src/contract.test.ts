@@ -13,8 +13,17 @@ import {
   writeCernPackage,
 } from '@cernanto/package-format';
 
-import { CODE, CONTRACT, fakePlane, registryOf, treeWith } from './agent-package.fixture.js';
+import {
+  CODE,
+  CONTRACT,
+  OFFLINE_SEAMS,
+  fakePlane,
+  registryOf,
+  treeWith,
+} from './agent-package.fixture.js';
+import type { ReadPlane } from './agent-package.js';
 import { contractOfAgent, contractOfFile, contractOfRegistry, contractTarget } from './contract.js';
+import type { RegistryClient } from './registry.js';
 // The tables render this machine's time; the proof reads them in utc.
 process.env['TZ'] = 'UTC';
 
@@ -327,13 +336,13 @@ test("an installed agent's card says the registry's newer version, read quietly;
     plane,
     'ops/greeter',
     {},
-    registryOf({ latest: '0.1.0' }).client,
+    () => registryOf({ latest: '0.1.0' }).client,
   );
   assert.equal(
     newer.split('\n')[1],
     'installed  0.0.0, published by acme; 0.1.0 available in the registry',
   );
-  const same = await contractOfAgent(plane, 'ops/greeter', {}, registryOf().client);
+  const same = await contractOfAgent(plane, 'ops/greeter', {}, () => registryOf().client);
   assert.equal(same.split('\n')[1], 'installed  0.0.0, published by acme');
   const unknown = registryOf();
   const other = await contractOfAgent(
@@ -343,12 +352,44 @@ test("an installed agent's card says the registry's newer version, read quietly;
     }),
     'ops/other',
     {},
-    unknown.client,
+    () => unknown.client,
   );
   assert.equal(other.split('\n')[1], 'installed  0.0.0, published by acme');
   // Without a registry at hand the line stays as the entry says.
   const offline = await contractOfAgent(plane, 'ops/greeter', {});
   assert.equal(offline.split('\n')[1], 'installed  0.0.0, published by acme');
+});
+
+test("the registry is opened after the plane answered, and for an installed agent's card alone", async () => {
+  const order: string[] = [];
+  const planeOf = (entry: object): ReadPlane =>
+    fakePlane({
+      describe: () => {
+        order.push('plane');
+        return Promise.resolve({
+          agent: { agentId: 'ops/greeter', uses: [], contract: CONTRACT, ...entry },
+        });
+      },
+      entries: () => Promise.resolve([]),
+    });
+  const registry = (): RegistryClient => {
+    order.push('registry');
+    return registryOf({ latest: '0.1.0' }).client;
+  };
+  // An agent of one's own: nothing is asked of the registry.
+  await contractTarget('ops/greeter', {}, { ...OFFLINE_SEAMS, plane: () => planeOf({}), registry });
+  assert.deepEqual(order, ['plane']);
+  // An installed one: the plane has answered by then, so it is running
+  // and the registry it names is the one asked.
+  order.length = 0;
+  const installed = { package: { digest: 'sha256:aa', version: '0.0.0', publisher: 'acme' } };
+  const card = await contractTarget(
+    'ops/greeter',
+    {},
+    { ...OFFLINE_SEAMS, plane: () => planeOf(installed), registry },
+  );
+  assert.deepEqual(order, ['plane', 'registry']);
+  assert.match(card, /0\.1\.0 available in the registry/);
 });
 
 test("the contract resolves one argument in the deploy's order: the plane, then the tree's package, then the registry; a version is the registry's", async () => {

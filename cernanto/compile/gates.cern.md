@@ -37,7 +37,13 @@ granted are handed in as data, and so is the agent's type. The entry
 emission takes the same data.
 
 Step 1, THE ORDER. For an interface: the shape gate, then the
-type-check. For every other type: the entry emission (a failure ends
+type-check. For a loop, whose package holds declarations and no code:
+the shape gate in a loop's words (THE INTERFACE SHAPE below), then the
+type-check, then, each as it is said below for every other type, the
+coverage gate when it implements interfaces, the surface gate when
+removed names were handed in and the anchor gate when a contract to
+keep was given; no entry is emitted for a loop, no determinism scan
+runs and no kind is verified. For every other type: the entry emission (a failure ends
 the run), then the type-check, then the determinism scan, which runs whatever the
 type-check found (it reads the code, so a session hears every
 refusal at once: a type error and a forbidden import in the same
@@ -185,6 +191,18 @@ a value makes it a module, and helpers belong to implementors)`.
 Problems join by newline as the output. Passing removes
 `.cern/src/main.ts` (an interface has no entry to type-check) and
 answers `declared <the functions, comma-separated>`.
+
+A LOOP IS HELD TO THE SAME SHAPE, IN ITS OWN WORDS. The gate takes the
+agent's type, and for a loop every problem above reads `a loop agent`
+where it reads `an interface`, `this loop agent` where it reads `this
+interface`, and `the model does the work` where it reads `helpers
+belong to implementors`; an interface's words stand as they are. For a
+loop the gate refuses one thing more: a declared function whose
+answer, read through the type aliases the file declares and through a
+`Promise`, is an `AsyncIterable`, an `AsyncIterableIterator` or an
+`AsyncGenerator` fails `<file name>: <the function> answers a stream;
+a loop agent's function answers one value, which a model's reply is
+held to`.
 
 ## The compile view and the type-check
 
@@ -544,6 +562,11 @@ itself, which is the could-not-be-loaded outcome, not the timeout.
 A workspace whose code fails the type-check and imports a forbidden
 module reports both gates in one battery, the type-check's failure
 and the scan's refusal, and runs no kind verification.
+A loop's index that declares `export declare function watch(id:
+string): Promise<AsyncIterable<string>>;` fails the shape gate naming
+`watch` and a stream, and one that carries a function body fails it in
+the words `a loop agent is a contract with no body`.
+
 An index whose exported interface names a type imported from
 `./agents/x.js` (`import type { A } from './agents/x.js'; export
 interface B { a: A }`) and one whose exported alias renames one

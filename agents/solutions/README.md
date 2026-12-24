@@ -1,17 +1,21 @@
 # Company simulations
 
-Open **Notebooks → Welcome** in the default namespace and go to **Try the ten solutions**. The clone cell uses the public `solutions` branch when available. Choose the new namespace, open [Solutions](notebooks/index.md) and try [Mira's refund](notebooks/solutions/returns.md) or [the coffee invoices](notebooks/solutions/supplier-invoices.md). Every story uses synthetic data and a scripted reader. No model key or business login is required.
+Open **Notebooks → Welcome** in the default namespace and go to **Try the solutions**. The clone cell uses the public `solutions` branch when available. Choose the new namespace, open [Solutions](notebooks/index.md) and try [Mira's refund](notebooks/solutions/returns.md) or [the coffee invoices](notebooks/solutions/supplier-invoices.md). Every story uses synthetic data and a scripted reader. No model key or business login is required.
 
-Give the simulation its own namespace. A fresh installation selects the simulated systems once. The notebooks preserve the selected providers, including any you changed. Keep pilots in another namespace. Each notebook asks you to check a company record after a decision. You can run the ten different stories in the same copy. To replay one from the beginning, start a fresh copy.
+Give the simulation its own namespace. A fresh installation selects the simulated systems once. The notebooks preserve the selected providers, including any you changed. Keep pilots in another namespace. Each notebook asks you to check a company record after a decision. You can run the eleven different stories in the same copy. To replay one from the beginning, start a fresh copy.
 
 ## Local setup
 
-You can try all ten from a checkout before the public branch is available. From the `agents/` folder with a local plane running, make a disposable workspace. These commands use `rsync` on macOS or Linux to leave out external connections, ordinary readers and background workers. The `file-intake` and `request-intake` interfaces stay in the workspace. The notebooks go at its root, beside the agents and their packages.
+For a local campaign comparison you need two precompiled agents and the sample data. Both are in this checkout. From the `agents/` folder [run the local trial](notebooks/solutions/data/campaign-local.md). Keep inputs and reports outside Git.
+
+For the full simulated workspace follow the steps below.
+
+You can try all eleven from a checkout before the public branch is available. From the `agents/` folder with a local plane running, make a disposable workspace. These commands use `rsync` on macOS or Linux to leave out external connections, ordinary readers and background workers. The `file-intake` and `request-intake` interfaces stay in the workspace. The notebooks go at its root, beside the agents and their packages.
 
 ```sh
 company=$(mktemp -d)
-rsync -a --exclude=connections --exclude=local --exclude=notebooks --exclude='*.mjs' \
-  --include='file-intake.cern*' --include='request-intake.cern*' --exclude='*intake.cern*' --exclude='reader.cern*' \
+rsync -a --exclude=connections --exclude=local --exclude=notebooks --include='/solutions/campaign-optimization/evaluate.mjs' --exclude='*.mjs' \
+  --include='file-intake.cern*' --include='request-intake.cern*' --exclude='*intake.cern*' --exclude='advice-worker.cern*' --exclude='reader.cern*' \
   interfaces solutions "$company/"
 cp solutions/workspace.json "$company/cernanto.json"
 cp -R solutions/notebooks "$company/"
@@ -26,7 +30,7 @@ Choose a new namespace name in the clone command if `solutions` already exists. 
 
 ## From simulation to a pilot
 
-Use the [interface and provider table](connections/BINDINGS.md) to look up the demo agent, packaged alternatives and drafts for each capability. The workspace declares all 58 business interfaces and ten reader interfaces. A full deploy or clone selects those providers in an empty namespace. The agent and the notebook both use the interface. A direct call to a stand-in is how the visitor plays a customer, changes simulated evidence or inspects the private outbox. The receiving systems keep the records you can inspect directly.
+Use the [interface and provider table](connections/BINDINGS.md) to look up the demo agent, packaged alternatives and drafts for each capability. The workspace declares all business and reader interfaces. A full deploy or clone selects those providers in an empty namespace. The agent and the notebook both use the interface. A direct call to a stand-in is how the visitor plays a customer, changes simulated evidence or inspects the private outbox. The receiving systems keep the records you can inspect directly.
 
 A desk can grant an interface and still call its own policy and calculation agents directly. The provider owns access to the external system. Only the simulation and its tests need controls such as losing a reply. An absent binding stops the operation. A real connection failure never selects a simulated provider.
 
@@ -38,18 +42,19 @@ Try the [six local connections](connections/README.md) to see one call against a
 
 ## Choose a notebook
 
-| Solution                                                                                                        | Decision to inspect                                                               |
-| --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| [01 · Medical record release](notebooks/solutions/medical-record-release.md)                                    | A June letter read as July, followed by an extra document the requester declines. |
-| [02 · Supplier invoices and their settlement](notebooks/solutions/supplier-invoices.md)                         | A €1,710 invoice read as €855, and a real €855 partial charge.                    |
-| [03 · Corporate actions: an election that changes after it was sent](notebooks/solutions/corporate-actions.md)  | Receipt of a cancellation while the old instruction is still active.              |
-| [04 · Industrial contractor charges and work acceptance](notebooks/solutions/contractor-acceptance.md)          | Two equally priced approvals for different crews.                                 |
-| [05 · Business customer deductions and billing disputes](notebooks/solutions/customer-deductions.md)            | One unnamed promotion and two possible allowances.                                |
-| [06 · Returns, refunds and warranty for a customer](notebooks/solutions/returns.md)                             | Two returns, a missing payment response and an expired retry key.                 |
-| [07 · Loan notices](notebooks/solutions/loan-notices.md)                                                        | Two corrections that balance to the same total but reverse different entries.     |
-| [08 · Sales order processing, confirmation and changes](notebooks/solutions/sales-orders.md)                    | Two valid pack sizes and a requested total below the shipped quantity.            |
-| [09 · Provider network corrections and claim reprocessing](notebooks/solutions/provider-network-corrections.md) | One physician at two clinics and a partial batch of claim receipts.               |
-| [10 · Commercial lease overcharges and dispute recovery](notebooks/solutions/lease-recovery.md)                 | A repair classified as a replacement and a missing delivery signature.            |
+| Solution                                                                                                        | Decision to inspect                                                                                       |
+| --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| [01 · Medical record release](notebooks/solutions/medical-record-release.md)                                    | A June letter read as July, followed by an extra document the requester declines.                         |
+| [02 · Supplier invoices and their settlement](notebooks/solutions/supplier-invoices.md)                         | A €1,710 invoice read as €855, and a real €855 partial charge.                                            |
+| [03 · Corporate actions: an election that changes after it was sent](notebooks/solutions/corporate-actions.md)  | Receipt of a cancellation while the old instruction is still active.                                      |
+| [04 · Industrial contractor charges and work acceptance](notebooks/solutions/contractor-acceptance.md)          | Two equally priced approvals for different crews.                                                         |
+| [05 · Business customer deductions and billing disputes](notebooks/solutions/customer-deductions.md)            | One unnamed promotion and two possible allowances.                                                        |
+| [06 · Returns, refunds and warranty for a customer](notebooks/solutions/returns.md)                             | Two returns, a missing payment response and an expired retry key.                                         |
+| [07 · Loan notices](notebooks/solutions/loan-notices.md)                                                        | Two corrections that balance to the same total but reverse different entries.                             |
+| [08 · Sales order processing, confirmation and changes](notebooks/solutions/sales-orders.md)                    | Two valid pack sizes and a requested total below the shipped quantity.                                    |
+| [09 · Provider network corrections and claim reprocessing](notebooks/solutions/provider-network-corrections.md) | One physician at two clinics and a partial batch of claim receipts.                                       |
+| [10 · Commercial lease overcharges and dispute recovery](notebooks/solutions/lease-recovery.md)                 | A repair classified as a replacement and a missing delivery signature.                                    |
+| [11 · Advertising campaigns](notebooks/solutions/campaign-optimization.md)                                      | Two rules increase 200 settings apiece. Change one cent and follow the allocation into the compiled code. |
 
 ## Try a file
 
@@ -201,7 +206,7 @@ The terminal suite checks the agents and additional timing cases. It does not dr
 
 Run `node solutions/play.mjs --verify 06 08` for the refund and sales
 stories, including their timing variants. Leave the numbers off for
-all ten. The check runs sequentially, prints each namespace and duration,
+all eleven. The check runs sequentially, prints each namespace and duration,
 and exits unsuccessfully if any walkthrough fails. A full run creates
 19 disposable namespaces. Verification removes
 the namespaces it created, including failed trials. Pass `--keep` to

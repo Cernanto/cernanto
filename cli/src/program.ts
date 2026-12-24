@@ -18,6 +18,7 @@ import { registerDoctor } from './doctor.js';
 import { registerGit } from './git/git.js';
 import { registerCall } from './call.js';
 import { registerLogin } from './login.js';
+import { registerMcp } from './mcp.js';
 import { inNamespace } from './namespace.js';
 import { registerNamespace } from './namespaces.js';
 import { registerNotebook } from './notebook.js';
@@ -115,6 +116,7 @@ const IN_A_NAMESPACE: [string[], boolean][] = [
   [['trace'], false],
   [['ls'], true],
   [['contract'], false],
+  [['mcp'], false],
   [['compiled'], false],
   [['tests'], false],
   [['source'], false],
@@ -184,7 +186,7 @@ export function compileProgram(): Command {
   program.option('--context <name>', 'the plane context for this run (the current one otherwise)');
 
   // The help lists the verbs in this order: the agents' every day
-  // first (deploy, call, trace, ls, contract, compiled, tests, source,
+  // first (deploy, call, trace, ls, contract, mcp, compiled, tests, source,
   // calls, delete, restart and crash), then what a writer
   // of sources reaches for (the skill, the search of what a source can
   // use), then their accounts and settings (what is set for an agent,
@@ -194,6 +196,7 @@ export function compileProgram(): Command {
   registerTrace(program);
   registerLs(program);
   registerContract(program);
+  registerMcp(program);
   registerCompiled(program);
   registerTests(program);
   registerSource(program);

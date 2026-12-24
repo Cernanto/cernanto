@@ -41,7 +41,7 @@ import {
   Tip,
 } from '../../components/ui.js';
 import { WelcomeLink } from '../../components/welcome-link.js';
-import { dotOf, idParts } from '../../model/agent.js';
+import { dotOf, idParts, shownTypeOf } from '../../model/agent.js';
 import { activeWord, costWord } from '../../model/figures.js';
 import { notCommitted } from '../../model/git.js';
 import { isActive } from '../../model/plane-agents.js';
@@ -111,7 +111,7 @@ function EntryLine({
   uncommitted: boolean;
 }): ReactNode {
   const line = agent.ls;
-  const parts: ReactNode[] = [<TypeWord key="type" type={line.type} />];
+  const parts: ReactNode[] = [<TypeWord key="type" type={shownTypeOf(agent)} />];
   const compile = compileWords(run);
   if (compile !== undefined) parts.push(<span key="compile">{compile}</span>);
   if (uncommitted) parts.push(<span key="git">not committed</span>);

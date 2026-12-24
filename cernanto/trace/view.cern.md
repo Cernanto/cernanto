@@ -87,11 +87,11 @@ Every reading below takes the records chosen and in that order.
   `cernanto/llm` is `LLM`, an id beginning `cernanto/decision/` (an
   implementor of the decision interface) is `Decision`, `cernanto/search`
   is `Search`,
-  an id beginning `cernanto/assistant/` is `Coding assistant`, an id beginning
-  `cernanto/llm-prompt/` is `LLM prompt`, `cernanto/webhook` is `Webhook`,
+  an id beginning `cernanto/assistant/` is `Coding assistant`,
+  `cernanto/webhook` is `Webhook`,
   `cernanto/controller` is `Deploy`, `cernanto/compile` is `Compile`,
   `cernanto/auth` is `Auth`, `cernanto/trace` is `Trace`,
-  `cernanto/gateway` is `Gateway`; an id starting `openapi/` is the
+  `cernanto/api` is `API`; an id starting `openapi/` is the
   rest made readable followed by ` API`; one starting `mcp/` the rest
   made readable followed by ` MCP`; any other id is its last `/`
   segment made readable.
@@ -257,8 +257,8 @@ not an activity, then its lines).
   function is the request's function, taken out of the unclaimed list;
   for a target that is `cernanto/llm` or begins `cernanto/decision/` the
   judgment details read off that child:
-  over its records that are `agent-call`s to an id beginning
-  `cernanto/llm-prompt/` whose result is an object: the first string `text` is the analysis, the
+  over its `agent-call` records of `oneShot` on the chosen coding
+  assistant whose result is an object, the first string `text` is the analysis, the
   `costUsd` numbers are summed, the first string `model` is the model.
   The lines: `<clock of the request>  → <head>`, the ask as a body
   line, the arguments' body; then, with no end: `(no reply yet)` as a
@@ -275,6 +275,43 @@ not an activity, then its lines).
   and the cost with two decimals when there is one, the model when
   there is one, the non-empty ones joined by ` · `; then, when a child
   was claimed, two spaces and its call id.
+- A LOOP AGENT'S MOVES READ AS THE MODEL'S TURNS. An exchange whose
+  target is `cernanto/loop`, the module that runs a loop agent, is no
+  ask of the agent's own and renders otherwise, whether its end came
+  or not. Its `open`, its `close` and its `laid` render nothing. Its
+  `next` renders when its end comes, as a paragraph: each text of the
+  result's `lines`, when the result is an object that carries a list
+  of them, as one line, the first after `<clock of the end>  ` and
+  every other as a body line; then, where the result carries an
+  `end`, the line `<clock of the end>  · the turn ended: <the end's
+  message>`; and an end with an error reads `<clock of the end>  ·
+  the loop failed: <error>`. A `next` with no lines, no `end` and no
+  error renders nothing, and so does one whose end never came. The
+  call a move asked for is the agent's own next ask and renders as
+  any exchange does, and the model's reply is the function's end,
+  below. A TOOL OF A GRANTED SERVER READS FROM THE MOVES AROUND IT,
+  since its own record is a step with a label and no values: where a
+  `next`'s result holds a `call` whose `entry` begins `server:`, the
+  server's name being the text between that word and the entry's last
+  `@`, its paragraph ends with the line `<clock of the end>  →
+  <the server's name> · <the call's tool>` and the body of the call's
+  `arguments`; and the `next` of the same call that follows it, WHOSE
+  ARGUMENTS ARE THE TOOL'S ANSWER ITSELF, one parameter riding a call
+  as itself (`{value}`, `{failed: {message}}`, or an object with
+  neither), renders first, when its end comes or at the function's end
+  where it never does, `<clock of its begin>  ← <the server's name>`
+  and the body of the arguments' `value`, or `<clock of its begin>  ←
+  <the server's name>  error: <the message of the arguments' failed>`
+  where the tool failed, or the head alone where the arguments hold
+  neither. The server asked is kept for the call until the `next` that
+  answers it has rendered, and then forgotten, so two tools asked one
+  after another each read with their own answer. A `next` that carries
+  such a line renders even with no lines of its own. A call of an
+  agent's entry is never read from the moves: its own exchange renders
+  it, with a secret's values left out. THE SESSIONS' COST rides those
+  results: the `costUsd` numbers
+  of every entry of their `sessions` lists are summed and the first
+  `model` among those entries is kept, for the closing line.
 - A `step`: an activity; its begin is the one sharing its
   `(callId, attemptId, seq)`; the
   line `<clock>  · <label>`, with `  error: <error>` after the label
@@ -296,10 +333,16 @@ already read:
 - `sleep`: `· slept <human duration>`;
 
 After the records: when there is a function end, an empty line, then an
-error reads `<clock of the end>  → error  <error>`, else `<clock of
+error reads `<clock of the end>  → error  <error>`, with, for a loop
+agent's call whose sessions told a cost or a model, the line `<clock
+of the end>  · the sessions cost $<THE SESSIONS' COST with two
+decimals> · <the model>` before it, each part left out where it was
+not told, else `<clock of
 the end>  → <to>  <human duration of the wall, else the end's
 durationMs>` where `to` is `reply` with no caller, else the caller's
-agent name, then the output's body. Then, for every child still
+agent name, followed, for a loop agent's call, by ` · $<THE SESSIONS'
+COST with two decimals>` when a cost was summed and by ` · <the
+model>` when one was kept, then the output's body. Then, for every child still
 unclaimed, in order: ten spaces, `↳ <child's agent name> · <child's
 function spoken>  <child's status>  <child's call id>`.
 
@@ -371,6 +414,21 @@ out of the conversation, a boot that failed still shows.
   of the record>`, the quote line, the result's body;
 - a `log`: nothing for a debug line the view does not show; else the
   activity lines with the head on the first;
+- a record whose target is `cernanto/loop`, the module that runs a
+  loop agent: a `begin` of a call to it renders nothing and is not
+  remembered as an open request; an `agent-call` to its `open`,
+  `close` or `laid` renders nothing; and an `agent-call` to its `next`
+  renders the lines of the model's turn as the conversation renders
+  them, the head on the first, with no quote line. A GRANTED SERVER'S
+  TOOL IS PAIRED HERE TOO, where an open requests memory is given: an
+  `agent-call` to `next` whose result asks a tool of a granted server
+  is remembered there under the call's `(callId, attemptId)`, and the
+  next `begin` of a call to `next` under the same pair renders that
+  tool's answer from its arguments, as the conversation renders it,
+  and takes the memory away. A `function` record, the end of a call,
+  takes away whatever the memory holds of a granted server's tool
+  under its `(callId, attemptId)`, so a call that ended before its
+  tool was answered leaves nothing;
 - anything else: the activity lines (with no earlier records) with the
   head on the first.
 
@@ -440,6 +498,31 @@ stamp `2026-08-09 21:00:00`; the same view without a zone reads
 second's begin before the first's end, render as two exchanges each
 with its own end, the one whose end came first first; an ask whose end
 never came renders last, with no reply, after the function's end.
+A loop agent's call: among the records of a call, an ask of
+`cernanto/loop`'s `open` and one of its `next` whose result is `{call:
+{entry: 'agent:orders', tool: 'orderOf', arguments: {id: 'A-17'}},
+lines: ['+0.2s session', '+1.4s said looking the order up']}` render
+those two lines, the first after its clock, and no line that names
+`cernanto/loop`; a `next` whose result is `{end: {message: 'the coding
+assistant ended twice with no reply'}}` renders a line that ends `the
+turn ended: the coding assistant ended twice with no reply`.
+A granted server's tool: a `next` whose result is `{call: {entry:
+'server:facts@1a2b3c4d5e6f', tool: 'lookup', arguments: {key:
+'alpha'}}}` renders a line that ends `→ facts · lookup` with `alpha`
+under it, and the `next` after it, whose arguments are `{value:
+{value: 7}}`, the tool's answer itself, renders a line that ends `←
+facts` with `7` under it; with no line of a model among the records,
+two tools asked one after another each read with their own answer,
+and a tool that failed, the next arguments `{failed: {message: 'no
+such key'}}`, reads `error: no such key`. In a live stream with an
+open requests memory, the same two records render the same two heads;
+and of two calls that each wait on a granted server's tool, the end of
+the first, a `function` record with an error, leaves the second's
+answer to read under its own head, and the memory holds nothing once
+the second has ended too. A loop agent's call that ended in an error, after a `next`
+whose result carried `sessions: [{model: 'm-1', costUsd: 0.5,
+inputTokens: 1, outputTokens: 1}]`, renders a line that ends `the
+sessions cost $0.50 · m-1` before its error.
 For a reader: the summary of a call of `staging/desk/router` whose
 caller is `staging/desk/front`, written with no namespace handed in,
 reads `desk/router` and `desk/front` under the `namespace` `staging`,

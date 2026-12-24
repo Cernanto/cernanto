@@ -83,6 +83,7 @@ export const SETTINGS_PARTS = [
   'plane',
   'you',
   'assistant',
+  'decisions',
   'tokens',
   'config',
   'auth',

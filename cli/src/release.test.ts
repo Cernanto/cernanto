@@ -53,7 +53,7 @@ const digestOf = (letter: string): string => `sha256:${letter.repeat(64)}`;
 function bodyOf(version: string, letter: string): PlatformReleaseBody {
   return platformReleaseBodyOf(version, [
     {
-      id: 'cernanto/gateway',
+      id: 'cernanto/api',
       version,
       packageDigest: digestOf(letter),
       blobDigest: digestOf(letter),
@@ -64,7 +64,7 @@ function bodyOf(version: string, letter: string): PlatformReleaseBody {
 /** A platform folder laid beside a runtime, as a pull lays it. */
 function layPlatform(prefix: string, body: PlatformReleaseBody): void {
   const entries = platformFolderEntries(platformReleaseBytes(body), [
-    { id: 'cernanto/gateway', bytes: Buffer.from('a package') },
+    { id: 'cernanto/api', bytes: Buffer.from('a package') },
   ]);
   for (const entry of entries) {
     const file = join(platformFolderOf(prefix), ...entry.path.split('/'));
@@ -184,7 +184,7 @@ test('the view links every part of the tree layout into the runtime install and 
     real(join(first, 'node_modules', '@cernanto', 'runtime-lib')),
   );
   assert.equal(linked(join(view, 'cernanto')), join(real(platformFolderOf(first)), 'cernanto'));
-  assert.ok(existsSync(join(view, 'cernanto', '.cern', 'gateway.cern')));
+  assert.ok(existsSync(join(view, 'cernanto', '.cern', 'api.cern')));
   assert.equal(
     readFileSync(join(view, 'cernanto.json'), 'utf8'),
     readFileSync(join(platformFolderOf(first), 'cernanto.json'), 'utf8'),
@@ -221,7 +221,7 @@ test('a server installed from npm pulls its platform and lays its release folder
   const bytes = stampCernPackage(
     writeCernPackage({
       manifest: composePackageManifest({
-        name: 'cernanto/gateway',
+        name: 'cernanto/api',
         version: '0.0.0',
         type: 'task',
         source,
@@ -241,7 +241,7 @@ test('a server installed from npm pulls its platform and lays its release folder
     '9.9.9',
     platformReleaseBodyOf('9.9.9', [
       {
-        id: 'cernanto/gateway',
+        id: 'cernanto/api',
         version: '9.9.9',
         packageDigest,
         blobDigest: sha256DigestOf(bytes),
@@ -276,10 +276,7 @@ test('a server installed from npm pulls its platform and lays its release folder
       /pulling the platform release 9\.9\.9, 1 packages, from http:\/\/127\.0\.0\.1:\d+\n/,
     );
     assert.match(first.stdout, /the release is laid over /);
-    assert.equal(
-      readFileSync(join(folder, 'cernanto', '.cern', 'gateway.cern')).equals(bytes),
-      true,
-    );
+    assert.equal(readFileSync(join(folder, 'cernanto', '.cern', 'api.cern')).equals(bytes), true);
     assert.equal(viewVersion(folder), '9.9.9');
     assert.equal(served, 1);
     // Run again, the platform is on the disk and nothing is pulled.
@@ -292,8 +289,8 @@ test('a server installed from npm pulls its platform and lays its release folder
     // in its words, and nothing is laid by guess.
     const fit = join(prefix, 'node_modules', ...RUNTIME_PACKAGE.split('/'), 'dist');
     assert.deepEqual(leftOutAt(prefix, folder), []);
-    writeFileSync(join(fit, 'platform-fit.json'), JSON.stringify(['cernanto/gateway/absent']));
-    assert.deepEqual(leftOutAt(prefix, folder), ['cernanto/gateway/absent']);
+    writeFileSync(join(fit, 'platform-fit.json'), JSON.stringify(['cernanto/api/absent']));
+    assert.deepEqual(leftOutAt(prefix, folder), ['cernanto/api/absent']);
     const same = await install(prefix, folder, `http://127.0.0.1:${String(address.port)}`);
     assert.doesNotMatch(
       same.stdout,
@@ -436,7 +433,7 @@ test(
         [stated['version'], stated['packed'], stated['commit'], stated['node']],
         [facts.version, facts.packed, facts.commit, facts.node],
       );
-      assert.ok(existsSync(join(folder, 'cernanto', '.cern', 'gateway.cern')));
+      assert.ok(existsSync(join(folder, 'cernanto', '.cern', 'api.cern')));
       assert.ok(!existsSync(`${folder}.part`));
       // Run again, the release stands and nothing of it is touched.
       const again = await install(prefixOf('first-again'), folder, at, at);

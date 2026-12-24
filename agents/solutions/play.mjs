@@ -58,7 +58,15 @@ const stories = [
     'Does a roof repair support a $12,000 objection?',
     '--amend',
   ],
+  [
+    'campaign-optimization',
+    'Advertising campaigns',
+    'Both rules raise 200 campaigns. Did any campaign win twice?',
+    '--late-approval',
+  ],
 ];
+
+const storyNumber = (word) => /^0?[1-9][0-9]*$/.test(word) && Number(word) <= stories.length;
 
 const usage = () => {
   console.log('Choose a company simulation');
@@ -90,8 +98,8 @@ if (args[0] === '--verify') {
   const choices = requested.length ? requested : stories.map((_, i) => String(i + 1));
   const cli = fileURLToPath(new URL('../../cli/dist/main.js', import.meta.url));
   const command = existsSync(cli) ? [process.execPath, cli] : ['cernanto'];
-  if (choices.some((choice) => !/^(?:0?[1-9]|10)$/.test(choice)))
-    throw new Error('Use --verify with optional story numbers from 01 to 10.');
+  if (choices.some((choice) => !storyNumber(choice)))
+    throw new Error('Use --verify with optional story numbers from 01 to ' + stories.length + '.');
   for (const choice of choices) {
     const [, name, , variant] = stories[Number(choice) - 1];
     for (const mode of variant ? ['', variant] : ['']) {
@@ -171,7 +179,7 @@ if (interactive) {
 }
 if (args.length && !args.includes('--list')) {
   const [choice, selected] = args;
-  const story = /^(?:0?[1-9]|10)$/.test(choice) && stories[Number(choice) - 1];
+  const story = storyNumber(choice) && stories[Number(choice) - 1];
   const prepareOnly = selected === '--prepare';
   const providersOnly = prepareOnly && args.includes('--providers-only');
   const validMode = providersOnly

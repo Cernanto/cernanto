@@ -266,7 +266,9 @@ async function compare(role, ordinary) {
   } = await openShop({
     label: 'refund-' + role,
     comparison: true,
-    compiled: role === 'compiled',
+    compiled: role === 'compiled' || role === 'loop-agent',
+    asLoop: role === 'loop-agent',
+    model,
     withReader: role !== 'rules',
     ordinary,
   });
@@ -301,7 +303,7 @@ async function compare(role, ordinary) {
           }
           reading = await call(reader, 'readBuyerQuestion', text);
         }
-        if (role === 'compiled') {
+        if (role === 'compiled' || role === 'loop-agent') {
           detail = await resolveCompiled(call, text, reading);
           decision = detail.decision === 'needs-clarification' ? 'clarify' : detail.decision;
         } else {
@@ -321,7 +323,9 @@ async function compare(role, ordinary) {
       previous = state;
       for (const row of observed) earlier.add(row.callId);
       const result = {
-        ...(role === 'loop' && { requestedLoopModel: model || 'plane default (unidentified)' }),
+        ...((role === 'loop' || role === 'loop-agent') && {
+          requestedLoopModel: model || 'plane default (unidentified)',
+        }),
         text,
         reading,
         decision,
@@ -339,7 +343,9 @@ async function compare(role, ordinary) {
     return {
       namespace,
       role,
-      ...(role === 'loop' && { requestedLoopModel: model || 'plane default (unidentified)' }),
+      ...((role === 'loop' || role === 'loop-agent') && {
+        requestedLoopModel: model || 'plane default (unidentified)',
+      }),
       reading: role === 'rules' ? 'none' : ordinary ? 'ordinary' : 'scripted',
       steps: results.length,
       refundAttempts: results.flatMap((r) => r.attempts).filter((a) => a.operation === 'refund')
@@ -374,8 +380,8 @@ const roles = process.argv
       !role.startsWith('--trials=') &&
       !role.startsWith('--model='),
   );
-if (roles.some((r) => !['compiled', 'manual', 'rules', 'loop'].includes(r)))
-  throw new Error('Choose compiled, rules, loop or manual');
+if (roles.some((r) => !['compiled', 'manual', 'rules', 'loop', 'loop-agent'].includes(r)))
+  throw new Error('Choose compiled, rules, loop, loop-agent or manual');
 if (process.argv.includes('--model=')) throw new Error('Supply a model id with --model=');
 const summaries = [];
 for (let trial = 1; trial <= count; trial++)

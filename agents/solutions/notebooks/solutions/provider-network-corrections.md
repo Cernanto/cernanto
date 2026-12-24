@@ -91,4 +91,4 @@ Start in a separate pilot with de-identified trial pricing through the [trial co
 
 The `solutions/connections/nppes` draft can check [provider registration](#/agents/solutions/provider-network-corrections/registration?tab=contract) separately. The approved clinic agreement still controls the correction.
 
-[All ten solutions](../index.md)
+[All solutions](../index.md)

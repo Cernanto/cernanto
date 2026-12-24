@@ -1,8 +1,20 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
+import {
+  isAnyArrayBuffer,
+  isBigIntObject,
+  isBooleanObject,
+  isNumberObject,
+  isStringObject,
+} from 'node:util/types';
 import { processFacts } from '../../kernel/facts.js';
 import { CernantoError } from '../../language/errors.js';
-import { openApiCallArgsSchema, openApiOperationBindingSchema } from './schema.js';
+import {
+  isJsonMedia,
+  mediaName,
+  openApiCallArgsSchema,
+  openApiOperationBindingSchema,
+} from './schema.js';
 import type { OpenApiCallArgs, OpenApiOperationBinding } from './schema.js';
 import type { OutsideOutcome } from '../../language/outside.js';
 import { retryAfterMsOf, statusMayPass } from '../trouble.js';
@@ -29,7 +41,10 @@ interface OpenApiHttpRequest {
   url: string;
   method: string;
   headers: Record<string, string>;
-  body?: string;
+  body?: string | Uint8Array<ArrayBuffer>;
+  binaryResponses?: number[];
+  binaryMedia?: Partial<Record<number | '2XX', string[]>>;
+  textMedia?: Partial<Record<number | '2XX', string[]>>;
   describe: string;
 }
 
@@ -83,6 +98,111 @@ function queryValueOf(value: unknown): string {
   return typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value);
 }
 
+const OCTET_STREAM = 'application/octet-stream';
+
+// The supported Node runtime exposes raw JSON ahead of our TypeScript lib.
+const { isRawJSON } = JSON as JSON & { isRawJSON: (value: unknown) => boolean };
+
+// Buffer.toJSON expands every byte before a replacer can reject it. Take
+// one snapshot so validation and encoding also see the same getter values.
+function jsonSnapshot(
+  value: unknown,
+  key: string,
+  seen: Map<object, unknown>,
+  applyHook = true,
+): unknown {
+  if (value === null || (typeof value !== 'object' && typeof value !== 'function')) return value;
+  // Copying a raw token into a plain object loses its native serialization.
+  if (isRawJSON(value)) return value;
+  if (ArrayBuffer.isView(value) || isAnyArrayBuffer(value)) {
+    throw new CernantoError({
+      kind: 'terminal',
+      message: 'A JSON request body cannot contain raw bytes.',
+    });
+  }
+  const fields = value as Record<string, unknown>;
+  const hook = applyHook ? fields['toJSON'] : undefined;
+  if (typeof hook === 'function') {
+    // JSON.stringify calls the hook once at this position. Check the
+    // returned value itself before visiting its children.
+    const result: unknown = Reflect.apply(hook, value, [key]);
+    if (result !== value) return jsonSnapshot(result, key, seen, false);
+  }
+  if (typeof value === 'function') return undefined;
+  // JSON unboxes these before inspecting enumerable properties.
+  if (isStringObject(value)) return String(value);
+  if (isNumberObject(value)) return Number(value);
+  if (isBooleanObject(value)) return Boolean.prototype.valueOf.call(value);
+  if (isBigIntObject(value)) return BigInt.prototype.valueOf.call(value);
+  if (seen.has(value)) return seen.get(value);
+  if (Array.isArray(value)) {
+    const items: unknown[] = new Array<unknown>(value.length);
+    seen.set(value, items);
+    for (let i = 0; i < items.length; i++) items[i] = jsonSnapshot(value[i], String(i), seen);
+    return items;
+  }
+  const copy = Object.create(null) as Record<string, unknown>;
+  seen.set(value, copy);
+  for (const name of Object.keys(value)) {
+    const item = applyHook && name === 'toJSON' ? hook : fields[name];
+    copy[name] = jsonSnapshot(item, name, seen);
+  }
+  return copy;
+}
+
+function acceptFor(binding: OpenApiOperationBinding): string {
+  const text = [...new Set(Object.values(binding.textMedia ?? {}).flat())];
+  const media = new Set(Object.values(binding.binaryMedia ?? {}).flat());
+  if (binding.binaryResponses?.some((code) => !binding.binaryMedia?.[code])) {
+    media.add(OCTET_STREAM);
+  }
+  if (text.length === 0) return media.size ? [...media].join(', ') : 'application/json';
+  const json = text.filter(isJsonMedia);
+  const other = text.filter((type) => !isJsonMedia(type));
+  return [...json, ...other, ...Array.from(media, (type) => type + ';q=0.9')].join(', ');
+}
+
+// An exact response shadows the range as a whole. Without Content-Type
+// every declared alternative must use the same decoder.
+function responseFormat(
+  request: OpenApiHttpRequest,
+  status: number,
+  type: string | null,
+): 'empty' | 'bytes' | 'text' | 'json' | 'auto' | 'unsupported' {
+  const binaryOnly = request.binaryResponses?.includes(status);
+  const exact =
+    binaryOnly ||
+    request.binaryMedia?.[status] !== undefined ||
+    request.textMedia?.[status] !== undefined;
+  const key = exact ? status : '2XX';
+  const bytes = request.binaryMedia?.[key] ?? (binaryOnly ? [OCTET_STREAM] : undefined);
+  const text = request.textMedia?.[key];
+  if (text?.length === 0 && !bytes?.length) return 'empty';
+  if (type === null) {
+    if (bytes?.length) return text?.length ? 'unsupported' : 'bytes';
+    if (!text?.length) return 'auto';
+    if (text.every(isJsonMedia)) return 'json';
+    return text.some(isJsonMedia) ? 'unsupported' : 'text';
+  }
+  if (bytes?.some((name) => mediaName(name) === type)) return 'bytes';
+  if (text?.some((name) => mediaName(name) === type)) return isJsonMedia(type) ? 'json' : 'text';
+  if (bytes || text) return 'unsupported';
+  // A status without media declarations uses the original text and JSON decoder.
+  if (isJsonMedia(type)) return 'auto';
+  if (
+    type === 'application/yaml' ||
+    type === 'application/x-yaml' ||
+    type === 'application/x-ndjson' ||
+    type === 'application/javascript'
+  ) {
+    return 'text';
+  }
+  if (!type || type.startsWith('text/') || type === 'application/xml' || type.endsWith('+xml')) {
+    return 'auto';
+  }
+  return 'unsupported';
+}
+
 /** The bearer value of a stored secret: an oauth token payload yields
  * its access token, anything else is the token itself, so a static
  * bearer key and an oauth account the auth agent refreshes both just work. */
@@ -100,8 +220,8 @@ export function bearerOf(secret: string): string {
 
 /**
  * Builds the request for one operation call: path template filled,
- * declared query and header parameters placed, the json body
- * serialized, and the resolved credential attached last. Only
+ * declared query and header parameters placed, the body encoded
+ * according to the binding, and the resolved credential attached last. Only
  * parameters the binding declares ride the wire.
  */
 export function openApiRequestOf(
@@ -163,7 +283,7 @@ export function openApiRequestOf(
   }
   if (auth.query !== undefined) query.push(pair(auth.query.name, auth.query.value));
 
-  const headers: Record<string, string> = { accept: 'application/json' };
+  const headers: Record<string, string> = { accept: acceptFor(binding) };
   for (const parameter of binding.parameters) {
     if (parameter.in !== 'header') continue;
     // `headers` is the plural alias the generated operation types use.
@@ -171,8 +291,34 @@ export function openApiRequestOf(
     if (value === undefined) continue;
     headers[parameter.name.toLowerCase()] = queryValueOf(value);
   }
-  const body = binding.hasBody && args.body !== undefined ? JSON.stringify(args.body) : undefined;
-  if (body !== undefined) headers['content-type'] = 'application/json';
+  let body: OpenApiHttpRequest['body'];
+  if (
+    !binding.hasBody &&
+    !binding.binaryBody &&
+    (binding.bodyMediaType || args.body !== undefined)
+  ) {
+    throw new CernantoError({
+      kind: 'terminal',
+      message: `The operation ${binding.module}.${binding.operation} cannot send ${binding.bodyMediaType ?? 'this request body'}.`,
+    });
+  }
+  if (args.body !== undefined) {
+    if (binding.hasBody) {
+      body = JSON.stringify(jsonSnapshot(args.body, '', new Map()));
+    } else if (binding.binaryBody) {
+      if (!(args.body instanceof Uint8Array)) {
+        throw new CernantoError({
+          kind: 'terminal',
+          message: 'A binary request body must be a Uint8Array.',
+        });
+      }
+      body = new Uint8Array(args.body);
+    }
+  }
+  if (body !== undefined) {
+    headers['content-type'] =
+      binding.bodyMediaType ?? (typeof body === 'string' ? 'application/json' : OCTET_STREAM);
+  }
   if (auth.header !== undefined) headers[auth.header.name.toLowerCase()] = auth.header.value;
 
   const base = binding.baseUrl.replace(/\/$/, '');
@@ -182,8 +328,20 @@ export function openApiRequestOf(
     method: binding.method.toUpperCase(),
     headers,
     ...(body === undefined ? {} : { body }),
+    ...(binding.binaryResponses === undefined ? {} : { binaryResponses: binding.binaryResponses }),
+    ...(binding.binaryMedia === undefined ? {} : { binaryMedia: binding.binaryMedia }),
+    ...(binding.textMedia === undefined ? {} : { textMedia: binding.textMedia }),
     describe: `${binding.method.toUpperCase()} ${base}${path}`,
   };
+}
+
+// Stop at the first unexpected byte instead of buffering an entire reply.
+async function hasPayload(stream: AsyncIterable<Uint8Array> | null): Promise<boolean> {
+  if (stream === null) return false;
+  for await (const part of stream) {
+    if (part.byteLength > 0) return true;
+  }
+  return false;
 }
 
 /**
@@ -201,6 +359,7 @@ export async function attemptOpenApiRequest(
   // before the headers did not.
   let response: Response;
   let text: string;
+  let jsonRequired = false;
   try {
     response = await fetchFn(request.url, {
       method: request.method,
@@ -208,6 +367,49 @@ export async function attemptOpenApiRequest(
       ...(request.body === undefined ? {} : { body: request.body }),
       signal: AbortSignal.timeout(requestTimeoutMs()),
     });
+    if (response.ok) {
+      if (request.method === 'HEAD' || response.status === 204 || response.status === 205) {
+        await response.body?.cancel().catch(() => undefined);
+        return { ok: undefined };
+      }
+      const type = response.headers.get('content-type');
+      const format = responseFormat(
+        request,
+        response.status,
+        type === null ? null : mediaName(type),
+      );
+      // An empty success overrides the range even when the server left a
+      // default Content-Type on the response. A zero-byte file is still a file.
+      if (format === 'empty') {
+        if (!(await hasPayload(response.body))) return { ok: undefined };
+        return {
+          failed: {
+            kind: 'terminal',
+            status: response.status,
+            message: `${request.describe} answered ${String(response.status)} with an unexpected response body.`,
+          },
+        };
+      }
+      if (format === 'bytes') {
+        return { ok: new Uint8Array(await response.arrayBuffer()) };
+      }
+      if (format === 'text') return { ok: await response.text() };
+      jsonRequired = format === 'json';
+      // Retrying an unsupported response could repeat a completed write.
+      if (format === 'unsupported') {
+        await response.body?.cancel().catch(() => undefined);
+        return {
+          failed: {
+            kind: 'terminal',
+            status: response.status,
+            message:
+              type === null
+                ? `${request.describe} answered ${String(response.status)} without Content-Type. The response format is ambiguous.`
+                : `${request.describe} answered ${String(response.status)} with unsupported content type ${type}.`,
+          },
+        };
+      }
+    }
     text = await response.text();
   } catch (error) {
     throw new CernantoError({
@@ -216,10 +418,19 @@ export async function attemptOpenApiRequest(
     });
   }
   let body: unknown;
-  if (text.length > 0) {
+  if (jsonRequired || text.length > 0) {
     try {
       body = JSON.parse(text);
     } catch {
+      if (jsonRequired) {
+        return {
+          failed: {
+            kind: 'terminal',
+            status: response.status,
+            message: `${request.describe} answered ${String(response.status)} with invalid JSON.`,
+          },
+        };
+      }
       body = text;
     }
   }

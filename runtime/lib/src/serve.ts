@@ -8,6 +8,7 @@ export { DEFAULT_SEAM, LEASE_MS, processFacts, setProcessFacts } from './kernel/
 export { leftOutOn, planeFit, storeKindOfPlace } from './kernel/fit.js';
 // The seam, what the runtime knows of the platform: what the process
 // package takes of it.
+export { deployedAgent, entryOfAgent } from './kernel/agents-record.js';
 export {
   AGENTS_RECORD,
   DEFAULT_NAMESPACE,
@@ -18,9 +19,9 @@ export {
   compatiblePins,
 } from './kernel/seam.js';
 export type {
-  AgentsRecord,
   AgentEntry,
   InterfaceStamp,
+  LoopEntry,
   ReadsOf,
   SeamFunction,
   SendsOf,

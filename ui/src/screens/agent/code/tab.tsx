@@ -18,11 +18,12 @@ import {
   CONTRACT,
   fileAsked,
   filesUnder,
+  isLoopPackage,
   MODIFIED_WORDS,
   packageOf,
+  usePackage,
   useVersionGone,
   useVersions,
-  usePackage,
   weightWord,
 } from '../../../model/package.js';
 import { factMoment } from '../../../model/time.js';
@@ -135,7 +136,9 @@ export function CodeTab({ agent }: { agent: PlaneAgent }): ReactNode {
             <>
               {' · '}
               <span className="whitespace-nowrap">
-                {provenance.verified === undefined ? (
+                {isLoopPackage(pack.manifest) ? (
+                  "a loop agent: its tests are not run, and this is its contract's declarations"
+                ) : provenance.verified === undefined ? (
                   'live tests not run on this package'
                 ) : (
                   <>

@@ -71,6 +71,9 @@ const callEnvelopeSchema = z.object({
   /** Where the caller waits for the response; absent for a call nobody
    * waits for. */
   replyTo: z.string().min(1).optional(),
+  /** For a request nobody waits for: the inbox of the process that
+   * sent it, where its taking is confirmed. */
+  sender: z.string().min(1).optional(),
 });
 
 export type CallEnvelope = z.infer<typeof callEnvelopeSchema>;

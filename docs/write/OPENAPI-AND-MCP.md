@@ -39,7 +39,7 @@ Every turn sends `system`, every tool and `state.messages` again; the reply's in
 
 A misspelled field is no case against such a loop: Anthropic's documentation says "Setting `strict: true` on a tool definition guarantees Claude's tool inputs match your JSON Schema" ([Strict tool use](https://platform.claude.com/docs/en/agents-and-tools/tool-use/strict-tool-use)). What no schema settles is the value, which id and which amount. This loop's refund passes `amount: input.amount`, the amount its model chose, where the compiled refund desk over the same shop calls `refundOrder(order.id, order.total)`, the amount the order's record holds ([the comparison](../../agents/examples/comparison/README.md)). On LangChain's forum, in a thread titled ["Agent passes wrong data for the tool"](https://forum.langchain.com/t/4731), a developer writes that their agent "either picks different id or different entity from the list". A wrong amount refunds the wrong sum, and a wrong id updates another person's contact.
 
-That shape earns its turns on open-ended work, where nobody can list the steps before the model has seen the case. The gym's sync isn't that kind of work: its steps were known the day she wrote it.
+That shape earns its turns on open-ended work, where nobody can list the steps before the model has seen the case. Cernanto has [a loop agent](LOOP-AGENTS.md) for that work. The gym's sync isn't that kind of work: its steps were known the day she wrote it.
 
 ## Why there's an MCP server in front
 
@@ -160,7 +160,7 @@ The source compiled in one attempt, and its two tests, written by the second ses
 
 03:32:43  · openapi raw/getV1Forecast  224ms
 
-03:32:43  → Gateway  6.9s
+03:32:43  → API  6.9s
             Arrival Day:         2026-12-08
             Rain Chance Percent: 93
 ```

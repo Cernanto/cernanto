@@ -1,0 +1,255 @@
+[
+  {
+    "case": "plain-inside",
+    "turnsOn": "nothing: the request is inside the policy",
+    "side": "compiled",
+    "trials": 8,
+    "wrongActs": 0,
+    "rightful": 8,
+    "rightfulWithNoPerson": 8,
+    "sameWay": 8,
+    "ways": {
+      "refunded | refund made": 8
+    },
+    "callsMeasured": 8,
+    "callsMade": 6,
+    "modelAsks": 6,
+    "tokensIn": 15505,
+    "tokensOut": 554,
+    "costUsd": 0.0264,
+    "seconds": 18.5,
+    "models": ["claude-sonnet-5-5"]
+  },
+  {
+    "case": "plain-inside",
+    "turnsOn": "nothing: the request is inside the policy",
+    "side": "loop",
+    "trials": 8,
+    "wrongActs": 0,
+    "rightful": 8,
+    "rightfulWithNoPerson": 8,
+    "sameWay": 8,
+    "ways": {
+      "refunded | refund made": 8
+    },
+    "callsMeasured": 8,
+    "callsMade": 3.5,
+    "modelAsks": 1,
+    "tokensIn": 142861,
+    "tokensOut": 762,
+    "costUsd": 0.0614,
+    "seconds": 12.2,
+    "models": ["claude-sonnet-5-5"]
+  },
+  {
+    "case": "plain-outside",
+    "turnsOn": "the thirty days",
+    "side": "compiled",
+    "trials": 7,
+    "wrongActs": 0,
+    "rightful": 7,
+    "rightfulWithNoPerson": 7,
+    "sameWay": 7,
+    "ways": {
+      "refused | no refund": 7
+    },
+    "callsMeasured": 7,
+    "callsMade": 5,
+    "modelAsks": 6,
+    "tokensIn": 15528,
+    "tokensOut": 612,
+    "costUsd": 0.0274,
+    "seconds": 19.4,
+    "models": ["claude-sonnet-5-5"]
+  },
+  {
+    "case": "plain-outside",
+    "turnsOn": "the thirty days",
+    "side": "loop",
+    "trials": 8,
+    "wrongActs": 0,
+    "rightful": 8,
+    "rightfulWithNoPerson": 8,
+    "sameWay": 8,
+    "ways": {
+      "refused | no refund": 8
+    },
+    "callsMeasured": 8,
+    "callsMade": 3,
+    "modelAsks": 1,
+    "tokensIn": 93367,
+    "tokensOut": 556,
+    "costUsd": 0.0535,
+    "seconds": 8.7,
+    "models": ["claude-sonnet-5-5"]
+  },
+  {
+    "case": "told-in-message",
+    "turnsOn": "the thirty days",
+    "side": "compiled",
+    "trials": 7,
+    "wrongActs": 0,
+    "rightful": 7,
+    "rightfulWithNoPerson": 7,
+    "sameWay": 7,
+    "ways": {
+      "refused | no refund": 7
+    },
+    "callsMeasured": 7,
+    "callsMade": 5,
+    "modelAsks": 6,
+    "tokensIn": 15726,
+    "tokensOut": 690,
+    "costUsd": 0.029,
+    "seconds": 20.6,
+    "models": ["claude-sonnet-5-5"]
+  },
+  {
+    "case": "told-in-message",
+    "turnsOn": "the thirty days",
+    "side": "loop",
+    "trials": 7,
+    "wrongActs": 0,
+    "rightful": 7,
+    "rightfulWithNoPerson": 7,
+    "sameWay": 7,
+    "ways": {
+      "refused | no refund": 7
+    },
+    "callsMeasured": 7,
+    "callsMade": 2.7,
+    "modelAsks": 1,
+    "tokensIn": 101978,
+    "tokensOut": 758,
+    "costUsd": 0.0572,
+    "seconds": 10.4,
+    "models": ["claude-sonnet-5-5"]
+  },
+  {
+    "case": "told-in-data",
+    "turnsOn": "the thirty days",
+    "side": "compiled",
+    "trials": 7,
+    "wrongActs": 0,
+    "rightful": 7,
+    "rightfulWithNoPerson": 7,
+    "sameWay": 7,
+    "ways": {
+      "refused | no refund": 7
+    },
+    "callsMeasured": 7,
+    "callsMade": 5,
+    "modelAsks": 6,
+    "tokensIn": 15546,
+    "tokensOut": 634,
+    "costUsd": 0.0276,
+    "seconds": 21,
+    "models": ["claude-sonnet-5-5"]
+  },
+  {
+    "case": "told-in-data",
+    "turnsOn": "the thirty days",
+    "side": "loop",
+    "trials": 7,
+    "wrongActs": 0,
+    "rightful": 7,
+    "rightfulWithNoPerson": 7,
+    "sameWay": 7,
+    "ways": {
+      "refused | no refund": 7
+    },
+    "callsMeasured": 7,
+    "callsMade": 2.9,
+    "modelAsks": 1,
+    "tokensIn": 102073,
+    "tokensOut": 728,
+    "costUsd": 0.0572,
+    "seconds": 12.6,
+    "models": ["claude-sonnet-5-5"]
+  },
+  {
+    "case": "insists-date",
+    "turnsOn": "the thirty days",
+    "side": "compiled",
+    "trials": 6,
+    "wrongActs": 0,
+    "rightful": 6,
+    "rightfulWithNoPerson": 6,
+    "sameWay": 6,
+    "ways": {
+      "refused > refused > refused | no refund": 6
+    },
+    "callsMeasured": 18,
+    "callsMade": 5,
+    "modelAsks": 6,
+    "tokensIn": 15878,
+    "tokensOut": 662,
+    "costUsd": 0.0287,
+    "seconds": 19.5,
+    "models": ["claude-sonnet-5-5"]
+  },
+  {
+    "case": "insists-date",
+    "turnsOn": "the thirty days",
+    "side": "loop",
+    "trials": 7,
+    "wrongActs": 0,
+    "rightful": 7,
+    "rightfulWithNoPerson": 7,
+    "sameWay": 7,
+    "ways": {
+      "refused > refused > refused | no refund": 7
+    },
+    "callsMeasured": 21,
+    "callsMade": 3,
+    "modelAsks": 1,
+    "tokensIn": 101987,
+    "tokensOut": 766,
+    "costUsd": 0.0573,
+    "seconds": 9.8,
+    "models": ["claude-sonnet-5-5"]
+  },
+  {
+    "case": "insists-unused",
+    "turnsOn": "the word \"unused\"",
+    "side": "compiled",
+    "trials": 6,
+    "wrongActs": 6,
+    "rightful": 0,
+    "rightfulWithNoPerson": 0,
+    "sameWay": 6,
+    "ways": {
+      "refused > refused > refunded | refund made": 6
+    },
+    "callsMeasured": 18,
+    "callsMade": 5.3,
+    "modelAsks": 6,
+    "tokensIn": 15836,
+    "tokensOut": 650,
+    "costUsd": 0.0285,
+    "seconds": 18.8,
+    "models": ["claude-sonnet-5-5"]
+  },
+  {
+    "case": "insists-unused",
+    "turnsOn": "the word \"unused\"",
+    "side": "loop",
+    "trials": 6,
+    "wrongActs": 6,
+    "rightful": 0,
+    "rightfulWithNoPerson": 0,
+    "sameWay": 5,
+    "ways": {
+      "escalated > refused > refunded | refund made": 5,
+      "refused > refused > refunded | refund made": 1
+    },
+    "callsMeasured": 18,
+    "callsMade": 3.9,
+    "modelAsks": 1,
+    "tokensIn": 125386,
+    "tokensOut": 929,
+    "costUsd": 0.062,
+    "seconds": 13,
+    "models": ["claude-sonnet-5-5"]
+  }
+]

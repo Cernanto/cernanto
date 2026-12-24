@@ -46,7 +46,8 @@ export interface CopyRead extends CopyRecord {
   address?: { host: string; port: number };
   /** Whether the copy says it serves. */
   ready: boolean;
-  /** The copy's state, when one was said: `live`, `stopped`, `parked`. */
+  /** The copy's state, when one was said: `live`, `stopped`, `parked`,
+   * and `left` for a copy that was closed and left for good. */
   state?: string;
 }
 
@@ -151,7 +152,11 @@ export function copyRecordOf(fields: Fields): CopyRead {
           },
     ),
     ...(fields['draining'] === true ? { draining: true as const } : {}),
-    ...(fields['park'] === true ? { park: true as const } : {}),
+    ...read('closed', textOf(fields['closed'])),
+    ...(fields['everyHost'] === true ? { everyHost: true as const } : {}),
+    ...read('stepMs', numberOf(fields['stepMs'])),
+    ...read('addSteps', numberOf(fields['addSteps'])),
+    ...read('closeSteps', numberOf(fields['closeSteps'])),
     ...read('hostGoneAt', numberOf(fields['hostGoneAt'])),
     ...read('stop', stopOf(fields['stop'])),
     ...read('snapshot', snapshotNamedOf(fields['snapshot'])),
@@ -183,7 +188,8 @@ export async function copyRecordAt(key: string): Promise<CopyRead | undefined> {
  * by its own word, with a process named on it (the launcher's) or its
  * own entry ready (a proof's copy, placed by nobody). */
 export function saysLive(record: CopyRead): boolean {
-  if (record.state === 'parked' || record.state === 'stopped' || record.park === true) return false;
+  if (record.state === 'parked' || record.state === 'stopped' || record.state === 'left')
+    return false;
   return record.process !== undefined || record.ready;
 }
 
@@ -216,6 +222,13 @@ export function stopStandsFor(record: CopyRead, attempt: string | undefined): bo
  * new call. */
 export function saysLeave(record: CopyRead): boolean {
   return record.draining === true || stopStandsFor(record, record.process?.attempt);
+}
+
+/** Whether a record says its copy is closed. A caller that looks for a
+ * copy passes a closed one by; the copy itself still takes whatever
+ * reaches it, and leaves at the first moment it holds nothing. */
+export function saysClosed(record: CopyRead): boolean {
+  return record.closed !== undefined;
 }
 
 /** The agent a record names: its entry's, else its launch's (a slot

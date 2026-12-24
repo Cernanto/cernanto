@@ -36,6 +36,13 @@ RELEASE="$("$(dirname "$0")/cernanto-release")"
 NODE="$RELEASE/bin/node"
 [ -x "$NODE" ] || NODE="$(command -v node || true)"
 [ -n "$NODE" ] || { echo "cernanto-host: $RELEASE carries no node and the machine has none on its path" >&2; exit 1; }
+# The Node the plane runs on is the Node every process of this server
+# finds by its name: its folder comes first on the path, which every
+# copy inherits, and with it the npm that installs an agent's packages
+# and the install script of such a package, which a shell runs and which
+# finds `node` by its name alone.
+PATH="$(dirname "$NODE")${PATH:+:$PATH}"
+export PATH
 case "${1:-}" in
   --stop) exec "$NODE" "$RELEASE/runtime/process/dist/agent/bin.js" "$@" ;;
   *) exec "$NODE" "$RELEASE/runtime/process/dist/agent/bin.js" cernanto/host ;;

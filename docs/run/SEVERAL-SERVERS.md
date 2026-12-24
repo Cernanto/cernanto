@@ -35,7 +35,7 @@ if (za !== zb) return za - zb;
 if (a.pressure !== b.pressure) return a.pressure - b.pressure;
 ```
 
-The package's first test supplies a count of three for a made-up service version with one copy already on `h1`. It calls placement directly to check where those copies go. The pressures are fixed test inputs.
+The package's first test supplies a list of three copies for a made-up service version with one copy already on `h1`. It calls placement directly to check where those copies go. The pressures are fixed test inputs.
 
 | Host | Pressure supplied | Placement the test expects |
 | ---- | ----------------: | -------------------------- |
@@ -47,11 +47,21 @@ The least busy host keeps just one copy. By the time placement chooses a host fo
 
 ## More copies of the desk, one copy of the CRM
 
-When every desk copy is busy or away, a waiting caller tells the controller. To scale out, the controller divides the number of recent waits by the calls a copy can take and rounds up. With live hosts reporting, the ceiling for an elastic task version is the live host count times `copies-per-host`, four by default. A second live host raises that ceiling from four to eight copies across the plane. Choosing the count and the hosts takes no model call. [Autoscaler package](../../cernanto/controller/.cern/autoscaler.cern) · [Execution package](../../cernanto/controller/.cern/execution.cern)
+The desk's first copy starts at its first call. From then on the number of its copies follows its measured load, slowly, the way an auto scaling group in a cloud follows a target. Each copy measures its own load: the share of each minute in which it was busy. A call that waits for a model, an API or another agent leaves the copy idle and is no load. The target is seventy percent. When the copies' lowest loads of the last three minutes, added up, ask for more copies than are open, the controller adds one. One call never adds a copy. Until one is added, the copies that exist take every call they're sent and start it at once: a copy has no limit of calls at a time, and nothing waits in front of it. With live hosts reporting, the most open copies a task version has is the live host count times `copies-per-host`, four by default. A second live host raises that from four to eight across the plane. Choosing the count and the hosts takes no model call. [Autoscaler source](../../cernanto/controller/autoscaler.cern.md) · [Execution package](../../cernanto/controller/.cern/execution.cern)
 
-As demand falls, the controller can halve the count and park the desk at zero after its idle interval, fifteen minutes by default. The clock counts from the last report that a call had to wait. Each report is kept for two minutes. With none left, the clock counts from the version's creation. Calls served at once don't reset it, so a task in steady use can park. The controller runs a pass on its own writes or when its next alarm is due. A call for the parked desk also asks for a pass and waits for a copy. [How the controller counts waits](../../cernanto/controller/.cern/streams.cern)
+As the load falls, the controller is slower still. Once the copies' highest loads of the last fifteen minutes ask for fewer copies than are open, it _closes_ the extra ones, the copies that hold the fewest calls first. A closed copy is offered no new call. It keeps running and finishes what it holds, and it leaves by itself at the first moment nobody waits for anything it has. Nothing stops it before that, so a copy at work on a call, or waiting in one, is never taken away. If the load returns while a closed copy is still there, the controller opens it again and it takes calls in that moment, with no start. The desk's last copy is closed once it has held nothing for the idle time, fifteen minutes by default, and the next call starts a copy again. The numbers are settings of the plane, on `cernanto/controller/execution`: `load-target`, `add-steps`, `close-steps`, `load-step-seconds` and `idle-minutes`, with `task-min-copies` and `job-min-copies` for the open copies a task and a job keep whatever their load, none and two by default.
+
+A copy can be _in trouble_: its memory is still nine tenths used after two whole collections in a row, it said that a call of it is at work and then said nothing for three minutes, or it died twice in a row while it held something, whether or not it came to serve between the two. The controller closes such a copy at once and opens or adds another in its place. The copy keeps the calls it holds, and a call that blocks its copy is cut by nobody.
+
+One host can be pressed while another has room. When the highest pressure among the hosts stands above the lowest by more than `rebalance-spread`, a quarter by default, the controller takes one copy off the pressed host at a time: it adds a copy of a task on another host and, once that one serves, closes the one on the pressed host that holds the fewest calls. It moves only an agent whose load it knows. [What a copy holds](../../runtime/lib/src/kernel/holds.ts) · [How a copy measures its load](../../runtime/lib/src/kernel/load.ts)
 
 The sandbox CRM, the service that keeps the tickets, runs one copy. A response entered on a ticket has to be visible to the call waiting for it. Both calls reach the same memory. The CRM stays resident unless the operator lets services park. An agent of yours that implements an OpenAPI document or whose newest active version has accepted connections on a fixed port also keeps one copy. [How the agent lives](../WRITING-AGENTS.md#how-the-agent-lives)
+
+### Capacity for an investigation
+
+A [loop agent](../write/LOOP-AGENTS.md) scales like a task. A copy starts a session of the coding assistant for each call it takes, with no limit of its own, so twenty calls at once are twenty sessions. Each active coding tool can run a child process, which the copy's own load doesn't measure, so size hosts for those processes as well as the copy. Every session shares one provider's rate limit.
+
+For recovery on another host, make the selected coding tool and its credentials available there and keep the durable store accessible. Test host loss under your own load. A successful process restart on a laptop does not measure whole-server failover time.
 
 ## If the server dies during the wait
 
@@ -83,13 +93,13 @@ Without a snapshot, the CRM recovers that service version's memory by replaying 
 
 ## How callers reach the new copy
 
-When the desk calls `getTicket`, its runtime reads the CRM's copy records in the store. Each names the version, whether the copy serves, and its private address and port. The desk chooses a live copy, preferring one on its own host, and sends the journaled call straight to it. Each copy opens its call server on a free port from 20000 to 20999. [A call is a function call](../inside/A-CALL-IS-A-FUNCTION-CALL.md#the-road-between-two-copies)
+When the desk calls `getTicket`, its runtime reads the CRM's copy records in the store. Each names the version, whether the copy serves, and its private address and port. The desk takes the open copies in turn, on every server alike, and sends the journaled call straight to one. Each copy opens its call server on a free port from 20000 to 20999. [A call is a function call](../inside/A-CALL-IS-A-FUNCTION-CALL.md#the-road-between-two-copies)
 
-When a deployed agent accepts connections on a fixed port on all interfaces, every live server's address answers that port. The host holding the copy serves it locally. The other host jobs apply the controller's forwarding decisions in a fixed `nftables` table and forward to the holder. The gateway runs on every server, on port 7434 by default. [Forwarding package](../../cernanto/controller/.cern/forwarding.cern) · [Running a plane on your own servers](../RUNNING-A-PLANE.md)
+Every server answers the plane's port, 7434 by default: the router runs on each of them, lets a request in and passes it to the copy of the agent its address names, on whichever server that copy runs. So an agent that serves an API answers at its own address on every server, with no port of its own and nothing forwarded between the servers. [The router's source](../../cernanto/router.cern.md) · [Serving an API](../write/SERVING-AN-API.md#one-address-on-every-server) · [Running a plane on your own servers](../RUNNING-A-PLANE.md)
 
 ## The recorded test moves the task while a service waits
 
-The placement package's manifest, `cernanto.json`, records a passing round on 2026-11-29. The test is named "moves a task at once and a service or listener only a lease after the host is gone, and never on pressure". It hands placement a gone host, `hx`, and a live `h1` at `0.99` pressure. [Placement package and its tests](../../cernanto/controller/.cern/placement.cern)
+The placement package's manifest, `cernanto.json`, records a passing round on 2026-12-23. The test is named "moves a task or job at once and a service or listener only a lease after the host is gone, and never on pressure". It hands placement a gone host, `hx`, and a live `h1` at `0.99` pressure. [Placement package and its tests](../../cernanto/controller/.cern/placement.cern)
 
 The task and job records set `hostGoneAt` one millisecond before the pass. Both get `move` to `h1` with reason `host gone`. A service with a mark one second old waits. A service with a mark exactly one lease old moves. The listener that waits, version `503`, is a service with `listens: true`. The listener already on `h1` stays there. The test supplies a lost host as data. No whole-server loss was recorded for this guide. For a recorded process kill on one machine, see [The journal and snapshots](../inside/JOURNAL-AND-SNAPSHOTS.md).
 
@@ -99,7 +109,7 @@ On a plane of one server, the desk is down until the machine comes back or you r
 
 A service can lose a call waiting in its memory if nobody waits for its answer. If the chat provider accepts a post and the copy dies before its answer reaches the journal, the post can repeat. A job's copy logs requests and answers. Its body records no steps and starts from the beginning on a failure that asks for another try. If its process dies mid-call, the caller gets a failure ending "a job's call is not run again". [Guarantees and limits](../RUNTIME-AND-GUARANTEES.md#guarantees-and-limits) · [The journal and snapshots](../inside/JOURNAL-AND-SNAPSHOTS.md)
 
-A host job can die while the machine stays up. If an agent runs on every host, a copy can outlive its record once its host job has been dead for a lease and a sibling has taken its calls. The controller itself runs on every host. Its `control/pass` record gives one controller the pass while its lease holds. A pass that outlasts its lease can overlap the next. [Execution package](../../cernanto/controller/.cern/execution.cern)
+A host job can die while the machine stays up. Once its heartbeat has lapsed for a lease, its copies are started on other hosts as themselves, each under its own number and with its own log. A process that still runs on the first machine is fenced: its record names another host by then, and its next write to its log is refused. The controller itself runs on every host. Its `control/pass` record gives one controller the pass while its lease holds. A pass that outlasts its lease can overlap the next. [Execution package](../../cernanto/controller/.cern/execution.cern)
 
 Cernanto's test lab has started its servers individually. Its planned group behind a load balancer has yet to be deployed. Whole-server failover time and throughput on several servers still await a lab measurement.
 

@@ -12,8 +12,8 @@ is handed in and every answer is data.
 
 ## The types and the source suffix
 
-The agent types are `service`, `task`, `job`, `worker`, `module` and
-`interface`. A source is a file named `<id>.cern.md`, whatever its type:
+The agent types are `service`, `task`, `job`, `worker`, `module`,
+`interface` and `loop`. A source is a file named `<id>.cern.md`, whatever its type:
 `SOURCE_SUFFIX` is `.cern.md`, and a path ends in it or is no source path.
 The kind is what the source states on its `Type:` line (below), a task
 when it states nothing: a file's name carries the id and the suffix
@@ -220,9 +220,9 @@ declares one.
 After the scan, in this order:
 
 1. The source's type: the Type line's value when the head has one, one
-   of the six; any other value is the problem `source: unknown type
+   of the seven; any other value is the problem `source: unknown type
    "<value>" on the Type line; one of task, service, job, module,
-   interface, worker` at its line. Without a Type line the type is
+   interface, worker, loop` at its line. Without a Type line the type is
    `task`. The Type line is the one home of the kind: nothing else in
    the source, and nothing in its file's name, states it.
 2. The Uses block's entries, in order, each: empty is the problem
@@ -335,7 +335,9 @@ line, a second `## Tests` heading and a second label of one name in a
 section are refused at their line, the words opening with the scope.
 The kind has one home: a source's Type line, `task` without one, and a
 file name that carries a type word is an id with a dot, which the
-agent path rule refuses. The Tests section's labels are the tester's
+agent path rule refuses. A source whose Type line says `loop` parses
+with the type `loop`, its Tests section read as any source's, and one
+that says `loops` is refused with the seven listed. The Tests section's labels are the tester's
 and the head's are the agent's, each problem opening with its scope.
 
 The two forms of a server are proved by the grants they parse to: a

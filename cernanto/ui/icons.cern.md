@@ -217,8 +217,8 @@ Uses: cernanto/controller
 
 The tests ask the outside world, so they are few, and each holds to
 what does not change with a site's redesign. The one package they
-ask with is the gateway's, whose digest the plane's agents tell: it
-serves `openapi:./gateway/openapi.yaml`.
+ask with is the package of the plane's API (`cernanto/api`), whose
+digest the plane's agents tell: it serves `openapi:./api/openapi.yaml`.
 
 - `npm:typescript` answers a picture: its `kind` is one of the six,
   and its `data` decodes to bytes whose first bytes are a picture of
@@ -237,7 +237,7 @@ serves `openapi:./gateway/openapi.yaml`.
 - `npm:email-providers` answers null or a picture, and never one of
   the kind `image/jpeg`: its hints end at its developer's own site,
   which names a photograph.
-- `openapi:./gateway/openapi.yaml` with the gateway's package
+- `openapi:./api/openapi.yaml` with the API's package
   answers null: the document names no site of its own, its one
   server being an address in digits. So does the same entry with no
   digest, and with a digest the plane does not hold.

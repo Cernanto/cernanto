@@ -9,7 +9,7 @@
 
 import { freshUUID } from './entropy.js';
 
-import { AUTH_AGENT } from './seam.js';
+import { AUTH_AGENT, LOOP_MODULE } from './seam.js';
 import type { InterfaceStamp } from './seam.js';
 import type { StoreName } from './store.js';
 
@@ -21,6 +21,9 @@ import type { StoreName } from './store.js';
 export interface SeamFacts {
   /** The auth agent a lane module asks for its credentials. */
   auth: { agent: string };
+  /** The module that runs a loop, which the body of a loop agent asks
+   * for the model's next move. */
+  loop: { module: string };
 }
 
 /** The facts of the process this runtime runs in: its identity and
@@ -178,6 +181,7 @@ export interface HolderFacts {
  * plane. */
 export const DEFAULT_SEAM: SeamFacts = {
   auth: { agent: AUTH_AGENT },
+  loop: { module: LOOP_MODULE },
 };
 
 // The record is the process's, kept on the global object under a

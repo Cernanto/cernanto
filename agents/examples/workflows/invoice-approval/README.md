@@ -64,7 +64,7 @@ $ cernanto trace examples/workflows/invoice-approval
 Invoice Approval · Handle next invoice  ok  2.1s  examples_workflows_invoice_approval:20057:c-d06deeed-3ca0-49ba-af4b-cf935b5f9c2f
 2026-09-28 06:35:31
 
-06:35:31  ← Gateway
+06:35:31  ← API
             Handle next invoice
 ...
 06:35:31  → Inbox
@@ -241,8 +241,8 @@ $                                                       # the first terminal ans
 {"outcome":"escalated","invoice":{"number":"TL-5590","purchaseOrder":"PO-9999",...},"explanation":"The purchase order PO-9999 is not in the purchasing store..."}
 ```
 
-- **Your application** asks for the next invoice through the plane's
-  gateway, as the support desk's recipe shows; each call parks until the
+- **Your application** asks for the next invoice at the agent's own
+  address, as the support desk's recipe shows; each call parks until the
   next invoice mail arrives and answers what happened to it, so a
   system calls it in a loop.
 

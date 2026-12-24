@@ -69,7 +69,9 @@ import {
   openApiServerLanesOf,
   openApiServerModuleSource,
 } from './lanes.js';
-import { readPackage } from './manifest.js';
+import { loopBodyModule } from './loop.js';
+import type { LoopUse } from './loop.js';
+import { isLoopPackage, readPackage } from './manifest.js';
 import type { AgentType, PackageTests, ReadPackage } from './manifest.js';
 import { bindInputs } from './inputs.js';
 import { javaScriptNameOf, stripToJavaScript } from './strip.js';
@@ -88,10 +90,14 @@ export interface DependencyFacts {
    * consumer pinned to one of them binds this contract as it is. */
   contractCompatibleWith?: string[] | undefined;
   contract?: string | undefined;
+  /** What the agent does, in the sentence its package carries: a loop
+   * agent's model is handed it with the agent's tools. */
+  description?: string | undefined;
 }
 
 /** A package's facts as a dependency. */
 export function factsOfPackage(pkg: ReadPackage): DependencyFacts {
+  const description = pkg.manifest.raw['description'];
   return {
     name: pkg.manifest.name,
     type: pkg.manifest.type,
@@ -99,25 +105,18 @@ export function factsOfPackage(pkg: ReadPackage): DependencyFacts {
     contractHash: pkg.manifest.contractHash,
     contractCompatibleWith: pkg.manifest.contractCompatibleWith,
     contract: pkg.contract,
+    ...(typeof description === 'string' && description !== '' ? { description } : {}),
   };
 }
 
-/** A deployed agent's facts from the agents record's entry for it: the
- * contract text the entry carries, else the package's `contract.d.ts`
- * fetched by the entry's package, else none (a stub needs the
- * functions alone; an interface's bind is written from the contract);
+/** A deployed agent's facts from the agents record's entry for it and
+ * its contract's text, which the record keeps beside the entry, else
+ * none (a stub needs the functions alone; an interface's bind is
+ * written from the contract);
  * and the earlier contracts the entry says it is compatible with, so a
  * consumer pinned to one of them binds it as it is, as the landing
  * admitted it. */
-export async function deployedFacts(
-  entry: AgentEntry,
-  fetchContract: (digest: string) => Promise<string | null>,
-): Promise<DependencyFacts> {
-  let contract = entry.contract;
-  if (contract === undefined && entry.digest !== undefined) {
-    const text = await fetchContract(entry.digest);
-    if (text !== null) contract = text;
-  }
+export function deployedFacts(entry: AgentEntry, contract: string | undefined): DependencyFacts {
   return {
     name: entry.agentId,
     type: entry.type ?? 'service',
@@ -128,6 +127,9 @@ export async function deployedFacts(
     ...(entry.contractCompatibleWith === undefined || entry.contractCompatibleWith.length === 0
       ? {}
       : { contractCompatibleWith: entry.contractCompatibleWith }),
+    ...(typeof entry.description === 'string' && entry.description !== ''
+      ? { description: entry.description }
+      : {}),
   };
 }
 
@@ -181,9 +183,12 @@ export interface MaterializePackageInput {
   log?: ((line: string) => void) | undefined;
 }
 
-/** The agent of the seam the materialize names in what it writes. */
+/** The agents of the seam the materialize names in what it writes: the
+ * auth agent a lane module asks for its credentials, and the module
+ * that runs a loop, which a loop agent's body asks. */
 export interface MaterializeSeam {
   auth: string;
+  loop: string;
 }
 
 export interface MaterializedPackage {
@@ -498,17 +503,19 @@ function writeEmptyComposition(dist: string, type: AgentType): void {
 }
 
 /** Writes the glue the code imports: entry, os, stubs, binds, assets,
- * lanes. Answers the modules linked, by their whole ids, and the ids
- * the package uses, as it wrote them. */
+ * lanes. Answers the modules linked, by their whole ids, the ids the
+ * package uses, as it wrote them, and each stub written for one of
+ * them, with what it was written from. */
 async function writeGlue(
   pkg: ReadPackage,
   dist: string,
   resolve: DependencyResolver,
   seam: MaterializeSeam,
   ids: PackageIds,
-): Promise<{ links: string[]; uses: string[] }> {
+): Promise<{ links: string[]; uses: string[]; stubs: LoopUse[] }> {
   const { manifest } = pkg;
   const links: string[] = [];
+  const stubs: LoopUse[] = [];
   const uses = Object.keys(manifest.uses).sort();
   // Every stub is a file named from its agent's id: two ids that read
   // as one file are refused before either is written.
@@ -519,7 +526,11 @@ async function writeGlue(
     const own = declaredWireOf(pkg.contract);
     writeText(
       join(dist, 'main.js'),
-      entryModule(manifest.type, manifest.functions, own.secret, own.shapes, own.parameters),
+      // A loop's entry revives nothing and spreads nothing: its body is
+      // handed each call's one value as the wire carried it.
+      isLoopPackage(manifest)
+        ? entryModule(manifest.type, manifest.functions, own.secret)
+        : entryModule(manifest.type, manifest.functions, own.secret, own.shapes, own.parameters),
     );
     writeEmptyComposition(dist, manifest.type);
   }
@@ -539,6 +550,12 @@ async function writeGlue(
       ids,
     );
     if (written.kind === 'linked') links.push(ids.whole(agentId));
+    stubs.push({
+      written: agentId,
+      kind: written.kind,
+      description: written.facts.description,
+      contract: written.facts.contract,
+    });
     if (agentId === seam.auth) {
       auth = written.declared ?? declaredWireOf(written.facts.contract, written.facts.functions);
     }
@@ -581,14 +598,54 @@ async function writeGlue(
     writeText(join(dist, 'openapi', `${lane.module}.js`), openApiModuleSource(lane, authAgent));
   }
   // The server module of each implemented document, beside the client
-  // lane modules: the agent's own listener serves the document through it.
+  // lane modules: the copy's own road serves the document through it.
   for (const lane of openApiServerLanesOf(pkg)) {
     writeText(join(dist, 'openapi', `${lane.module}.server.js`), openApiServerModuleSource(lane));
   }
   for (const lane of lanes.mcp) {
     writeText(join(dist, 'mcp', `${lane.module}.js`), mcpModuleSource(lane, authAgent));
   }
-  return { links, uses };
+  return { links, uses, stubs };
+}
+
+/**
+ * Writes the body of a loop agent at `dist/index.js`, where any other
+ * package has its own code: the module that runs a loop is asked
+ * through the stub the glue wrote for it, and each entry of the
+ * `Uses:` line through its own. THE TOOLS ARE THE GRANTS OF THE `Uses:`
+ * LINE: the module that runs a loop, which the package pins by its
+ * type, is no entry of the body's table.
+ */
+function writeLoopBody(
+  pkg: ReadPackage,
+  dist: string,
+  stubs: readonly LoopUse[],
+  seam: MaterializeSeam,
+): void {
+  const { manifest } = pkg;
+  const module = stubs.find((stub) => stub.written === seam.loop);
+  if (module === undefined || module.kind !== 'linked') {
+    throw new Error(
+      `${manifest.name} is a loop agent and its package does not pin ${seam.loop} as a module: nothing would run its loop`,
+    );
+  }
+  if (module.contract === undefined) {
+    throw new Error(`${seam.loop} has no contract: the body of a loop agent is written from it`);
+  }
+  if (Object.keys(manifest.npm).length > 0 || Object.keys(manifest.openapi).length > 0) {
+    throw new Error(
+      `${manifest.name} is a loop agent and its package grants an npm package or an openapi document: a loop has no code of its own to use one`,
+    );
+  }
+  writeText(
+    join(dist, 'index.js'),
+    loopBodyModule(
+      pkg,
+      seam.loop,
+      module.contract,
+      stubs.filter((stub) => stub.written !== seam.loop),
+    ),
+  );
 }
 
 /** Writes the tests the package carries as JavaScript under `dist/`:
@@ -855,6 +912,12 @@ export async function materializePackage(
       `${manifest.name} is ${manifest.type === 'worker' ? 'a worker' : 'an interface'}: it has no tester`,
     );
   }
+  // A loop agent's tests are not run: its package carries none, and
+  // nothing derives a tester from it.
+  const loop = isLoopPackage(manifest);
+  if (tester && loop) {
+    throw new Error(`${manifest.name} is a loop agent: it has no tester`);
+  }
   const standalone = input.form === 'standalone';
   if (standalone && manifest.type !== 'module') {
     throw new Error(
@@ -904,11 +967,15 @@ export async function materializePackage(
         log,
       });
     } else {
-      writeCode(pkg, dist);
+      // A loop's package holds declarations and no code of the agent's
+      // own: the body is written in its place, once the stubs it asks
+      // through are.
+      if (!loop) writeCode(pkg, dist);
       for (const [name, bytes] of Object.entries(pkg.files)) {
         writeBytes(insideOf(join(staging, 'assets'), name), bytes);
       }
-      const { links, uses } = await writeGlue(pkg, dist, input.dependency, input.seam, ids);
+      const { links, uses, stubs } = await writeGlue(pkg, dist, input.dependency, input.seam, ids);
+      if (loop) writeLoopBody(pkg, dist, stubs, input.seam);
       if (pkg.contract !== undefined) {
         writeText(join(staging, 'contract.d.ts'), pkg.contract);
         writeText(join(staging, 'types', 'index.d.ts'), pkg.contract);

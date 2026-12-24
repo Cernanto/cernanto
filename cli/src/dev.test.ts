@@ -27,12 +27,11 @@ import { saveContext } from './context.js';
 import {
   detectAssistant,
   ensureCompileAssistant,
+  pendingPlatform,
   planeAssistant,
-  probeMachineLogin,
   readyWords,
   releaseWorkspace,
   resetNativeDev,
-  signInLocally,
   startLocalPlaneWhenNeeded,
   startNativeDev,
   stopNativeDev,
@@ -80,8 +79,8 @@ test("the compile guard takes this machine's login without a question, claude fi
   await ensureCompileAssistant(elsewhere, silentIo(output), {
     assistantOf: () => Promise.resolve(undefined),
     probe: signedIn(['claude-code', 'codex']),
-    select: (plane, assistant) => {
-      selected.push(`${plane.baseUrl} ${assistant}`);
+    select: (plane, pick) => {
+      selected.push(`${plane.baseUrl} ${pick.assistant}`);
       return Promise.resolve();
     },
     signIn: () => Promise.reject(new Error('nothing should sign in')),
@@ -105,13 +104,13 @@ test("the compile guard takes this machine's login without a question, claude fi
     probe: () => Promise.reject(new Error('nothing should probe')),
   });
   assert.deepEqual(quiet, []);
-  // Off a terminal with nothing signed in, the refusal names the sign-ins.
+  // Off a terminal with nothing signed in, the refusal names both ways.
   await assert.rejects(
     ensureCompileAssistant(elsewhere, undefined, {
       assistantOf: () => Promise.resolve(undefined),
       probe: signedIn([]),
     }),
-    /no coding assistant is signed in on this machine; sign in first: cernanto dev --assistant claude {3}or: cernanto dev --assistant codex/,
+    /no coding assistant is connected, and a compile needs one to write the code; connect one with: cernanto dev --assistant claude {3}or: .*codex.*a model API: cernanto config cernanto\/assistant\/opencode model=\S+ api-key=<key> && cernanto dev --assistant opencode/,
   );
 });
 
@@ -134,7 +133,7 @@ test("a login that carries the person's own setup is bound only on their yes", a
   await ensureCompileAssistant(elsewhere, asked('y', yes), {
     assistantOf: () => Promise.resolve(undefined),
     probe: signedIn(['antigravity']),
-    select: (_plane, assistant) => {
+    select: (_plane, { assistant }) => {
       boundOnYes.push(assistant);
       return Promise.resolve();
     },
@@ -149,7 +148,7 @@ test("a login that carries the person's own setup is bound only on their yes", a
     ensureCompileAssistant(elsewhere, asked('n', []), {
       assistantOf: () => Promise.resolve(undefined),
       probe: signedIn(['grok-build']),
-      select: (_plane, assistant) => {
+      select: (_plane, { assistant }) => {
         boundOnNo.push(assistant);
         return Promise.resolve();
       },
@@ -203,10 +202,10 @@ test('a login check that could not tell starts no sign-in, and a declined bindin
   await assert.rejects(ensureCompileAssistant(elsewhere, silentIo([]), behind), {
     message: unknownLine,
   });
-  // Nothing signed in: the screen signs Gemini in, its binding is
-  // declined, and the guard stops the compile before anything is
+  // Nothing signed in: the question signs in to Antigravity, its binding
+  // is declined, and the guard stops the compile before anything is
   // submitted.
-  const answers = ['3', 'n'];
+  const answers = ['1', '3', 'n'];
   const screen: string[] = [];
   await assert.rejects(
     ensureCompileAssistant(
@@ -225,107 +224,79 @@ test('a login check that could not tell starts no sign-in, and a declined bindin
         select: () => Promise.reject(new Error('nothing should be bound')),
       },
     ),
-    /no coding assistant is bound, and a compile needs one; bind one with: cernanto dev --assistant claude/,
+    /agy is not bound: its login carries your own rules/,
   );
-  assert.match(screen.join(''), /agy is not bound/);
+  assert.match(screen.join(''), /with your own rules for agy/);
 });
 
-test('an OpenCode installation is checked by version alone, including a command shim', () => {
-  const bin = mkdtempSync(join(tmpdir(), 'opencode test-'));
-  try {
-    const file = join(bin, 'opencode');
-    writeFileSync(join(bin, 'opencode.cmd'), '@echo off\r\nnode "%~dp0opencode" %*\r\n');
-    const installed = (version: string): void => {
-      writeFileSync(
-        file,
-        `#!/usr/bin/env node\nif (process.argv.slice(2).join(' ') !== '--version') process.exit(1);\nconsole.log(${JSON.stringify(version)})\n`,
-        { mode: 0o755 },
-      );
-    };
-    installed('1.19.5');
-    assert.equal(probeMachineLogin('opencode', bin), false);
-    installed('opencode v2.5.1');
-    assert.equal(probeMachineLogin('opencode', bin), true);
-    assert.deepEqual(signInLocally('opencode', bin), {
-      ok: true,
-      detail: 'OpenCode 2 with local Ollama',
-    });
-  } finally {
-    rmSync(bin, { recursive: true, force: true });
-  }
-});
-
-test("the sign-in screen offers the local choices and runs the coding assistant's own login right here", async () => {
+test('the question before a compile signs in to the coding assistant picked and binds it', async () => {
   const output: string[] = [];
-  const answers = ['banana', '2'];
-  const io: ConnectIo = {
-    write: (line) => {
-      output.push(line);
-    },
-    ask: (label) => {
-      output.push(`${label}?`);
-      return Promise.resolve(answers.shift() ?? '');
-    },
-    sleep: () => Promise.resolve(),
-  };
+  const answers = ['1', '2'];
   const signed: Assistant[] = [];
   const selected: Assistant[] = [];
-  await ensureCompileAssistant(elsewhere, io, {
-    assistantOf: () => Promise.resolve(undefined),
-    probe: signedIn([]),
-    signIn: (assistant) => {
-      signed.push(assistant);
-      return Promise.resolve({ ok: true, detail: "signed in to this machine's ChatGPT login" });
+  const connected = await ensureCompileAssistant(
+    elsewhere,
+    {
+      write: (line) => {
+        output.push(line);
+      },
+      ask: () => Promise.resolve(answers.shift() ?? assert.fail('nothing more is asked')),
+      sleep: () => Promise.resolve(),
     },
-    select: (_plane, assistant) => {
-      selected.push(assistant);
-      return Promise.resolve();
+    {
+      assistantOf: () => Promise.resolve(undefined),
+      probe: signedIn([]),
+      signIn: (assistant) => {
+        signed.push(assistant);
+        return Promise.resolve({ ok: true, detail: "signed in to this machine's ChatGPT login" });
+      },
+      select: (_plane, pick) => {
+        selected.push(pick.assistant);
+        assert.equal(pick.model, undefined);
+        return Promise.resolve();
+      },
     },
-  });
-  const text = output.join('');
-  assert.match(text, /coding assistant: none yet; a compile needs one to write the code/);
-  assert.match(text, /1\. claude {5}sign in to Claude in your browser \(a Claude plan\)/);
-  assert.match(text, /2\. chatgpt {4}sign in to ChatGPT in your browser \(a ChatGPT plan\)/);
-  assert.match(text, /connect which\? \[1\]\?/);
-  assert.match(text, /3\. gemini {5}sign in to Google in your browser \(a Google AI plan\)/);
-  assert.match(text, /4\. grok {7}sign in to Grok in your browser \(a Grok or Cursor plan\)/);
-  assert.match(text, /5\. opencode +use OpenCode 2 with local Ollama/);
-  // A word that names no choice re-asks; "2" is chatgpt, which is codex.
-  assert.match(text, /claude, chatgpt, gemini, grok or opencode \(1 to 5\)/);
+  );
+  assert.equal(connected, 'codex');
   assert.deepEqual(signed, ['codex']);
   assert.deepEqual(selected, ['codex']);
   assert.match(
-    text,
-    /signed in to this machine's ChatGPT login; the plane compiles and judges on codex/,
+    output.join(''),
+    /signed in to this machine's ChatGPT login\nthe plane compiles and judges on codex\n/,
   );
-  // An empty answer takes the default, claude.
-  const picks: Assistant[] = [];
-  const defaults: ConnectIo = {
-    write: () => undefined,
-    ask: () => Promise.resolve(''),
-    sleep: () => Promise.resolve(),
-  };
-  await ensureCompileAssistant(elsewhere, defaults, {
-    assistantOf: () => Promise.resolve(undefined),
-    probe: signedIn([]),
-    signIn: (assistant) => {
-      picks.push(assistant);
-      return Promise.resolve({ ok: true, detail: 'signed in' });
+});
+
+test('the question before a compile takes a model API, and says the model it compiles on', async () => {
+  const output: string[] = [];
+  const answers = ['2', '2', '', 'the-key'];
+  const connected = await ensureCompileAssistant(
+    elsewhere,
+    {
+      write: (line) => {
+        output.push(line);
+      },
+      ask: () => Promise.resolve(answers.shift() ?? assert.fail('nothing more is asked')),
+      sleep: () => Promise.resolve(),
     },
-    select: () => Promise.resolve(),
-  });
-  assert.deepEqual(picks, ['claude-code']);
-  // A failed sign-in is the compile's refusal, in the sign-in's own words.
-  await assert.rejects(
-    ensureCompileAssistant(elsewhere, defaults, {
+    {
       assistantOf: () => Promise.resolve(undefined),
       probe: signedIn([]),
-      signIn: () =>
-        Promise.resolve({ ok: false, detail: 'the claude sign-in did not complete (exit 7)' }),
-      select: () => Promise.reject(new Error('nothing should be selected')),
-    }),
-    /the claude sign-in did not complete \(exit 7\)/,
+      signIn: () => assert.fail('a model API has no sign-in'),
+      select: (_plane, { assistant, model }, say) => {
+        assert.equal(assistant, 'opencode');
+        assert.equal(model?.provider.id, 'anthropic');
+        assert.equal(model.key, 'the-key');
+        say('tried');
+        return Promise.resolve();
+      },
+    },
   );
+  assert.equal(connected, 'opencode');
+  assert.match(
+    output.join(''),
+    /tried\nthe plane compiles and judges on anthropic\/claude-sonnet-/,
+  );
+  assert.doesNotMatch(output.join(''), /the-key/);
 });
 
 test('detection prefers claude', async () => {
@@ -413,7 +384,7 @@ test(
     writeFileSync(
       join(root, 'dev.json'),
       JSON.stringify({
-        version: 7,
+        version: 8,
         id: 'startup-test',
         release,
         ports: { gateway: 17434 },
@@ -464,7 +435,7 @@ function layReleaseLayout(release: string): void {
       { agentId: 'cernanto/config', port: 19991 },
       { agentId: 'cernanto/trace', port: 19992 },
       { agentId: 'cernanto/controller', port: 19993 },
-      { agentId: 'cernanto/gateway', port: 19994 },
+      { agentId: 'cernanto/api', port: 19994 },
     ])};\n`,
   );
 }
@@ -482,7 +453,7 @@ function standInPlane(words: string | undefined, code: number, hostPid?: number)
   writeFileSync(
     join(data, 'dev.json'),
     JSON.stringify({
-      version: 7,
+      version: 8,
       id: 'plane-under-reset',
       release: root,
       ports: { gateway: 7434 },
@@ -583,7 +554,7 @@ test('dev reset keeps the settings and the logins of the plane it removes, the n
   const settingsAndLogins = {
     'auth/account/default/desk#mail': '{"kind":"api-key","value":"sealed"}',
     'auth/key': '"the sealing key"',
-    'config/setting/cernanto/decision/default': '"cernanto/decision/jev"',
+    'config/setting/cernanto/decision/default': '"cernanto/decision/model"',
     'config/setting/default/desk/channel': '"#desk"',
   };
   const data = standInPlane(undefined, 0);
@@ -686,7 +657,7 @@ function recordedHostPlane(
   writeFileSync(
     join(data, 'dev.json'),
     JSON.stringify({
-      version: 7,
+      version: 8,
       id: 'plane-with-a-recorded-host',
       release: root,
       ports: { gateway: 7434 },
@@ -862,7 +833,7 @@ test('a plane another version of cernanto made is said as one and pointed at the
   // The record an earlier version wrote: its own version, its own fields.
   lay(JSON.stringify({ version: 2, id: 'an-earlier-plane', store: { port: 4222 } }));
   const fact =
-    /^the local plane at .* was made by another version of cernanto \(its record is version 2; this one writes version 7\) and cannot be carried over/;
+    /^the local plane at .* was made by another version of cernanto \(its record is version 2; this one writes version 8\) and cannot be carried over/;
   const pointer = /; run cernanto dev reset to start the plane afresh$/;
   await assert.rejects(
     startNativeDev({ say: () => undefined, dataDir: data, releaseDir: root }),
@@ -898,7 +869,7 @@ test('a plane another version of cernanto made is said as one and pointed at the
   assert.equal(existsSync(data), false);
 
   // A record that does not read as one goes the same road.
-  lay('{ "version": 7, "id": ');
+  lay('{ "version": 8, "id": ');
   await assert.rejects(
     startNativeDev({ say: () => undefined, dataDir: data, releaseDir: root }),
     (error: Error) =>
@@ -965,6 +936,124 @@ test("the release's packages land from the real folder behind a view's linked tr
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("the platform is up once each agent's newest version is active and runs what the plane holds of it: an agent being replaced is waited for, by its package and by its modules', and no composition is waited for while the plane says a pin is stale", () => {
+  const entry = (agentId: string, digest: string, more: Record<string, unknown> = {}) => ({
+    namespace: 'cernanto',
+    agentId,
+    digest,
+    functions: [],
+    uses: [],
+    type: 'task' as const,
+    ...more,
+  });
+  const version = (
+    agentId: string,
+    number: number,
+    digest: string,
+    status: 'pending' | 'active' | 'draining',
+    composition?: Record<string, string>,
+  ) => ({
+    namespace: 'cernanto',
+    agentId,
+    version: number,
+    port: 20000 + number,
+    digest,
+    status,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    ...(composition === undefined ? {} : { composition }),
+  });
+  const agents = [
+    entry('cernanto/api', 'sha256:api-2'),
+    entry('cernanto/controller', 'sha256:controller-1'),
+    entry('cernanto/controller/state', 'sha256:state-1', { type: 'module' }),
+    entry('cernanto/assistant', 'sha256:assistant-1', { type: 'interface' }),
+    entry('cernanto/host', 'sha256:host-2', { type: 'job' }),
+    entry('cernanto/naming-standalone', 'sha256:naming-1', { form: 'standalone' }),
+  ];
+  const settled = [
+    version('cernanto/api', 2, 'sha256:api-2', 'active'),
+    version('cernanto/controller', 1, 'sha256:controller-1', 'active', {
+      'cernanto/controller/state': 'sha256:state-1',
+    }),
+    // The host job runs the package it was started from: no landing
+    // replaces it, so an entry that moved under it is not waited for.
+    version('cernanto/host', 1, 'sha256:host-1', 'active'),
+    version('cernanto/naming-standalone', 1, 'sha256:naming-0', 'active'),
+  ];
+  // The plane's judgment of the pins, as its view carries it: every
+  // pin matches the contract the plane holds.
+  const conditions = [
+    {
+      type: 'ContractsCompatible',
+      status: 'True' as const,
+      reason: 'Compatible',
+      message: 'every dependency pin matches',
+    },
+  ];
+  assert.deepEqual(pendingPlatform({ agents, versions: settled, conditions }), []);
+
+  // A landing just replaced the API's package and the pass that plans
+  // its version has not run: the one version there is active, on the
+  // package of before.
+  const landed = settled.map((one) =>
+    one.agentId === 'cernanto/api' ? version('cernanto/api', 1, 'sha256:api-1', 'active') : one,
+  );
+  assert.deepEqual(pendingPlatform({ agents, versions: landed, conditions }), ['cernanto/api']);
+
+  // The version of the new package is on its way beside the one being
+  // replaced, which still answers: the agent is waited for.
+  const rolling = [...landed, version('cernanto/api', 2, 'sha256:api-2', 'pending')];
+  assert.deepEqual(pendingPlatform({ agents, versions: rolling, conditions }), ['cernanto/api']);
+  // It took the old one's place, which is leaving.
+  const rolled = [...settled, version('cernanto/api', 1, 'sha256:api-1', 'draining')];
+  assert.deepEqual(pendingPlatform({ agents, versions: rolled, conditions }), []);
+
+  // A module's package moved: the agent that composes it is waited for
+  // until its newest version composes the module the plane holds now.
+  const moved = agents.map((one) =>
+    one.agentId === 'cernanto/controller/state'
+      ? entry('cernanto/controller/state', 'sha256:state-2', { type: 'module' })
+      : one,
+  );
+  assert.deepEqual(pendingPlatform({ agents: moved, versions: settled, conditions }), [
+    'cernanto/controller',
+  ]);
+  const recomposed = [
+    ...settled,
+    version('cernanto/controller', 2, 'sha256:controller-1', 'active', {
+      'cernanto/controller/state': 'sha256:state-2',
+    }),
+  ];
+  assert.deepEqual(pendingPlatform({ agents: moved, versions: recomposed, conditions }), []);
+
+  // An agent with no version, and the host job with none active, are
+  // waited for; a module and an interface run nothing and never are.
+  assert.deepEqual(pendingPlatform({ agents, versions: [], conditions }), [
+    'cernanto/api',
+    'cernanto/controller',
+    'cernanto/host',
+    'cernanto/naming-standalone',
+  ]);
+
+  // The module moved its contract under an agent that still pins the
+  // old one: the plane gives that agent no new version and says a pin
+  // is stale, so the start waits for no composition, which would never
+  // come. A package that a landing replaced is waited for all the same.
+  const stale = [
+    {
+      type: 'ContractsCompatible',
+      status: 'False' as const,
+      reason: 'StalePins',
+      message:
+        '1 stale: cernanto/controller pins cernanto/controller/state at 11111111; deployed is 22222222: recompile cernanto/controller, or promote cernanto/controller/state first',
+    },
+  ];
+  assert.deepEqual(pendingPlatform({ agents: moved, versions: settled, conditions: stale }), []);
+  assert.deepEqual(pendingPlatform({ agents: moved, versions: landed, conditions: stale }), [
+    'cernanto/api',
+  ]);
 });
 
 test('a plane that is up is told with its address, its UI and how it is parked', () => {

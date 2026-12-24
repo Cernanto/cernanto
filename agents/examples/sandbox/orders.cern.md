@@ -25,7 +25,11 @@ card pays; answer the new order. Answer the exceptions queue, the
 orders whose payment failed, and release an order from it when told
 to, which takes it out of the queue and changes nothing else. Charge a failed payment again when asked: it succeeds the second
 time, the invoice is paid that day and the order leaves the queue. Mark an order delivered on a
-given date when told to. Wait for the next failed payment, for as long
+given date when told to; an order marked delivered on a day before the
+day it was placed is from then on held as placed five days before the
+delivery day, and its invoice follows the order's new placed day:
+issued on that placed day, due fourteen days after it, and, when it
+was paid, paid on that placed day. Wait for the next failed payment, for as long
 as it takes, and answer its order. Refund an order by its id for an
 amount, at most what it paid; asked again for the same order, answer
 the refund already made instead of making another, whatever amount

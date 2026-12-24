@@ -193,3 +193,15 @@ custodian, operator, supplier, lender, plan or tenant still owns the
 final controlled action. For 02 and 08 verify the selected company's
 commit guarantees. For 06 verify the original charge and the merchant's
 cross-channel remedy reservation.
+
+## Advertising campaigns
+
+Use one isolated installation with one namespace per pilot. Only its trusted operator has a plane token. A namespace is an organizational unit. It cannot restrict the operator's authority. Expose approved business inputs through the company service. Never expose the plane, compiler, configuration calls or dispatch permissions to staff, analysts or web clients.
+
+1. Begin with the [shadow read](campaign-sql/README.md). For any other pilot, project only the approved callers, contracts, modules and named provider sources into an empty workspace. Omit rehearsal, readers with scripted answers, sample data, shared controls, every simulator and all other adapters. Leave intake and optional jobs out until qualified. Give each connection its own account. Keep tokens in the plane's credential store and out of source, logs and reports.
+2. Verify the exact deployed packages, runtime identities, account, zone, currency, scope and provider defaults. Compare read-only periods and a frozen decision. Reject a default change during a review. Google reporting needs read-only permissions and the customer-approved conversion action. Meta supports reporting and a scoped pause draft. Use no shared or inferred budget. Treat uncertain ticket inventory as a hold.
+3. Keep the register frozen. A database owner installs the schema, which creates one role for each kind of caller. Give each connection a login of its own in the one role it needs. The company's ticket ledger imports its own order counts. The importer stages only costs, and the register certifies a report from both. Only the plan's administrator signs the maturity calendar, admits a pool and releases sending. Restrict Slack reads to the approved workspace, channel, parent and actor roster. A posting job cannot approve its own message. Resume from durable timestamps, fetching a fresh page when a cursor expires.
+4. Before granting any live scope, require the provider test account, denied-path checks, correction and expiry races, response-loss and sender-interruption tests with independent request counts. Record the operation-specific sign-off. Keep transactions closed during network calls. A timeout leaves exposure held until reconciliation with the sender disabled. Never replay a write to repair a missing answer.
+5. To roll back, freeze new admissions, disable outbound jobs, reconcile existing attempts, stop intake, then restore the last reviewed bindings and packages. No account or history is transferred by changing a default. Remove temporary roles and credentials.
+
+The [current matrix](README.md#advertising-campaigns) is the limit of the delivered evidence. No live advertising operation is authorized by this guide.

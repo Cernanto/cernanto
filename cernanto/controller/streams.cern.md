@@ -63,6 +63,11 @@ needs of the agent noted within the last two minutes and `lastActive`
 the moment of the agent's latest need, as ISO text, absent when none
 was noted. Zero and no `lastActive` when nothing stands.
 
+`noteServed {agentId}` forgets every need noted for the agent, through
+the controller's `copyReady`: a copy of the agent says it serves, so
+the calls that waited for one find it, and a call that still finds
+none says its need again. The answer is `{noted: true}`.
+
 `endOfRun {agentId, version, run}`, the version its port in
 decimal, answers `{ended, failed}` from the copy record
 `copies/<port>/<run>`, whose entry the worker's runtime writes:

@@ -6,6 +6,15 @@ Pick a lesson and press `Shift Enter` to step through it. The first cell of most
 
 To try recovery, use a quiet demo namespace. A crash ends one process, including its other calls. **Run all** pauses for you to run that cell yourself. Start with [Counter](counter.md) for memory or [Approval](approval.md) for a waiting request.
 
+## Should a model choose each step?
+
+Start with [Same invoice, two ways to run it](invoice-review.md). A **loop** lets the model choose each step. A **task** runs code compiled from the same instructions and can still ask a model for a judgment. For live loops, connect Claude Code in [Settings](#/settings/assistant).
+
+1. [What does one call cost?](invoice-review.md) Check a supplier's bill. See how little the model needs to read when code does the matching.
+2. [Does every call need AI?](loop-and-compiled.md) Compare an expense policy, then change the type and run the same checker again.
+3. [Can a bad decision move money?](loop-with-a-wrong-model.md) Inspect a forced mistake and the rule that stops the payment.
+4. [Why did the uploads fail?](loop-finds-out.md) Watch the IT desk resolve a routine ticket in code, then use a read-only loop to investigate two different faults and recognize missing evidence.
+
 ## Run with nothing
 
 **The basics**, one lesson each:
@@ -53,6 +62,11 @@ These ask a model for a judgment. The model is the coding assistant connected in
 - **[Chat router](chat-router.md)** sends each message of the team's chat to the desk that handles it.
 - **[Mail router](mail-router.md)** does the same for the company's shared mailbox.
 - **[Renewal desk](renewal-desk.md)** negotiates by mail. Crash the desk after its counteroffer and check Henrik’s mail for duplicates.
+
+**Customer support with defined topics**
+
+- **[Case facts](case-facts.md)** reads orders, invoices and messages without changing the shop.
+- **[Case answers](case-answers.md)** uses a model to classify the question. Code handles the supported topics and sends other cases to a person.
 
 **A connection:**
 

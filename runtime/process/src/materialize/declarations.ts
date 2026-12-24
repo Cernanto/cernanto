@@ -42,6 +42,12 @@ export interface DeclaredFunction {
    * optional or nullable unions): the glue revives the wire's text by
    * it. Absent when neither carries one. */
   shapes?: WireShapes;
+  /** Whether the declared answer admits `null` at its top, the promise
+   * unwrapped and a named type followed to what it stands for. JSON
+   * has one word for nothing, and a typed caller is handed `null` for
+   * an answer declared so and no value for one that admits `undefined`
+   * alone: whoever answers from JSON reads which here. */
+  nullable?: boolean;
 }
 
 export interface WireShapes {
@@ -96,6 +102,7 @@ function mergedOverload(first: DeclaredFunction, next: DeclaredFunction): Declar
     ...(mixed ? { mixed: true } : {}),
     ...(alike ? { parameters: first.parameters } : { parameters: ['input'], rest: true }),
     secret: first.secret || next.secret,
+    ...(first.nullable === true || next.nullable === true ? { nullable: true } : {}),
     ...shapesEntry(
       argument === undefined && result === undefined
         ? undefined
@@ -388,6 +395,63 @@ function wireShapesOf(
   };
 }
 
+/** The wrappers a declared answer is read through: each stands for its
+ * first argument where `null` is asked about. */
+const ANSWER_WRAPPERS = new Set(['Promise', 'PromiseLike', 'Awaited', 'Readonly']);
+
+/** Whether a declared type admits `null` at its top: the word itself,
+ * a union that holds it, or a type of the contract's own that stands
+ * for one, followed through its aliases, with each of its type
+ * parameters read as the argument given in its place. A type that
+ * holds itself reads as it stands the first time it is met. */
+function admitsNull(
+  node: ts.TypeNode | undefined,
+  declared: DeclaredTypes,
+  seen: Set<string>,
+  bound: ReadonlyMap<string, boolean>,
+): boolean {
+  if (node === undefined) return false;
+  if (ts.isParenthesizedTypeNode(node)) return admitsNull(node.type, declared, seen, bound);
+  if (ts.isLiteralTypeNode(node)) return node.literal.kind === ts.SyntaxKind.NullKeyword;
+  if (ts.isUnionTypeNode(node)) {
+    return node.types.some((part) => admitsNull(part, declared, seen, bound));
+  }
+  if (!ts.isTypeReferenceNode(node)) return false;
+  const name = node.typeName.getText();
+  const args = node.typeArguments ?? [];
+  if (bound.has(name)) return bound.get(name) === true;
+  if (ANSWER_WRAPPERS.has(name)) return admitsNull(args[0], declared, seen, bound);
+  const declaration = declared.get(name);
+  // The os module's mark of a secret wraps a value and changes nothing
+  // of it: where the contract declares no type of that name, `Secret<T>`
+  // admits what `T` admits.
+  if (declaration === undefined && name === 'Secret') {
+    return admitsNull(args[0], declared, seen, bound);
+  }
+  if (declaration === undefined || !ts.isTypeAliasDeclaration(declaration) || seen.has(name)) {
+    return false;
+  }
+  const own = new Map<string, boolean>();
+  (declaration.typeParameters ?? []).forEach((parameter, index) => {
+    own.set(
+      parameter.name.text,
+      admitsNull(index < args.length ? args[index] : parameter.default, declared, seen, bound),
+    );
+  });
+  seen.add(name);
+  const admits = admitsNull(declaration.type, declared, seen, own);
+  seen.delete(name);
+  return admits;
+}
+
+/** The `nullable` member of a function whose answer admits `null`. */
+function nullableEntry(
+  returnType: ts.TypeNode | undefined,
+  declared: DeclaredTypes,
+): { nullable?: boolean } {
+  return admitsNull(returnType, declared, new Set(), new Map()) ? { nullable: true } : {};
+}
+
 function isPromiseType(node: ts.TypeNode | undefined): boolean {
   if (node === undefined) return false;
   if (ts.isTypeReferenceNode(node)) {
@@ -466,6 +530,7 @@ export function declaredSurfaceOf(contract: string): DeclaredSurface {
         ...(endsInRest(statement.parameters) ? { rest: true } : {}),
         secret: isSecret(statement.parameters, statement.type, declared),
         ...shapesEntry(wireShapesOf(statement.parameters, statement.type, declared)),
+        ...nullableEntry(statement.type, declared),
       });
       continue;
     }
@@ -481,6 +546,7 @@ export function declaredSurfaceOf(contract: string): DeclaredSurface {
             ...(endsInRest(type.parameters) ? { rest: true } : {}),
             secret: isSecret(type.parameters, type.type, declared),
             ...shapesEntry(wireShapesOf(type.parameters, type.type, declared)),
+            ...nullableEntry(type.type, declared),
           });
           continue;
         }

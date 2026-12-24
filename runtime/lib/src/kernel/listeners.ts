@@ -24,15 +24,28 @@
 // no port: its fixed bind, whatever the address, lands on the loopback
 // at a port the OS chooses, shown like any ephemeral port and never
 // owned, so the agent's own port stays the agent's on the machine the
-// two share; the tester reaches the form by its calls.
+// two share; the tester reaches the form by its calls. A COPY THAT
+// ANOTHER TAKES THE PLACE OF OPENS NO PORT OF ITS AGENT'S: one closed
+// for a reason the plane opens no copy again from (a newer version, a
+// server that is emptied or gone, its own trouble), and started again
+// to finish what its log holds and leave, would otherwise bind the
+// port beside the copy that serves in its place and take that copy's
+// connections. Its fixed bind lands on the loopback at a port the OS
+// chooses, as a test form's does, so its code's listen completes and
+// the agent's port stays with the copy that serves. A copy closed for
+// a reason it may be opened again from has no other copy in its place
+// and binds as an open copy does.
 
 import dgram from 'node:dgram';
 import net from 'node:net';
 
-import { sayEntry } from './copy-entry.js';
+import { ownEntryKey, sayEntry } from './copy-entry.js';
+import { copyRecordAt } from './copy-record.js';
 import { storeConfigured } from './connection.js';
 import { processFacts } from './facts.js';
+import { noteIdleChange } from './idle-signal.js';
 import { claimPort, refusedBind, unconfirmedBind } from './ports.js';
+import { mayBeOpenedAgain } from './seam.js';
 import { kernelSay } from '../traces/observe.js';
 
 /** One listener as the copy's entry reports it. */
@@ -217,6 +230,16 @@ function localized(
   family: 4 | 6,
 ): { args: unknown[]; asked: { port: number; host: string | undefined } } {
   if (processFacts().callsAs === undefined || asked.port <= 0) return { args, asked };
+  return onLoopback(args, protocol, family);
+}
+
+/** A bind's arguments turned to the loopback at a port the OS chooses,
+ * whatever port and address the code asked for. */
+function onLoopback(
+  args: unknown[],
+  protocol: 'tcp' | 'udp',
+  family: 4 | 6,
+): { args: unknown[]; asked: { port: number; host: string | undefined } } {
   const local = { port: 0, host: family === 6 ? '::1' : '127.0.0.1' };
   const first = args[0];
   if (typeof first === 'object' && first !== null && !Array.isArray(first)) {
@@ -241,25 +264,35 @@ function claimsApply(): boolean {
   return storeConfigured() && processFacts().agentId !== undefined;
 }
 
-/** The claim before a fixed, non-loopback bind: the bind goes on when
- * the port is this agent's or nobody's; a port another agent holds
- * refuses the bind with EADDRINUSE and the holder's name; a plane that
- * cannot answer is asked once more, then refuses the bind: no claim,
- * no listener, since a fixed port is bound with reusePort and the OS
- * guards nothing. The start that fails asks again when it is tried
- * again, and a copy without the plane is fenced within two leases. */
+/** What comes before a fixed bind. A copy that another takes the place
+ * of binds on the loopback at a port the OS chooses (`goClosed`),
+ * whatever address its code asked for. Else a loopback bind goes on,
+ * local and claiming nothing, and a bind on any other address is
+ * claimed first: it goes on when the port is this agent's or nobody's;
+ * a port another agent holds refuses the bind with EADDRINUSE and the
+ * holder's name; a plane that cannot answer is asked once more, then
+ * refuses the bind: no claim, no listener, since a fixed port is bound
+ * with reusePort and the OS guards nothing. The start that fails asks
+ * again when it is tried again, and a copy without the plane is fenced
+ * within two leases. */
 function claimed(
   entry: Tracked,
   protocol: 'tcp' | 'udp',
   go: () => void,
   refuse: (error: Error) => void,
+  goClosed: () => void,
 ): void {
   const { port, host } = entry.asked;
-  if (port <= 0 || isLoopback(host) || !claimsApply()) {
+  if (port <= 0 || !claimsApply()) {
     go();
     return;
   }
   const attempt = (tries: number): void => {
+    // A loopback bind is local and claims nothing on the plane.
+    if (isLoopback(host)) {
+      go();
+      return;
+    }
     void claimPort(port, protocol).then(
       (outcome) => {
         if (outcome.ok) {
@@ -290,7 +323,45 @@ function claimed(
       },
     );
   };
-  attempt(1);
+  // The copy's own record says whether another copy takes its place,
+  // read here since a listen at the code's load comes before the copy
+  // was told anything. A record that cannot be read decides nothing:
+  // the claim asks the same store next, and says so.
+  void placeTaken().then(
+    (taken) => {
+      if (!taken) {
+        attempt(1);
+        return;
+      }
+      kernelSay(
+        `another copy takes this copy's place: it does not open its agent's port ${String(port)}, and its listen lands on the loopback\n`,
+      );
+      goClosed();
+    },
+    () => {
+      attempt(1);
+    },
+  );
+}
+
+/** Whether this copy's own record says it is closed for a reason the
+ * plane opens no copy again from: another copy takes its place. */
+async function placeTaken(): Promise<boolean> {
+  const key = ownEntryKey();
+  if (key === undefined) return false;
+  const closed = (await copyRecordAt(key))?.closed;
+  return closed !== undefined && !mayBeOpenedAgain(closed);
+}
+
+/** Points a tracked listener at the loopback bind it lands on in the
+ * place of its agent's port: shown like any port the OS chose, and
+ * never owned. */
+function unfixed(entry: Tracked, asked: { port: number; host: string | undefined }): void {
+  entry.asked = asked;
+  entry.fact.port = asked.port;
+  entry.fact.address = asked.host ?? '';
+  entry.fact.fixed = false;
+  entry.fact.bound = boundOf(asked.host);
 }
 
 /** Whether a listen takes `reusePort` on this system: not known until
@@ -446,6 +517,60 @@ function keptAlive(server: net.Server): void {
   });
 }
 
+/** The connections open now on the agent's fixed ports. */
+let fixedConnections = 0;
+
+/** The servers whose connections are counted, each once. */
+const counted = new WeakSet<net.Server>();
+
+/** How many connections the world holds open on this process's fixed
+ * ports: what a listener that stopped listening still has to see
+ * through. A connection on a port the OS chose is the agent's own
+ * business and is in no count. */
+export function fixedPortConnections(): number {
+  return fixedConnections;
+}
+
+/** Counts every connection a fixed-port listener accepts until it
+ * closes. */
+function countedOnFixedPort(server: net.Server): void {
+  if (counted.has(server)) return;
+  counted.add(server);
+  server.on('connection', (socket: net.Socket) => {
+    fixedConnections += 1;
+    noteIdleChange();
+    socket.once('close', () => {
+      fixedConnections -= 1;
+      noteIdleChange();
+    });
+  });
+  if (!tellsConnectionsAtRest(server)) return;
+  // Each answer's end is heard from the first request on, so a request
+  // in flight when the listener stops listening is followed to its end
+  // like one that comes after.
+  server.on('request', (_asked: unknown, answer: { once?: unknown }) => {
+    if (typeof answer.once !== 'function') return;
+    (answer as { once(event: 'close', heard: () => void): void }).once('close', () => {
+      if (restingAfterStop.has(server)) server.closeIdleConnections();
+    });
+  });
+}
+
+/** A server that tells the connections that carry nothing from the
+ * ones at work, and ends the first on request: an http server does. */
+type TellsConnectionsAtRest = net.Server & { closeIdleConnections(): void };
+
+function tellsConnectionsAtRest(server: net.Server): server is TellsConnectionsAtRest {
+  return (
+    typeof (server as Partial<Record<'closeIdleConnections', unknown>>).closeIdleConnections ===
+    'function'
+  );
+}
+
+/** The listeners that stopped listening while the process runs on: a
+ * connection of one of them is ended when it comes to rest. */
+const restingAfterStop = new WeakSet<net.Server>();
+
 function patchedListen(this: net.Server, ...givenArgs: unknown[]): net.Server {
   if (kernelOwned.has(this)) return realListen.apply(this, givenArgs);
   const requested = requestedOf(givenArgs);
@@ -457,6 +582,7 @@ function patchedListen(this: net.Server, ...givenArgs: unknown[]): net.Server {
     net.isIPv6(requested.host ?? '') ? 6 : 4,
   );
   const entry = track(this, 'tcp', asked);
+  if (entry.fact.fixed) countedOnFixedPort(this);
   this.once('listening', () => {
     landed(entry, this.address());
   });
@@ -484,6 +610,19 @@ function patchedListen(this: net.Server, ...givenArgs: unknown[]): net.Server {
       process.nextTick(() => {
         this.emit('error', error);
       });
+    },
+    () => {
+      const local = onLoopback(args, 'tcp', net.isIPv6(requested.host ?? '') ? 6 : 4);
+      unfixed(entry, local.asked);
+      try {
+        realListen.apply(this, local.args);
+      } catch (error) {
+        untrack(entry);
+        scheduleWrite();
+        process.nextTick(() => {
+          this.emit('error', error);
+        });
+      }
     },
   );
   return this;
@@ -531,6 +670,19 @@ function patchedBind(this: dgram.Socket, ...givenArgs: unknown[]): dgram.Socket 
       process.nextTick(() => {
         this.emit('error', error);
       });
+    },
+    () => {
+      const local = onLoopback(args, 'udp', familyOf(this));
+      unfixed(entry, local.asked);
+      try {
+        realBind.apply(this, local.args);
+      } catch (error) {
+        untrack(entry);
+        scheduleWrite();
+        process.nextTick(() => {
+          this.emit('error', error);
+        });
+      }
     },
   );
   return this;
@@ -597,6 +749,40 @@ export function closeListeners(): void {
     untrack(entry);
   }
   writeNow();
+}
+
+/** Stops listening on every fixed port the process holds, and cuts
+ * nothing that is in flight: a copy that is closed takes no new
+ * connection from the world, the port is free for the copy that serves
+ * in its place, and a request that is being answered is answered to
+ * its end. A CONNECTION THAT CARRIES NOTHING IS ENDED, now and each
+ * time one comes to rest: a client that keeps its connection open
+ * would go on sending its requests to this copy, which would then
+ * never come to hold nothing, and its next request opens a connection
+ * to the copy that serves. A listener that does not tell its
+ * connections at rest (a plain socket server) keeps them until they
+ * close by themselves. */
+export function stopListeningOnFixedPorts(): void {
+  let stopped = false;
+  for (const entry of [...tracked]) {
+    if (!entry.fact.fixed) continue;
+    entry.fact.state = 'closed';
+    const handle = entry.handle;
+    try {
+      if (handle instanceof net.Server) {
+        realServerClose.call(handle);
+        if (tellsConnectionsAtRest(handle)) {
+          restingAfterStop.add(handle);
+          handle.closeIdleConnections();
+        }
+      } else realSocketClose.call(handle);
+    } catch {
+      // Already closed.
+    }
+    untrack(entry);
+    stopped = true;
+  }
+  if (stopped) writeNow();
 }
 
 /** Announces the listeners again after a restore elsewhere: the

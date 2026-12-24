@@ -1,0 +1,10 @@
+{
+  "messageId": "<change-a-0998@example.org>",
+  "from": { "address": "ada.marsh@example.org", "name": "Ada Marsh" },
+  "to": ["office@acmeledgers.example"],
+  "cc": [],
+  "subject": "Please redirect order A-0998",
+  "text": "Please send the fountain pen to the reception desk at my office on Harbour Street. Leave all my other deliveries at my home address.",
+  "receivedAt": "2026-09-15T08:20:00Z",
+  "attachments": []
+}

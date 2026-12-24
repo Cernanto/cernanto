@@ -111,6 +111,89 @@ told as `said` a line at a time, each line when it is finished where
 the coding assistant tells a message in pieces, a blank line as `said`
 alone.
 
+`loopTurn` runs one turn of a loop agent: the coding assistant acting
+by itself in a folder of this machine, inside a fence, with the tools
+of the MCP servers the call hands it beside its own. It takes the
+`folderPath`, the turn's folder, which is the session's workspace; the
+`instructions`, the session's standing instructions; the `input`, the
+turn's message; the `servers`, each a `name` and a `url`, an MCP server
+reached over HTTP at that address on every request, whose tools the
+turn calls with no question, and one of which may be marked `web`, the
+one that stands for the web; and optionally `answerSchema` (the final
+reply must satisfy it and arrives parsed in `structured`), `model` and
+`effort` (unnamed, the coding assistant's own choice), `web` (true: the
+turn reads the web), `turnTimeoutMs`, `toolTimeoutMs` (how long the
+coding tool lets one call of a server's tool stay open, which the
+coding assistant hands its tool wherever the tool's own limit can be
+shorter) and `narrationFile` (as an operator's turn has it). It answers
+`status`, `finalText`, `structured` when a schema was asked and
+honored, usage and cost as a session turn does, `model`, `effort` and
+`cli` when the coding assistant reports them, and `given`, what the
+turn was given of its own: `shell`, one of `programs` (the shell with
+the loop's programs), `read-only` (a compile session's shell) and
+`none`; and `web`, one of `tools` (the coding assistant's own web
+tools), `server` (the server marked `web`, handed on as it is) and
+`none`.
+
+WHAT A LOOP TURN IS, for every implementor:
+
+1. The coding assistant's own loop in the folder, in a session that
+   begins empty and leaves nothing in the coding tool's own files: no
+   session to continue, as a one-shot leaves none.
+2. ITS OWN TOOLS ARE A SESSION'S, WIDENED: its file tools, held to the
+   folder, where it reads, searches and writes; and its shell, under
+   the coding tool's sandbox, with the read-only programs of a compile
+   session, the plane's own Node with `npm` and `npx`, and of
+   `python3`, `git`, `curl`, `tar` and `unzip` the ones the machine
+   has, its network closed. Sub-agents, schedules and messages are
+   refused by name, and nothing of the person's own settings,
+   instructions, skills or servers is read. The tools of the servers
+   handed in are allowed with no question.
+3. THE WEB, WHERE `web` IS ASKED: the coding assistant's own web search
+   and fetch are on, the shell's network admits the npm registry and
+   nothing else, and the server marked `web` is left out of what the
+   coding tool is handed. Where the coding assistant has no web tools
+   it can hold inside the fence, it hands that server on instead and
+   answers `web` `server`. Where `web` is not asked the server marked
+   `web` is handed on like any other and the turn has no web of its own.
+4. THE FENCE IS FOUR THINGS HELD WHATEVER THE MODEL RUNS, by the coding
+   tool's own sandbox: no reach to an address of the machine itself, a
+   private one or one a cloud keeps for a machine's own facts, whatever
+   name it was reached by, the handed servers' own addresses aside,
+   which the coding tool itself reaches and no command does; no read of
+   the plane's files, of another agent's folder or of the operator's
+   home and keys; writes in the turn's folder alone; and the coding
+   tool's own sign-in hidden from every command. WHERE ONE OF THE FOUR
+   CANNOT BE HELD THE TURN IS GIVEN LESS, AND NEVER NO FENCE: on a
+   machine with no sandbox the shell is a compile session's
+   (`read-only`: its fixed programs, no interpreter, no network); a
+   coding tool whose reads cannot be held to the folder has no shell
+   (`none`); and a coding tool whose web fetch can reach the machine's
+   own addresses has no web tools. A coding assistant that can hold
+   none of it runs no loop turn and refuses in words.
+5. A server that does not connect ends the turn before the model is
+   asked, failed, in words that name it.
+6. THE FINAL REPLY IS HELD TO `answerSchema` by the coding tool's own
+   way of holding a one-shot's answer to a schema. A schema the tool's
+   form cannot say is never handed to the tool in another shape: the
+   reply is then asked as JSON text, the schema said in the turn's
+   message, and read off the final text.
+7. IT IS NARRATED AS A SESSION IS, a line for each thing, read off the
+   coding tool's own stream and added to `narrationFile` as an
+   operator's turn adds its lines: a tool of a server is told by the
+   server's name and its own, its arguments and its answer left out.
+8. IT RUNS LIVE AND CAN BE ENDED AT ANY MOMENT: by `loopEnd`, by its
+   own time and with the call that owns it. What it cost is said
+   through the os module's `usage` the moment the coding tool's result
+   reports it, and a turn that is ended before its result says what it
+   had cost by then, where the tool's stream tells it.
+
+`loopEnd` ends the loop turn that runs in a folder, through the coding
+tool's own handle, with everything that descends from it, and answers
+`ended`, whether one ran there. It is asked in the process that runs
+the turn. A turn that was ended so answers its `loopTurn` with the
+status `failed` and the final text `the loop turn was ended`.
+
 `commands` answers the commands the coding assistant offers an
 operator in a folder, each with its `name`, its `description` and its
 `argumentHint` when it has one, in the coding assistant's own order; a
@@ -122,9 +205,12 @@ check of the mode `auto`), in the coding assistant's own order; and
 `efforts`, the efforts a turn takes where the coding assistant lists no
 model.
 
-Every turn, one-shot and session alike, runs live, the coding assistant a
-child of the implementor's own process, and a turn that dies with the
-process is run again by the caller. A transient coding assistant failure is
+Each implementor records `oneShot` as one `write` operation over the
+prompt, attachments and settings. On replay the caller gets the
+recorded outcome. If the answer was lost, the write is uncertain and
+is never repeated. Jobs run it live. Session turns run live too.
+The implementor may embed its coding tool or run it as a child.
+A transient coding assistant failure is
 retried inside the turn; a terminal one (a dead login, the coding assistant's
 refusal) fails at once in the coding assistant's own words. Every session turn
 ends with the call that owns it; deadlines and tool budgets are the
@@ -137,7 +223,8 @@ prove `oneShot` live with one real turn, and with one more carrying
 a picture the implementor's own Tests section says how the tests
 draw, whose answer is what the picture shows. An error of any kind, a CLI
 or endpoint that fails to launch included, is a test failure.
-Sessions are proven by the plane's own compiles.
+Sessions are proven by the plane's own compiles. A loop turn is proven
+by each implementor's own Tests section.
 
 ## License
 

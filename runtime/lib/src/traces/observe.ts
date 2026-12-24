@@ -5,6 +5,7 @@ import { emitTrace, traceSinkInstalled } from './trace.js';
 import { failureForRecord, isSecretFailure } from '../language/errors.js';
 import { currentExecution, nextTraceSequence } from '../kernel/execution.js';
 import { wallNowIso } from '../kernel/clock.js';
+import { LOOP_MODULE } from '../kernel/seam.js';
 
 // Console capture and the active-call gauge: the small observability
 // pieces the serve wrapper and the test world share.
@@ -87,6 +88,25 @@ export function installConsoleCapture(): void {
       const execution = currentExecution();
       if (execution !== undefined && traceSinkInstalled()) {
         const { context } = execution;
+        const message = stripAnsi(renderConsoleArgs(args));
+        // Forward only the assistant's explicit, clocked console narration.
+        // Keep nested tools, incidental output and debug streams private to
+        // their original call. A live stream can include both caller
+        // and module, so each update belongs to the caller just once.
+        if (
+          method === 'log' &&
+          execution.narration &&
+          context.callerAgentId === LOOP_MODULE &&
+          execution.linked?.name === 'loopTurn' &&
+          args.length === 1 &&
+          typeof args[0] === 'string'
+        ) {
+          const lines = message.split(/\r?\n/);
+          if (lines.every((line) => /^\+\d+(?:\.\d+)?s /.test(line))) {
+            for (const line of lines) execution.narration.line(line);
+            return;
+          }
+        }
         emitTrace({
           agentId: context.agentId,
           callId: context.callId,
@@ -94,7 +114,7 @@ export function installConsoleCapture(): void {
           at: wallNowIso(),
           kind: 'log',
           level: LEVEL_OF[method],
-          message: stripAnsi(renderConsoleArgs(args)),
+          message,
         });
         // What the agent says through console.error or console.warn
         // inside a call is its word to whoever reads the process too

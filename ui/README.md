@@ -34,7 +34,7 @@ platform agent does, inside its package, and a plane serves the UI its
 `cernanto/ui` package holds.
 
 - `scripts/gateway-client.mjs` makes the gateway client under
-  `src/gateway/` from `cernanto/gateway/openapi.yaml`, by the generator
+  `src/gateway/` from `cernanto/api/openapi.yaml`, by the generator
   and the script the cli uses. It is made before every build, type-check
   and lint, and is never committed.
 - `src/model/` reads what the plane answers: a call's records as a

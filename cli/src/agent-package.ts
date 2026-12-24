@@ -20,7 +20,7 @@ import type { AgentEntry } from './gateway/types.gen.js';
 import { pasted } from './namespace.js';
 import { asNotDeployed } from './output.js';
 import type { OutputOptions } from './output.js';
-import { RegistryClient, fetchPackage, registryEndpoints, resolveInIndex } from './registry.js';
+import { RegistryClient, fetchPackage, registryHosts, resolveInIndex } from './registry.js';
 import type { ResolvedPackage } from './registry.js';
 import { ServerClient } from './server-client.js';
 
@@ -44,8 +44,9 @@ export interface ReadPlane extends CardPlane {
 }
 
 /** Where the reading verbs read from, each opened when its road is
- * taken: the plane is not asked for a registry reference, and the
- * registry not for an agent the plane runs. */
+ * taken: a parked plane is not started for a registry reference, and
+ * the registry not opened for an agent of one's own that the plane
+ * runs. */
 export interface ReadSeams {
   plane: () => ReadPlane;
   registry: () => RegistryClient | Promise<RegistryClient>;
@@ -53,13 +54,13 @@ export interface ReadSeams {
 }
 
 /** The seams a verb reads through on this machine: the current plane,
- * the registry the plane names, and the workspace around the working
- * folder. */
+ * the registry a running plane names, and the workspace around the
+ * working folder. */
 export function readSeams(): ReadSeams {
   const plane = new ServerClient();
   return {
     plane: () => plane,
-    registry: async () => new RegistryClient(await registryEndpoints(plane)),
+    registry: async () => new RegistryClient(await registryHosts()),
     agentsRoot: () => agentsRootOf(),
   };
 }

@@ -2,13 +2,14 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 // The one served agent of a process and what every road of it shares:
-// its own log and the dead logs it took over, the bodies in flight, its
+// its own log, the bodies in flight, its
 // lanes (the service's calls, taken while there is room) and the
 // requests as the call server hands them over.
 
 import { debuglog } from 'node:util';
 
 import { admissionState, isDraining, onRoom } from './admission.js';
+import { noteIdleChange } from './idle-signal.js';
 import { outsideExecution } from './execution.js';
 import { serviceNameOf } from '../language/naming.js';
 import { ownInbox, storeClosed } from './connection.js';
@@ -152,10 +153,9 @@ function ownFunctions(functions: object): Record<string, AgentFunction> {
   return own;
 }
 
-/** How many calls a unit holds in flight at most, at work or waiting:
- * the whole bound of a process that names no slots (a fixture), and the
- * bound over the slots of one that does, whose calls that only wait
- * hold no slot. */
+/** How many calls a unit whose launch names slots holds in flight at
+ * most, at work or waiting, since its calls that only wait hold no
+ * slot. A unit that names no slots has no bound. */
 const UNBOUNDED_CALLS_IN_HAND = 1024;
 
 /** The lanes waiting for room: slots are the process's, so a slot that
@@ -182,9 +182,6 @@ export class ServedUnit {
   readonly inbox: string;
   /** The copy's own log, opened at boot. */
   journal: Journal | undefined;
-  /** The dead logs this process took over (a gone sibling's, a retired
-   * version's), by name. */
-  readonly taken = new Map<string, Journal>();
   /** The bodies in this process's keeping, by request: each with its
    * log and what lets it go. */
   readonly bodies = new Map<string, { journal: Journal; end: () => void }>();
@@ -221,9 +218,9 @@ export class ServedUnit {
     this.inbox = ownInbox();
   }
 
-  /** Every journal this process holds: its own and the taken ones. */
+  /** The journals this process holds: its own log, and no other. */
   openJournals(): Journal[] {
-    return [...(this.journal === undefined ? [] : [this.journal]), ...this.taken.values()];
+    return this.journal === undefined ? [] : [this.journal];
   }
 
   /** A worker's run is over for good: the copy's record says the exit
@@ -235,10 +232,8 @@ export class ServedUnit {
     return code;
   }
 
-  /** Whether this process knows a request: a log the process holds
-   * knows it, its own or a dead sibling's taken over. A request it
-   * knows is never declined for want of room: its sender would pin it
-   * elsewhere, and it would run there again. */
+  /** Whether this process knows a request: its log knows it. A request
+   * it knows is answered from the log whatever the room. */
   holdsRequest(request: string): boolean {
     // A take on its way, or one the log did not confirm, holds the
     // request too: never declined, so its sender pins nowhere else.
@@ -253,24 +248,30 @@ export class ServedUnit {
    * over and nothing has registered yet. */
   hasRoom(pending = 0): boolean {
     const { slots, inFlight, waiting } = admissionState();
-    if (slots > 0) {
-      // The slots count the calls at work: a call that only waits for
-      // another agent's answer holds none, so a copy whose calls all
-      // wait still takes the call that answers them. Every call in
-      // flight counts against the whole bound.
-      const held = inFlight + this.starting.size + pending;
-      return held - waiting < slots && held < UNBOUNDED_CALLS_IN_HAND;
-    }
-    return this.bodies.size + pending < UNBOUNDED_CALLS_IN_HAND;
+    // A PROCESS WHOSE LAUNCH NAMES NO SLOTS TAKES EVERY CALL AND STARTS
+    // IT AT ONCE, whatever it holds already: a task's, a loop's and a
+    // job's copy. The slots are a service's and a worker's own order of
+    // the calls they took.
+    if (slots === 0) return true;
+    // The slots count the calls at work: a call that only waits for
+    // another agent's answer holds none, so a copy whose calls all
+    // wait still takes the call that answers them. Every call in
+    // flight counts against the whole bound.
+    const held = inFlight + this.starting.size + pending;
+    return held - waiting < slots && held < UNBOUNDED_CALLS_IN_HAND;
   }
 
-  /** A body leaves this process's keeping: answered, or let go. */
+  /** A body leaves this process's keeping: answered, or let go. What
+   * the copy holds may have changed with it (a worker's run that was
+   * cut is held for as long as its body is), so whoever follows the
+   * books is told. */
   letGo(request: string): void {
     const held = this.bodies.get(request);
     this.bodies.delete(request);
     held?.end();
     this.starting.delete(request);
     noteRoom();
+    noteIdleChange();
   }
 
   /** Takes or leaves the service's calls: on while this process serves,

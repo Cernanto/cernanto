@@ -12,6 +12,8 @@ export * from './version.js';
 export * from './package.js';
 export * from './registry.js';
 export * from './mcp-registry.js';
+export * from './mcp-setup.js';
+export * from './model-provider.js';
 export * from './openapi-directory.js';
 export * from './npm-search.js';
 export * from './platform-release.js';

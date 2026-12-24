@@ -27,8 +27,26 @@ export type AgentType = (typeof AGENT_TYPES)[number];
  * names anything. */
 export const AGENT_ID_PATTERN: RegExp = /^[a-z0-9]+(?:-[a-z0-9]+)*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)*$/;
 
-/** The one target this runtime serves. */
+/** The target of a compiled agent: its code is TypeScript, and Node
+ * runs it. */
 const TARGET = { language: 'typescript', runtime: 'node' } as const;
+
+/** The target of a loop agent: the package holds no code of the
+ * agent's own, and the runtime writes its body. */
+const LOOP_TARGET = { language: 'english', runtime: 'loop' } as const;
+
+/** The targets this runtime serves. */
+const TARGETS: readonly { language: string; runtime: string }[] = [TARGET, LOOP_TARGET];
+
+/** Whether a package is a loop agent's, by its target. */
+export function isLoopPackage(manifest: {
+  target: { language: string; runtime: string };
+}): boolean {
+  return (
+    manifest.target.language === LOOP_TARGET.language &&
+    manifest.target.runtime === LOOP_TARGET.runtime
+  );
+}
 
 const text = z.string().min(1);
 const versions = z.record(z.string(), z.object({ version: text }));
@@ -213,9 +231,16 @@ export function parseManifest(raw: unknown): PackageManifest {
     );
   }
   const target = parsed.data.target;
-  if (target.language !== TARGET.language || target.runtime !== TARGET.runtime) {
+  if (!TARGETS.some((one) => one.language === target.language && one.runtime === target.runtime)) {
     refuse(
-      `this package targets ${target.language} on ${target.runtime}; this runtime serves ${TARGET.language} on ${TARGET.runtime}`,
+      `this package targets ${target.language} on ${target.runtime}; this runtime serves ${TARGETS.map((one) => `${one.language} on ${one.runtime}`).join(' and ')}`,
+    );
+  }
+  // A loop is a task on the plane: the type is what the controller,
+  // the rollout and the kernel read, and the target alone says a loop.
+  if (isLoopPackage(parsed.data) && parsed.data.type !== 'task') {
+    refuse(
+      `this package targets ${LOOP_TARGET.language} on ${LOOP_TARGET.runtime} and its type is ${parsed.data.type}; a loop agent's type is task`,
     );
   }
   return { ...parsed.data, raw };

@@ -94,6 +94,19 @@ $ cernanto call examples/basics/counter next
 4
 ```
 
+The counter answers your coding assistant too, with nothing added to its
+source: every deployed agent is an MCP server at an address of its own.
+Add it to Claude Code, then ask for the counter's next number.
+
+<!-- lab manual: it adds a server to the reader's own Claude Code -->
+
+```
+$ claude mcp add --transport http counter http://127.0.0.1:7434/mcp/default/examples/basics/counter
+```
+
+Claude Code calls the tool `next` and gets the number after yours: it is
+one more caller of the same count.
+
 A new version starts over at 1: a redeploy of a changed source is a new
 version with fresh memory. Anything that must
 outlive a redeploy belongs in an agent that owns storage.
@@ -243,7 +256,7 @@ $ cernanto trace examples/basics/triage
 Triage · Triage  ok  1m19s  examples_basics_triage:20074:c-4ba1715a-60d1-446e-b4f9-57620af3da92
 2026-09-27 09:59:26
 
-09:59:26  ← Gateway
+09:59:26  ← API
             Triage
             Message: I was charged twice for order A-1042
             Minutes: 1
@@ -272,7 +285,7 @@ Triage · Triage  ok  1m19s  examples_basics_triage:20074:c-4ba1715a-60d1-446e-b
 
 10:00:45  · slept 1m00s
 
-10:00:45  → Gateway  1m19s
+10:00:45  → API  1m19s
             Category: billing
             Order Id: A-1042
 ```
@@ -572,7 +585,7 @@ $ cernanto trace examples/basics/hook
 Hook · Next delivery  ok  4.4s  examples_basics_hook:20449:c-0c82c51a-e870-42a9-bbaa-73826ef797bc
 2026-10-02 21:17:15
 
-21:17:15  ← Gateway
+21:17:15  ← API
             Next delivery
 
 21:17:15  → Webhook
@@ -604,7 +617,7 @@ Hook · Next delivery  ok  4.4s  examples_basics_hook:20449:c-0c82c51a-e870-42a9
 21:17:19  ← Webhook  7ms  cernanto_webhook:20388:c-0c82c51a-e870-42a9-bbaa-73826ef797bc-2
             Done
 
-21:17:19  → Gateway  4.4s
+21:17:19  → API  4.4s
             backup.failed
 ```
 
@@ -757,7 +770,7 @@ $ cernanto trace examples/basics/notice
 Notice · Notice  ok  4.3s  examples_basics_notice:20289:c-1193cf92-84e0-48f7-acf2-06a7172ccca1
 2026-09-27 15:03:26
 
-15:03:26  ← Gateway
+15:03:26  ← API
             Notice
             Title:    Nightly backup failed
             Severity: high
@@ -773,7 +786,7 @@ Notice · Notice  ok  4.3s  examples_basics_notice:20289:c-1193cf92-84e0-48f7-ac
 
 15:03:31  announced incident "Nightly backup failed" on cernanto-examples-incidents as 53DcXkqhNdFC
 
-15:03:31  → Gateway  4.3s
+15:03:31  → API  4.3s
             true
 ```
 
@@ -937,7 +950,7 @@ $ cernanto trace examples/basics/usher
 Usher · Greet  ok  8ms  examples_basics_usher:20296:c-56f0ef0b-7685-4ac7-b9b9-ad34bcce3a74
 2026-09-27 17:30:48
 
-17:30:48  ← Gateway
+17:30:48  ← API
             Greet
             Name: Grace
 
@@ -953,7 +966,7 @@ Usher · Greet  ok  8ms  examples_basics_usher:20296:c-56f0ef0b-7685-4ac7-b9b9-a
 17:30:48  ← Counter  4ms  examples_basics_counter:20292:c-56f0ef0b-7685-4ac7-b9b9-ad34bcce3a74-1
             22
 
-17:30:48  → Gateway  8ms
+17:30:48  → API  8ms
             Greeting: Good day, Grace. You are number 22.
 ```
 
@@ -1016,10 +1029,10 @@ $ cernanto call examples/basics/shortlist shortlist --args '{"question":"How do 
 {"shortlist":[{"title":"Resetting your password from the sign-in page","text":"Click Forgot password under the sign-in form and follow the mail."},{"title":"Password reset by email link, step by step","text":"We mail a link that opens a page where you type a new password twice."}],"article":{"title":"Resetting your password from the sign-in page","text":"Click Forgot password under the sign-in form and follow the mail."}}
 ```
 
-Point the plane at a decision model, with its key stored as the root
-README shows (`cernanto config cernanto/decision/jev token=<key>`, then
-`cernanto config cernanto/decision default=cernanto/decision/jev`), and the same
-call answers in well under a second, the probability of each article
+Point the plane at a decision model
+(`cernanto config cernanto/decision/model model=typesafe/jev-latest api-key=<key>`,
+then `cernanto config cernanto/decision default=cernanto/decision/model`), and the
+same call answers in well under a second, the probability of each article
 beside the answer in its trace. The setting is the plane's, so this
 walkthrough leaves it alone.
 
@@ -1080,29 +1093,29 @@ Implements:
 
 Keep the orders placed between calls, each under the id this agent
 hands back, `o-1` for the first, `o-2` for the second, and so on.
-Serve the API that the document describes over http on port 8080.
+Serve the API that the document describes.
 Reading an unknown id is the document's not-found answer with the id
 as the problem's detail.
 ```
 
 When the API is already fixed, the document is the contract:
 `examples/basics/orders/openapi.yaml` declares two operations, and the source
-names the document on its `Implements:` line and says where the agent
-listens. The compile
-generates the server, the typed empty functions the coding assistant fills and
-the handler that turns each request into a call, and the agent
-listens for itself on the port the sentence names, with the
-document's paths exactly as written. It keeps the orders between
-calls, so it is a service, and an agent that listens keeps one copy
-up.
+names the document on its `Implements:` line. The compile
+generates the typed empty functions the coding assistant fills, one for
+each operation, and the plane serves the document: the agent answers at
+its own address on the plane, `/api/<namespace>/<its id>`, with the
+document's paths after it exactly as written. The source names no port
+and the agent opens no server. It keeps the orders between
+calls, so it is a service, and an agent that serves a document keeps
+one copy up.
 
 ```
 $ cernanto deploy examples/basics/orders
-$ curl -s -X POST http://127.0.0.1:8080/orders -H 'content-type: application/json' -d '{"total": 12, "lines": ["a"]}'
+$ curl -s -X POST http://127.0.0.1:7434/api/default/examples/basics/orders/orders -H 'content-type: application/json' -d '{"total": 12, "lines": ["a"]}'
 {"id":"o-1","total":12,"lines":["a"]}
-$ curl -s http://127.0.0.1:8080/orders/o-1
+$ curl -s http://127.0.0.1:7434/api/default/examples/basics/orders/orders/o-1
 {"id":"o-1","total":12,"lines":["a"]}
-$ curl -s http://127.0.0.1:8080/orders/o-9
+$ curl -s http://127.0.0.1:7434/api/default/examples/basics/orders/orders/o-9
 {"detail":"o-9"}
 ```
 
@@ -1112,6 +1125,11 @@ answered as the document says. A request the document refuses, a body
 without its `total`, is answered 400 before any call is made:
 
 ```
-$ curl -s -X POST http://127.0.0.1:8080/orders -H 'content-type: application/json' -d '{"lines": ["a"]}'
+$ curl -s -X POST http://127.0.0.1:7434/api/default/examples/basics/orders/orders -H 'content-type: application/json' -d '{"lines": ["a"]}'
 {"error":{"kind":"contract-violation","message":"/requestBody must have required property 'total'"}}
 ```
+
+A `GET` of the agent's address itself,
+`http://127.0.0.1:7434/api/default/examples/basics/orders`, answers the
+document, with that address as its server, ready for a tool that makes
+a client from it.

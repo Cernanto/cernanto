@@ -913,7 +913,7 @@ export function agentsOfCommand(command: NotebookCommand): string[] {
  *
  * @param command - What a cell asks.
  * @returns Whether the cell acts for the whole plane.
- * @example actsOnThePlatform({ kind: 'config', agent: 'cernanto/decision/jev', setting: 'token', value: 'x' }); // => true
+ * @example actsOnThePlatform({ kind: 'config', agent: 'cernanto/decision/model', setting: 'api-key', value: 'x' }); // => true
  */
 export function actsOnThePlatform(command: NotebookCommand): boolean {
   return agentsOfCommand(command).some((agent) => isPlatformAgent(agent));

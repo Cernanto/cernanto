@@ -16,18 +16,19 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 
 import {
   AGENT_PATH_PATTERN,
-  CernantoError,
-  PACKAGE_EXTENSION,
-  PLATFORM_NAMESPACE,
-  PLATFORM_RELEASE_FILE,
   agentIdOfSourcePath as agentIdOfSourcePathOfKit,
+  CernantoError,
   excludedFromUpload,
   isSourcePath as isSourcePathOfKit,
-  parseSourceLabels,
+  PACKAGE_EXTENSION,
   parseSourceFileName,
+  parseSourceLabels,
+  PLATFORM_NAMESPACE,
+  PLATFORM_RELEASE_FILE,
   readCernPackage,
   readPlatformRelease,
   sourceFileNameOf,
+  usesLoopModule,
   workspacePackagePath,
 } from '@cernanto/package-format';
 import type { PackageManifest, PlatformReleaseBody } from '@cernanto/package-format';
@@ -768,6 +769,9 @@ export interface LandingPlane {
   }): Promise<LandingAnswer>;
   /** The plane's entries, with their verified stamps. */
   entries?(): Promise<ShipEntryWire[]>;
+  /** One setting of the plane by its whole key, an interface's
+   * `<interface id>/default` among them: no value when none stands. */
+  configGet?(key: string): Promise<{ value?: unknown }>;
 }
 
 /** Whether an id names a package of the platform: one of the namespace
@@ -947,18 +951,49 @@ const LANDINGS_AT_ONCE = 8;
 /** How many packages go up to the plane at once. */
 const UPLOADS_AT_ONCE = 8;
 
-export async function landPackages(
-  client: LandingPlane,
-  targets: string[],
-  options: LandPackagesOptions,
-): Promise<Landing> {
-  const agentsRoot = options.agentsRoot ?? agentsRootOf();
-  const tree = treePackages(agentsRoot);
+/** A stale package and why the compiler is its road. */
+export interface StalePackage {
+  agentId: string;
+  reason: string;
+}
+
+/** How one command reads the tree for the agents it names: each package
+ * judged once, a package's workspace dependencies, the workspace's
+ * implementors of an interface, and the stale packages of an agent's
+ * closure. */
+export interface TreeReading {
+  judge: (agentId: string) => PackageCurrency;
+  workspaceUses: (manifest: PackageManifest) => string[];
+  implementorsOf: (interfaceId: string) => string[];
+  stale: (agentId: string, trail: Set<string>) => StalePackage[];
+}
+
+/**
+ * The tree as the commands that send agents to the compile read it,
+ * `deploy` and `compile` alike, so both send the same agents: a named
+ * agent is judged with everything it uses in the workspace, never by
+ * its own package alone.
+ *
+ * @param agentsRoot - The workspace.
+ * @param tree - The packages the tree holds.
+ * @param targets - The agents the command names.
+ * @param options - `asItIs` holds the sources and the granted files out of the judgement.
+ * @returns The reading.
+ * @example
+ * const { stale } = treeReading(root, treePackages(root), ['ops/app']);
+ * stale('ops/app', new Set()); // => [{ agentId: 'ops/util', reason: 'its source moved since the package was compiled' }]
+ */
+export function treeReading(
+  agentsRoot: string,
+  tree: ReturnType<typeof treePackages>,
+  targets: readonly string[],
+  options: { asItIs?: boolean } = {},
+): TreeReading {
   const judged = new Map<string, PackageCurrency>();
   const judge = (agentId: string): PackageCurrency => {
     let state = judged.get(agentId);
     if (state === undefined) {
-      state = packageCurrency(agentsRoot, agentId, tree, { asItIs: options.asTheyAre === true });
+      state = packageCurrency(agentsRoot, agentId, tree, { asItIs: options.asItIs === true });
       judged.set(agentId, state);
     }
     return state;
@@ -970,41 +1005,6 @@ export async function landPackages(
     Object.keys(manifest.uses).filter(
       (id) => tree.packages[id] !== undefined && workspaceSourceOf(agentsRoot, id) !== undefined,
     );
-  const toCompile: { agentId: string; reason: string }[] = [];
-  const named = new Set<string>();
-  const handToCompile = (agentId: string, reason: string): void => {
-    if (named.has(agentId)) return;
-    named.add(agentId);
-    toCompile.push({ agentId, reason });
-  };
-  // Every stale package in an agent's closure is the compile's own
-  // target, the agent itself included when it is stale: the compiler
-  // compiles what is given and reads the rest from the tree, so a stale
-  // dependency handed in under its consumer's name would be read as it
-  // is and never compiled. A recompiled dependency whose contract moves takes
-  // its deployed consumers with it through the compiler's cascade; one
-  // whose contract holds leaves them as they are.
-  const stale = (agentId: string, trail: Set<string>): { agentId: string; reason: string }[] => {
-    if (trail.has(agentId)) return [];
-    trail.add(agentId);
-    const state = judge(agentId);
-    // A stale agent's own dependencies are walked as well: a stale
-    // package still names what it uses, and a stale module under a
-    // stale front is the compile's target in its own right.
-    const record = recordOfPackage(tree.packages[agentId]?.path);
-    const below = record ? workspaceUses(record).flatMap((id) => stale(id, trail)) : [];
-    // A stale interface bypasses visit(). Its Tests can still invalidate
-    // a local implementor even when there is no contract cascade.
-    if (!state.current && record?.type === 'interface') {
-      for (const id of implementorsOf(agentId)) {
-        const member = judge(id);
-        if (!member.current && member.reason === INTERFACE_TESTS_CHANGED)
-          below.push(...stale(id, trail));
-      }
-    }
-    return state.current ? below : [{ agentId, reason: state.reason }, ...below];
-  };
-  const order: string[] = [];
   // The workspace's implementors of an interface: the packages whose
   // record claims it. A current one lands right after the interface
   // and before anything that uses it, so a carrier is always planned
@@ -1037,6 +1037,106 @@ export async function landPackages(
         );
       })
       .sort();
+  // The workspace's interfaces an agent implements: it is pinned to
+  // their contracts as it is to the contracts of what it uses.
+  const workspaceClaims = (manifest: PackageManifest): string[] =>
+    (manifest.implements ?? [])
+      .map((claim) => claim.id)
+      .filter(
+        (id) => tree.packages[id] !== undefined && workspaceSourceOf(agentsRoot, id) !== undefined,
+      );
+  // Every stale package in an agent's closure is the compile's own
+  // target, the agent itself included when it is stale: the compiler
+  // compiles what is given and reads the rest from the tree, so a stale
+  // dependency handed in under its consumer's name would be read as it
+  // is and never compiled. A recompiled dependency whose contract moves takes
+  // its deployed consumers with it through the compiler's cascade; one
+  // whose contract holds leaves them as they are. The closure is what
+  // the agent is pinned to: what it uses and the interfaces it
+  // implements, so an implementor is never compiled, or called current,
+  // beside an interface whose source moved.
+  const stale = (agentId: string, trail: Set<string>): StalePackage[] => {
+    if (trail.has(agentId)) return [];
+    trail.add(agentId);
+    const state = judge(agentId);
+    // A stale agent's own dependencies are walked as well: a stale
+    // package still names what it uses, and a stale module under a
+    // stale front is the compile's target in its own right.
+    const record = recordOfPackage(tree.packages[agentId]?.path);
+    const below = record
+      ? [...workspaceUses(record), ...workspaceClaims(record)].flatMap((id) => stale(id, trail))
+      : [];
+    // A stale interface bypasses visit(). Its Tests can still invalidate
+    // a local implementor even when there is no contract cascade.
+    if (!state.current && record?.type === 'interface') {
+      for (const id of implementorsOf(agentId)) {
+        const member = judge(id);
+        if (!member.current && member.reason === INTERFACE_TESTS_CHANGED)
+          below.push(...stale(id, trail));
+      }
+    }
+    return state.current ? below : [{ agentId, reason: state.reason }, ...below];
+  };
+  return { judge, workspaceUses, implementorsOf, stale };
+}
+
+/** THE PLANE'S DEFAULT of each interface a landing reaches, by interface
+ * id: the implementor the plane gives a consumer that names none, its
+ * setting `<interface id>/default`, where one stands. It decides which
+ * implementor of the workspace comes with an interface: the one it
+ * names, and every one only where the plane names none. It is asked
+ * for the interfaces the targets reach over what they use and
+ * implement, and only where it decides something: an interface every
+ * one of whose implementors is named itself is not asked about. A plane
+ * that answers no settings names none. */
+async function boundImplementors(
+  client: LandingPlane,
+  tree: ReturnType<typeof treePackages>,
+  targets: readonly string[],
+  reading: Pick<TreeReading, 'workspaceUses' | 'implementorsOf'>,
+): Promise<Map<string, string>> {
+  const bound = new Map<string, string>();
+  if (client.configGet === undefined) return bound;
+  const reached = new Set<string>();
+  const seen = new Set<string>();
+  const walk = (agentId: string): void => {
+    if (seen.has(agentId)) return;
+    seen.add(agentId);
+    const record = recordOfPackage(tree.packages[agentId]?.path);
+    if (record === undefined) return;
+    if (record.type === 'interface') reached.add(agentId);
+    for (const id of reading.workspaceUses(record)) walk(id);
+    for (const claim of record.implements ?? [])
+      if (tree.packages[claim.id] !== undefined) walk(claim.id);
+  };
+  for (const target of targets) walk(target);
+  for (const interfaceId of [...reached].sort()) {
+    if (reading.implementorsOf(interfaceId).every((id) => targets.includes(id))) continue;
+    const { value } = await client.configGet(`${interfaceId}/default`);
+    if (typeof value === 'string' && value !== '') bound.set(interfaceId, value);
+  }
+  return bound;
+}
+
+export async function landPackages(
+  client: LandingPlane,
+  targets: string[],
+  options: LandPackagesOptions,
+): Promise<Landing> {
+  const agentsRoot = options.agentsRoot ?? agentsRootOf();
+  const tree = treePackages(agentsRoot);
+  const { judge, workspaceUses, implementorsOf, stale } = treeReading(agentsRoot, tree, targets, {
+    asItIs: options.asTheyAre === true,
+  });
+  const bound = await boundImplementors(client, tree, targets, { workspaceUses, implementorsOf });
+  const toCompile: StalePackage[] = [];
+  const named = new Set<string>();
+  const handToCompile = (agentId: string, reason: string): void => {
+    if (named.has(agentId)) return;
+    named.add(agentId);
+    toCompile.push({ agentId, reason });
+  };
+  const order: string[] = [];
   const visiting = new Set<string>();
   // An agent whose dependency is mid-visit above it (an implementor that
   // uses a sibling implementor, both reached through their interface)
@@ -1069,7 +1169,12 @@ export async function landPackages(
     }
     order.push(agentId);
     if (state.manifest.type === 'interface') {
+      // The plane's default names the implementor a consumer is given:
+      // where it names one, that one comes with the interface, and
+      // another implementor comes only when it is named itself.
+      const given = bound.get(agentId);
       for (const id of implementorsOf(agentId)) {
+        if (given !== undefined && id !== given && !targets.includes(id)) continue;
         const implementor = judge(id);
         if (implementor.current) visit(id);
         else handToCompile(id, implementor.reason);
@@ -1180,8 +1285,9 @@ export async function landPackages(
   }
   const answers = new Map<string, LandingAnswer>();
   /** A landed target that could have been verified and was not goes
-   * to the compile: a worker's run is its proof and an interface runs
-   * nothing, so neither ever carries a stamp. */
+   * to the compile: a worker's run is its proof, an interface runs
+   * nothing and a loop agent's tests are not run, so none of the three
+   * ever carries a stamp. */
   const verifyLanded = async (agentId: string): Promise<void> => {
     const state = judge(agentId);
     if (
@@ -1194,7 +1300,8 @@ export async function landPackages(
       return;
     const entries = await client.entries().catch((): ShipEntryWire[] => []);
     const entry = entries.find((one) => one.agentId === agentId);
-    const proven = entry?.type === 'worker' || entry?.type === 'interface';
+    const proven =
+      entry?.type === 'worker' || entry?.type === 'interface' || usesLoopModule(entry?.uses);
     if (entry !== undefined && entry.verified === undefined && !proven)
       handToCompile(agentId, 'deployed, not verified');
   };

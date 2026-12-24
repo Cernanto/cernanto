@@ -16,7 +16,9 @@ brief, for a coding assistant working here.
   it runs on its own time, `job` when each call is one live run
   whose outcome can be unknown after interruption, `module` when it runs inside the agents
   that use it like a library, `interface` when it only defines a
-  contract others implement. The prose still says what the kind means
+  contract others implement, `loop` when the work is open-ended and a
+  coding assistant is to do it at each call from the sentences, with
+  no code and no tests run. The prose still says what the kind means
   for the work ("one count this agent keeps for everyone who calls
   it"). The compile prints the line back (`reads a service, from the
 Type: label`, `reads a task`); a source without the line is a task.

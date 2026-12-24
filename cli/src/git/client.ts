@@ -379,7 +379,9 @@ export class GitClient {
             message: event.error.message,
             ...(event.error.details === undefined ? {} : { details: event.error.details }),
           });
-        } else if (event.lines === undefined) {
+        } else if (event.lines === undefined && event.traces === undefined) {
+          // The answer. The word that the agent's traces are off
+          // (`traces`) is none: the answer follows it.
           return event.result as Result;
         }
       }

@@ -137,7 +137,8 @@ locale moves: `VERSION` before `language`; objects inside arrays
 included), two-space indentation and a trailing newline, holding:
 `packageFormat` 6; `name` the agent id; `version` the version given,
 `0.0.0` when none; `type` the agent's type; `target` `{language:
-"typescript", runtime: "node"}`; `description`, `license`, `copyright`
+"typescript", runtime: "node"}` (A LOOP'S PACKAGE below writes these
+two otherwise); `description`, `license`, `copyright`
 and `publisher`, each only when there is one; `sourceHash` the hex sha256
 of the source's text; `contractHash` the hex sha256 of the contract's
 text, only when there is a contract; `contractCompatibleWith` only
@@ -189,6 +190,15 @@ name the packages agent holds it under and the name a workspace's tree
 and a compile exchange; its IDENTITY, the digest the registry indexes,
 is `sha256:` and the hex sha256 of the manifest's bytes; its content
 digest names the same content across compiles.
+
+A LOOP'S PACKAGE. A loop agent holds no code: at each call a coding
+assistant is handed its source's sentences. Its package says so by its
+target alone: for the type `loop` the manifest's `type` is `task`, the
+type a loop agent has on the plane, and its `target` is `{language:
+"english", runtime: "loop"}`. The package carries the declarations its
+compile wrote under `code/` and its contract, and no tests, no lock and
+no npm entry, whatever is handed; everything else of it is written as
+any package's.
 
 `writePackageFromWorkspace` composes the package from a compile's
 workspaces, every fact handed in as one record, the workspace facts:
@@ -247,7 +257,9 @@ or one that is not JSON). Otherwise EVERYTHING IS VERIFIED before
 anything is answered, each failure a terminal one `the package does
 not verify: <what>`, `<what>` in this order: `format <n>; this compiler
 speaks 6` for a `packageFormat` that is not 6; `the target <the value>
-is not typescript on node`; `the manifest is malformed: <the shape's
+is neither typescript on node nor english on loop` for a target that
+is neither of the two, and `the target english on loop goes with the
+type task, not <the type>` for a loop's target under another type; `the manifest is malformed: <the shape's
 complaint>`; `the file <path> is outside the record` for a file the
 record does not name, `the file <path> is not what the record says
 (sha256 or size)`, and `the record names <path>, which the package
@@ -275,6 +287,8 @@ carried, each `code/<rest>` to `src/<rest>`, each `tests/<name>` to
 `tests/<name>` (the tester's lock to `tests/package-lock.json`), each
 `files/<path>` to `assets/<path>`, and each document at its own path
 (`openapi/<name>`, `mcp/<name>`). The answer: `{name, version, type,
+loop (true for a package of the loop's target, absent otherwise: the
+answer's `type` is the manifest's, a task's, for such a package),
 digest (over the file's bytes), packageDigest (the identity),
 contentDigest, packageSourcePath, contractPath?, contractHash?,
 lockPath?, manifestPath, functions, verified?, license?, copyright?,
@@ -326,8 +340,10 @@ same digest, when the package carries tests; `functions` the
 manifest's; `uses` the keys of the manifest's `uses`, sorted; `type`
 the manifest's type when it is `worker`, `task`, `job`, `interface`
 or `module`; `description` the manifest's, when it carries one;
-`implements` the manifest's interface entries as `{id,
-contractHash}`, when any; `contractCompatibleWith`, when any;
+`implements`, when any: the manifest's interface entries as `{id,
+contractHash}`, and each implemented document's entry as `{id,
+contractHash: <its documentHash>}`, the mark by which the plane knows
+that the agent has a document; `contractCompatibleWith`, when any;
 `contract` the package's contract text, when it carries one; `sourceHash`
 the manifest's; `usesContracts` each use's `contractHash`, over the
 uses that carry one, when any does; `verified` the stamp given, else
@@ -422,7 +438,9 @@ written from a workspace whose granted files hold a document
 'openapi:./api/openapi.yaml', documentHash: <the sha256 hex of the
 document's text>, file: 'files/openapi.yaml'}]` reads back through
 `readPackage` with `previous.lock.openapi['openapi:./api/openapi.yaml']`
-equal to `{documentHash: <that hash>}`.
+equal to `{documentHash: <that hash>}`, and the entry `entryForPackage`
+answers for that package carries `implements` `[{id:
+'openapi:./api/openapi.yaml', contractHash: <that hash>}]`.
 
 ## License
 

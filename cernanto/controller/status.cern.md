@@ -28,8 +28,19 @@ For `agents`, `describe` and `history` with a specific agent,
 use the state module's focused read with its whole id instead of
 reading the full agents record. Resolve the id through the same
 namespace rules. Preserve the existing refusals, public shapes,
-empty results and conditions. A listing and `ls` still use their
-original reads.
+empty results and conditions. A listing still uses its original read.
+
+`ls` OF ONE NAMESPACE READS THAT NAMESPACE ALONE: asked with no `agent`
+and not for every namespace, for a namespace other than `cernanto`,
+`ls` works over the state module's read of one namespace, the agents
+of that namespace with their versions, each entry carrying
+`contractHash` in place of its `contract` text, and that one read
+answers the plane's `namespaces` too, which the refusal of a namespace
+the plane has not is judged by: nothing else of the agents record is
+read. That is all such a namespace's lines reach: no id of it names an agent of another
+namespace but the platform's, whose agents its lines do not count.
+Asked for `cernanto`, for every namespace or with an `agent`, `ls`
+reads the whole agents record as before.
 
 ## The views
 
@@ -90,7 +101,10 @@ summed. Sum cpu and memory over the copies when every copy of
 every version was read and every one carries a measurement; each
 is absent otherwise. THE STATUS WORD is the
 first that holds: `Unknown` when the inventory is unavailable or any
-version's copies could not be read; `Parked` when the desired
+version's copies could not be read; `Closing` when the desired
+copies summed over its versions in the inventory are zero and a copy
+read is `running` (a closed copy that finishes what it holds before
+it leaves); `Parked` when the desired
 copies summed over its versions in the inventory are zero; `Ready`
 when the ready copies reach the desired; `Degraded` when some are
 ready; `Failed` when none is and an unready copy carries a
@@ -124,7 +138,8 @@ another module of that agent. A call the module's own code makes is a
 call out on the module's line. Every line carries its own totals alone.
 AN INTERFACE'S LINE reads `<n> implementor<s>` or `No
 implementor`, with `, <m> stale` appended when `<m>` of them stamp a
-`contractHash` other than its own (`contractHash`, the sha256 hex of its
+`contractHash` other than its own (the interface's entry's
+`contractHash` where the read carries one, else the sha256 hex of its
 `contract`). Its `copies`, `ready` and `restarts` are summed over its
 implementors' lines, each other figure summed when every implementor
 carries it and `totalsSince` the earliest; with no implementor every
@@ -225,7 +240,8 @@ answers and, for an interface among them, its implementors' lines, of
 whatever namespace, and reads the copies and the totals for those
 lines alone; every count and list it takes over the agents record, a
 module's composing agents, an interface's implementors and a line's
-`ports` among them, stays over the whole record. `agents` answers the plane's `conditions`
+`ports` among them, stays over all it read, the whole record or the one
+namespace. `agents` answers the plane's `conditions`
 as they are. A NOTICE OF `ls` THAT NAMES AN AGENT, the one of a
 version whose copies could not be read, FOLLOWS THAT AGENT'S LINE: it
 is in the answer where the line is, and it names the agent as the
@@ -273,7 +289,11 @@ name; and asked with an `agent`
 nothing knows, no entry and no version; `history` asked with the
 `namespace` `cernanto` answers entries that each carry it; each view
 asked with no namespace and each asked with the `namespace` `default`
-carries `default` on every item. Check an empty `agent` as well,
+carries `default` on every item; and `ls` asked with the `namespace`
+`default` and no `agent`, which reads that namespace alone, answers
+exactly the lines that `ls` asked for every namespace answers under
+the `namespace` `default`: the same ids in the same order, each with
+the same `type` and the same `status`. Check an empty `agent` as well,
 on its own, with the fields and scope of an unfiltered listing. And
 `describe` of `cernanto/controller` answers its entry under the
 `namespace` `cernanto`, asked with no namespace and with `default`

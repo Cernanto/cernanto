@@ -16,7 +16,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 
 import { freshUUID } from './entropy.js';
-import { isLifeId, lifeKey, lifeOfRecord } from './store.js';
+import { agentKey, isLifeId, lifeKey, lifeOfRecord } from './store.js';
 import type { Store } from './store.js';
 
 /** How many times a life's record is read again when another writer
@@ -87,9 +87,71 @@ async function unnameLife(handles: Store, service: string, life: string): Promis
   throw new Error(`the record of ${service} could not be ended: it moved under the ask`);
 }
 
+/** The life a directory entry was written under; nothing for no entry
+ * and for one that names none. */
+export function lifeOfEntry(value: string | null): string | undefined {
+  if (value === null) return undefined;
+  try {
+    const life = (JSON.parse(value) as { life?: unknown }).life;
+    return typeof life === 'string' && life !== '' ? life : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The directory's entry of a name, as a copy of a life writes it at
+ * its boot: THE ENTRY IS OF THE LIFE THAT WROTE IT. An entry of this
+ * life stands as it is; one of a life before it, or one that names
+ * none, is this life's to replace, resting on the entry as it was
+ * read, and read again when it moved under the write. So a copy that
+ * served always leaves an entry of its own life behind it, whatever an
+ * end of an earlier life removes meanwhile. THE NAME'S RECORD SAYS
+ * WHICH LIFE STANDS, and it is read at every attempt: a copy whose
+ * life stands no more, one that comes to its boot late, writes
+ * nothing, so it neither brings back the entry of a name that was
+ * deleted nor takes the place of the entry a later life wrote. A life
+ * that ended while the entry was being written is seen by a second
+ * read after the write, and the entry goes again, if it is still the
+ * one this copy wrote. */
+export async function nameInDirectory(
+  handles: Store,
+  entry: { service: string; agentId: string; type: string },
+  life: string,
+): Promise<void> {
+  const key = agentKey(entry.agentId);
+  for (let ask = 1; ask <= LIFE_ASKS; ask += 1) {
+    const read = await handles.records.read(key);
+    if (lifeOfEntry(read.value) === life) return;
+    if ((await standingLife(handles, entry.service)) !== life) return;
+    const text = JSON.stringify({ ...entry, life, since: Date.now() });
+    const wrote = await handles.records.write(key, text, read.value);
+    if (!wrote.ok) continue;
+    if ((await standingLife(handles, entry.service)) !== life)
+      await handles.records.write(key, null, text);
+    return;
+  }
+}
+
+/** The directory forgets a name that names no life: the entry a copy
+ * wrote at its boot goes once the name's record names none, and stays
+ * for a name deployed again, whose record names its new life. THE
+ * REMOVAL RESTS ON THE ENTRY AS IT WAS READ, before the name's record
+ * was: a name deployed again in between has its copy write the entry
+ * anew under its own life, which is another entry than the one read,
+ * and it stands. Asked at every end of a life, so an entry a cut ask
+ * left goes at the next. */
+async function forgetName(handles: Store, service: string): Promise<void> {
+  const key = agentKey(service);
+  const read = await handles.records.read(key);
+  if (read.value === null) return;
+  if ((await standingLife(handles, service)) !== undefined) return;
+  await handles.records.write(key, null, read.value);
+}
+
 /**
  * Ends a life: the name's record stops naming it, then everything kept
- * under it is removed, the writers' gates first. Answers whether nothing
+ * under it is removed, the writers' gates first, and the directory's
+ * entry of a name that names no life any more. Answers whether nothing
  * is left; false asks again later (the removal goes on in pages from
  * where the last ask stopped, and on the servers the traces wait, once
  * their writers' gates are gone, for the longest a part can take).
@@ -97,6 +159,7 @@ async function unnameLife(handles: Store, service: string, life: string): Promis
 export async function endLife(handles: Store, service: string, life: string): Promise<boolean> {
   if (!isLifeId(life)) throw new Error(`"${String(life)}" names no life`);
   await unnameLife(handles, service, life);
+  await forgetName(handles, service);
   return handles.removeLife(service, life);
 }
 

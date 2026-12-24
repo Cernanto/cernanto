@@ -171,6 +171,8 @@ export interface ReleaseAgentCandidate {
   type: string;
   /** Whether the package carries the stamp of a live verification. */
   verified: boolean;
+  /** Whether the package is a loop agent's, told by its target. */
+  loop?: boolean;
   /** The agents it uses or implements, by id. */
   needs: readonly string[];
 }
@@ -188,8 +190,8 @@ export interface ReleaseAgents {
 }
 
 /** THE AGENTS OF A RELEASE. A package is fit to publish when it carries
- * the stamp of a live verification, or is an interface or a worker,
- * which carry none; one that is not is left out and named. A release
+ * the stamp of a live verification, or is an interface, a worker or a
+ * loop agent, which carry none; one that is not is left out and named. A release
  * is whole over the platform and its agents together: every agent a
  * carried package uses or implements is the platform's or a carried
  * one. `wanting` names where the fit ones are not whole, which refuses
@@ -203,7 +205,7 @@ export function releaseAgentsOf(
   const byId = (a: { id: string }, b: { id: string }): number =>
     a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
   const isFit = (one: ReleaseAgentCandidate): boolean =>
-    one.verified || one.type === 'interface' || one.type === 'worker';
+    one.verified || one.type === 'interface' || one.type === 'worker' || one.loop === true;
   const leftOut = candidates
     .filter((one) => !isFit(one))
     .map((one) => ({ id: one.id, reason: 'it carries no verified stamp' }));

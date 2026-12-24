@@ -59,7 +59,7 @@ import { watchedCompile } from './screen.js';
 import type { PendingAsk, WatchedCompileOptions } from './screen.js';
 import { handedContracts } from './upload.js';
 import type { CompileClient } from './upload.js';
-import { namespaceHeader, pasted } from '../namespace.js';
+import { commandNamespace, namespaceHeader, pasted } from '../namespace.js';
 
 // `cernanto deploy`: the whole pipeline, compile, verify, ship. A
 // target whose package in the tree is current for its source lands as
@@ -813,6 +813,7 @@ export async function deployAction(
         follow: workers.length > 0,
         quiet: options.quiet === true,
         tests: testsByAgent,
+        address: { plane: currentPlane().baseUrl, namespace: commandNamespace() },
       },
     );
     if (report !== undefined) {

@@ -19,8 +19,9 @@ import { ServerClient } from './server-client.js';
 //   cernanto config <agent> <name>           one value
 //   cernanto config <agent> <name>=<value>   set it; name=null removes it
 //
-// On the wire a key is one path, `<agent id>/<name>`, and the verb
-// joins its two words into it: a thin verb over the gateway's three
+// Several name=value words set several, in the order given: a model and
+// its key are one act. On the wire a key is one path, `<agent id>/<name>`,
+// and the verb joins its words into it: a thin verb over the gateway's three
 // config operations onto cernanto/config, which owns every rule. The
 // whole configuration is secret: the three operations and the config
 // agent's asks carry the mark, so no record on the plane keeps a key, a
@@ -36,7 +37,7 @@ export interface ConfigClient {
 
 /** The verb's form, as a refusal shows it. */
 const FORM =
-  'cernanto config [<agent> [<name> | <name>=<value>]]: no words show the whole configuration, an agent its settings, a name one value, and name=value sets it (name=null removes it)';
+  'cernanto config [<agent> [<name> | <name>=<value> ...]]: no words show the whole configuration, an agent its settings, a name one value, and each name=value sets one (name=null removes it)';
 
 /** A value arrives as part of a word on a command line: JSON when it
  * parses as JSON (numbers, booleans, null, quoted strings, objects),
@@ -56,7 +57,7 @@ export type ConfigAsk =
   | { ask: 'all' }
   | { ask: 'place'; place: string }
   | { ask: 'read'; key: string }
-  | { ask: 'write'; key: string; value: unknown };
+  | { ask: 'write'; settings: { key: string; value: unknown }[] };
 
 /** A setting's name under an agent, refused when it is empty or
  * carries a slash: the verb joins its two words into the key and the
@@ -74,25 +75,31 @@ function nameUnder(agent: string, name: string): string {
 }
 
 /** Reads the words after `config`: none, an agent, an agent and a
- * name, or an agent and `name=value`, the word split at its first `=`
- * with everything after it the value. */
+ * name, or an agent and one `name=value` or more, each word split at its
+ * first `=` with everything after it the value. */
 export function readConfigWords(words: readonly string[]): ConfigAsk {
-  const [agent, setting, ...more] = words;
+  const [agent, ...rest] = words;
   if (agent === undefined) return { ask: 'all' };
-  if (more.length > 0) {
-    throw new Error(
-      `config takes an agent and at most one more word, and name=value is one word with no space around the "=". ${FORM}`,
-    );
-  }
   if (agent.includes('=')) throw new Error(`the agent comes first. ${FORM}`);
-  if (setting === undefined) return { ask: 'place', place: agent };
-  const equals = setting.indexOf('=');
-  if (equals === -1) return { ask: 'read', key: `${agent}/${nameUnder(agent, setting)}` };
-  const name = nameUnder(agent, setting.slice(0, equals));
+  const [first] = rest;
+  if (first === undefined) return { ask: 'place', place: agent };
+  if (rest.length === 1 && !first.includes('=')) {
+    return { ask: 'read', key: `${agent}/${nameUnder(agent, first)}` };
+  }
   return {
     ask: 'write',
-    key: `${agent}/${name}`,
-    value: parseConfigValue(setting.slice(equals + 1)),
+    settings: rest.map((word) => {
+      const equals = word.indexOf('=');
+      if (equals === -1) {
+        throw new Error(
+          `"${word}" sets nothing: one name is read by itself, and name=value is one word with no space around the "=". ${FORM}`,
+        );
+      }
+      return {
+        key: `${agent}/${nameUnder(agent, word.slice(0, equals))}`,
+        value: parseConfigValue(word.slice(equals + 1)),
+      };
+    }),
   };
 }
 
@@ -154,7 +161,17 @@ export async function config(
   if (asked.ask === 'all') return configList(client, undefined, of);
   if (asked.ask === 'place') return configList(client, asked.place);
   if (asked.ask === 'read') return configGet(client, asked.key);
-  return `${of.header ?? ''}${await configSet(client, asked.key, asked.value)}`;
+  let said = '';
+  for (const { key, value } of asked.settings) {
+    try {
+      said += await configSet(client, key, value);
+    } catch (error) {
+      // What was written before the refusal stands, and is said with it.
+      if (error instanceof Error && said !== '') error.message += `\n${said.trimEnd()}`;
+      throw error;
+    }
+  }
+  return `${of.header ?? ''}${said}`;
 }
 
 export function registerConfig(program: Command): void {
@@ -162,14 +179,13 @@ export function registerConfig(program: Command): void {
     .command('config')
     .argument('[agent]', "an agent's id: that agent's settings; none: the whole configuration")
     .argument(
-      '[setting]',
-      "a setting's name reads it; name=value writes it, plane-wide, no restart needed: json when the value parses as json, the plain word otherwise, and name=null removes it",
+      '[settings...]',
+      "a setting's name reads it; each name=value writes one, plane-wide, no restart needed: json when the value parses as json, the plain word otherwise, and name=null removes it",
     )
-    .allowExcessArguments(true)
     .description(
-      "the plane's configuration, a setting under the agent that reads it: show it all, one agent's, one value, or set one with name=value",
+      "the plane's configuration, a setting under the agent that reads it: show it all, one agent's, one value, or set one or several with name=value",
     )
-    .action(async (_agent: unknown, _setting: unknown, _options: unknown, command: Command) => {
+    .action(async (_agent: unknown, _settings: unknown, _options: unknown, command: Command) => {
       try {
         process.stdout.write(
           await config(new ServerClient(), command.args, {

@@ -4,7 +4,7 @@
 
 The DeepWiki agent took 10.3 seconds to answer what React's `useEffect` hook does, and its trace says where the time went: 1.3 seconds reading the wiki's table of contents, 9.1 seconds asking the wiki the question, and the code's own debug lines between the steps. Now imagine an agent made the usual way for the same job, in your team's chat: a model with a prompt and two tools, one that reads a repository's table of contents and one that asks its wiki a question. A developer asks what `useEffect` does, and the agent tells her the documentation doesn't cover it. She finds the wiki's page on hooks in a minute. You open the run in the tracing service you wired around each tool by hand. It shows her question, the contents tool's call and its page list, one line of summarized reasoning, and the answer. The question tool was never called. Did the titles alone decide it, and will they decide it again tomorrow? That choice was made inside the model, and the next run makes it again.
 
-That record is honest. When the model is the program, what it was sent and what it sent back is all there is to read. And for open-ended work, where nobody can list the steps before the model has seen the case, a model choosing the steps is the right shape. But I'd take the line of code that took a step over a guess at a model's reasons.
+That record is honest. When the model is the program, what it was sent and what it sent back is all there is to read. And for open-ended work, where nobody can list the steps before the model has seen the case, a model choosing the steps is the right shape, and Cernanto has [a loop agent](../write/LOOP-AGENTS.md) for it. But I'd take the line of code that took a step over a guess at a model's reasons.
 
 In Cernanto, a new programming language with plain-English sources, a compile has your coding assistant write an agent's procedure in TypeScript, once, and live tests prove it before it ships. The plane, Cernanto's runtime on your laptop or your servers, then traces every call by itself, with nothing in the source asking. In Cernanto's DeepWiki example, the choice the scene's model made is a line of the compiled code. Here `toc` holds the entries the code parsed from DeepWiki's table of contents, and `none` is the agent's answer that DeepWiki holds no documentation for the repository. The question goes out whenever `toc` holds one entry or more (`code/index.ts` in its package, [`deepwiki.cern`](../../agents/examples/connections/.cern/deepwiki.cern)):
 
@@ -107,7 +107,7 @@ $ cernanto trace examples/connections/deepwiki --debug -n docs-demo
 Deepwiki · Ask  ok  10.3s  docs-demo/examples/connections/deepwiki:20226:...
 ...
 
-11:43:15  ← Gateway
+11:43:15  ← API
             Ask
             Owner:    facebook
             Name:     react
@@ -139,12 +139,12 @@ Deepwiki · Ask  ok  10.3s  docs-demo/examples/connections/deepwiki:20226:...
                 ...
             }
 
-11:43:25  → Gateway  10.3s
+11:43:25  → API  10.3s
             Answered: true
             ...
 ```
 
-Each `debug` line is one of the code's own `debug(...)` calls, at the point where it ran. The code's fourth, `structure failed`, sits on a path this call didn't take. The hooks page is in the contents, `2.2 Hooks Implementation`, and the answer named it among three pages. The code picked those pages itself: it matched the pages DeepWiki's answer links, `#2.1`, `#2.2` and `#4.1`, against the contents it had read. The rest is the runtime's. `→ Gateway  10.3s` is the answer going back to the gateway, and 10.3 seconds is the whole call. Each `· mcp` line is one operation and how long it took. That line is all the runtime keeps of an operation in a trace: its name, its time and a failure the call to the server raised; a tool's reply marked as an error is recorded before the code turns it into one, so its step can show no failure ([`record.ts`](../../runtime/lib/src/lanes/record.ts)). So in this trace, the contents DeepWiki sent back appear only in the debug line. What the code passed on appears in its answer. In a task like this one, the journal holds each operation's answer for a replay ([The journal and snapshots](../inside/JOURNAL-AND-SNAPSHOTS.md#what-the-journal-holds-and-nothing-else)).
+Each `debug` line is one of the code's own `debug(...)` calls, at the point where it ran. The code's fourth, `structure failed`, sits on a path this call didn't take. The hooks page is in the contents, `2.2 Hooks Implementation`, and the answer named it among three pages. The code picked those pages itself: it matched the pages DeepWiki's answer links, `#2.1`, `#2.2` and `#4.1`, against the contents it had read. The rest is the runtime's. `→ API  10.3s` is the answer going back to the plane's API, and 10.3 seconds is the whole call. Each `· mcp` line is one operation and how long it took. That line is all the runtime keeps of an operation in a trace: its name, its time and a failure the call to the server raised; a tool's reply marked as an error is recorded before the code turns it into one, so its step can show no failure ([`record.ts`](../../runtime/lib/src/lanes/record.ts)). So in this trace, the contents DeepWiki sent back appear only in the debug line. What the code passed on appears in its answer. In a task like this one, the journal holds each operation's answer for a replay ([The journal and snapshots](../inside/JOURNAL-AND-SNAPSHOTS.md#what-the-journal-holds-and-nothing-else)).
 
 The two `Auth` exchanges come from the module the compiler writes for the MCP grant, which reads the stored sign-in before each operation. DeepWiki needs none, and each read took a few milliseconds. The auth agent's contract marks what `read` answers as a secret, `{ value: Secret<string | null> }` (`contract.d.ts` in [`auth.cern`](../../cernanto/.cern/auth.cern)). So the trace shows the read and how it ended, `Done`, and no value.
 
@@ -176,7 +176,7 @@ The DeepWiki example asks no model of ours: its answer is DeepWiki's own. When c
             Prompt:  On which calendar day does the guest arrive, per the message? ...
 ```
 
-The guest wrote Tuesday and no date. The code worked out that the message was sent on a Saturday and handed that over, so you can check the day the model counted from before you change the prompt. The rest of the judgment's trace shows the whole prompt sent to the model in each of the judgment's two turns, what each turn answered, and the tokens and cost the provider reported. In the caller's own trace, `--details` shows the same context beside the prompt and adds the reasoning the model wrote in its first turn. A decision among named options lists the options the code allowed among its arguments. With Jev, the probabilities behind each answer are debug lines in Jev's own code. They're kept only while `cernanto/decision/jev` stands at debug, and it starts at on (`code/index.ts` in [`jev.cern`](../../cernanto/decision/.cern/jev.cern)).
+The guest wrote Tuesday and no date. The code worked out that the message was sent on a Saturday and handed that over, so you can check the day the model counted from before you change the prompt. The rest of the judgment's trace shows the whole prompt sent to the model in each of the judgment's two turns, what each turn answered, and the tokens and cost the provider reported. In the caller's own trace, `--details` shows the same context beside the prompt and adds the reasoning the model wrote in its first turn. A decision among named options lists the options the code allowed among its arguments. With a decision model such as Jev, the probabilities behind each answer are debug lines of the agent that asks it. They're kept only while `cernanto/decision/model` stands at debug, and it starts at on (`code/index.ts` in [`model.cern`](../../cernanto/decision/.cern/model.cern)).
 
 ## The model decided once
 
@@ -190,6 +190,12 @@ if (uses.length === 0) break;
 ```
 
 Put that `if` beside DeepWiki's. In the loop, the model's reply decides on every turn whether another step comes. In the compiled code, `toc.length` decides, in a line written once and tested.
+
+## Follow an investigation
+
+With tracing on, run `cernanto trace examples/workflows/incident-investigation -f` in another terminal or open the agent's **Trace** tab. The running notebook cell shows the updates too. A `said` line is an assistant message. A `thought` line shows what the provider shared, sometimes only a notice that it withheld the text. Compare those lines with the tool calls and the records they returned.
+
+Open a call under **Calls** or run `cernanto trace <call-id>` to read it again. When the IT desk calls the investigator, follow the child call for its lookups and return to the desk's trace for the outcome. [Try the IT desk](../write/LOOP-AGENTS.md#try-the-it-desk).
 
 ## On, debug or off
 
@@ -213,7 +219,7 @@ Off affects the agent's own trace and nothing else:
 
 - **Callers keep their side.** A caller whose traces are on stores what it sent the agent and what came back.
 - **The `Secret<T>` mark works at both ends.** The coding assistant writes this mark into the contract where a source calls a value a secret. It keeps a call's arguments and answer out of the traces at both ends, whatever setting either agent has. The call itself and how it ended still show, as the `Auth` reads did.
-- **Settings are secret, but debug lines print what they're handed.** Every call to the configuration carries the mark, so no trace shows what a read of a setting answered ([`config.cern.md`](../../cernanto/config.cern.md)). But a debug line prints whatever the code passes it. Jev's prints its endpoint, its model and its certainty as it read them, and its own code masks the token.
+- **Settings are secret, but debug lines print what they're handed.** Every call to the configuration carries the mark, so no trace shows what a read of a setting answered ([`config.cern.md`](../../cernanto/config.cern.md)). But a debug line prints whatever the code passes it. The one that asks a decision model prints its provider, its model, its address and its certainty as it read them, and leaves the key out.
 - **The journal keeps what a replay needs at every setting.** The journal is the log each copy keeps of its calls, the one a replay reads. In a task, a service or a worker, it holds the arguments and answers of the agent's calls and the answer of each operation. It's cut below a mark, and where a snapshot is taken, the snapshot holds the process as it was at that mark. Neither hides a value the contract marks secret ([The journal and snapshots](../inside/JOURNAL-AND-SNAPSHOTS.md#seven-kinds-of-record)). A job's body records nothing, but its copy's journal still holds each request it took and its answer.
 
 ## Where it stops

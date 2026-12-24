@@ -3,26 +3,28 @@
 Type: module
 
 Decide where every copy of every version runs. Given the
-versions the controller wants, each with its count and its kind,
-the hosts as their heartbeats describe them, the slot records as they
-stand, the snapshots the plane holds and the moment, answer what the
-execution module is to write: the slots to create and the host of
-each, the slots to move and why, the slots to drain first, the slots
-to remove, and for every slot nobody can take, why not. Everything is
+versions the controller wants, each with the copies its list names
+and its kind, the hosts as their heartbeats describe them, the slot
+records as they stand, the snapshots the plane holds and the moment,
+answer what the execution module is to write: the slots to create and
+the host of each, the slots to move and why, the slots to drain
+first, the slots to wake, the slots to remove, and for every slot
+nobody can take, why not. Everything is
 handed in as arguments and every answer is data, the same for the same
 input; the execution module writes the records this module answers.
 
 ## The inputs
 
 A WANTED VERSION is `{name, agentId, port, type (service, task,
-job or worker), copies (the whole count wanted, zero and up),
-everyHost? (true for an agent the release names to run one copy on
-every host), draining? (true for a version the controller told to
-drain, a newer one of its agent serving), listens?
-(a copy of it accepted connections on a fixed port), avoid? ({host,
-until}: the host its next copies avoid until the
-moment, `*` for every host, the controller's hold-off), release,
-createdAt, scaledAt?}`.
+job or worker), slots ([{copy, closed?}], THE LIST of its copies as
+its order holds it: each copy's number and, for a closed one, why it
+is closed; the numbers are the order's own, never given twice, and
+the list may hold any of them), everyHost? (true for an agent the
+release names to run one copy on every host, whose slots are its
+hosts' own and whose `slots` are read by nobody), draining? (true
+for a version the controller told to drain, a newer one of its agent
+serving), listens? (a copy
+of it accepted connections on a fixed port), release, createdAt}`.
 
 A HOST is a live heartbeat's facts: `{host, draining, release, releases (the releases installed on it,
 its own among them), hostSystem ({machineImage, kernel, criu, arch, release}),
@@ -35,10 +37,13 @@ module hands in as gone is GONE, and for each slot record whose host
 is gone it hands in the moment a pass first found it gone,
 `hostGoneAt`.
 
-A SLOT RECORD is `{port, copy, host, epoch, since, draining?, park?,
-hostGoneAt?, stopped?}`, one per copy a host job is to run (`park` true
-once the record was marked parked by an earlier answer, `stopped` true
-once the copy left on its word, its entry's `state` `stopped`), and A
+A SLOT RECORD is `{port, copy, host, epoch, since, draining?, parked?,
+hostGoneAt?, stopped?}`, one per copy a host job is to run (`parked`
+true once the copy put itself to sleep, its entry's `state` `parked`,
+`stopped` true once the copy left on its word, its entry's `state`
+`stopped`; the record of a copy that left for good is removed by the
+execution module before this module is asked, and is never handed
+in), and A
 SNAPSHOT is `{port, copy, hostSystem, epoch?}`, the facts of a copy's snapshot
 as its slot record names it, when it names one (`epoch` the one it was
 taken under, the execution module's to read; the placement reads
@@ -47,19 +52,15 @@ the snapshot can be restored.
 
 A RECORD THAT NAMES A SNAPSHOT whose copy has not left cleanly (`stopped`
 not true) is the copy's one road back, and is removed only with its
-version's retirement: on a gone host it MOVES as a wanted record of
+version's retirement: on a gone host it MOVES as a listed record of
 its kind does (a task's at once, a service's or a listener's once
-`hostGoneAt` is a lease behind), its version draining or not,
-wanted or not, and on a draining host once its copy is gone from the
-heartbeat; a record its version no longer wants (its count lowered)
+`hostGoneAt` is a lease behind), and on a draining host once its copy
+is gone from the heartbeat; a record the version's list does not name
 whose host lives is DRAINED (the answer `drain` for a record not yet
 marked `draining`, `keep` while marked) and removed once its copy left
-cleanly, the move off a gone or draining host coming first; an
-every-host version's slot follows the every-host rules below
-whatever its record names: its slot on a gone host is removed as any
-every-host slot there is, its copy the host's own. A record naming a
-snapshot whose copy left cleanly, and a record naming none, follow the
-rules below as they stand.
+cleanly, the move off a gone or draining host coming first. A record
+naming a snapshot whose copy left cleanly, and a record naming none,
+follow the rules below as they stand.
 
 The lease is handed in as `leaseMs`.
 
@@ -68,39 +69,34 @@ The lease is handed in as `leaseMs`.
 THE HOST JOB'S VERSION, the one whose agent id is `cernanto/host`,
 is answered untouched whatever the hosts and the records say, a record
 of it on a gone host standing until that host returns. Every other
-version follows the rules below. A version's slots are numbered
-from zero. A counted version wants the slots `0` to `copies - 1`.
-A version marked `everyHost` wants one slot on each live host that
-is not draining, each slot PINNED to its host: a slot whose host is
-live keeps it; a live host with no slot of the version gets the
-lowest number no slot of the version holds; a slot whose host is
-gone is removed; and the count of its slots is the count of its live
-hosts, whatever `copies` says. A slot standing past what the
-version wants is removed, the highest numbers first, and a counted
-version that wants zero copies removes them all. A version
-marked `draining` keeps the slots it has: each standing slot is
-answered `keep` or `drain` by the rules below until the controller
-retires it, and the answer creates or moves none of its slots, so a
-host that joined, or one whose slot was removed while it drained,
-stays without it. A service that parks is PARKED first (the answer
-`park` for a record not yet marked `park`), on a gone host as on a
-live one, and KEPT while its record is marked `park`, its snapshot with
-it, until the version wants the slot again or retires. A record
-marked `park` is a slot of the version held at rest while the
-version wants none. When the version wants the slot again (a
-call woke it), the parked record is KEPT while its copy still appears
-in its host's heartbeat (the park still under way) and WOKEN once the
-copy is gone from it (the answer `wake`, with the host chosen for it
-as for a move, its own when that host may take it); a wake keeps the
-parked record with its snapshot, under the host chosen. A version
+version follows the rules below. A LISTED VERSION WANTS THE SLOTS
+ITS LIST NAMES, open and closed alike: a copy that is closed runs on
+until it leaves by itself, so its slot is wanted like any other. A
+listed slot with no record is created. A SLOT RECORD THE LIST DOES
+NOT NAME IS REMOVED: the execution module takes a copy off the list
+only once it has left for good or never served, so nothing that is
+still at work is removed here. A version marked `everyHost` has
+one slot on each host, each slot PINNED to its host: A SLOT WHOSE
+HOST IS HANDED IN KEEPS IT, ON A HOST THAT DRAINS TOO (the answer
+`keep`), since such a copy is its host's own and ends with its
+host's stop; a host that is not draining and has no
+slot of the version gets the lowest number no slot of the version
+holds, unless the version is `draining`, which gets no new slot; and
+A SLOT WHOSE HOST IS GONE MOVES TO A LIVE HOST, CLOSED
+(the answer `move` with `closed: true`), beside that host's own
+copy, to finish what its log holds and leave, since nobody else
+reads its log. A PARKED RECORD (`parked` true) is a copy asleep: it
+is KEPT while its slot is closed in the list, and WOKEN once the
+list names its slot open (the answer `wake`, with the host chosen
+for it as for a move, its own when that host may take it); a wake
+keeps the record with its snapshot, under the host chosen. A version
 absent from the wanted ones (retired) removes every slot it has.
 
 ## A slot's host
 
 For a wanted slot with no record, choose among the live hosts that may
-take it. A host may take the slot unless: it is draining; the
-version's `avoid` names it or `*` while `until` lies ahead of the
-moment; its `failed` names this port and copy with three or more
+take it. A host may take the slot unless: it is draining; its
+`failed` names this port and copy with three or more
 starts; the slot's record
 names a snapshot whose `hostSystem` the host cannot restore (a restore
 needs the same `machineImage`, `kernel`, `criu` and `arch`, and the snapshot's
@@ -119,8 +115,7 @@ room and their starts counted before any copy moving in from another
 host or created anew. When no host may take a slot, the
 slot is UNPLACED with the first reason met in the order above, in the
 execution module's words: `no host` when no live host stands; `the
-order avoids this host for a lease` or `the controller holds the order
-off every host`; `the copy failed to start here`; `no compatible host
+copy failed to start here`; `no compatible host
 system` with
 `the copy has a snapshot taken on another host's system`; `start limit`
 with `<n> copies are starting here already`. A slot placed in this
@@ -137,7 +132,10 @@ the slot's number; a slot that cannot be placed is unplaced as above
 and tried again at the next pass. A record whose host is live stays
 where it is whatever the pressure: a service's or a listener's slot
 moves when its host is gone or draining, and a task's or a job's
-copies move by the autoscaler's move, outside this module.
+slot moves when its host is gone. A COPY THAT RUNS IS NEVER MOVED
+FROM UNDER ITS PROCESS: on a host that drains, a task's or a job's
+slot is kept, and the controller adds a copy elsewhere and closes
+this one, outside this module.
 
 THE ROOM OF A MOVE TO COME. The slots of services and listeners that
 leave a gone host or a draining one are decided next, after the
@@ -149,21 +147,23 @@ wait runs, or its copy still draining) is answered as the rules say,
 the rule above as if it moved now, and it counts as a copy held and a
 start on that host for every slot decided after it in the answer; a
 slot no host can take holds no room. The tasks and jobs that move at
-once off the same host are decided after it; one that no host may
+once off a gone host are decided after it; one that no host may
 take is unplaced like any slot and tried again at the next pass.
 
-A record whose host's `failed` names its port and copy with three or
-more starts is REMOVED, and the slot is placed anew by the rule above
-in the same answer, a host where it failed skipped and the
-version's `avoid` of `*` (the controller's hold-off) leaving it
-unplaced until the hold-off passes; a copy that keeps failing thus
-walks the hosts once and then waits. A record that names a snapshot is
-KEPT through its failed starts where it stands, and the status reads
-its failures. A version marked `everyHost` is the exception: its
-slot on a host is KEPT through its failed starts there.
+A COPY THAT FAILS TO START IS HELD OFF BY ITSELF, and its version
+is not. A record whose host's `failed` names its port and copy with
+three or more starts MOVES to another host by the rule above, a host
+where it failed skipped (the answer `move` with the reason `failed to
+start`), keeping its number; with no other host to take it, it is
+KEPT where it stands and tried there again once those failed starts
+are ten minutes old, which is when the host's `failed` names them no
+more. A record that names a snapshot is KEPT through its failed starts
+where it stands, and the status reads its failures. A version marked
+`everyHost` is the exception: its slot on a host is KEPT through its
+failed starts there.
 
-A record on a DRAINING host: a task's or a job's slot moves at once,
-as from a gone host; a service's or a listener's slot is answered
+A record on a DRAINING host: a task's or a job's slot is kept, as
+above; a service's or a listener's slot is answered
 `drain` while its copy still appears in the host's heartbeat, and
 moves once the copy is gone from it. A record already marked
 `draining` whose copy is gone from its host's heartbeat moves the same
@@ -172,16 +172,17 @@ way whether or not the host still says it is draining.
 ## The answer
 
 For every version's slot, one of: `keep`; `create {host}`; `move
-{host, from (the host the record named), reason (`host gone` or `host
-draining`), draining? (true for a pinned copy's record moved off a gone
-host with its snapshot, to finish what it holds and leave)}`; `drain` (a service's or a listener's slot leaving a
+{host, from (the host the record named), reason (`host gone`, `host
+draining` or `failed to start`), closed? (true for an every-host
+copy's record moved off a gone host, to finish what its log holds and
+leave)}`; `drain` (a service's or a listener's slot leaving a
 draining host, its record to be marked draining, which the leaving
-host reads as the copy's end); `park` (a parking service's slot scaled
-to zero, its record to be marked parked, which the host job reads as
-the park word); `wake` (a parked record whose version wants its slot again, its copy gone from the heartbeat: written anew at the next epoch without `park`, its snapshot kept, on the host chosen as for a move); `remove`; `unplaced {reason, message}`. The
-answer lists the decisions by port and copy, and beside them the
-versions' wanted counts after the pass. The execution module writes
-the records in that order and the epochs are its own.
+host reads as the copy's end); `wake {host}` (a parked record whose
+slot the list names open: written anew at the next epoch, its
+snapshot kept, on the host chosen as for a move); `remove`; `unplaced
+{reason, message}`. The answer lists the decisions by port and copy.
+The execution module writes the records in that order and the epochs
+are its own.
 
 ## Tests
 

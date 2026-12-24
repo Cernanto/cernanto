@@ -1,6 +1,6 @@
 # Search
 
-Uses: cernanto/llm-prompt, file:search/prompts/extract.md
+Uses: cernanto/assistant, file:search/prompts/extract.md
 
 The plane's search agent. Given a context object and a constant
 prompt, answer `aiSearch` with a prose report of what the web says,
@@ -43,11 +43,11 @@ photographed product and the question of where it is sold.
 
 ## The search
 
-Make the report in two turns of the coding assistant, the engine
-`cernanto/llm-prompt/assistant` bound by that name through
-cernanto/llm-prompt (the one engine that reaches the web), one prompt
-at a time, the call's `tune` handed to both
-turns when given. Each turn runs once. When the
+Bind cernanto/assistant once with no name so the plane's default
+answers. Make the report with two direct calls to its `oneShot`,
+one prompt at a time. Pass prompt, optional attachments and settings
+as separate arguments. Pass the call's `tune` to both turns when
+given. The assistant records each request. When the
 web cannot ground an answer, fail with an Error carrying `kind:
 'judgment-inconclusive'` and a plain reason as its message.
 

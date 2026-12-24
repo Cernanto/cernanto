@@ -9,7 +9,7 @@ import { usePlace } from './place.js';
 import { useAgents, useLs } from '../api/queries.js';
 import { TypeWord } from '../components/agent-type.js';
 import { Avatar, AgentName, cx } from '../components/ui.js';
-import { dotOf, isPlatform, spoken } from '../model/agent.js';
+import { dotOf, isPlatform, shownTypeOf, spoken } from '../model/agent.js';
 import { composing } from '../model/keys.js';
 import { useClock } from '../state/prefs.js';
 import { useLook } from '../state/theme.js';
@@ -106,7 +106,10 @@ export function SearchField({
         Number(isPlatform(a.agentId)) - Number(isPlatform(b.agentId)) ||
         a.agentId.localeCompare(b.agentId),
     );
+    // A loop agent is told by its entry, which the listing's line has not.
+    const entryOf = new Map((agents.data?.agents ?? []).map((entry) => [entry.agentId, entry]));
     for (const line of ordered) {
+      const type = shownTypeOf({ ls: line, entry: entryOf.get(line.agentId) });
       out.push({
         key: `agent:${line.agentId}`,
         group: 'Agents',
@@ -121,7 +124,7 @@ export function SearchField({
               ground="var(--ui-message)"
             />
             <AgentName agentId={line.agentId} className="flex-1 text-left" />
-            <TypeWord type={line.type} className="text-xs text-ink-muted" />
+            <TypeWord type={type} className="text-xs text-ink-muted" />
           </>
         ),
         run: () => {

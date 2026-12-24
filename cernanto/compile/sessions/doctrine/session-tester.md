@@ -167,7 +167,7 @@ same plan. So:
   one `it`, and a value a sibling needs is made in the `it` that
   reads it.
 - A function the contract declares with a stream for its answer (an
-  `AsyncIterable`) writes that stream on the agent's own listener,
+  `AsyncIterable`) answers that stream to whoever asked over http,
   and no call carries one: through the stub the call runs the
   function until it answers its stream, and answers nothing. So what
   the function refuses before that is told, and a test holds it: a

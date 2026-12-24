@@ -23,9 +23,9 @@ import {
   agentsRootOf,
   assertWorkspace,
   expandFolders,
-  packageCurrency,
   resolveAgentSelector,
   treePackages,
+  treeReading,
   workspaceAgentIds,
   workspaceSourceOf,
 } from './landing.js';
@@ -102,24 +102,10 @@ export async function compileAction(targets: string[], options: CompileFlags): P
         '--contract and --new-contract exclude each other: keep the given contract, or let the session write a new one',
     });
   }
-  // A current package needs no compile: the first stage skips itself.
-  const tree = treePackages(agentsRoot);
-  const toCompile: string[] = [];
-  for (const agentId of agentIds) {
-    const currency = packageCurrency(agentsRoot, agentId, tree);
-    if (
-      currency.current &&
-      options.recompile !== true &&
-      contracts === undefined &&
-      options.newContract !== true
-    ) {
-      if (!json) {
-        write(`${agentId} is current (${currency.digest.slice(0, 19)}...); nothing to compile\n`);
-      }
-      continue;
-    }
-    toCompile.push(agentId);
-  }
+  const { toCompile, lines } = compileTargets(agentsRoot, agentIds, {
+    asked: options.recompile === true || contracts !== undefined || options.newContract === true,
+  });
+  if (!json) for (const line of lines) write(line);
   if (toCompile.length === 0) {
     if (json) process.stdout.write(`${JSON.stringify({ status: 'ok', agents: [] }, null, 2)}\n`);
     return;
@@ -162,6 +148,52 @@ export async function compileAction(targets: string[], options: CompileFlags): P
     if (summary !== '') write(`\n${summary}`);
   }
   if (report.status !== 'ok') process.exitCode = report.status === 'source-gate-failure' ? 2 : 1;
+}
+
+/**
+ * What a compile takes of the agents it was named, by the judgement a
+ * deploy makes: every stale package in a named agent's closure is the
+ * compile's own target, the agent itself when it is stale and each
+ * moved source beneath it, so both verbs send the same agents. An
+ * agent with nothing stale in its closure is current and left alone. A
+ * compile that was asked for (`--recompile`, a contract handed in, a
+ * new contract) takes the agents named, whatever the tree says.
+ *
+ * @param agentsRoot - The workspace.
+ * @param agentIds - The agents the command names.
+ * @param options - `asked` when the compile was asked for whatever the tree says.
+ * @returns The agents to compile, and the lines that say what was judged.
+ * @example
+ * compileTargets(root, ['ops/app'], { asked: false });
+ * // => { toCompile: ['ops/util'], lines: ['ops/util: its source moved since the package was compiled; compiling it\n'] }
+ */
+export function compileTargets(
+  agentsRoot: string,
+  agentIds: readonly string[],
+  options: { asked: boolean },
+): { toCompile: string[]; lines: string[] } {
+  if (options.asked) return { toCompile: [...agentIds], lines: [] };
+  const { judge, stale } = treeReading(agentsRoot, treePackages(agentsRoot), agentIds);
+  const toCompile: string[] = [];
+  const lines: string[] = [];
+  for (const agentId of agentIds) {
+    const found = stale(agentId, new Set());
+    const currency = judge(agentId);
+    if (found.length === 0 && currency.current) {
+      lines.push(
+        `${agentId} is current (${currency.digest.slice(0, 19)}...); nothing to compile\n`,
+      );
+      continue;
+    }
+    for (const one of found) {
+      if (toCompile.includes(one.agentId)) continue;
+      toCompile.push(one.agentId);
+      // An agent nobody named is compiled for a reason its author reads.
+      if (!agentIds.includes(one.agentId))
+        lines.push(`${one.agentId}: ${one.reason}; compiling it\n`);
+    }
+  }
+  return { toCompile, lines };
 }
 
 /**

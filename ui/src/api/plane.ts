@@ -29,6 +29,22 @@ export const PLANE_ORIGIN: string = here.origin;
 /** The address as a reader says it: the host and the port. */
 export const PLANE_ADDRESS: string = here.host;
 
+/** Where the plane's API stands under the plane's address: the gateway
+ * is an agent of the plane like any other, reached through the plane's
+ * router at the address of its namespace and its id. The paths of its
+ * document follow. */
+export const GATEWAY_PATH = '/api/cernanto/api';
+
+/** The address every operation of the gateway's document is asked at. */
+export const PLANE_API = `${PLANE_ORIGIN}${GATEWAY_PATH}`;
+
+/** A path of the gateway's own document, read off the path of an
+ * address of the plane; nothing for an address that is no operation of
+ * the gateway. */
+function operationPath(pathname: string): string | undefined {
+  return pathname.startsWith(`${GATEWAY_PATH}/`) ? pathname.slice(GATEWAY_PATH.length) : undefined;
+}
+
 // WHETHER THE PLANE IS REACHED is known from what the page asks of it,
 // and from nothing asked for that alone: every request the page makes
 // of the plane is heard. One that gets no answer says the plane is not
@@ -76,7 +92,8 @@ export function unansweredWords(cause: string): string {
 // namespace of its own. A page that shows every namespace at once asks
 // its listings for all of them.
 
-/** The operations that act in a namespace, by their paths. The stream
+/** The operations that act in a namespace, by their paths in the
+ * gateway's document. The stream
  * of a namespace's calls is one of them: it is followed in the
  * namespace the calls are read in. */
 const IN_A_NAMESPACE =
@@ -94,7 +111,7 @@ const LISTS = /^\/v1\/(?:ls|agents|history|calls|auth\/accounts|config|git\/stat
  * @param method - The request's method.
  * @param page - The namespace the page stands in, and whether it shows every one.
  * @returns The address to ask.
- * @example addressInNamespace('http://127.0.0.1:7434/v1/ls', 'GET', { namespace: 'staging', all: false });
+ * @example addressInNamespace('http://127.0.0.1:7434/api/cernanto/api/v1/ls', 'GET', { namespace: 'staging', all: false });
  */
 export function addressInNamespace(
   address: string,
@@ -107,12 +124,17 @@ export function addressInNamespace(
   } catch {
     return address;
   }
-  if (url.origin !== new URL(PLANE_ORIGIN).origin || !IN_A_NAMESPACE.test(url.pathname)) {
+  const asked = operationPath(url.pathname);
+  if (
+    url.origin !== new URL(PLANE_ORIGIN).origin ||
+    asked === undefined ||
+    !IN_A_NAMESPACE.test(asked)
+  ) {
     return address;
   }
   if (url.searchParams.has('namespace') || url.searchParams.has('allNamespaces')) return address;
   if (page.all) {
-    if (method.toUpperCase() !== 'GET' || !LISTS.test(url.pathname)) return address;
+    if (method.toUpperCase() !== 'GET' || !LISTS.test(asked)) return address;
     // A listing of one agent, or of one place, is that agent's own.
     if (url.searchParams.has('agent') || url.searchParams.has('place')) return address;
     url.searchParams.set('allNamespaces', 'true');
@@ -132,7 +154,7 @@ export function namesNoNamespace(said: string): string {
   return `"${said}" is no namespace's name: ${NAMESPACE_FORM}; choose a namespace in the bar`;
 }
 
-/** The agent a request's path names, when it names one. */
+/** The agent an operation's path names, when it names one. */
 function agentOfPath(pathname: string): string | undefined {
   const found = /^\/v1\/agents\/([^/]+)/.exec(pathname);
   if (found?.[1] === undefined) return undefined;
@@ -172,18 +194,23 @@ export function refusedOfPage(
   } catch {
     return undefined;
   }
-  if (url.origin !== new URL(PLANE_ORIGIN).origin || !IN_A_NAMESPACE.test(url.pathname)) {
+  const asked = operationPath(url.pathname);
+  if (
+    url.origin !== new URL(PLANE_ORIGIN).origin ||
+    asked === undefined ||
+    !IN_A_NAMESPACE.test(asked)
+  ) {
     return undefined;
   }
   if (url.searchParams.has('namespace') || url.searchParams.has('allNamespaces')) return undefined;
   if (page.refused !== undefined) return namesNoNamespace(page.refused);
   const listing =
     method.toUpperCase() === 'GET' &&
-    LISTS.test(url.pathname) &&
+    LISTS.test(asked) &&
     !url.searchParams.has('agent') &&
     !url.searchParams.has('place');
   if (listing) return undefined;
-  const about = agentOfPath(url.pathname);
+  const about = agentOfPath(asked);
   if (about !== undefined && isPlatformAgent(about)) return undefined;
   return ACTS_IN_NONE;
 }
@@ -306,12 +333,12 @@ export const askPlane: typeof fetch = asking(false);
 
 /** The client every generated function is called with. */
 export const plane: Client = createClient(
-  createConfig({ baseUrl: PLANE_ORIGIN, throwOnError: false, fetch: askPlane }),
+  createConfig({ baseUrl: PLANE_API, throwOnError: false, fetch: askPlane }),
 );
 
 /** The client of a screen's first reads, which leave before the page's other requests. */
 export const planeFirst: Client = createClient(
-  createConfig({ baseUrl: PLANE_ORIGIN, throwOnError: false, fetch: asking(true) }),
+  createConfig({ baseUrl: PLANE_API, throwOnError: false, fetch: asking(true) }),
 );
 
 /** A failure the plane answered, or the failure to reach it. */

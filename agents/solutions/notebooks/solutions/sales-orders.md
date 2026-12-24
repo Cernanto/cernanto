@@ -66,4 +66,4 @@ In a separate pilot, check two easily confused packs against real test shipments
 
 The `solutions/connections/business-central-sales` draft reads posted shipments. Review one original buyer line against its test company record.
 
-[All ten solutions](../index.md)
+[All solutions](../index.md)

@@ -176,7 +176,8 @@ agent's), status: 'pending',
 worker: true (for a worker), run (the agent's, when above zero),
 composition (when non-empty), config (the bindings digest, when
 present), createdAt (the moment), release (the settings' release, when
-present), slots (4 for a task or a job, 1 for a service or a worker),
+present), slots (1 for a service or a worker, and none for a task
+or a job, whose copy takes every call it is sent),
 life (the agent's), lives (the agent's, when non-empty), traces (THE
 SETTING A LAUNCH CARRIES for the entry, when there is one), moduleTraces
 (THE MODULES' SETTINGS of the composition, when there are any)}`, its
@@ -193,9 +194,11 @@ with the ids whose setting differs between the previous version's
 once, sorted.
 
 A TASK OR A JOB ROLLS WITH OVERLAP: the new version is appended
-beside the one it has, and both serve until the older one is retired.
+beside the one it has, and the older one's copies are closed once the
+new one serves, each leaving when it holds nothing.
 A SERVICE OR A WORKER ROLLS BY REPLACEMENT, its older versions marked
-draining as above.
+draining as above, so their copies are closed before the new
+version's copy starts.
 
 ## The launch
 
@@ -222,9 +225,16 @@ FINISHED.
 ## Ready to go
 
 Given a draining version, the record's versions and its status
-(absent when it was not read), say whether it is ready to go: when
-the agent has no active version with a higher `version`; else when the
-status carries no issue and reads it absent or with zero ready copies.
+(absent when it was not read), say whether it is ready to go. A
+VERSION NOTHING REPLACES GOES AT ONCE: when the record holds no version
+of the agent with a higher `version` under the same life, active or
+pending, the version is ready to go, its agent being deleted or running
+no process any more, and its copies are stopped. A VERSION THAT IS
+BEING REPLACED GOES WHEN ITS COPIES HAVE LEFT: else it is ready to go
+when the status carries no issue and reads it absent or with an empty
+`list`, every copy of it having left for good. A copy that is closed
+and still finishes what it holds keeps its version, whether the
+version that replaces it serves already or is still starting.
 
 ## The listed versions no entry names
 

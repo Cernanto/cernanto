@@ -44,7 +44,7 @@ Yes, when you would rather keep plain English than the workflow code. The guaran
 
 ## How is it different from LangChain, LangGraph, CrewAI or an agent SDK?
 
-With a framework you write the orchestration yourself, and where an agent loop runs, a model picks each step at run time. Here the procedure is compiled code, and a model answers only the typed questions the source asks, each answer recorded. [Coming from an agent framework](COMPARISONS.md#coming-from-an-agent-framework-langgraph-crewai-mastra-or-an-agent-sdk) has the whole comparison.
+Many frameworks let you combine predefined workflows with model-driven agents. In Cernanto you maintain the procedure in English. The compiler generates and tests code. The program can call a loop through an ordinary typed function when it needs an investigation. [Compare the programming models](COMPARISONS.md#coming-from-an-agent-framework-langgraph-crewai-mastra-or-an-agent-sdk)
 
 ## Can my coding assistant write Cernanto agents?
 
@@ -56,7 +56,7 @@ The source is open: you can read it, change it and run it in production at any s
 
 ## Do I need an API key, and what does it cost?
 
-On your own machine, no. [OpenCode with Ollama](RUNTIME-AND-GUARANTEES.md#opencode-with-ollama) runs a local model without a subscription or key. With a hosted assistant, a compile and an agent's judgments run on the coding assistant you are already signed in to, Claude Code, Codex, Antigravity or Grok Build, with your own Claude, ChatGPT, Google AI or Grok subscription and under its provider's terms; the provider's tool uses that sign-in where it lies, and Cernanto never reads or keeps it. An API key of the provider works instead, by [three settings](RUNTIME-AND-GUARANTEES.md#coding-assistants-model-access-and-local-services), and a plane on servers always runs on one. Cernanto itself is free on your own machines, with no fee per call or per task. A decision engine such as Jev, when you point the plane at one, answers on its own key, and an agent that reaches a service asks for its own account, such as a Slack bot token, on the first call that needs it.
+On your own machine, no. [A local model with Ollama](RUNTIME-AND-GUARANTEES.md#a-local-model-with-ollama) needs neither a subscription nor a key. With a hosted assistant, a compile and an agent's judgments run on the coding assistant you are already signed in to, Claude Code, Codex, Antigravity or Grok Build, with your own Claude, ChatGPT, Google AI or Grok subscription and under its provider's terms; the provider's tool uses that sign-in where it lies, and Cernanto never reads or keeps it. An API key works instead: [the coding assistant's own](RUNTIME-AND-GUARANTEES.md#coding-assistants-model-access-and-local-services), or [a model API](RUNTIME-AND-GUARANTEES.md#use-a-model-api) such as OpenAI, Anthropic, Google, OpenRouter or your own server, with no coding assistant installed. A plane on servers always runs on a key. Cernanto itself is free on your own machines, with no fee per call or per task. A [decision model](HOW-IT-WORKS.md#decision-models-jev-and-llms) such as Jev, when you point the plane at one, answers on its own key, and an agent that reaches a service asks for its own account, such as a Slack bot token, on the first call that needs it.
 
 ## Can I use Cernanto in a commercial application?
 
@@ -86,15 +86,29 @@ The compiler ships no code that fails its tests. A second session writes them fr
 
 ## Does it work with local models?
 
-Decisions can use a compatible local endpoint, including a configured Ollama. The endpoint must serve the API expected by the decision implementor; [the model guide](HOW-IT-WORKS.md#configuring-a-compatible-decision-endpoint) explains the settings. Reading values, writing text and compiling use the configured language-model and coding-assistant paths.
+Yes. On Apple Silicon, we recommend **Inkling 2 Mini 26B DFlash 2** with `minimal` reasoning effort and a 262,144-token context. [The setup with Ollama](RUNTIME-AND-GUARANTEES.md#a-local-model-with-ollama) shows how to run it without a subscription or API key and verify the active context during a compile. Another local server, such as vLLM or LM Studio, is [a model API](RUNTIME-AND-GUARANTEES.md#use-a-model-api) with its own address.
+
+By default, decisions use the configured language model. You can also [configure a compatible decision endpoint](HOW-IT-WORKS.md#configuring-a-compatible-decision-endpoint) separately.
 
 ## Is a model called at run time?
 
-Only where the agent or a dependency asks for a judgment. The procedure is compiled code; model results are recorded and reused during replay. An agent that asks for no judgment and calls no dependency that does makes no model calls.
+A compiled agent can run without any model calls. When a step needs a judgment, the code sends a model a specific question. Dependencies can also ask a model. For example, a compiled IT desk can ask a loop to investigate an unfamiliar service failure. Each loop call uses a coding assistant to choose the steps, which costs model usage even if the answer is simple.
 
 ## Can an agent act on its own?
 
-No. A compiled agent does the steps its source says and no others. Each step is a line of code that was compiled and tested before the first call, and a model is asked typed questions and is handed no step to take. Where the source says a person decides, the code asks that person and waits: the invoice approval example posts an invoice that doesn't match its order only after its approver's answer. [The security model](inside/SECURITY-MODEL.md#recorded-an-invoice-the-desk-could-not-approve-by-itself) has that recording and the one of a message written to take an agent over.
+A compiled agent follows the procedure in its code. A model's answer can influence which branch it takes. A loop can choose among the tools it was given, including tools that write or pay. For a refund, give the loop read-only access and have compiled code check eligibility, amount and approval before calling the payment service. [The security model](inside/SECURITY-MODEL.md#recorded-an-invoice-the-desk-could-not-approve-by-itself)
+
+## When should I use a loop agent?
+
+For customer support, define the permitted topics, questions and escalation rules in code. Ask a model to classify a message if necessary. A good first loop is an internal investigation for an engineer, with read-only tools and a checkable result. [Compare two IT tickets](write/LOOP-AGENTS.md#two-tickets-at-the-same-it-desk).
+
+## Can I combine a loop with compiled agents?
+
+Yes. A task can call a named function on a loop, receive a checked result or a failure, and continue in code. The loop can call the agents its source grants. The runtime checks the shape of each answer. Your code still needs to check any facts that authorize an action.
+
+## Can I turn a loop into a compiled task?
+
+Yes, for a compatible source. Change `Type: loop` to `Type: task` and deploy again. The compiler writes and tests code against the existing contract. Callers can stay the same. Change it back and redeploy to return to a model choosing steps. Loop tests are currently kept as source and do not run. [Try the switch](write/LOOP-AGENTS.md#switch-between-a-loop-and-a-task).
 
 ## What happens when a model isn't sure?
 
@@ -102,13 +116,13 @@ The code is told. A judgment the case doesn't settle fails as inconclusive, an e
 
 ## Does my data leave my machine?
 
-During a compile, the source, the contracts and the files it names go to your coding assistant. At run time, a judgment's context goes to the judgment model, your agents talk to the services you named, and a webhook delivery crosses the relay on its way to you. Nothing else, on a laptop or on servers.
+During a compile, the source, the contracts and the files it names go to your coding assistant. At runtime a judgment sends its context to the chosen model. A loop can also send the assistant its instructions, inputs, tool descriptions, results and conversation history. Your agents contact the services you grant. A webhook delivery crosses the relay on its way to you.
 
 The plane's web UI adds four reads that your browser makes itself, each of a public list and with nothing of the plane in it: the Cernanto registry's packages, npm's search and the MCP Registry's with the words typed into a source's `Uses` field, and a directory of public OpenAPI documents, read whole. The plane looks up one thing by itself: the picture that stands for an npm package, an MCP server or an OpenAPI document that a source names or a search finds, asked for by the name of the package or of its site. [What the browser asks outside the plane](UI.md#what-the-browser-asks-outside-the-plane) names who is asked.
 
 ## How is a plane secured, and who can reach it?
 
-It is software you run on your own machines, so the boundary is your own network and cloud account. On servers the host job alone runs as root: every agent runs as one unprivileged user with no capability, and nothing an agent can write is run or trusted by root. The copies listen on the servers' private addresses, admitted among the plane's servers alone. From outside, the gateway takes a request only with an operator token, minted by name with `cernanto token create` and revoked by name, each with an operator's rights, and TLS is the front you put before it. The plane's web UI sends no token, so it works on the plane's own machine, or through a tunnel to it. The whole configuration is secret, and no trace carries a setting. These are mechanisms to weigh against your own requirements, not a security approval. [Running a plane](RUNNING-A-PLANE.md) has the server's rules.
+It is software you run on your own machines, so the boundary is your own network and cloud account. On servers the host job alone runs as root: every agent runs as one unprivileged user with no capability, and nothing an agent can write is run or trusted by root. The copies listen on the servers' private addresses, admitted among the plane's servers alone. From outside, the plane takes a request only with an operator token, minted by name with `cernanto token create` and revoked by name, each with an operator's rights, and TLS is the front you put before it. The plane's web UI sends no token, so it works on the plane's own machine, or through a tunnel to it. The whole configuration is secret, and no trace carries a setting. These are mechanisms to weigh against your own requirements, not a security approval. [Running a plane](RUNNING-A-PLANE.md) has the server's rules.
 
 ## What does it have for observability, governance and audit?
 
@@ -124,7 +138,7 @@ Two packages from npm, the cli (`cernanto`) and the runtime (`@cernanto/runtime`
 
 ## What does the local plane take on a laptop?
 
-The local plane is the whole self-hosted platform on one machine: the gateway, the controller, the compiler and the rest, about fifteen resident agents, each a Node process. On a fresh plane of release 0.9.2 we measured those processes at 2.7 to 3.2 GB of memory summed as resident memory, and 1.9 to 2.4 GB with the pages they share counted once. A task of your own parks when idle and takes nothing at rest, while a service and a job keep their copies up. `cernanto ls` shows what each agent's copies use ([What each column says](run/WATCHING-AND-DEBUGGING.md#what-each-column-says)).
+The local plane is the whole self-hosted platform on one machine: the router, the plane's API, the controller, the compiler and the rest, about fifteen resident agents, each a Node process. On a fresh plane of release 0.9.2 we measured those processes at 2.7 to 3.2 GB of memory summed as resident memory, and 1.9 to 2.4 GB with the pages they share counted once. A task of your own parks when idle and takes nothing at rest, while a service and a job keep their copies up. `cernanto ls` shows what each agent's copies use ([What each column says](run/WATCHING-AND-DEBUGGING.md#what-each-column-says)).
 
 ## What do I keep if I stop using Cernanto?
 

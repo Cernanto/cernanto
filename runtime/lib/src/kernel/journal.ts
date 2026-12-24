@@ -41,6 +41,8 @@ import {
   callParametersOf,
   commandKey,
   knownOf,
+  holdingOf,
+  unconfirmedTakings,
   openOf,
   owedResponses,
   requestUnacked,
@@ -622,7 +624,7 @@ class Scope {
     this.lastPlace.clear();
     this.pathEnds.clear();
     const count = { takes: 0 };
-    for (const entry of this.journal.entries) {
+    for (const entry of this.journal.entriesOf(this.name)) {
       if (this.liveFromStart) break;
       if (!this.owns(entry)) continue;
       const placed = this.place(entry, count);
@@ -1973,6 +1975,12 @@ export class Journal {
   private runs = 0;
   /** The entries, in order, from the floor. */
   readonly entries: Entry[] = [];
+  /** The same entries by the body each belongs to, in the same order:
+   * what a body's replay reads, so that a call's start costs what the
+   * call wrote and not what the log holds. Every entry taken into
+   * `entries` is taken in here by `keep`, and a cut makes it again from
+   * what stayed. */
+  private readonly ofLane = new Map<string, Entry[]>();
   /** The state the entries make. */
   state: LogState;
   /** The responses whose caller's ack was heard, each with the moment
@@ -2061,10 +2069,25 @@ export class Journal {
 
   private async load(handles: Store): Promise<void> {
     const logs = handles.logsOf(serviceOfLog(this.log), this.life);
-    const head = await logs.scan(this.log, 0, (row) => this.entries.push(this.rows.read(row)));
+    const head = await logs.scan(this.log, 0, (row) => {
+      this.keep(this.rows.read(row));
+    });
     if (head !== undefined) this.head = head;
     this.state = stateOf(this.entries);
     this.last = this.head.last;
+  }
+
+  /** Takes an entry into the memory: into the line of all, and into
+   * its body's own. */
+  private keep(entry: Entry): void {
+    this.entries.push(entry);
+    keepByLane(this.ofLane, entry);
+  }
+
+  /** The entries a scope replays, in order: every entry for the
+   * program's one scope, and a body's own for a body's. */
+  entriesOf(lane: string): readonly Entry[] {
+    return lane === ROOT_LANE ? this.entries : (this.ofLane.get(lane) ?? []);
   }
 
   /** Reads the log again from the store: a resume's road, the rows
@@ -2083,7 +2106,7 @@ export class Journal {
     if (head !== undefined) this.head = head;
     this.rows = rows;
     for (const entry of tail) {
-      this.entries.push(entry);
+      this.keep(entry);
       this.last = entry.seq;
       this.apply(entry);
     }
@@ -2187,14 +2210,21 @@ export class Journal {
     return this.state.sent.get(request);
   }
 
+  /** What this log holds for its copy: the requests taken and not
+   * answered, the answers and takings nobody confirmed, and the
+   * requests sent that nobody acknowledged. */
+  holding(): { taken: number; unconfirmed: number; sent: number } {
+    return holdingOf(this.state, this.acked);
+  }
+
   /** THE UNACKED: what the resend posts now. */
-  unacked(now = wallNowMs()): { requests: RequestSent[]; responses: ResponseSent[] } {
+  unacked(): { requests: RequestSent[]; responses: ResponseSent[] } {
     return {
       requests: unackedRequests(this.state).filter((sent) => {
         const parent = this.state.taken.get(sent.parent)?.ack;
         return parent === undefined || supportedShape(parent.shape);
       }),
-      responses: owedResponses(this.state, this.acked, now),
+      responses: owedResponses(this.state, this.acked),
     };
   }
 
@@ -2206,13 +2236,23 @@ export class Journal {
 
   /** Whether a response is still owed its caller, read at the moment
    * of its post. */
-  responseOwed(request: string, now = wallNowMs()): boolean {
-    return responseOwed(this.state, this.acked, request, now);
+  responseOwed(request: string): boolean {
+    return responseOwed(this.state, this.acked, request);
   }
 
   /** The caller's ack of a response was heard: resent no more. */
   noteResponseAcked(request: string): void {
-    if (this.state.taken.has(request)) this.acked.set(request, wallNowMs());
+    if (!this.state.taken.has(request)) return;
+    this.acked.set(request, wallNowMs());
+    // What the copy holds changed: an answer is confirmed.
+    noteIdleChange();
+  }
+
+  /** The takings this log's copy still says to their senders: the
+   * requests nobody waits for whose sender has not confirmed that it
+   * knows they were taken. */
+  takingsToConfirm(): { request: string; sender: string }[] {
+    return unconfirmedTakings(this.state, this.acked);
   }
 
   /** A confirmation can arrive before the publish finishes, or after
@@ -2223,7 +2263,10 @@ export class Journal {
       (take && take.replyTo === undefined && !take.takenBy) ||
       this.state.closed.get(request) === null
     ) {
-      if (!this.acked.has(request)) this.acked.set(request, wallNowMs());
+      if (!this.acked.has(request)) {
+        this.acked.set(request, wallNowMs());
+        noteIdleChange();
+      }
     }
   }
 
@@ -2439,6 +2482,8 @@ export class Journal {
     const stays = (entry: Entry): boolean => entry.seq >= markSeq || active(entry);
     const kept = this.entries.filter(stays);
     this.entries.splice(0, this.entries.length, ...kept);
+    this.ofLane.clear();
+    for (const entry of kept) keepByLane(this.ofLane, entry);
     // The marks below the floor went with their rows: no done names
     // one of them again.
     for (const seq of [...this.state.marks.keys()]) if (seq < markSeq) this.state.marks.delete(seq);
@@ -2621,7 +2666,7 @@ export class Journal {
     // the object its writer handed over, which the writer's code may
     // go on changing.
     const entry = this.rows.read({ seq, type: row.type, text: row.text });
-    this.entries.push(entry);
+    this.keep(entry);
     this.last = seq;
     this.head.last = seq;
     this.head.shape = shape;
@@ -2646,6 +2691,16 @@ export class Journal {
     }
     return unconfirmed(this.log, this.unsure);
   }
+}
+
+/** Files an entry under the body it belongs to, behind the entries of
+ * that body filed before it; an entry of no body is filed nowhere. */
+function keepByLane(lanes: Map<string, Entry[]>, entry: Entry): void {
+  const lane = laneOfBody(entry);
+  if (lane === undefined) return;
+  const held = lanes.get(lane);
+  if (held === undefined) lanes.set(lane, [entry]);
+  else held.push(entry);
 }
 
 /** The lane an entry belongs to as a body's: the parent of a body

@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Cernanto.
 // SPDX-License-Identifier: Apache-2.0
+import { AsyncLocalStorage } from 'node:async_hooks';
 import type { LookupFunction } from 'node:net';
 
 import { CernantoError, ERROR_KINDS, bearerHeaders } from '@cernanto/package-format';
@@ -29,6 +30,17 @@ export interface Plane {
 
 /** The plane on this machine, when no context names one. */
 const LOCAL_GATEWAY = 'http://127.0.0.1:7434';
+
+/** Where the plane's API stands under a plane's address: the gateway
+ * is an agent of the plane like any other, reached through the plane's
+ * router at the address of its namespace and its id. The paths of its
+ * document follow. */
+export const GATEWAY_API = '/api/cernanto/api';
+
+/** The address every operation of the gateway's document is asked at. */
+export function gatewayBase(plane: Plane): string {
+  return `${plane.baseUrl.replace(/\/+$/, '')}${GATEWAY_API}`;
+}
 
 /** The plane this process targets: the current context, else the
  * plane on this machine. */
@@ -89,25 +101,37 @@ export function unreachable(plane: Plane, error: unknown): CernantoError {
  * once per process, and the request goes again. The dev verb registers
  * it. */
 let onLoopbackDown: (() => Promise<boolean>) | undefined;
-let loopbackTried = false;
+/** The one start of this process, from the first request that asked
+ * for it. */
+let loopbackStart: Promise<boolean> | undefined;
+/** Set for whatever runs inside the start. */
+const insideTheStart = new AsyncLocalStorage<true>();
 
 export function whenLoopbackDown(callback: (() => Promise<boolean>) | undefined): void {
   onLoopbackDown = callback;
-  loopbackTried = false;
+  loopbackStart = undefined;
 }
 
 /** Whether the fetch may go again after the local plane was started:
- * only a refused connection to a loopback plane, only once. */
+ * only a refused connection to a loopback plane. The plane is started
+ * once, and every request refused meanwhile waits for that one start,
+ * so a command that asks two things at once has both answered. What the
+ * start itself asks of the plane as it comes up is refused at once: it
+ * would wait for its own end. */
 async function startedLoopback(plane: Plane, error: unknown): Promise<boolean> {
-  if (onLoopbackDown === undefined || loopbackTried || !isLoopbackPlane(plane)) return false;
+  const start = onLoopbackDown;
+  if (start === undefined || !isLoopbackPlane(plane)) return false;
+  if (insideTheStart.getStore() === true) return false;
   const code = (error as { cause?: { code?: string } } | undefined)?.cause?.code;
   if (code !== 'ECONNREFUSED') return false;
-  loopbackTried = true;
-  try {
-    return await onLoopbackDown();
-  } catch {
-    return false;
-  }
+  loopbackStart ??= insideTheStart.run(true, async () => {
+    try {
+      return await start();
+    } catch {
+      return false;
+    }
+  });
+  return loopbackStart;
 }
 
 /** The plane's token as its context holds it now: the local
@@ -261,10 +285,12 @@ async function partsOf(request: Request): Promise<RequestParts> {
 }
 
 /** How one request is sent: over the long-haul dispatcher or the
- * ordinary one, and under a time limit when it has one. */
+ * ordinary one, under a time limit when it has one, and whether a
+ * parked local plane is started for it, as it is unless told not to. */
 interface SendOptions {
   longHaul: boolean;
   timeoutMs?: number | undefined;
+  startsPlane?: boolean;
 }
 
 /** The signal one issue of a request runs under: the caller's own
@@ -281,7 +307,8 @@ function limitOf(
 /** One request to the plane: the plane's bearer on it, and a plane
  * that did not answer named in the operator's
  * words. A refused connection to the local plane starts it once, and
- * the request goes again with the token the start saved. A read whose
+ * the request goes again with the token the start saved, unless the
+ * request is one that starts no plane. A read whose
  * connection the plane closed before it answered goes again, a few
  * times; a request that changes the plane never does. A time limit
  * runs from each issue, so the request that goes again has the whole
@@ -330,7 +357,7 @@ async function send(plane: Plane, parts: RequestParts, options: SendOptions): Pr
         });
         continue;
       }
-      if (await startedLoopback(plane, error)) {
+      if (options.startsPlane !== false && (await startedLoopback(plane, error))) {
         refreshed(plane);
         try {
           return await issue();
@@ -385,14 +412,22 @@ export interface GatewayClients {
   within(ms: number): Client;
 }
 
-export function gatewayClients(plane: Plane): GatewayClients {
+/** The clients of a plane.
+ * @param plane - The plane to ask.
+ * @param of - `startsPlane: false` for a command that does its work
+ *   without the plane and only asks a running one something on the way:
+ *   a parked local plane is not started for it, and the request fails.
+ * @returns The clients.
+ * @example const { client } = gatewayClients(currentPlane());
+ */
+export function gatewayClients(plane: Plane, of: { startsPlane?: boolean } = {}): GatewayClients {
   const make = (options: SendOptions): Client =>
     createClient(
       createConfig({
-        baseUrl: plane.baseUrl,
+        baseUrl: gatewayBase(plane),
         throwOnError: false,
         fetch: (async (request: Request) =>
-          send(plane, await partsOf(request), options)) as typeof fetch,
+          send(plane, await partsOf(request), { ...of, ...options })) as typeof fetch,
       }),
     );
   const limited = new Map<number, Client>();

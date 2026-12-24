@@ -1,13 +1,13 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
-import { Blocks, Layers, ListChecks, Plug, Rocket, Zap } from 'lucide-react';
+import { Blocks, Layers, ListChecks, Plug, Repeat, Rocket, Zap } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import { cx } from './ui.js';
 
-// The six kinds of agent, each with a sign of its own. A reader learns
-// the six once, where a type is chosen, and then meets them wherever a
+// The seven kinds of agent, each with a sign of its own. A reader learns
+// them once, where a type is chosen, and then meets them wherever a
 // type is told, beside its word.
 
 /**
@@ -16,7 +16,9 @@ import { cx } from './ui.js';
  * its state under its calls; a rocket for a worker, which the plane
  * starts and which then runs on its own time; a list of steps checked
  * off for a job, one live run; blocks for a module, a part of the
- * agents that use it; a plug for an interface, which others plug into.
+ * agents that use it; a plug for an interface, which others plug into;
+ * a turn that comes round for a loop, whose work a coding assistant
+ * does at each call.
  */
 export const TYPE_SIGNS: Record<string, LucideIcon> = {
   task: Zap,
@@ -25,6 +27,7 @@ export const TYPE_SIGNS: Record<string, LucideIcon> = {
   job: ListChecks,
   module: Blocks,
   interface: Plug,
+  loop: Repeat,
 };
 
 /** A kind's sign alone. A kind the UI has no sign for shows none. */

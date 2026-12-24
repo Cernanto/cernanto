@@ -83,7 +83,6 @@ test("a home is named to a child under both names, and the usual folders of a co
   const plain = usualToolFolders({});
   assert.deepEqual(plain, [
     join(homedir(), '.local', 'bin'),
-    join(homedir(), '.opencode', 'bin'),
     '/opt/homebrew/bin',
     '/usr/local/bin',
   ]);

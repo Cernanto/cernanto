@@ -13,6 +13,9 @@ export interface ComposeInput {
   name: string;
   version: string;
   type: AgentType;
+  /** What runs the package: a compiled agent's target when none is
+   * given, and a loop's for a loop agent. */
+  target?: { language: string; runtime: string };
   /** The source as compiled, verbatim. */
   source: string;
   /** The exported surface; absent for a worker. */
@@ -46,7 +49,7 @@ export function composePackageManifest(input: ComposeInput): PackageManifestDraf
     name: input.name,
     version: input.version,
     type: input.type,
-    target: { ...PACKAGE_TARGET },
+    target: { ...(input.target ?? PACKAGE_TARGET) },
     ...(description === undefined ? {} : { description }),
     ...(input.license === undefined ? {} : { license: input.license }),
     ...(input.copyright === undefined || input.copyright.length === 0

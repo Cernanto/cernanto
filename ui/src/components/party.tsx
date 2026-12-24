@@ -6,7 +6,7 @@ import type { ReactNode } from 'react';
 import mcpMark from '../assets/marks/mcp.svg?raw';
 import npmMark from '../assets/marks/npm.svg?raw';
 import openapiMark from '../assets/marks/openapi.svg?raw';
-import { GATEWAY, PLANE } from '../model/conversation.js';
+import { PLANE_API_AGENT, PLANE } from '../model/conversation.js';
 import type { Dot } from '../model/agent.js';
 import { Avatar, ToneName } from './ui.js';
 
@@ -19,7 +19,7 @@ export type PartyKind =
 
 /** The kind a party's id says it is. */
 export function partyKind(id: string): PartyKind {
-  if (id === GATEWAY) return 'operator';
+  if (id === PLANE_API_AGENT) return 'operator';
   if (id === PLANE) return 'plane';
   if (id.startsWith('mcp/') || id.startsWith('mcp:')) return 'mcp';
   if (id.startsWith('openapi/') || id.startsWith('openapi:')) return 'openapi';
@@ -124,7 +124,7 @@ export function PartyPicture({
  * its hue's tone, and an operator or the plane in a word. */
 export function PartyName({ id, own = false }: { id: string; own?: boolean }): ReactNode {
   if (own) return <span className="font-semibold text-ink">You</span>;
-  if (id === GATEWAY) return <span className="font-semibold text-ink">An operator</span>;
+  if (id === PLANE_API_AGENT) return <span className="font-semibold text-ink">An operator</span>;
   if (id === PLANE) return <span className="font-semibold text-ink">The plane</span>;
   return <ToneName agentId={id} />;
 }
@@ -133,5 +133,5 @@ export function PartyName({ id, own = false }: { id: string; own?: boolean }): R
 export function partyWord(id: string, own = false): string {
   if (own) return 'you';
   if (id === PLANE) return 'the plane';
-  return id === GATEWAY ? 'an operator' : id;
+  return id === PLANE_API_AGENT ? 'an operator' : id;
 }

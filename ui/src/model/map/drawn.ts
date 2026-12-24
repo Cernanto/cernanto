@@ -71,15 +71,16 @@ export function shownInFull(
 /**
  * How the tests of the package an agent runs stand, as the mark on its
  * block tells it: passed, not verified, or no mark at all. A worker and
- * an interface are published with no tests of their own, a module
- * started by itself is its module's package in another form, and an
- * agent never deployed has no package yet.
+ * an interface are published with no tests of their own, a loop
+ * agent's tests are not run, a module started by itself is its module's
+ * package in another form, and an agent never deployed has no package
+ * yet.
  */
 export function testsMarkOf(
   agent: Pick<MapAgent, 'type' | 'entry' | 'standaloneOf' | 'unborn'>,
 ): 'passed' | 'unverified' | 'none' {
   if (agent.unborn || agent.entry === undefined) return 'none';
-  if (agent.type === 'worker' || agent.type === 'interface') return 'none';
+  if (agent.type === 'worker' || agent.type === 'interface' || agent.type === 'loop') return 'none';
   if (agent.standaloneOf !== undefined) return 'none';
   return agent.entry.verified === undefined ? 'unverified' : 'passed';
 }

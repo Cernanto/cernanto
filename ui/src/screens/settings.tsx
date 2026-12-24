@@ -6,19 +6,11 @@ import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { PLATFORM_NAMESPACE } from '@cernanto/package-format/browser';
 
-import { PLANE_ADDRESS, PLANE_ORIGIN, plane, unwrap, wordsOf } from '../api/plane.js';
+import { PLANE_ADDRESS, PLANE_API, PLANE_ORIGIN, plane, unwrap, wordsOf } from '../api/plane.js';
 import { settingsPart } from '../app/search.js';
 import type { SettingsPart } from '../app/search.js';
 import { useStanding } from '../app/standing.js';
-import {
-  keys,
-  readPackageFile,
-  useAgents,
-  useAuth,
-  useAssistant,
-  useTokens,
-} from '../api/queries.js';
-import { AssistantWord } from '../components/assistant.js';
+import { keys, readPackageFile, useAgents, useAuth, useTokens } from '../api/queries.js';
 import { PlaneKinds, PlaneNameField, WhatAKindDecides } from '../components/plane.js';
 import {
   AgentName,
@@ -32,13 +24,6 @@ import {
   Tag,
 } from '../components/ui.js';
 import * as gateway from '../gateway/sdk.gen.js';
-import {
-  CHOOSABLE_ASSISTANTS,
-  asksAgreement,
-  credentialFor,
-  credentialsOf,
-} from '../model/assistant.js';
-import type { Assistant, Credential } from '../model/assistant.js';
 import { wholeConfig } from '../model/namespaces.js';
 import { usePlaneAgents } from '../model/plane-agents.js';
 import { packageOf, SOURCE } from '../model/package.js';
@@ -52,6 +37,8 @@ import { useLook } from '../state/theme.js';
 import { writeTar } from '../state/tar.js';
 import { CopyButton } from './agent/trace/body.js';
 import { Repository } from './git/repository.js';
+import { Assistant, Decisions } from './settings/models.js';
+import { Line, Part } from './settings/part.js';
 
 // The two parts that gather what every agent holds go by the names the
 // cli's verbs and an agent's Settings tab give those things, Config and
@@ -60,6 +47,7 @@ const PARTS = [
   ['plane', 'This plane'],
   ['you', 'You'],
   ['assistant', 'Coding assistant'],
+  ['decisions', 'Decisions'],
   ['tokens', 'Operator tokens'],
   ['settings', 'All config'],
   ['accounts', 'All auth'],
@@ -75,6 +63,7 @@ const PART_OF_WORD: Record<SettingsPart, PartName> = {
   plane: 'plane',
   you: 'you',
   assistant: 'assistant',
+  decisions: 'decisions',
   tokens: 'tokens',
   config: 'settings',
   auth: 'accounts',
@@ -94,49 +83,6 @@ function wordOfPart(part: PartName): SettingsPart {
 /** Whether the page's namespace may have a repository: a namespace a
  * request can act in, and never the platform's own. */
 const HAS_REPOSITORY = ACTS_IN !== undefined && ACTS_IN !== PLATFORM_NAMESPACE;
-
-/** A part's heading and its words. */
-function Part({
-  title,
-  words,
-  children,
-}: {
-  title: string;
-  words?: ReactNode;
-  children: ReactNode;
-}): ReactNode {
-  return (
-    <section className="max-w-[720px]">
-      <h2 className="text-[17px] font-semibold text-ink">{title}</h2>
-      {words !== undefined && <p className="mt-1 text-[13px] text-ink-muted">{words}</p>}
-      <div className="mt-4">{children}</div>
-    </section>
-  );
-}
-
-/** A named line of a part; a tall one holds more than a line and keeps
- * its name at its top. */
-function Line({
-  name,
-  tall = false,
-  children,
-}: {
-  name: string;
-  tall?: boolean;
-  children: ReactNode;
-}): ReactNode {
-  return (
-    <div
-      className={cx(
-        'flex min-h-10 flex-wrap gap-x-4 gap-y-1 border-b py-2 text-[13px] last:border-b-0',
-        tall ? 'items-start' : 'items-center',
-      )}
-    >
-      <span className={cx('w-40 shrink-0 text-ink-muted', tall && 'pt-1.5')}>{name}</span>
-      <div className="min-w-0 flex-1 text-ink">{children}</div>
-    </div>
-  );
-}
 
 /** Which plane this is: its address, the kind the reader chose for it
  * and their own name for it, and the plane's own judgments. */
@@ -224,150 +170,6 @@ function You(): ReactNode {
           {look === 'dark' ? 'Dark, turn to light' : 'Light, turn to dark'}
         </Button>
       </Line>
-    </Part>
-  );
-}
-
-/** The coding assistant that compiles on this plane, and how it is credentialed. */
-function Assistant(): ReactNode {
-  const client = useQueryClient();
-  const planeAssistant = useAssistant();
-  const [assistant, setAssistant] = useState<Assistant | undefined>(undefined);
-  const [mode, setMode] = useState<Credential | undefined>(undefined);
-  const [busy, setBusy] = useState(false);
-  const [agreed, setAgreed] = useState(false);
-  const [trouble, setTrouble] = useState<string | undefined>(undefined);
-  const current = planeAssistant.data;
-  const chosenAssistant = assistant ?? current?.assistant ?? 'claude-code';
-  const offered = credentialsOf(chosenAssistant);
-  const chosenMode = credentialFor(chosenAssistant, mode ?? current?.mode);
-  const changed =
-    current === null ||
-    current === undefined ||
-    chosenAssistant !== current.assistant ||
-    chosenMode !== current.mode;
-  // A login that carries the person's own setup of the tool into the
-  // plane's judgments and searches is bound only on their yes.
-  const asks = changed && asksAgreement(chosenAssistant, chosenMode);
-  return (
-    <Part
-      title="Coding assistant"
-      words="The coding assistant writes an agent's code and tests from its source at every compile."
-    >
-      {planeAssistant.isError && <ErrorLine>{wordsOf(planeAssistant.error)}</ErrorLine>}
-      <Line name="Compiles with">
-        {current === undefined ? (
-          '…'
-        ) : current === null ? (
-          'None is connected'
-        ) : (
-          <>
-            <AssistantWord assistant={current.assistant} />
-            {` · ${current.assistant === 'opencode' && current.mode === 'plan' ? 'local Ollama' : current.mode} · ${current.origin}`}
-          </>
-        )}
-      </Line>
-      <Line name="Assistant">
-        <span className="flex flex-wrap gap-1.5">
-          {CHOOSABLE_ASSISTANTS.map((option) => (
-            <Button
-              key={option}
-              small
-              look={chosenAssistant === option ? 'plain' : 'quiet'}
-              aria-pressed={chosenAssistant === option}
-              className={chosenAssistant === option ? 'border-ink' : ''}
-              onClick={() => {
-                setAssistant(option);
-                setAgreed(false);
-              }}
-            >
-              <AssistantWord assistant={option} />
-            </Button>
-          ))}
-        </span>
-      </Line>
-      <Line name="Credentialed by">
-        <span className="flex flex-wrap gap-1.5">
-          {(
-            [
-              ['plan', chosenAssistant === 'opencode' ? 'Local Ollama' : "The machine's own login"],
-              ['api-key', 'An API key'],
-              ['bedrock', 'Bedrock'],
-            ] as const
-          )
-            .filter(([option]) => offered.includes(option))
-            .map(([option, word]) => (
-              <Button
-                key={option}
-                small
-                look={chosenMode === option ? 'plain' : 'quiet'}
-                aria-pressed={chosenMode === option}
-                className={chosenMode === option ? 'border-ink' : ''}
-                onClick={() => {
-                  setMode(option);
-                  setAgreed(false);
-                }}
-              >
-                {word}
-              </Button>
-            ))}
-        </span>
-      </Line>
-      {chosenAssistant === 'opencode' && (
-        <Line name="OpenCode 2">
-          {chosenMode === 'plan'
-            ? 'Run Ollama on the same machine and choose an installed model in cernanto/assistant/opencode settings.'
-            : 'Set base-url, model and api-key for an OpenAI-compatible endpoint in cernanto/assistant/opencode settings.'}
-        </Line>
-      )}
-      {asks && (
-        <Line name="Your own setup">
-          <label className="flex items-start gap-2">
-            <input
-              type="checkbox"
-              checked={agreed}
-              onChange={(event) => {
-                setAgreed(event.target.checked);
-              }}
-            />
-            <span>
-              The plane's judgments and searches will run on this machine's{' '}
-              <AssistantWord assistant={chosenAssistant} /> login too, with your own rules for it.
-            </span>
-          </label>
-        </Line>
-      )}
-      <div className="mt-3 flex items-center gap-3">
-        <Button
-          look="main"
-          disabled={!changed || busy || (asks && !agreed)}
-          onClick={() => {
-            setBusy(true);
-            setTrouble(undefined);
-            void gateway
-              .assistantSet({
-                client: plane,
-                body: { assistant: chosenAssistant, mode: chosenMode },
-              })
-              .then((result) => {
-                unwrap(result, 'the coding assistant');
-                setAssistant(undefined);
-                setMode(undefined);
-                setAgreed(false);
-                return client.invalidateQueries({ queryKey: keys.assistant });
-              })
-              .catch((error: unknown) => {
-                setTrouble(wordsOf(error));
-              })
-              .finally(() => {
-                setBusy(false);
-              });
-          }}
-        >
-          Use it
-        </Button>
-        {trouble !== undefined && <ErrorLine>{trouble}</ErrorLine>}
-      </div>
     </Part>
   );
 }
@@ -833,7 +635,7 @@ function About(): ReactNode {
       )}
       <Line name="The API">
         <a
-          href={`${PLANE_ORIGIN}/v1/openapi.json`}
+          href={PLANE_API}
           target="_blank"
           rel="noreferrer noopener"
           className="text-accent-text underline underline-offset-2"
@@ -932,6 +734,7 @@ export function Settings(): ReactNode {
         {part === 'plane' && <ThisPlane />}
         {part === 'you' && <You />}
         {part === 'assistant' && <Assistant />}
+        {part === 'decisions' && <Decisions />}
         {part === 'tokens' && <Tokens />}
         {part === 'settings' && <AllSettings />}
         {part === 'accounts' && <AllAccounts />}

@@ -23,6 +23,7 @@
 // elsewhere) is the business of whoever sends the signals; the kernel
 // knows a pause.
 
+import { noteIdleChange } from './idle-signal.js';
 import { wallElapsedMs } from './clock.js';
 import { freshBytes, refreshEntropy } from './entropy.js';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -141,12 +142,27 @@ function releaseLoop(): void {
   holding = undefined;
 }
 
+/** The steps asked and not over yet. */
+let steps = 0;
+
 /** Runs one step after the one before it: a prepare and a resume that
  * cross never interleave. */
 function next<T>(step: () => Promise<T>): Promise<T> {
-  const run = underWay.then(step, step);
+  steps += 1;
+  const run = underWay.then(step, step).finally(() => {
+    steps -= 1;
+    noteIdleChange();
+  });
   underWay = run.catch(() => undefined);
   return run;
+}
+
+/** Whether a snapshot of this process is being taken or restored: a
+ * step of the pause is under way, or a prepare stands that no resume
+ * ended. A process in that state is busy with itself, whatever its
+ * calls say. */
+export function snapshotUnderWay(): boolean {
+  return steps > 0 || prepared;
 }
 
 /** The file of one of the copy's words: the copies of a version

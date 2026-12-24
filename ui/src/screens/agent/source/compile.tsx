@@ -153,7 +153,11 @@ function reportWords(report: CompileAgentReport): string {
     parts.push(moved[report.contractChange]);
   }
   if (report.verification === 'live') parts.push('its tests proved it');
-  if (report.verification === 'none') parts.push('not verified');
+  // A loop's tests are not run: its report says what it is, and nothing
+  // says that it was not verified.
+  const loop = (report.detail ?? '').startsWith('compiled, a loop');
+  if (report.verification === 'none' && !loop) parts.push('not verified');
+  if (loop) parts.push('a loop: its tests are not run');
   if (report.verification === 'waiting') {
     parts.push(`its tests wait for ${(report.waitingFor ?? []).join(', ') || 'a person'}`);
   }

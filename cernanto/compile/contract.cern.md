@@ -309,9 +309,9 @@ as itself and several ride as one tuple; the two verbs imported as
 '@cernanto/runtime-lib/calls';`. Each function carries the agent function's
 documentation, or `/** Calls <agent id>.<function> as a durable
 request. */` when the contract has none. A FUNCTION THAT ANSWERS A
-STREAM IS WRITTEN WITH WHAT A CALL CARRIES. A stream is written on its
-agent's own listener and no call carries one: a call answers one
-value. WHETHER A FUNCTION ANSWERS A STREAM IS TYPESCRIPT'S OWN ANSWER,
+STREAM IS WRITTEN WITH WHAT A CALL CARRIES. A stream is answered to
+whoever asked the agent over http and no call carries one: a call
+answers one value. WHETHER A FUNCTION ANSWERS A STREAM IS TYPESCRIPT'S OWN ANSWER,
 never a name's. The contract is checked as a program of its own: its
 text as it stands, with the language's library of ES2023 and the
 platform's own mark `Secret<T>`, which stands for `T` and is declared
@@ -339,7 +339,7 @@ wireCall(wireStub("<agent id>", "<function>"), <the arguments>);` and
 answers nothing. Its documentation, the contract's or the one a
 function with none is given, is written as a block of lines and ends,
 before its closing line, with the line ` * @remarks A stream is
-written on <agent id>'s own listener alone, and no call carries one:
+answered by <agent id> over http alone, and no call carries one:
 this call runs the function until it answers its stream, so what the
 function refuses before that is told here, and the stream is neither
 opened nor told.`, so a consumer or a tester that reads the items of

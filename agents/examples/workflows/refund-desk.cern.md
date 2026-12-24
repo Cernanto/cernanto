@@ -13,8 +13,8 @@ Implements:
 
 - openapi:refund-desk/openapi.yaml
 
-Serve the storefront's refund requests as the API document describes,
-over http on port 8085. Given an order id and the customer's message,
+Serve the storefront's refund requests as the API document describes.
+Given an order id and the customer's message,
 fetch the order and, at the same time, decide what the customer asks
 for, a return, a refund, an exchange or something else, and whether
 they say the item is unused. A return is a refund request.

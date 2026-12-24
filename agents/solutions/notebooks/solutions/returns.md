@@ -140,4 +140,4 @@ In a separate pilot, connect a read-only [order history](#/agents/solutions/retu
 
 For a development store, the `solutions/returns-and-warranty/connections/shopify` draft reads order history and delivery evidence. Check the exact item IDs on both returns.
 
-[All ten solutions](../index.md)
+[All solutions](../index.md)

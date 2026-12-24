@@ -9,7 +9,7 @@ this page lists their arguments and options.
 
 ## Commands
 
-`deploy` · `call` · `trace` · `ls` · `contract` · `compiled` · `tests` · `source` · `calls` · `delete` · `restart` · `crash` · `skill` · `search` · `auth` · `config` · `traces` · `git` · `dev` · `doctor` · `ui` · `login` · `context` · `token` · `compile` · `registry` · `cancel` · `cluster` · `namespace` · `notebook` · `completion`
+`deploy` · `call` · `trace` · `ls` · `contract` · `mcp` · `compiled` · `tests` · `source` · `calls` · `delete` · `restart` · `crash` · `skill` · `search` · `auth` · `config` · `traces` · `git` · `dev` · `doctor` · `ui` · `login` · `context` · `token` · `compile` · `registry` · `cancel` · `cluster` · `namespace` · `notebook` · `completion`
 
 ## `cernanto deploy`
 
@@ -123,6 +123,23 @@ cernanto contract <agent-id-or-package> [options]
 | ------------------------ | --------------------------------------------------------------- |
 | `-o, --output <format>`  | text or json (the deployed agent, or the manifest of a package) |
 | `-n, --namespace <name>` | the namespace to act in (the context's own, else default)       |
+
+## `cernanto mcp`
+
+print MCP setup instructions for your client without changing its settings
+
+```text
+cernanto mcp [agent-id] [options]
+```
+
+| Argument   | What it is                                        |
+| ---------- | ------------------------------------------------- |
+| `agent-id` | a deployed agent, or omit for the whole namespace |
+
+| Option                   | What it does                                              |
+| ------------------------ | --------------------------------------------------------- |
+| `--client <name>`        | show steps for one client                                 |
+| `-n, --namespace <name>` | the namespace to act in (the context's own, else default) |
 
 ## `cernanto compiled`
 
@@ -340,16 +357,16 @@ cernanto auth logout <agent> <name> [options]
 
 ## `cernanto config`
 
-the plane's configuration, a setting under the agent that reads it: show it all, one agent's, one value, or set one with name=value
+the plane's configuration, a setting under the agent that reads it: show it all, one agent's, one value, or set one or several with name=value
 
 ```text
-cernanto config [agent] [setting] [options]
+cernanto config [agent] [settings...] [options]
 ```
 
-| Argument  | What it is                                                                                                                                                             |
-| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `agent`   | an agent's id: that agent's settings; none: the whole configuration                                                                                                    |
-| `setting` | a setting's name reads it; name=value writes it, plane-wide, no restart needed: json when the value parses as json, the plain word otherwise, and name=null removes it |
+| Argument   | What it is                                                                                                                                                                   |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `agent`    | an agent's id: that agent's settings; none: the whole configuration                                                                                                          |
+| `settings` | a setting's name reads it; each name=value writes one, plane-wide, no restart needed: json when the value parses as json, the plain word otherwise, and name=null removes it |
 
 | Option                   | What it does                                              |
 | ------------------------ | --------------------------------------------------------- |
@@ -705,10 +722,10 @@ cernanto dev [verb] [options]
 | -------- | ------------------------------- |
 | `verb`   | up (the default), down or reset |
 
-| Option               | What it does                                                                                                                         |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `--assistant <name>` | verify and select claude, codex, agy, grok or opencode. Selecting agy or grok accepts your personal rules for judgments and searches |
-| `--purge`            | with reset: remove the settings and the logins too                                                                                   |
+| Option               | What it does                                                                                                                                            |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--assistant <name>` | verify and select claude, codex, agy or grok, or opencode for a model API. Selecting agy or grok accepts your personal rules for judgments and searches |
+| `--purge`            | with reset: remove the settings and the logins too                                                                                                      |
 
 ## `cernanto doctor`
 

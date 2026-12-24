@@ -3,7 +3,7 @@
 Type: module
 
 Implements: cernanto/assistant
-Uses: cernanto/config, cernanto/machine, npm:@openai/codex-sdk, npm:fs-extra
+Uses: cernanto/config, cernanto/machine, npm:@openai/codex-sdk, npm:fs-extra, npm:@modelcontextprotocol/sdk
 
 The Codex coding assistant: it runs the
 coding assistant's own tool as a child of its own process to evaluate one
@@ -14,6 +14,13 @@ runs it, outside that sandbox (THE OPERATOR'S SESSION below). Every
 session turn ends with the call that owns it, its
 commands ended with it, and the coding assistant's deadlines and tool budgets
 stay in force.
+
+Record each `oneShot` as one billable write with
+`operation('write', { prompt, attachments, settings }, async input => ...)`
+from `./os.js`. Use the supplied input copy. Keep the whole evaluation,
+including configuration, retries and usage, inside that callback. Return
+the complete JSON reply, omitting absent fields. Do not nest operations
+or wrap session, loop or operator turns.
 
 ## The credential
 
@@ -318,6 +325,25 @@ exactly:
   line of a command that failed nor the line of one that took two
   seconds or more is told for it.
 
+## Turns with supplied servers
+
+For a self-contained turn with supplied servers both the machine's
+login and API keys work. This one turn needs the installed `codex`
+on the machine's PATH directly. The SDK cannot pass the isolation
+flags and merges the operator's servers. Run `codex exec --json
+--ephemeral --ignore-user-config --ignore-rules --no-subagents
+--skip-git-repo-check --sandbox read-only` with approval policy
+`never`, without user skills, project instructions, apps, plugins,
+hooks, native web or image tools. The feature switches for the viewer,
+browser and newer subagents are `features.view_image`,
+`features.browser_use` and `features.multi_agent_v2`. Set
+`web_search` to `disabled`. Omit the obsolete `tools.view_image`
+and `tools.web_search` keys, which the CLI rejects. Codex cannot confine shell reads to the workspace,
+so disable the shell. Check names for duplicates before constructing
+Codex's settings or reading credentials. Require only the supplied
+MCP servers and approve their tools without a prompt. Use the supplied
+search server for web access. A missing flag is a terminal failure.
+
 ## What the coding assistant offers
 
 Codex lists no command and no model through its SDK: `commands`
@@ -338,6 +364,12 @@ file, asked to run `ls` in the shell and to answer with what it
 printed, it ends `completed` with a final text that names the file and
 with `mode` `bypass`. `commands` answers none there, and `models` no
 model and three efforts.
+
+With two supplied servers named `twin`, expect an exception naming
+`twin` and saying it was given twice. With only
+`orders` at `http://127.0.0.1:1/orders`, expect a returned result
+whose status is `failed` and final text names `orders`. Neither
+case needs a credential or model. Ending an absent turn answers false.
 
 ## License
 

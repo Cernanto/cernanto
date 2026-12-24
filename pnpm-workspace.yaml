@@ -15,6 +15,9 @@ overrides:
   '@babel/helper-compilation-targets>semver': ^6.3.2
   '@hey-api/shared>semver': ^7.8.6
   '@typescript-eslint/typescript-estree>semver': ^7.8.6
+  '@modelcontextprotocol/sdk>hono': ^4.13.26
+  'svgo>css-select': ^7.0.0
+  'svgo>css-what': ^8.1.0
 publicHoistPattern:
   - '@types/*'
 allowBuilds:

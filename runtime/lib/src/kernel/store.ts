@@ -344,10 +344,11 @@ export type StoreName = 'files-sqlite' | 'dynamodb-s3';
 
 // The keys the kernel spells on the records, in one place.
 
-/** The directory entry of an agent: it is served, or was. The entry is
- * keyed by the agent's service name, which its id spells one way and
- * a caller that names the service alone (a proof's road, the
- * gateway's handle) spells the same. */
+/** The directory entry of an agent: it is served, or was, under a life
+ * its name still names; the end of the name's last life takes the
+ * entry with it. The entry is keyed by the agent's service name, which
+ * its id spells one way and a caller that names the service alone (a
+ * proof's road, the gateway's handle) spells the same. */
 export function agentKey(agentId: string): string {
   return `agents/${serviceNameOf(agentId)}`;
 }
@@ -375,9 +376,13 @@ export const KERNEL_RECORD_PREFIXES: readonly string[] = ['agents/', 'lives/', C
  * names and what each log holds, the traces' tables and the lives they
  * are kept under, and the names of the files a store of files keeps
  * them in, the bound of a name made from an agent's id among it. A
- * plane of an incompatible format must be upgraded offline. Format 8
- * permits document receipts and segment-local WAL payloads. */
-export const PLANE_FORMAT = 8;
+ * plane of another format is not opened: it is started afresh. Format
+ * 8 permits document receipts and segment-local WAL payloads. Format 9
+ * keeps the agents record in parts, an agent's entry and versions in a
+ * record of its own. Format 10 keeps the list of a version's copies on
+ * its order, a copy's closed mark and its leaving on its record, and a
+ * log that is read by its own copy alone. */
+export const PLANE_FORMAT = 10;
 export const PLANE_FORMAT_KEY = 'plane/format';
 
 /** A known incompatibility cannot clear while a host waits for the store. */

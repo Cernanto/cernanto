@@ -68,6 +68,13 @@ test('a watched call hears that it started the module by itself when the plane s
   assert.deepEqual(heard, ['billing/price-book-standalone']);
 });
 
+test('a watched call of an agent whose traces are off ends with its answer, which follows that word', async () => {
+  const callId = 'ops_quiet:20001:c-5:0123456789abcdef';
+  events = [{ accepted: { callId } }, { traces: 'off' }, { result: { total: 7 } }];
+  const answered = await (await client()).callAgentStream('ops/quiet', 'go', {}, {});
+  assert.deepEqual(answered, { result: { total: 7 }, callId });
+});
+
 test("a watched call's failure is thrown in its kind and words", async () => {
   events = [
     { accepted: { callId: 'ops_fail:20001:c-3:0123456789abcdef' } },

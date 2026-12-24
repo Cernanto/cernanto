@@ -122,7 +122,7 @@ holding the implementor's id. The host job seeds the platform's
 defaults at a fresh plane's bring-up. At the first installation of
 a workspace, cernanto/config-defaults seeds its local interface
 providers. Both write only on absence. The operator sets, changes and removes them
-(`cernanto config cernanto/decision default=cernanto/decision/jev`).
+(`cernanto config cernanto/decision default=cernanto/decision/model`).
 `defaultOf` takes `interfaceId` and an optional `namespace`, the two
 values of the interface, and answers `value`, the default's id or null;
 any caller may ask it, since which implementor serves an interface is a
@@ -170,7 +170,7 @@ words naming the operator's road.
 ## The operator's road
 
 THE OPERATOR is an ask with no calling agent, or one whose calling agent
-is `cernanto/gateway`, which speaks for the operator. The operator
+is `cernanto/api`, which speaks for the operator. The operator
 speaks keys through three verbs of its own, each the operation of the
 plane's API of the same name, refused to any other calling agent in
 plain words naming the agent's road:
@@ -233,10 +233,10 @@ refused in the exact words, which carry that name and this tester's
 place; `settings` of `probe` beside such a name is refused the same
 way; a
 name with a slash or a dot is refused in words; `defaultOf` of
-`cernanto/llm-prompt` answers a string, the default the host job seeds on
+`cernanto/decision` answers a string, the default the host job seeds on
 every plane, with no namespace and with the namespace `cernanto` alike;
-`defaultOf` of `llm-prompt` with the namespace `cernanto` is refused in
-the exact words of THE NAMESPACE `cernanto`, naming `llm-prompt`;
+`defaultOf` of `decision` with the namespace `cernanto` is refused in
+the exact words of THE NAMESPACE `cernanto`, naming `decision`;
 `configGet`, `configSet` and `configList` refuse an agent caller in
 plain words. The operator's verbs are proven by the plane's own tier,
 which makes namespaces and settings of its own.

@@ -15,7 +15,8 @@
 // At the drain, a call that waits on this version's memory is answered
 // that the version is replaced, so its caller asks the newer one.
 
-import { holdDrain, holdInFlight, isDraining } from './admission.js';
+import { closedFor, holdDrain, holdInFlight, isDraining } from './admission.js';
+import { CLOSED_FOR } from './seam.js';
 import { CernantoError, failureForRecord, markSecretFailure } from '../language/errors.js';
 import { ofOtherShape, runUnrecorded, traceCounter } from './execution.js';
 import { openFunctionRecords, runUnderExecution, wireResult } from './function-run.js';
@@ -41,21 +42,12 @@ import {
 } from './log.js';
 import { countTotals } from '../traces/trace.js';
 import { stateOver, storyOfRun } from './stories.js';
-import type { Entry, Outcome, RequestAck, ResponseSent } from './log.js';
-import { considerResend, postOwedNow, postResponse } from './transport.js';
-import type { CallMessage } from './call-server.js';
+import type { Destination, Entry, Outcome, RequestAck, ResponseSent } from './log.js';
+import { anotherCopy, considerResend, postOwedNow, postResponse } from './transport.js';
 import { recordedSnapshot } from './snapshot.js';
 import { callerAgentOf, parentCallOf } from './envelope.js';
 import type { CallEnvelope } from './envelope.js';
-import {
-  ackFrom,
-  ackOf,
-  answerInPlace,
-  forwardOnReplacement,
-  refusalOf,
-  shapeOfTake,
-  takeOrForward,
-} from './serve.js';
+import { ackFrom, ackOf, forwardOnReplacement, refusalOf, shapeOfTake } from './serve.js';
 import {
   failureRecord,
   processLeaves,
@@ -123,6 +115,13 @@ export class ProgramUnit {
   /** The requests the drain ended as replaced: their bodies end on
    * their own signal, and the catch answers them so. */
   private readonly replaced = new Set<string>();
+  /** The copy that serves in this version's place, once one does: where
+   * a call nobody waits for goes on when it ends as replaced. */
+  successor: Destination | undefined;
+  /** Whether this program looks for that copy now. */
+  private seeking = false;
+  /** Whether the program's loop runs, holding the drain for itself. */
+  private looping = false;
   /** The requests a replay ended with the answer the log holds, when
    * the body reached a command left open past that answer: the body
    * was cut off there in the life that answered (a cancel), and the
@@ -220,20 +219,15 @@ export class ProgramUnit {
     envelope: CallEnvelope,
     journal: Journal,
   ): Promise<void> {
-    // A request pinned to a sibling's log (its copy gone, the request
-    // posted here on the sibling road) is answered from that log when
-    // it was answered there, answered as replaced when the sibling took
-    // it and never answered (its memory is gone with it), and taken
-    // here as this copy's own when the sibling never took it.
-    const to = logNameOf(envelope.to);
-    if (to !== journal.log && !(await this.arriveForSibling(posted, envelope, to))) return;
+    // A REQUEST NAMED TO ANOTHER COPY IS NOT THIS COPY'S: it is given
+    // back, its sender reads the record of the copy it named again, and
+    // no log but this copy's own is read here.
+    if (logNameOf(envelope.to) !== journal.log) {
+      posted.giveBack(1000);
+      return;
+    }
     const standing = journal.knows(envelope.request);
-    if (standing?.as === 'pointer') {
-      // A pointer in this copy's own log: a sibling took the request as
-      // its own while this slot was gone, and the slot came back. The
-      // taker's log answers; nothing of it runs here.
-      if (!(await this.resolveTaker(posted, envelope, journal, standing.takenBy))) return;
-    } else if (standing !== undefined) {
+    if (standing !== undefined) {
       posted.confirm(ackFrom(standing));
       return;
     }
@@ -244,18 +238,37 @@ export class ProgramUnit {
             message: `agent "${this.unit.agentId}" has no function "${envelope.function}"`,
           }
         : refusalOf(this.unit.agentId, this.functions, envelope);
-    const refusal = check instanceof Promise ? await check : check;
+    let refusal: Awaited<typeof check>;
+    try {
+      refusal = check instanceof Promise ? await check : check;
+    } catch (error) {
+      // The check reads the agents record, and the read failed: nothing
+      // is known of the pin, so the request is neither taken nor
+      // refused, and its sender asks again.
+      kernelSay(
+        `program ${this.unit.service}: the pin of ${envelope.callId} could not be checked: ${failureForRecord(error).error}; the post is given back\n`,
+      );
+      posted.giveBack(1000);
+      return;
+    }
     // The logs resolved, the own log is read again: an acceptance that
     // landed meanwhile (a body of this request already running or
     // answered) is answered from it, never queued beside.
     const landed = journal.knows(envelope.request);
-    if (landed !== undefined && landed.as !== 'pointer') {
+    if (landed !== undefined) {
       posted.confirm(ackFrom(landed));
       return;
     }
     if (this.queue.some((queued) => queued.ack.request === envelope.request)) {
       // Posted again while it waits in the queue: taken with the first.
       posted.giveBack(500);
+      return;
+    }
+    // A SERVICE AT AN UPGRADE: a request that reaches a copy closed for
+    // a newer version is told that this version is replaced, with
+    // nothing of it taken, and its caller asks the newer one.
+    if (closedFor() === CLOSED_FOR.version && refusal === undefined) {
+      posted.refuse(replacedOutcome(this.unit.service, envelope.request));
       return;
     }
     // New work alone is held to the contract this version serves: a
@@ -273,169 +286,6 @@ export class ProgramUnit {
     this.waiting = undefined;
     wake?.();
     await taken;
-  }
-
-  /** A request named to a sibling's log: the dead log taken over (or
-   * handed to the live sibling that holds it), and the request answered
-   * from it, as replaced when the sibling took it and never answered,
-   * or from the log of the sibling that took it as its own, which a
-   * pointer in the dead log names. Answers whether the request is
-   * nobody's there, so this copy takes it as its own, the dead log
-   * pointed at this copy's log for whoever answers for it next. */
-  private async arriveForSibling(
-    posted: PostedCall,
-    envelope: CallEnvelope,
-    log: string,
-  ): Promise<boolean> {
-    const own = this.journal;
-    if (own === undefined) {
-      posted.giveBack(1000);
-      return false;
-    }
-    const message: CallMessage = {
-      id: envelope.request,
-      kind: 'call',
-      call: envelope.callId,
-      from: posted.from,
-      body: envelope,
-    };
-    const dead = await takeOrForward(this.unit, posted, message, log);
-    if (dead === undefined) return false;
-    const found = await this.answerFromDead(posted, envelope, dead);
-    if (found === 'answered') return false;
-    if (found === 'unknown') return this.pointAt(posted, dead, envelope);
-    // A pointer: a sibling took the request as its own, and its log
-    // answers.
-    return this.resolveTaker(posted, envelope, dead, found.takenBy);
-  }
-
-  /** Answers a post from a dead log this copy answers for, by what
-   * that log knows of the request, read as this copy's own log is: one
-   * answered there is acked with its answer, one answered and dropped
-   * by that log's mark since with the ack alone, and one the dead
-   * sibling took and never answered is answered as replaced, the memory
-   * it ran in gone, the post acked with the same words and the record
-   * written once. Answers that the post is answered, the taker a
-   * pointer there names, or that the log knows nothing of the
-   * request. */
-  private async answerFromDead(
-    posted: PostedCall,
-    envelope: CallEnvelope,
-    dead: Journal,
-  ): Promise<'answered' | 'unknown' | { takenBy: string }> {
-    const known = dead.knows(envelope.request);
-    if (known === undefined) return 'unknown';
-    switch (known.as) {
-      case 'answered':
-      case 'closed':
-        posted.confirm(ackFrom(known));
-        return 'answered';
-      case 'taken': {
-        const outcome: Outcome = { error: replacedOutcome(this.unit.service, known.ack.request) };
-        // The post is told what the log holds once the write is over,
-        // and nothing before it: a caller told that the version is
-        // replaced asks anew under another request, so the word stands
-        // in the log first. Where it could not be written (the copy the
-        // log is of took it back), the post is given back, and the
-        // request is answered by whoever holds the log.
-        const written = await answerInPlace(this.unit, dead, known.ack, outcome);
-        if (written === undefined) posted.giveBack(1000);
-        else posted.confirm({ outcome: written });
-        return 'answered';
-      }
-      case 'pointer':
-        return { takenBy: known.takenBy };
-    }
-  }
-
-  /** Follows a pointer to the taker's log and answers the post from
-   * there: this copy's own log answers below when the pointer names it;
-   * another's is reached as a request named to it, handed to the taker
-   * when it lives and read when it is dead, a pointer found there
-   * followed on, never twice to one log. Answers whether the request is
-   * nobody's at the chain's end (the taker died between its pointer and
-   * its own take), so this copy takes it as its own, the named log
-   * pointed at this copy's log anew. */
-  private async resolveTaker(
-    posted: PostedCall,
-    envelope: CallEnvelope,
-    named: Journal,
-    takenBy: string,
-  ): Promise<boolean> {
-    const own = this.journal;
-    if (own === undefined) {
-      posted.giveBack(1000);
-      return false;
-    }
-    const visited = new Set<string>([named.log]);
-    let next = takenBy;
-    for (;;) {
-      if (next === own.log) {
-        // This copy is the taker: its own log knows the request, and
-        // answers below, or it died between the pointer and its take
-        // and takes the request anew.
-        const mine = own.knows(envelope.request);
-        if (mine !== undefined && mine.as !== 'pointer') return true;
-        break;
-      }
-      if (visited.has(next)) break;
-      visited.add(next);
-      const taker = destinationOfLog(next);
-      if (taker === undefined) break;
-      const theirs = await takeOrForward(
-        this.unit,
-        posted,
-        {
-          id: envelope.request,
-          kind: 'call',
-          call: envelope.callId,
-          from: posted.from,
-          body: { ...envelope, to: taker },
-        },
-        next,
-      );
-      if (theirs === undefined) return false;
-      const found = await this.answerFromDead(posted, envelope, theirs);
-      if (found === 'answered') return false;
-      if (found === 'unknown') break;
-      next = found.takenBy;
-    }
-    return named.log === own.log ? true : this.pointAt(posted, named, envelope);
-  }
-
-  /** Points a dead log at this copy's: a pointer ack for the request
-   * there, so the sibling that answers for the log next finds this
-   * copy's log, where the request's own ack and its answer stand.
-   * Answers whether the pointer stands; the post is given back when the
-   * dead log moved under this copy. */
-  private async pointAt(
-    posted: PostedCall,
-    dead: Journal,
-    envelope: CallEnvelope,
-  ): Promise<boolean> {
-    const own = this.journal;
-    if (own === undefined) {
-      posted.giveBack(1000);
-      return false;
-    }
-    try {
-      const written = await dead.take({ ...ackOf(envelope), takenBy: own.log });
-      if (!written) {
-        const found = await this.answerFromDead(posted, envelope, dead);
-        if (found === 'answered') return false;
-        if (found === 'unknown' || found.takenBy !== own.log) {
-          posted.giveBack(500);
-          return false;
-        }
-      }
-    } catch (error) {
-      kernelSay(
-        `${this.unit.service}: the log ${dead.log} could not be pointed at this copy's: ${failureForRecord(error).error}\n`,
-      );
-      posted.giveBack(1000);
-      return false;
-    }
-    return true;
   }
 
   /** The next queued request, when one arrives; at the drain, the
@@ -486,6 +336,7 @@ export class ProgramUnit {
    * process exits. */
   async run(): Promise<void> {
     const running = holdDrain();
+    this.looping = true;
     try {
       const journal = this.unit.journal;
       if (journal === undefined) {
@@ -556,8 +407,17 @@ export class ProgramUnit {
         this.setServing(false);
       }
     } finally {
+      this.looping = false;
       running();
     }
+  }
+
+  /** The holds on the drain that are the loop's own: one while the
+   * program runs. The loop holds the drain so that a draining process
+   * finishes what the program has in hand; it is no request the copy
+   * holds, and a copy that counts what it holds leaves it out. */
+  loopHolds(): number {
+    return this.looping ? 1 : 0;
   }
 
   /** A body's answer met in the history while its body still runs on
@@ -787,9 +647,20 @@ export class ProgramUnit {
     if (scope.isReplaying()) return;
     const handing = holdInFlight();
     const ended: Promise<void>[] = [];
+    let kept = false;
     try {
       for (const [request, entry] of [...this.inHand]) {
         if (scope.outstanding(request) > 0 || !entry.running()) continue;
+        if (entry.ack.replyTo === undefined && entry.ack.cancelled !== true) {
+          // Nobody waits for this call, so nobody would ask it again:
+          // it is kept until a copy serves in this version's place,
+          // and ended then, the call going on to that copy.
+          this.successor ??= await this.copyInPlace(journal);
+          if (this.successor === undefined) {
+            kept = true;
+            continue;
+          }
+        }
         ended.push(entry.done);
         // The ending is the call's answer here, retryable for the
         // caller, never an attempt this version runs again: the body
@@ -814,6 +685,38 @@ export class ProgramUnit {
     } finally {
       handing();
     }
+    if (kept) this.seekSuccessor();
+  }
+
+  /** A copy of the agent that serves and is not this one, of this
+   * copy's own life, when there is one. */
+  private async copyInPlace(journal: Journal): Promise<Destination | undefined> {
+    const own = destinationOfLog(journal.log);
+    if (own === undefined) return undefined;
+    return anotherCopy(this.unit.agentId, { ...own, life: journal.life }, undefined).catch(
+      () => undefined,
+    );
+  }
+
+  /** Looks for the copy that serves in this version's place, as a
+   * caller looks for a copy: again after a pause that grows to two
+   * seconds, for as long as a call nobody waits for is kept for it. */
+  private seekSuccessor(): void {
+    if (this.seeking) return;
+    this.seeking = true;
+    void (async () => {
+      try {
+        for (let round = 1; this.successor === undefined; round += 1) {
+          await sleepMs(Math.min(100 * 2 ** Math.min(round - 1, 5), 2000));
+          const journal = this.journal;
+          if (journal === undefined || processLeaves()) return;
+          this.successor = await this.copyInPlace(journal);
+        }
+      } finally {
+        this.seeking = false;
+      }
+      await this.answerWaitingReplaced().catch(() => undefined);
+    })();
   }
 
   /** The next request to take: the queue's first, its ack. */
@@ -973,14 +876,15 @@ export class ProgramUnit {
     await scope.command<ResponseSent>(
       {
         kind: 'answered',
-        run: async () => ({
-          ...(await forwardOnReplacement(this.unit, scope.journal, ack, outcome)),
-          request: ack.request,
-          outcome,
-          ...(asked === undefined ? {} : { asked }),
-          ...(ack.replyTo === undefined ? {} : { replyTo: ack.replyTo }),
-          at: Date.now(),
-        }),
+        run: () =>
+          Promise.resolve({
+            ...forwardOnReplacement(this.unit, scope.journal, ack, outcome),
+            request: ack.request,
+            outcome,
+            ...(asked === undefined ? {} : { asked }),
+            ...(ack.replyTo === undefined ? {} : { replyTo: ack.replyTo }),
+            at: Date.now(),
+          }),
         completion: (done) => ({ type: 'response sent', data: done }),
         settle: (entry) => {
           if (entry.type !== 'response sent') throw new Error('a response record was expected');

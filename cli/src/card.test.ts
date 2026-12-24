@@ -77,6 +77,50 @@ test('a card off the plane asks for a description only for what is missing, and 
   assert.equal(unlisted.usedBy, undefined);
 });
 
+test('a card off the plane says the two addresses the agent answers at, where the plane is named, and none for an interface', async () => {
+  const entry = {
+    agentId: 'ops/greeter',
+    digest: 'sha256:g',
+    functions: ['greet'],
+    uses: [],
+    contract: CONTRACT,
+  };
+  const plane: CardPlane = { entries: () => Promise.resolve([entry]) };
+  const address = { plane: 'http://127.0.0.1:7434', namespace: 'staging' };
+  const card = await cardOnPlane(plane, 'ops/greeter', { known: { entry }, address });
+  assert.deepEqual(card?.addresses, {
+    api: 'http://127.0.0.1:7434/api/staging/ops/greeter',
+    mcp: 'http://127.0.0.1:7434/mcp/staging/ops/greeter',
+  });
+  // An agent of the platform stands in the platform's namespace, whatever
+  // namespace the command acts in.
+  const platform = { ...entry, agentId: 'cernanto/config' };
+  const ofPlatform = await cardOnPlane(plane, 'cernanto/config', {
+    known: { entry: platform },
+    address,
+  });
+  assert.equal(ofPlatform?.addresses?.mcp, 'http://127.0.0.1:7434/mcp/cernanto/config');
+  // Nothing reaches an interface by an address: an implementor serves it.
+  const contractAlone = { ...entry, type: 'interface' as const };
+  const ofInterface = await cardOnPlane(plane, 'ops/greeter', {
+    known: { entry: contractAlone },
+    address,
+  });
+  assert.equal(ofInterface?.addresses, undefined);
+  for (const form of ['test', 'tester', 'standalone'] as const) {
+    const internal = await cardOnPlane(plane, 'ops/greeter', {
+      known: { entry: { ...entry, form } },
+      address,
+    });
+    assert.equal(internal?.addresses, undefined);
+  }
+  // With no plane named the card says none, as before.
+  assert.equal(
+    (await cardOnPlane(plane, 'ops/greeter', { known: { entry } }))?.addresses,
+    undefined,
+  );
+});
+
 test("a file's workspace is the nearest marker above it; none outside a workspace", () => {
   const root = mkdtempSync(join(tmpdir(), 'card-root-'));
   mkdirSync(join(root, 'ops', '.cern'), { recursive: true });

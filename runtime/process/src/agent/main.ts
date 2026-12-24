@@ -35,6 +35,7 @@ import {
   mkdirSync,
   openSync,
   readFileSync,
+  readdirSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -108,6 +109,8 @@ import type { MachineFacts } from './place.js';
 type ServeAgent = typeof import('@cernanto/runtime-lib/serve').serveAgent;
 type OpenStore = typeof import('@cernanto/runtime-lib/serve').openStore;
 type CallNamed = typeof import('@cernanto/runtime-lib').call;
+type CreateRoad = typeof import('@cernanto/runtime-lib/openapi-server').createOpenApiRoad;
+type ServedDocument = import('@cernanto/runtime-lib/openapi-server').ServedDocument;
 
 const execute = promisify(execFile);
 
@@ -646,6 +649,19 @@ async function serve(options: {
     const language = (await import(languageUrl)) as { call: CallNamed };
     options.beside(language.call);
   }
+  // The documents the agent implements are answered on the copy's own
+  // call server, by the runtime the agent itself is served by: the
+  // materialize wrote a server module for each, and a package that
+  // implements none has none.
+  const documents = await servedDocumentsOf(agentDir);
+  const road =
+    documents.length === 0
+      ? undefined
+      : (
+          (await import(
+            pathToFileURL(requireFromPackage.resolve('@cernanto/runtime-lib/openapi-server')).href
+          )) as { createOpenApiRoad: CreateRoad }
+        ).createOpenApiRoad(documents);
   // A process the plane runs writes its traces into the store under its
   // life, says it serves in its entry on the plane, and starts a
   // worker's run itself when its facts name one. The host job writes
@@ -657,7 +673,24 @@ async function serve(options: {
     holding: options.readAgain,
     hostNow: options.hostNow,
     ...(facts.run === undefined ? {} : { run: facts.run }),
+    ...(road === undefined ? {} : { document: road }),
   });
+}
+
+/** The implemented documents of a materialized agent, as its generated
+ * server modules hand them over, in the order of their names. */
+async function servedDocumentsOf(agentDir: string): Promise<ServedDocument[]> {
+  const folder = join(agentDir, 'dist', 'openapi');
+  if (!existsSync(folder)) return [];
+  const served: ServedDocument[] = [];
+  for (const name of readdirSync(folder).sort()) {
+    if (!name.endsWith('.server.js')) continue;
+    const module = (await import(pathToFileURL(join(folder, name)).href)) as {
+      served?: ServedDocument;
+    };
+    if (module.served !== undefined) served.push(module.served);
+  }
+  return served;
 }
 
 /** Runs a copy of a version on the plane: its record names the rest. */

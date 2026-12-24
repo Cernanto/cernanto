@@ -200,14 +200,21 @@ unparseable index as empty.
 A PACKAGE LIVES WHILE THE AGENTS RECORD NAMES IT, and its commit is
 removed at the ask that follows the write that dropped its last name.
 
-THE NAMES. The agents record is the record `controller/agents`, the
-controller's state module's, read here through cernanto/documents as
-the plane's list of what is alive: JSON with `agents` entries and
-`versions` entries. A digest is NAMED when any entry of either list
-carries it as `digest`,
-any `agents` entry carries it as `testerDigest` (a package reference
-just like its digest, even when no tester entry or tester version
-exists), or any `versions` entry carries it as a VALUE of its
+THE NAMES. The agents record is the controller's state module's, read
+here through cernanto/documents as the plane's list of what is alive.
+It is kept in parts: the document `controller/agents` holds `agents`
+and `leaving`, two lists of lines `{agentId, part}`, and each line
+names one part, the document `controller/agents/<the line's
+agentId>/<its part>`, JSON `{agent?, versions?}`: the agent's entry
+and its `versions` entries. Read `controller/agents`, then list
+`controller/agents/` once and take the parts the lines name; a part a
+line names that the listing does not hold was replaced under the
+read, so read again from `controller/agents`, three times at most. A
+part no line names is no part of the record. A digest is NAMED when
+any part's `agent` carries it as `digest`, any part's `agent` carries
+it as `testerDigest` (a package reference just like its digest, even
+when no tester entry or tester version exists), or any `versions`
+entry of a part carries it as `digest` or as a VALUE of its
 `composition` object (module agent ids to digests). A
 `previousDigest` on an old entry is not a name. Read the names whole:
 when the agents record cannot be read (the read itself fails) or holds a

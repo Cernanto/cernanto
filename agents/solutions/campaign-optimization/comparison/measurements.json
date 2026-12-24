@@ -1,0 +1,784 @@
+{
+  "scope": "Synthetic structured replay only. Local CLI wall time includes process startup. Counts exclude compilation, analyst and media.",
+  "summary": [
+    {
+      "campaigns": 10,
+      "trials": 10,
+      "medianWallMs": 202.267,
+      "medianAgentMs": 1.655,
+      "reportedModelRequests": 0
+    },
+    {
+      "campaigns": 1000,
+      "trials": 10,
+      "medianWallMs": 334.188,
+      "medianAgentMs": 70.576,
+      "reportedModelRequests": 0
+    }
+  ],
+  "compile": [
+    {
+      "f": "policy",
+      "agentId": "solutions/campaign-optimization/policy",
+      "id": "cernanto/compile:20003:k-compile-90a5d027c25c8c8c:fee353c349d5435e",
+      "attempts": 1,
+      "contractChange": "none",
+      "durationMs": 42137,
+      "modelCalls": 15,
+      "inputTokens": 483974,
+      "outputTokens": 5592,
+      "costUsd": 0.5598736000000001,
+      "verification": "none"
+    },
+    {
+      "f": "policy-tests",
+      "agentId": "solutions/campaign-optimization/policy",
+      "id": "cernanto/compile:20003:k-compile-74488b6af61d036a:97fdeda7a5b44ac8",
+      "attempts": 1,
+      "contractChange": "none",
+      "durationMs": 4492,
+      "modelCalls": 0,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "costUsd": 0,
+      "verification": "live"
+    },
+    {
+      "f": "replay",
+      "agentId": "solutions/campaign-optimization/replay",
+      "id": "cernanto/compile:20003:k-compile-74488b6af61d036a:97fdeda7a5b44ac8",
+      "attempts": 2,
+      "contractChange": "none",
+      "durationMs": 57277,
+      "modelCalls": 14,
+      "inputTokens": 550991,
+      "outputTokens": 6197,
+      "costUsd": 0.6872197,
+      "verification": "live"
+    },
+    {
+      "f": "compile-E",
+      "agentId": "solutions/campaign-optimization/policy",
+      "id": "cernanto/compile:20003:k-compile-7935add416239c5e:d97f1cd0d2c64542",
+      "attempts": 1,
+      "contractChange": "none",
+      "durationMs": 69950,
+      "modelCalls": 16,
+      "inputTokens": 611803,
+      "outputTokens": 8929,
+      "costUsd": 0.4993033,
+      "verification": "live"
+    },
+    {
+      "f": "compile-STOP",
+      "agentId": "solutions/campaign-optimization/policy",
+      "id": "cernanto/compile:20003:k-compile-e7b1350ad6865d2d:6e2f1b1b0b004f91",
+      "attempts": 1,
+      "contractChange": "none",
+      "durationMs": 61524,
+      "modelCalls": 14,
+      "inputTokens": 562982,
+      "outputTokens": 7778,
+      "costUsd": 0.48342359999999995,
+      "verification": "live"
+    }
+  ],
+  "attempts": [
+    {
+      "manifest": {
+        "seed": 1040,
+        "repeat": 10,
+        "sizes": [10, 1000],
+        "sourceObservations": 1000000,
+        "namespace": "campaigns3",
+        "provider": "scripted",
+        "logicalJudgmentLimit": 0,
+        "replayDigest": "sha256:0b06bea41f4d7500e3d01b3d16a042be315482587323269be86363ad15fbfa66",
+        "policyDigest": "sha256:97536d21f0dff487977e94f086edee2e945040abfbacd8a223df3babb3faf708",
+        "node": "v26.13.1",
+        "platform": "darwin",
+        "arch": "arm64",
+        "run": "structured",
+        "runner": "2ae8be1564fa602bd43dd7fd4f29562d750a400b7b0a13b8c8a883f6ee7db9fe"
+      },
+      "runs": [
+        {
+          "size": 10,
+          "index": 0,
+          "seed": 1040,
+          "sourceHash": "41f6e3109ee90d08a3683b2ecbb898b1f29878eec68213e6ce13cd946253085f",
+          "aggregationMs": 0.023624999999981355,
+          "ms": 214.34320799999995,
+          "callId": "campaigns3/solutions/campaign-optimization/replay:20149:c-70e48b3f-4647-47ef-8770-924bd46a6eb4-3",
+          "trace": {
+            "rootMs": 6.216666000000259,
+            "nodes": 2,
+            "targets": ["solutions/campaign-optimization/policy"],
+            "modelCalls": 0,
+            "inputTokens": 0,
+            "outputTokens": 0,
+            "costUsd": 0
+          },
+          "campaignsPerSecond": 46.65414917182728,
+          "memoryBytes": 18647536,
+          "resultHash": "91bb2c22b7014813fce2738f7927b43e006c54a12ed5693feabefc7b36901f28",
+          "ok": true
+        },
+        {
+          "size": 10,
+          "index": 1,
+          "seed": 1041,
+          "sourceHash": "41f6e3109ee90d08a3683b2ecbb898b1f29878eec68213e6ce13cd946253085f",
+          "aggregationMs": 0.19383300000004056,
+          "ms": 198.91908300000023,
+          "callId": "campaigns3/solutions/campaign-optimization/replay:20149:c-3bb006f2-e792-426b-a7de-ab999ec65a99-3",
+          "trace": {
+            "rootMs": 1.4155829999999696,
+            "nodes": 2,
+            "targets": ["solutions/campaign-optimization/policy"],
+            "modelCalls": 0,
+            "inputTokens": 0,
+            "outputTokens": 0,
+            "costUsd": 0
+          },
+          "campaignsPerSecond": 50.271697663114544,
+          "memoryBytes": 19040752,
+          "resultHash": "91bb2c22b7014813fce2738f7927b43e006c54a12ed5693feabefc7b36901f28",
+          "ok": true
+        },
+        {
+          "size": 10,
+          "index": 2,
+          "seed": 1042,
+          "sourceHash": "41f6e3109ee90d08a3683b2ecbb898b1f29878eec68213e6ce13cd946253085f",
+          "aggregationMs": 0.029750000000149157,
+          "ms": 199.140625,
+          "callId": "campaigns3/solutions/campaign-optimization/replay:20149:c-c9053e0d-3170-4674-8ea4-2244c66a4852-3",
+          "trace": {
+            "rootMs": 2.204917000000023,
+            "nodes": 2,
+            "targets": ["solutions/campaign-optimization/policy"],
+            "modelCalls": 0,
+            "inputTokens": 0,
+            "outputTokens": 0,
+            "costUsd": 0
+          },
+          "campaignsPerSecond": 50.215770890545315,
+          "memoryBytes": 19466784,
+          "resultHash": "91bb2c22b7014813fce2738f7927b43e006c54a12ed5693feabefc7b36901f28",
+          "ok": true
+        },
+        {
+          "size": 10,
+          "index": 3,
+          "seed": 1043,
+          "sourceHash": "41f6e3109ee90d08a3683b2ecbb898b1f29878eec68213e6ce13cd946253085f",
+          "aggregationMs": 0.03912500000024011,
+          "ms": 204.8472499999998,
+          "callId": "campaigns3/solutions/campaign-optimization/replay:20149:c-06d7ef3e-eeb9-44a2-8c2a-5980433794ca-3",
+          "trace": {
+            "rootMs": 2.28216699999939,
+            "nodes": 2,
+            "targets": ["solutions/campaign-optimization/policy"],
+            "modelCalls": 0,
+            "inputTokens": 0,
+            "outputTokens": 0,
+            "costUsd": 0
+          },
+          "campaignsPerSecond": 48.81686232058282,
+          "memoryBytes": 20253312,
+          "resultHash": "91bb2c22b7014813fce2738f7927b43e006c54a12ed5693feabefc7b36901f28",
+          "ok": true
+        },
+        {
+          "size": 10,
+          "index": 4,
+          "seed": 1044,
+          "sourceHash": "41f6e3109ee90d08a3683b2ecbb898b1f29878eec68213e6ce13cd946253085f",
+          "aggregationMs": 0.03304100000059407,
+          "ms": 202.57374999999956,
+          "callId": "campaigns3/solutions/campaign-optimization/replay:20149:c-8c9d8050-0110-4e38-973d-4ed26a887630-3",
+          "trace": {
+            "rootMs": 2.3430000000007567,
+            "nodes": 2,
+            "targets": ["solutions/campaign-optimization/policy"],
+            "modelCalls": 0,
+            "inputTokens": 0,
+            "outputTokens": 0,
+            "costUsd": 0
+          },
+          "campaignsPerSecond": 49.36473753386123,
+          "memoryBytes": 20679392,
+          "resultHash": "91bb2c22b7014813fce2738f7927b43e006c54a12ed5693feabefc7b36901f28",
+          "ok": true
+        },
+        {
+          "size": 10,
+          "index": 5,
+          "seed": 1045,
+          "sourceHash": "41f6e3109ee90d08a3683b2ecbb898b1f29878eec68213e6ce13cd946253085f",
+          "aggregationMs": 0.03374999999959982,
+          "ms": 252.86587500000041,
+          "callId": "campaigns3/solutions/campaign-optimization/replay:20149:c-45a01518-963f-4b1f-98af-895ef5eb4c28-3",
+          "trace": {
+            "rootMs": 1.3797909999993863,
+            "nodes": 2,
+            "targets": ["solutions/campaign-optimization/policy"],
+            "modelCalls": 0,
+            "inputTokens": 0,
+            "outputTokens": 0,
+            "costUsd": 0
+          },
+          "campaignsPerSecond": 39.54665689864235,
+          "memoryBytes": 20695776,
+          "resultHash": "91bb2c22b7014813fce2738f7927b43e006c54a12ed5693feabefc7b36901f28",
+          "ok": true
+        },
+        {
+          "size": 10,
+          "index": 6,
+          "seed": 1046,
+          "sourceHash": "41f6e3109ee90d08a3683b2ecbb898b1f29878eec68213e6ce13cd946253085f",
+          "aggregationMs": 0.03583299999991141,
+          "ms": 199.57558299999982,
+          "callId": "campaigns3/solutions/campaign-optimization/replay:20149:c-ca944b45-c034-4611-9316-92b641cac173-3",
+          "trace": {
+            "rootMs": 1.2302920000001905,
+            "nodes": 2,
+            "targets": ["solutions/campaign-optimization/policy"],
+            "modelCalls": 0,
+            "inputTokens": 0,
+            "outputTokens": 0,
+            "costUsd": 0
+          },
+          "campaignsPerSecond": 50.10632989106693,
+          "memoryBytes": 20712160,
+          "resultHash": "91bb2c22b7014813fce2738f7927b43e006c54a12ed5693feabefc7b36901f28",
+          "ok": true
+        },
+        {
+          "size": 10,
+          "index": 7,
+          "seed": 1047,
+          "sourceHash": "41f6e3109ee90d08a3683b2ecbb898b1f29878eec68213e6ce13cd946253085f",
+          "aggregationMs": 0.04979099999945902,
+          "ms": 201.95950000000084,
+          "callId": "campaigns3/solutions/campaign-optimization/replay:20149:c-7d3df4f6-903e-4682-89da-f00c5910bbeb-3",
+          "trace": {
+            "rootMs": 1.0703749999993306,
+            "nodes": 2,
+            "targets": ["solutions/campaign-optimization/policy"],
+            "modelCalls": 0,
+            "inputTokens": 0,
+            "outputTokens": 0,
+            "costUsd": 0
+          },
+          "campaignsPerSecond": 49.51487798296172,
+          "memoryBytes": 20744928,
+          "resultHash": "91bb2c22b7014813fce2738f7927b43e006c54a12ed5693feabefc7b36901f28",
+          "ok": true
+        },
+        {
+          "size": 10,
+          "index": 8,
+          "seed": 1048,
+          "sourceHash": "41f6e3109ee90d08a3683b2ecbb898b1f29878eec68213e6ce13cd946253085f",
+          "aggregationMs": 0.0321669999993901,
+          "ms": 203.112000000001,
+          "callId": "campaigns3/solutions/campaign-optimization/replay:20149:c-779f3896-9787-4016-b73f-c1d36de44041-3",
+          "trace": {
+            "rootMs": 0.9374170000010054,
+            "nodes": 2,
+            "targets": ["solutions/campaign-optimization/policy"],
+            "modelCalls": 0,
+            "inputTokens": 0,
+            "outputTokens": 0,
+            "costUsd": 0
+          },
+          "campaignsPerSecond": 49.233920201661896,
+          "memoryBytes": 20761312,
+          "resultHash": "91bb2c22b7014813fce2738f7927b43e006c54a12ed5693feabefc7b36901f28",
+          "ok": true
+        },
+        {
+          "size": 10,
+          "index": 9,
+          "seed": 1049,
+          "sourceHash": "41f6e3109ee90d08a3683b2ecbb898b1f29878eec68213e6ce13cd946253085f",
+          "aggregationMs": 0.032499999999345164,
+          "ms": 200.38229199999842,
+          "callId": "campaigns3/solutions/campaign-optimization/replay:20149:c-8f8ab50b-e3f1-4099-82fc-45b9c013a96a-3",
+          "trace": {
+            "rootMs": 1.894416999999521,
+            "nodes": 2,
+            "targets": ["solutions/campaign-optimization/policy"],
+            "modelCalls": 0,
+            "inputTokens": 0,
+            "outputTokens": 0,
+            "costUsd": 0
+          },
+          "campaignsPerSecond": 49.90460933544008,
+          "memoryBytes": 19106360,
+          "resultHash": "91bb2c22b7014813fce2738f7927b43e006c54a12ed5693feabefc7b36901f28",
+          "ok": true
+        },
+        {
+          "size": "redelivery-10",
+          "sourceHash": "41f6e3109ee90d08a3683b2ecbb898b1f29878eec68213e6ce13cd946253085f",
+          "ok": true,
+          "key": "campaign-benchmark-92ad98bd65ee0a9f",
+          "requests": [
+            "campaigns3/solutions/campaign-optimization/replay:20149:k-campaign-benchmark-92ad98bd65ee0a9f:2b0471956b8642c1",
+            "campaigns3/solutions/campaign-optimization/replay:20149:k-campaign-benchmark-92ad98bd65ee0a9f:3defeba0f93248dc"
+          ],
+          "resultHash": "91bb2c22b7014813fce2738f7927b43e006c54a12ed5693feabefc7b36901f28",
+          "decisions": 1
+        },
+        {
+          "size": 1000,
+          "index": 0,
+          "seed": 1040,
+          "sourceHash": "e026780696f901cd2409b2ad9b0e64d46f8cce3efbdfb5feb50f86c029180478",
+          "aggregationMs": 0.6533330000002024,
+          "ms": 339.39745799999946,
+          "callId": "campaigns3/solutions/campaign-optimization/replay:20149:c-e63c3698-c27b-4a39-9324-917027dea00d-3",
+          "trace": {
+            "rootMs": 76.71458300000086,
+            "nodes": 2,
+            "targets": ["solutions/campaign-optimization/policy"],
+            "modelCalls": 0,
+            "inputTokens": 0,
+            "outputTokens": 0,
+            "costUsd": 0
+          },
+          "campaignsPerSecond": 2946.3980251731928,
+          "memoryBytes": 49418200,
+          "resultHash": "49f6dd098ee9fe02be0257961f0b0a2a09824312557c14e072668457c671bae7",
+          "ok": true
+        },
+        {
+          "size": 1000,
+          "index": 1,
+          "seed": 1041,
+          "sourceHash": "e026780696f901cd2409b2ad9b0e64d46f8cce3efbdfb5feb50f86c029180478",
+          "aggregationMs": 2.7189590000016324,
+          "ms": 364.6931659999973,
+          "callId": "campaigns3/solutions/campaign-optimization/replay:20149:c-5a21709d-b70e-4cae-8c82-d7c77f3eb795-3",
+          "trace": {
+            "rootMs": 73.44395799999984,
+            "nodes": 2,
+            "targets": ["solutions/campaign-optimization/policy"],
+            "modelCalls": 0,
+            "inputTokens": 0,
+            "outputTokens": 0,
+            "costUsd": 0
+          },
+          "campaignsPerSecond": 2742.0310914189367,
+          "memoryBytes": 54284704,
+          "resultHash": "49f6dd098ee9fe02be0257961f0b0a2a09824312557c14e072668457c671bae7",
+          "ok": true
+        },
+        {
+          "size": 1000,
+          "index": 2,
+          "seed": 1042,
+          "sourceHash": "e026780696f901cd2409b2ad9b0e64d46f8cce3efbdfb5feb50f86c029180478",
+          "aggregationMs": 0.2610419999982696,
+          "ms": 330.18183299999873,
+          "callId": "campaigns3/solutions/campaign-optimization/replay:20149:c-69950d99-f07a-40f0-8ef1-822f9046186e-3",
+          "trace": {
+            "rootMs": 70.65550000000076,
+            "nodes": 2,
+            "targets": ["solutions/campaign-optimization/policy"],
+            "modelCalls": 0,
+            "inputTokens": 0,
+            "outputTokens": 0,
+            "costUsd": 0
+          },
+          "campaignsPerSecond": 3028.634225311857,
+          "memoryBytes": 58692384,
+          "resultHash": "49f6dd098ee9fe02be0257961f0b0a2a09824312557c14e072668457c671bae7",
+          "ok": true
+        },
+        {
+          "size": 1000,
+          "index": 3,
+          "seed": 1043,
+          "sourceHash": "e026780696f901cd2409b2ad9b0e64d46f8cce3efbdfb5feb50f86c029180478",
+          "aggregationMs": 0.49654200000077253,
+          "ms": 333.22791700000016,
+          "callId": "campaigns3/solutions/campaign-optimization/replay:20149:c-68aeb418-ae06-4884-a39a-76e2db4bef05-3",
+          "trace": {
+            "rootMs": 72.42412500000137,
+            "nodes": 2,
+            "targets": ["solutions/campaign-optimization/policy"],
+            "modelCalls": 0,
+            "inputTokens": 0,
+            "outputTokens": 0,
+            "costUsd": 0
+          },
+          "campaignsPerSecond": 3000.949047135206,
+          "memoryBytes": 60642176,
+          "resultHash": "49f6dd098ee9fe02be0257961f0b0a2a09824312557c14e072668457c671bae7",
+          "ok": true
+        },
+        {
+          "size": 1000,
+          "index": 4,
+          "seed": 1044,
+          "sourceHash": "e026780696f901cd2409b2ad9b0e64d46f8cce3efbdfb5feb50f86c029180478",
+          "aggregationMs": 0.4982090000012249,
+          "ms": 336.2360829999998,
+          "callId": "campaigns3/solutions/campaign-optimization/replay:20149:c-de71690f-348e-4e8a-8f85-3eecb7bb2c31-3",
+          "trace": {
+            "rootMs": 70.49716699999772,
+            "nodes": 2,
+            "targets": ["solutions/campaign-optimization/policy"],
+            "modelCalls": 0,
+            "inputTokens": 0,
+            "outputTokens": 0,
+            "costUsd": 0
+          },
+          "campaignsPerSecond": 2974.1007897715745,
+          "memoryBytes": 61363216,
+          "resultHash": "49f6dd098ee9fe02be0257961f0b0a2a09824312557c14e072668457c671bae7",
+          "ok": true
+        },
+        {
+          "size": 1000,
+          "index": 5,
+          "seed": 1045,
+          "sourceHash": "e026780696f901cd2409b2ad9b0e64d46f8cce3efbdfb5feb50f86c029180478",
+          "aggregationMs": 0.23487500000192085,
+          "ms": 327.8362080000006,
+          "callId": "campaigns3/solutions/campaign-optimization/replay:20149:c-fd4329e8-8e36-459a-8f5a-b81f35adb2cd-3",
+          "trace": {
+            "rootMs": 70.36454199999935,
+            "nodes": 2,
+            "targets": ["solutions/campaign-optimization/policy"],
+            "modelCalls": 0,
+            "inputTokens": 0,
+            "outputTokens": 0,
+            "costUsd": 0
+          },
+          "campaignsPerSecond": 3050.3037053185963,
+          "memoryBytes": 62297152,
+          "resultHash": "49f6dd098ee9fe02be0257961f0b0a2a09824312557c14e072668457c671bae7",
+          "ok": true
+        },
+        {
+          "size": 1000,
+          "index": 6,
+          "seed": 1046,
+          "sourceHash": "e026780696f901cd2409b2ad9b0e64d46f8cce3efbdfb5feb50f86c029180478",
+          "aggregationMs": 0.37295799999992596,
+          "ms": 331.5248329999995,
+          "callId": "campaigns3/solutions/campaign-optimization/replay:20149:c-2038de81-5590-441f-abb9-f184711b1ef2-3",
+          "trace": {
+            "rootMs": 69.27887499999997,
+            "nodes": 2,
+            "targets": ["solutions/campaign-optimization/policy"],
+            "modelCalls": 0,
+            "inputTokens": 0,
+            "outputTokens": 0,
+            "costUsd": 0
+          },
+          "campaignsPerSecond": 3016.36529291307,
+          "memoryBytes": 66115152,
+          "resultHash": "49f6dd098ee9fe02be0257961f0b0a2a09824312557c14e072668457c671bae7",
+          "ok": true
+        },
+        {
+          "size": 1000,
+          "index": 7,
+          "seed": 1047,
+          "sourceHash": "e026780696f901cd2409b2ad9b0e64d46f8cce3efbdfb5feb50f86c029180478",
+          "aggregationMs": 0.2537499999998545,
+          "ms": 335.39174999999886,
+          "callId": "campaigns3/solutions/campaign-optimization/replay:20149:c-69aac414-a7e6-4c80-968a-1863269cb65e-3",
+          "trace": {
+            "rootMs": 72.16820799999914,
+            "nodes": 2,
+            "targets": ["solutions/campaign-optimization/policy"],
+            "modelCalls": 0,
+            "inputTokens": 0,
+            "outputTokens": 0,
+            "costUsd": 0
+          },
+          "campaignsPerSecond": 2981.5879490178377,
+          "memoryBytes": 66115152,
+          "resultHash": "49f6dd098ee9fe02be0257961f0b0a2a09824312557c14e072668457c671bae7",
+          "ok": true
+        },
+        {
+          "size": 1000,
+          "index": 8,
+          "seed": 1048,
+          "sourceHash": "e026780696f901cd2409b2ad9b0e64d46f8cce3efbdfb5feb50f86c029180478",
+          "aggregationMs": 0.4101250000021537,
+          "ms": 326.880333000001,
+          "callId": "campaigns3/solutions/campaign-optimization/replay:20149:c-5fb600cd-235e-4c0d-a889-985b97cb3044-3",
+          "trace": {
+            "rootMs": 69.00608300000022,
+            "nodes": 2,
+            "targets": ["solutions/campaign-optimization/policy"],
+            "modelCalls": 0,
+            "inputTokens": 0,
+            "outputTokens": 0,
+            "costUsd": 0
+          },
+          "campaignsPerSecond": 3059.2235110088345,
+          "memoryBytes": 66147920,
+          "resultHash": "49f6dd098ee9fe02be0257961f0b0a2a09824312557c14e072668457c671bae7",
+          "ok": true
+        },
+        {
+          "size": 1000,
+          "index": 9,
+          "seed": 1049,
+          "sourceHash": "e026780696f901cd2409b2ad9b0e64d46f8cce3efbdfb5feb50f86c029180478",
+          "aggregationMs": 0.2446669999990263,
+          "ms": 335.14745799999946,
+          "callId": "campaigns3/solutions/campaign-optimization/replay:20149:c-f227f396-a382-48ff-9dcc-be56584850a3-3",
+          "trace": {
+            "rootMs": 69.92258299999958,
+            "nodes": 2,
+            "targets": ["solutions/campaign-optimization/policy"],
+            "modelCalls": 0,
+            "inputTokens": 0,
+            "outputTokens": 0,
+            "costUsd": 0
+          },
+          "campaignsPerSecond": 2983.761255321834,
+          "memoryBytes": 66246224,
+          "resultHash": "49f6dd098ee9fe02be0257961f0b0a2a09824312557c14e072668457c671bae7",
+          "ok": true
+        },
+        {
+          "size": "redelivery-1000",
+          "sourceHash": "e026780696f901cd2409b2ad9b0e64d46f8cce3efbdfb5feb50f86c029180478",
+          "ok": true,
+          "key": "campaign-benchmark-90c755b334eda1f8",
+          "requests": [
+            "campaigns3/solutions/campaign-optimization/replay:20149:k-campaign-benchmark-90c755b334eda1f8:00e79aff82824c23",
+            "campaigns3/solutions/campaign-optimization/replay:20149:k-campaign-benchmark-90c755b334eda1f8:d3011492d3134e47"
+          ],
+          "resultHash": "49f6dd098ee9fe02be0257961f0b0a2a09824312557c14e072668457c671bae7",
+          "decisions": 1
+        }
+      ]
+    }
+  ],
+  "outage": {
+    "manifest": {
+      "seed": 1040,
+      "repeat": 10,
+      "sizes": [10, 1000],
+      "sourceObservations": 1000000,
+      "namespace": "demo-campaigns-a6c2e1e4",
+      "provider": "scripted",
+      "logicalJudgmentLimit": 0,
+      "replayDigest": "sha256:0b06bea41f4d7500e3d01b3d16a042be315482587323269be86363ad15fbfa66",
+      "policyDigest": "sha256:97536d21f0dff487977e94f086edee2e945040abfbacd8a223df3babb3faf708",
+      "node": "v26.13.1",
+      "platform": "darwin",
+      "arch": "arm64",
+      "run": "outage",
+      "runner": "2ae8be1564fa602bd43dd7fd4f29562d750a400b7b0a13b8c8a883f6ee7db9fe"
+    },
+    "runs": [
+      {
+        "size": "outage-10",
+        "ok": true,
+        "ms": 234.867209,
+        "callId": "demo-campaigns-a6c2e1e4/solutions/campaign-optimization/replay:20133:c-605e17f2-3ac1-42be-ae14-bf0a59d60740-3",
+        "resultHash": "91bb2c22b7014813fce2738f7927b43e006c54a12ed5693feabefc7b36901f28",
+        "trace": {
+          "rootMs": 2.282334000003175,
+          "nodes": 2,
+          "targets": ["solutions/campaign-optimization/policy"],
+          "modelCalls": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "costUsd": 0
+        }
+      },
+      {
+        "size": "outage-1000",
+        "ok": true,
+        "ms": 364.7886659999999,
+        "callId": "demo-campaigns-a6c2e1e4/solutions/campaign-optimization/replay:20133:c-42b8f7ea-4f91-4c88-bc86-3571b82cd3d7-3",
+        "resultHash": "49f6dd098ee9fe02be0257961f0b0a2a09824312557c14e072668457c671bae7",
+        "trace": {
+          "rootMs": 87.11270799998601,
+          "nodes": 2,
+          "targets": ["solutions/campaign-optimization/policy"],
+          "modelCalls": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "costUsd": 0
+        }
+      },
+      {
+        "size": "outage-desk",
+        "caseId": "SHADOW-19-A",
+        "ok": true,
+        "ms": 369.66654199999994,
+        "answer": {
+          "caseId": "SHADOW-19-A",
+          "status": "proposed",
+          "reason": "selected",
+          "policyDigest": "sha256:97536d21f0dff487977e94f086edee2e945040abfbacd8a223df3babb3faf708",
+          "resourceId": "B19",
+          "targetMicros": "132000000"
+        },
+        "callId": "demo-campaigns-a6c2e1e4/solutions/campaign-optimization/desk:20132:c-374a237c-883a-40fd-9d19-4d748fd7c0f1-3:e0008c74f5d84f69",
+        "trace": {
+          "rootMs": 160.93854199998896,
+          "nodes": 46,
+          "targets": [
+            "cernanto/config",
+            "solutions/shared/controls",
+            "solutions/campaign-optimization/office",
+            "solutions/campaign-optimization/ad-account",
+            "solutions/campaign-optimization/ticket-office",
+            "solutions/campaign-optimization/warehouse",
+            "solutions/campaign-optimization/policy"
+          ],
+          "modelCalls": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "costUsd": 0
+        }
+      },
+      {
+        "size": "outage-analyst",
+        "provider": "solutions/campaign-optimization/scripted-analyst",
+        "outcome": "failed: error (terminal): no agent \"demo-campaigns-a6c2e1e4/solutions/campaign-optimization/unavailable-analyst\" is deployed to bind through the demo-campaigns-a6c2e1e4/solutions/campaign-optimization/note-an",
+        "answers": 0,
+        "ok": true
+      }
+    ]
+  },
+  "advice": {
+    "manifest": {
+      "seed": 1040,
+      "repeat": 10,
+      "sizes": [10, 1000],
+      "sourceObservations": 1000000,
+      "namespace": "demo-campaigns-a6c2e1e4",
+      "provider": "scripted",
+      "logicalJudgmentLimit": 0,
+      "replayDigest": "sha256:0b06bea41f4d7500e3d01b3d16a042be315482587323269be86363ad15fbfa66",
+      "policyDigest": "sha256:97536d21f0dff487977e94f086edee2e945040abfbacd8a223df3babb3faf708",
+      "node": "v26.13.1",
+      "platform": "darwin",
+      "arch": "arm64",
+      "run": "advice",
+      "runner": "2ae8be1564fa602bd43dd7fd4f29562d750a400b7b0a13b8c8a883f6ee7db9fe"
+    },
+    "runs": [
+      {
+        "size": "early",
+        "cutoff": "2026-10-08T07:14:59+02:00",
+        "completeThrough": "2026-10-03",
+        "known": ["P17"],
+        "series": null,
+        "ok": true,
+        "calls": 0
+      },
+      {
+        "size": "scripted-advice",
+        "provider": "solutions/campaign-optimization/scripted-analyst",
+        "version": "sha256:ac664c718dad4eed59e06749dd8a5c16ee98770dc5b3a8f70c712625f9e25937",
+        "complete": false,
+        "packetHash": "25a6000247a3659f7dbf1a8e56352e0f500c3c06033e04b2629d4b6d92a55928",
+        "ok": true,
+        "ms": 215.61654099999998,
+        "callId": "demo-campaigns-a6c2e1e4/solutions/campaign-optimization/scripted-analyst:20125:c-adc85c64-580e-468e-944f-1735e5075aa5-3:e788c3ed606c46ff",
+        "trace": {
+          "rootMs": 3.156083000008948,
+          "nodes": 1,
+          "targets": [],
+          "modelCalls": null,
+          "inputTokens": null,
+          "outputTokens": null,
+          "costUsd": null
+        },
+        "answer": {
+          "disposition": "insufficient_evidence",
+          "selected": [],
+          "contrary": [],
+          "limitations": "The evidence is incomplete or is not the approved four-record exercise (P17, P18, R42, T06)."
+        }
+      },
+      {
+        "size": "scripted-advice",
+        "provider": "solutions/campaign-optimization/scripted-analyst",
+        "version": "sha256:ac664c718dad4eed59e06749dd8a5c16ee98770dc5b3a8f70c712625f9e25937",
+        "complete": true,
+        "packetHash": "5a0ccf23b587b09d25485e5ba8c518458213f4c74b7cdc5888bd457acfc16b53",
+        "ok": true,
+        "ms": 220.7409590000002,
+        "callId": "demo-campaigns-a6c2e1e4/solutions/campaign-optimization/scripted-analyst:20125:c-428c2b75-9aa6-4e8e-b095-1e9377f8ec14-3:33f996310d9547fe",
+        "trace": {
+          "rootMs": 0.4213329999765847,
+          "nodes": 1,
+          "targets": [],
+          "modelCalls": null,
+          "inputTokens": null,
+          "outputTokens": null,
+          "costUsd": null
+        },
+        "answer": {
+          "disposition": "testable_question",
+          "selected": ["P17", "P18", "R42", "T06"],
+          "contrary": ["P18"],
+          "limitations": "P18 cancels P17. R42 is not causal proof. T06 is limited to the NL attribution feed.",
+          "question": "How does the three-day rule compare on weeks without a checkout release?"
+        }
+      },
+      {
+        "size": "findings-0",
+        "eligible": 0,
+        "ok": true,
+        "assessments": 0,
+        "accepted": 0,
+        "skipped": 0
+      },
+      {
+        "size": "findings-1",
+        "eligible": 1,
+        "ok": true,
+        "ms": 287.5912079999998,
+        "disposition": "testable_question",
+        "packetBytes": 839,
+        "assessments": 1,
+        "accepted": 1,
+        "skipped": 0
+      },
+      {
+        "size": "findings-10",
+        "eligible": 10,
+        "ok": true,
+        "assessments": 0,
+        "accepted": 1,
+        "skipped": 9
+      },
+      {
+        "size": "oversized-five-notes",
+        "ok": true,
+        "disposition": "insufficient_evidence",
+        "reason": "More than 4 passages were supplied.",
+        "assessments": 0
+      },
+      {
+        "size": "oversized-long-note",
+        "ok": true,
+        "disposition": "insufficient_evidence",
+        "reason": "Passage P17 exceeds 400 characters.",
+        "assessments": 0
+      }
+    ]
+  }
+}
