@@ -1,0 +1,151 @@
+{
+  "date": "2026-12-21",
+  "assistant": "cernanto/assistant/claude-code",
+  "currency": "USD",
+  "runs": [
+    {
+      "lines": 5,
+      "side": "compiled",
+      "ms": 15.428375000017695,
+      "tokensIn": 0,
+      "tokensOut": 0,
+      "costUsd": 0,
+      "models": [],
+      "result": {
+        "invoiceId": "INV-OK",
+        "outcome": "matched",
+        "linesChecked": 5,
+        "flaggedLines": [],
+        "differentGoods": [],
+        "differenceCents": 0,
+        "note": null
+      }
+    },
+    {
+      "lines": 5,
+      "side": "loop",
+      "ms": 19516.66691599996,
+      "tokensIn": 103669,
+      "tokensOut": 477,
+      "costUsd": 0.0542116,
+      "models": ["claude-sonnet-5-5"],
+      "result": {
+        "invoiceId": "INV-OK",
+        "outcome": "matched",
+        "linesChecked": 5,
+        "flaggedLines": [],
+        "differentGoods": [],
+        "differenceCents": 0,
+        "note": null
+      }
+    },
+    {
+      "lines": 5,
+      "side": "compiled",
+      "models": ["claude-sonnet-5-5"],
+      "tokensIn": 10302,
+      "tokensOut": 381,
+      "costUsd": 0.0140484,
+      "ms": 13577,
+      "result": {
+        "invoiceId": "INV-005",
+        "outcome": "review",
+        "linesChecked": 5,
+        "flaggedLines": [1],
+        "differentGoods": [],
+        "differenceCents": 15000,
+        "note": "Invoice INV-005 needs review: line 1 has been flagged for a price difference of €150.00."
+      }
+    },
+    {
+      "lines": 5,
+      "side": "loop",
+      "models": ["claude-sonnet-5-5"],
+      "tokensIn": 103917,
+      "tokensOut": 630,
+      "costUsd": 0.12030289999999999,
+      "ms": 9041,
+      "result": {
+        "invoiceId": "INV-005",
+        "outcome": "review",
+        "linesChecked": 5,
+        "flaggedLines": [1],
+        "differentGoods": [],
+        "differenceCents": 15000,
+        "note": "Invoice INV-005 has a difference on line 1, and its total is €150.00 above the purchase order."
+      }
+    },
+    {
+      "lines": 50,
+      "side": "compiled",
+      "models": ["claude-sonnet-5-5"],
+      "tokensIn": 10316,
+      "tokensOut": 397,
+      "costUsd": 0.0142672,
+      "ms": 13238,
+      "result": {
+        "invoiceId": "INV-050",
+        "outcome": "review",
+        "linesChecked": 50,
+        "flaggedLines": [1],
+        "differentGoods": [],
+        "differenceCents": 15000,
+        "note": "Invoice INV-050 needs review: line 1 has been flagged for a price difference of €150.00."
+      }
+    },
+    {
+      "lines": 50,
+      "side": "loop",
+      "models": ["claude-sonnet-5-5"],
+      "tokensIn": 112437,
+      "tokensOut": 666,
+      "costUsd": 0.07132870000000001,
+      "ms": 9610,
+      "result": {
+        "invoiceId": "INV-050",
+        "outcome": "review",
+        "linesChecked": 50,
+        "flaggedLines": [1],
+        "differentGoods": [],
+        "differenceCents": 15000,
+        "note": "Invoice INV-050 has a price difference on line 1, with the invoice €150.00 above the purchase order."
+      }
+    },
+    {
+      "lines": 200,
+      "side": "compiled",
+      "models": ["claude-sonnet-5-5"],
+      "tokensIn": 13316,
+      "tokensOut": 399,
+      "costUsd": 0.019457000000000002,
+      "ms": 13645,
+      "result": {
+        "invoiceId": "INV-200",
+        "outcome": "review",
+        "linesChecked": 200,
+        "flaggedLines": [1],
+        "differentGoods": [],
+        "differenceCents": 15000,
+        "note": "Invoice INV-200 needs review: line 1 has been flagged for a price difference of €150.00."
+      }
+    },
+    {
+      "lines": 200,
+      "side": "loop",
+      "models": ["claude-sonnet-5-5"],
+      "tokensIn": 140280,
+      "tokensOut": 732,
+      "costUsd": 0.1197797,
+      "ms": 10643,
+      "result": {
+        "invoiceId": "INV-200",
+        "outcome": "review",
+        "linesChecked": 200,
+        "flaggedLines": [1],
+        "differentGoods": [],
+        "differenceCents": 15000,
+        "note": "Invoice INV-200 has a flagged line (line 1), and the invoice is €150.00 above the purchase order price."
+      }
+    }
+  ]
+}

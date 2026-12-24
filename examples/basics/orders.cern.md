@@ -8,7 +8,7 @@ Implements:
 
 Keep the orders placed between calls, each under the id this agent
 hands back, `o-1` for the first, `o-2` for the second, and so on.
-Serve the API that the document describes over http on port 8080.
+Serve the API that the document describes.
 Reading an unknown id is the document's not-found answer with the id
 as the problem's detail.
 

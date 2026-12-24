@@ -1,0 +1,10 @@
+{
+  "messageId": "<receipt-a-0998@example.org>",
+  "from": { "address": "dispatch@example.org", "name": "Parcel dispatch" },
+  "to": ["office@acmeledgers.example"],
+  "cc": [],
+  "subject": "Delivery receipt for A-0998",
+  "text": "The requested change was accepted. The parcel was signed for at the Harbour Street office reception desk this morning.",
+  "receivedAt": "2026-09-21T09:14:00Z",
+  "attachments": []
+}

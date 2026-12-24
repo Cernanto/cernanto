@@ -1,0 +1,35 @@
+{
+  "date": "2026-12-21",
+  "assistant": "cernanto/assistant/claude-code",
+  "currency": "USD",
+  "runs": [
+    {
+      "side": "compiled",
+      "seed": 1040,
+      "claims": 40,
+      "claimsRight": 40,
+      "sumsRight": true,
+      "paid": 3176.8,
+      "waiting": 2155.83,
+      "ms": 5.011125000019092,
+      "tokensIn": 0,
+      "tokensOut": 0,
+      "costUsd": 0,
+      "models": []
+    },
+    {
+      "side": "loop",
+      "seed": 1040,
+      "claims": 40,
+      "claimsRight": 40,
+      "sumsRight": true,
+      "paid": 3176.8,
+      "waiting": 2155.83,
+      "ms": 37504.2475,
+      "tokensIn": 133757,
+      "tokensOut": 5540,
+      "costUsd": 0.1445943,
+      "models": ["claude-sonnet-5-5"]
+    }
+  ]
+}

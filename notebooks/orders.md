@@ -1,8 +1,6 @@
 # Orders: an agent that serves an API of its own
 
-Sometimes the API is already fixed: a document says its paths, its bodies and its answers. This agent implements such a document and listens on a port of its own. It needs no model and no account.
-
-It listens on port 8080 of the machine the plane runs on, so one copy of it runs on a machine. If another namespace already runs it, use that one.
+Sometimes the API is already fixed: a document says its paths, its bodies and its answers. This agent implements such a document, and the plane serves it at the agent's own address. It needs no model and no account.
 
 Press `Shift Enter` to go down the page: each press runs the command it reaches.
 
@@ -14,7 +12,7 @@ $ cernanto deploy examples/basics/orders
 
 ## 2. Read its source
 
-The `Implements:` line names the OpenAPI document, and one sentence says where the agent listens: "over http on port 8080". The rest says what to keep. The paths and the shapes are the document's, so the source does not repeat them.
+The `Implements:` line names the OpenAPI document. The rest says what to keep. The paths and the shapes are the document's, so the source does not repeat them.
 
 ```
 $ cernanto source examples/basics/orders
@@ -46,8 +44,8 @@ $ cernanto call examples/basics/orders getOrder path:='{"id":"o-0"}'
 
 ## What this shows
 
-- **The document is the contract.** The compile made the server and the typed functions from it, and the coding assistant filled in what each one does.
-- **The agent answers HTTP itself.** On the plane’s machine, open `http://127.0.0.1:8080/orders/o-1` with your order ID. [Compare a missing order with an invalid request](https://cernanto.com/docs/serving-an-api#try-it).
+- **The document is the contract.** The compile made the typed functions from it, and the coding assistant filled in what each one does.
+- **The agent answers HTTP at its own address.** It names no port and opens no server: the plane serves the document. On the plane’s machine, open `http://127.0.0.1:7434/api/<namespace>/examples/basics/orders/orders/o-1` with this page's namespace and your order ID. [Compare a missing order with an invalid request](https://cernanto.com/docs/serving-an-api#try-it).
 - **A request the document refuses never reaches the code.** A body without its `total` is answered 400 before any function is called.
 
 ## Where to go next

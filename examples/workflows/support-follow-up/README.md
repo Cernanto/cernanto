@@ -60,7 +60,7 @@ $ cernanto trace examples/workflows/support-follow-up
 Support Follow Up · Follow up  ok  1m07s  examples_workflows_support_follow_up:20219:c-d0ddba9b-26d2-46d9-96d4-d83bef20e62c
 2026-09-27 12:41:54
 
-12:41:54  ← Gateway
+12:41:54  ← API
             Follow up
             Ticket Id: T-7003
 
@@ -195,18 +195,18 @@ $ cernanto call examples/sandbox/chat read chat="#triage"
 [... {"from":{"id":"@acme"},"text":"Ticket T-7005 is still open: Engineering was reminded on #engineering."}]
 ```
 
-- **Your application** calls the desk through the plane's gateway, the
-  road `cernanto call` takes: one function, one JSON argument,
-  the answer and the call's id back. The dev plane answers on
+- **Your application** calls the desk at its own address on the plane:
+  one function, its arguments as JSON, and the answer back, with the
+  call's id in the header `x-cernanto-call`. The dev plane answers on
   `127.0.0.1` without a token; a plane on servers wants a bearer from
   `cernanto token create <your app>`.
 
 <!-- lab exercise -->
 
 ```
-$ curl -s -X POST "http://127.0.0.1:7434/v1/agents/examples%2Fworkflows%2Fsupport-follow-up/call/followUp" \
-    -H 'content-type: application/json' -d '{"args":{"ticketId":"T-7004"}}'
-{"result":{"category":"billing","team":"Finance","channel":"#finance","outcome":"reminder"},"callId":"examples_workflows_support_follow_up:20031:c-6d1f..."}
+$ curl -s -X POST "http://127.0.0.1:7434/api/default/examples/workflows/support-follow-up/followUp" \
+    -H 'content-type: application/json' -d '{"ticketId":"T-7004"}'
+{"category":"billing","team":"Finance","channel":"#finance","outcome":"reminder"}
 ```
 
 A project of your own starts from the same three files, in a workspace

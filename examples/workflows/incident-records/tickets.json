@@ -1,0 +1,103 @@
+[
+  {
+    "id": "IT-41",
+    "report": "I can post a comment, but the portal refuses to attach my screen recording.",
+    "uploadBytes": 12582912,
+    "limitBytes": 10485760,
+    "records": []
+  },
+  {
+    "id": "IT-42",
+    "report": "Since Tuesday morning people in North and West can open tickets but cannot attach screenshots. The portal is healthy. My account works from home. Service desk captured sample U12.",
+    "uploadBytes": 2400000,
+    "limitBytes": 10485760,
+    "records": [
+      {
+        "id": "U12",
+        "title": "Tuesday upload traffic sample",
+        "text": "09:11 North, 2400000 bytes, 413, path G2. 09:13 West, 1700000 bytes, 413, path G2. 09:16 North, 82000 bytes, 201, path G2. 09:19 home, same account and same 2400000 byte file, 201, path G5. Times UTC."
+      },
+      {
+        "id": "P3",
+        "title": "Portal application log",
+        "text": "Tuesday 09:00–09:30 UTC: the application received the successful uploads. Neither failed upload in U12 reached it. No application restarts."
+      },
+      {
+        "id": "N8",
+        "title": "Office routing map",
+        "text": "North and West share gateway G2. Home and headquarters traffic goes through G5. Both gateways route uploads to the same portal."
+      },
+      {
+        "id": "C18",
+        "title": "Tuesday configuration history for G2 and G5",
+        "text": "Tuesday at 09:04 UTC, change CH-18 replaced G2's 10485760 byte request limit with 1048576 bytes. G5 retained the 10485760 byte limit. The first G2 rejection was at 09:06 UTC."
+      },
+      {
+        "id": "D9",
+        "title": "Tuesday service release",
+        "text": "The 08:50 UTC release changed the portal's footer links. No request handling code changed. It serves every office."
+      },
+      {
+        "id": "V2",
+        "title": "Storage report",
+        "text": "Both offices' projects have more than half their attachment allowance left. No quota rejections today."
+      }
+    ]
+  },
+  {
+    "id": "IT-43",
+    "report": "The portal opens and comments work, but I cannot attach a screenshot to Atlas. A colleague in another office reports the same problem. My request number is U51.",
+    "uploadBytes": 81000,
+    "limitBytes": 10485760,
+    "records": [
+      {
+        "id": "U51",
+        "title": "Upload request and its comparison",
+        "text": "08:16 UTC: the portal accepted an 81000 byte request for Atlas and the storage service rejected the write with code CAP-7. At 08:18 the same file and user succeeded in project Birch."
+      },
+      {
+        "id": "K2",
+        "title": "Storage code dictionary",
+        "text": "CAP-7 means the project has reached its byte quota. CAP-4 means an invalid file type. Project usage is in the quota ledger."
+      },
+      {
+        "id": "Q7",
+        "title": "Project quota ledger",
+        "text": "08:15 UTC: Atlas used 5000000000 of 5000000000 bytes after a bulk import. Birch used 1200000000 of 5000000000 bytes."
+      },
+      {
+        "id": "R8",
+        "title": "Network routes",
+        "text": "The affected offices use different gateways. Both delivered the uploads to the portal."
+      },
+      {
+        "id": "C2",
+        "title": "Tuesday portal change",
+        "text": "The display name of the attachment button changed for all projects."
+      }
+    ]
+  },
+  {
+    "id": "IT-44",
+    "report": "One screenshot failed to attach yesterday. It worked today. I no longer have the failed request ID or the exact time. The service desk saved note W4.",
+    "uploadBytes": 520000,
+    "limitBytes": 10485760,
+    "records": [
+      {
+        "id": "W4",
+        "title": "Service desk note",
+        "text": "The screenshot type and size are supported. The user remembers switching networks, but cannot tell whether this was before or after the failure."
+      },
+      {
+        "id": "L9",
+        "title": "Yesterday's upload logs",
+        "text": "Yesterday's detailed gateway and application records have expired. No individual rejected requests can be identified from the daily totals."
+      },
+      {
+        "id": "Q1",
+        "title": "Project quota ledger",
+        "text": "There is spare capacity today. Yesterday's quota readings are missing."
+      }
+    ]
+  }
+]

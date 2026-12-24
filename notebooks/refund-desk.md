@@ -2,8 +2,6 @@
 
 A customer writes that they want their money back. The desk reads the message, looks up the order, and applies the refund policy: it refunds, refuses with the policy's reason, or hands the case to a person. The storefront reaches it through an API of its own. It runs on the sandbox's shop, so it needs no account. It asks a model to read the message, so it needs a coding assistant connected in [Settings](#/settings/assistant).
 
-It listens on port 8085 of the machine the plane runs on, so one namespace of a plane runs it at a time.
-
 Press `Shift Enter` to go down the page: each press runs the command it reaches.
 
 ## 1. Install it
@@ -68,7 +66,7 @@ Compare `refundId` and `amount` in the two results. Both should identify the sam
 
 - **The policy is code.** Thirty days and the amount are compared, the same on every run. The model reads the customer's words and decides nothing about money.
 - **The shop enforces one refund per order.** The desk supplies the same order ID on a retry.
-- **The agent serves an API of its own.** The storefront posts to `http://127.0.0.1:8085/refund-requests` as its OpenAPI document says, and gets the same answer as these cells.
+- **The agent serves an API of its own.** The storefront posts to the desk's address on the plane, `/api/<namespace>/examples/workflows/refund-desk/refund-requests`, as its OpenAPI document says, and gets the same answer as these cells.
 - **The reply is drafted on a template.** `reply.md` beside the source is the form of every reply.
 
 ## Where to go next

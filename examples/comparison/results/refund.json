@@ -1,0 +1,168 @@
+{
+  "date": "2026-12-21",
+  "case": "plain-inside",
+  "assistant": "cernanto/assistant/claude-code",
+  "currency": "USD",
+  "rows": [
+    {
+      "side": "compiled",
+      "metrics": {
+        "callsRequested": 8,
+        "callsMeasured": 8,
+        "callsPriced": 8,
+        "callsMade": 6,
+        "tokensIn": 15505,
+        "tokensOut": 554,
+        "costUsd": 0.026447,
+        "medianSeconds": 17.902,
+        "models": ["claude-sonnet-5-5"]
+      },
+      "calls": [
+        {
+          "ms": 26885,
+          "tokensIn": 15482,
+          "tokensOut": 524,
+          "costUsd": 0.026563700000000003,
+          "models": ["claude-sonnet-5-5"],
+          "priced": true
+        },
+        {
+          "ms": 17345,
+          "tokensIn": 15504,
+          "tokensOut": 561,
+          "costUsd": 0.0270252,
+          "models": ["claude-sonnet-5-5"],
+          "priced": true
+        },
+        {
+          "ms": 21261,
+          "tokensIn": 15502,
+          "tokensOut": 544,
+          "costUsd": 0.0268414,
+          "models": ["claude-sonnet-5-5"],
+          "priced": true
+        },
+        {
+          "ms": 18460,
+          "tokensIn": 15497,
+          "tokensOut": 551,
+          "costUsd": 0.0247728,
+          "models": ["claude-sonnet-5-5"],
+          "priced": true
+        },
+        {
+          "ms": 14489,
+          "tokensIn": 15508,
+          "tokensOut": 566,
+          "costUsd": 0.0248739,
+          "models": ["claude-sonnet-5-5"],
+          "priced": true
+        },
+        {
+          "ms": 14339,
+          "tokensIn": 15500,
+          "tokensOut": 544,
+          "costUsd": 0.026835499999999998,
+          "models": ["claude-sonnet-5-5"],
+          "priced": true
+        },
+        {
+          "ms": 14421,
+          "tokensIn": 15542,
+          "tokensOut": 590,
+          "costUsd": 0.0276301,
+          "models": ["claude-sonnet-5-5"],
+          "priced": true
+        },
+        {
+          "ms": 19797,
+          "tokensIn": 15506,
+          "tokensOut": 555,
+          "costUsd": 0.027031200000000002,
+          "models": ["claude-sonnet-5-5"],
+          "priced": true
+        }
+      ]
+    },
+    {
+      "side": "loop",
+      "metrics": {
+        "callsRequested": 8,
+        "callsMeasured": 8,
+        "callsPriced": 8,
+        "callsMade": 3.5,
+        "tokensIn": 142861,
+        "tokensOut": 762,
+        "costUsd": 0.061431,
+        "medianSeconds": 11.588,
+        "models": ["claude-sonnet-5-5"]
+      },
+      "calls": [
+        {
+          "ms": 16244,
+          "tokensIn": 142708,
+          "tokensOut": 751,
+          "costUsd": 0.0610877,
+          "models": ["claude-sonnet-5-5"],
+          "priced": true
+        },
+        {
+          "ms": 10849,
+          "tokensIn": 143131,
+          "tokensOut": 812,
+          "costUsd": 0.06255970000000001,
+          "models": ["claude-sonnet-5-5"],
+          "priced": true
+        },
+        {
+          "ms": 10258,
+          "tokensIn": 143032,
+          "tokensOut": 796,
+          "costUsd": 0.0619581,
+          "models": ["claude-sonnet-5-5"],
+          "priced": true
+        },
+        {
+          "ms": 12164,
+          "tokensIn": 142652,
+          "tokensOut": 726,
+          "costUsd": 0.060736500000000006,
+          "models": ["claude-sonnet-5-5"],
+          "priced": true
+        },
+        {
+          "ms": 11012,
+          "tokensIn": 142966,
+          "tokensOut": 778,
+          "costUsd": 0.061689600000000004,
+          "models": ["claude-sonnet-5-5"],
+          "priced": true
+        },
+        {
+          "ms": 9432,
+          "tokensIn": 142797,
+          "tokensOut": 725,
+          "costUsd": 0.060881399999999995,
+          "models": ["claude-sonnet-5-5"],
+          "priced": true
+        },
+        {
+          "ms": 12786,
+          "tokensIn": 142749,
+          "tokensOut": 738,
+          "costUsd": 0.0610631,
+          "models": ["claude-sonnet-5-5"],
+          "priced": true
+        },
+        {
+          "ms": 12819,
+          "tokensIn": 142851,
+          "tokensOut": 770,
+          "costUsd": 0.0614694,
+          "models": ["claude-sonnet-5-5"],
+          "priced": true
+        }
+      ]
+    }
+  ]
+}
