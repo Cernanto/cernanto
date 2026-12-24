@@ -1,0 +1,6 @@
+campaign_id,budget_id,day,cost_minor,qualified_count,complete,source_revision
+BRAND,B-BRAND,2026-10-09,49000,70,true,close-9
+SUMMER,B-SUMMER,2026-10-09,39000,30,true,close-9
+RETURN,B-RETURN,2026-10-09,15000,30,false,close-9
+NEW,B-NEW,2026-10-09,15000,30,true,close-9
+MAT,B-MAT,2026-10-09,15000,30,true,close-9

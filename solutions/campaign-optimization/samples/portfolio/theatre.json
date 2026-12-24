@@ -1,0 +1,92 @@
+[
+  {
+    "campaign_id": "BRAND",
+    "budget_id": "B-BRAND",
+    "day": "2026-10-08",
+    "cost_minor": 48000,
+    "qualified_count": 80,
+    "complete": true,
+    "source_revision": "close-9"
+  },
+  {
+    "campaign_id": "BRAND",
+    "budget_id": "B-BRAND",
+    "day": "2026-10-09",
+    "cost_minor": 49000,
+    "qualified_count": 70,
+    "complete": true,
+    "source_revision": "close-9"
+  },
+  {
+    "campaign_id": "SUMMER",
+    "budget_id": "B-SUMMER",
+    "day": "2026-10-08",
+    "cost_minor": 36000,
+    "qualified_count": 30,
+    "complete": true,
+    "source_revision": "close-9"
+  },
+  {
+    "campaign_id": "SUMMER",
+    "budget_id": "B-SUMMER",
+    "day": "2026-10-09",
+    "cost_minor": 39000,
+    "qualified_count": 30,
+    "complete": true,
+    "source_revision": "close-9"
+  },
+  {
+    "campaign_id": "RETURN",
+    "budget_id": "B-RETURN",
+    "day": "2026-10-08",
+    "cost_minor": 15000,
+    "qualified_count": 30,
+    "complete": true,
+    "source_revision": "close-9"
+  },
+  {
+    "campaign_id": "RETURN",
+    "budget_id": "B-RETURN",
+    "day": "2026-10-09",
+    "cost_minor": 15000,
+    "qualified_count": 30,
+    "complete": false,
+    "source_revision": "close-9"
+  },
+  {
+    "campaign_id": "NEW",
+    "budget_id": "B-NEW",
+    "day": "2026-10-08",
+    "cost_minor": 15000,
+    "qualified_count": 30,
+    "complete": true,
+    "source_revision": "close-9"
+  },
+  {
+    "campaign_id": "NEW",
+    "budget_id": "B-NEW",
+    "day": "2026-10-09",
+    "cost_minor": 15000,
+    "qualified_count": 30,
+    "complete": true,
+    "source_revision": "close-9"
+  },
+  {
+    "campaign_id": "MAT",
+    "budget_id": "B-MAT",
+    "day": "2026-10-08",
+    "cost_minor": 15000,
+    "qualified_count": 30,
+    "complete": true,
+    "source_revision": "close-9"
+  },
+  {
+    "campaign_id": "MAT",
+    "budget_id": "B-MAT",
+    "day": "2026-10-09",
+    "cost_minor": 15000,
+    "qualified_count": 30,
+    "complete": true,
+    "source_revision": "close-9"
+  }
+]

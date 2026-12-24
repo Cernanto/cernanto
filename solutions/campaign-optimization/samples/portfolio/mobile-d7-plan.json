@@ -1,0 +1,69 @@
+{
+  "profile": "mobile-d7",
+  "tenant": "Lantern",
+  "provider": "synthetic",
+  "allocationId": "APP-D7",
+  "accountId": "LOCAL-SAMPLE",
+  "currency": "EUR",
+  "unit": "cent",
+  "definition": "first-paid-by-d7",
+  "timeZone": "Europe/Amsterdam",
+  "asOf": "2026-10-14T10:00:00Z",
+  "closedThrough": "2026-10-06",
+  "certifiedThrough": "2026-10-13",
+  "snapshotId": "mobile-6",
+  "planId": "P7",
+  "settingsLimitCents": 20000,
+  "openHoldsCents": 0,
+  "maximumCpaCents": 700,
+  "lowerCpaCents": 1200,
+  "minimumTargetCents": 6000,
+  "maximumTargetCents": 15000,
+  "minimumOrders": 30,
+  "campaigns": [
+    {
+      "id": "APP",
+      "budgetId": "B-APP",
+      "name": "Mobile NL",
+      "currentCents": 10000,
+      "priority": 1,
+      "eligible": true,
+      "dedicated": true,
+      "frozen": false,
+      "cooling": false,
+      "inventory": "on_sale",
+      "verifiedPause": false,
+      "evidence": {
+        "verified": true,
+        "mapping": true,
+        "available": true,
+        "at": "2026-10-14T09:59:30Z",
+        "market": "NL",
+        "app": "Lantern",
+        "platform": "android"
+      }
+    },
+    {
+      "id": "BE",
+      "budgetId": "B-BE",
+      "name": "Mobile BE",
+      "currentCents": 9000,
+      "priority": 2,
+      "eligible": true,
+      "dedicated": true,
+      "frozen": false,
+      "cooling": false,
+      "inventory": "unknown",
+      "verifiedPause": false,
+      "evidence": {
+        "verified": false,
+        "mapping": true,
+        "available": true,
+        "at": "2026-10-14T09:59:30Z",
+        "market": "BE",
+        "app": "Lantern",
+        "platform": "android"
+      }
+    }
+  ]
+}

@@ -1,0 +1,56 @@
+[
+  {
+    "campaign_id": "APP",
+    "budget_id": "B-APP",
+    "day": "2026-10-05",
+    "cost_minor": 18000,
+    "qualified_count": 30,
+    "complete": true,
+    "source_revision": "mobile-6"
+  },
+  {
+    "campaign_id": "APP",
+    "budget_id": "B-APP",
+    "day": "2026-10-06",
+    "cost_minor": 21000,
+    "qualified_count": 30,
+    "complete": true,
+    "source_revision": "mobile-6"
+  },
+  {
+    "campaign_id": "APP",
+    "budget_id": "B-APP",
+    "day": "2026-10-07",
+    "cost_minor": 4000,
+    "qualified_count": 30,
+    "complete": false,
+    "source_revision": "mobile-6"
+  },
+  {
+    "campaign_id": "BE",
+    "budget_id": "B-BE",
+    "day": "2026-10-05",
+    "cost_minor": 15000,
+    "qualified_count": 30,
+    "complete": true,
+    "source_revision": "mobile-6"
+  },
+  {
+    "campaign_id": "BE",
+    "budget_id": "B-BE",
+    "day": "2026-10-06",
+    "cost_minor": 15000,
+    "qualified_count": 30,
+    "complete": true,
+    "source_revision": "mobile-6"
+  },
+  {
+    "campaign_id": "BE",
+    "budget_id": "B-BE",
+    "day": "2026-10-07",
+    "cost_minor": 15000,
+    "qualified_count": 30,
+    "complete": false,
+    "source_revision": "mobile-6"
+  }
+]

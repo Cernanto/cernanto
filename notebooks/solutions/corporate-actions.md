@@ -99,4 +99,4 @@ In a separate sandbox, connect a read-only [issuer feed](#/agents/solutions/corp
 
 The `solutions/connections/edgar` draft reads public filings. Match the accession and amendment to your custody feed before passing a case to Review.
 
-[All ten solutions](../index.md)
+[All solutions](../index.md)

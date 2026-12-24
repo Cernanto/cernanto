@@ -1,6 +1,8 @@
 # Cernanto solutions
 
-Open **Notebooks → Solutions** in this namespace. Start with [Mira's refund](notebooks/solutions/returns.md) or choose from [all ten stories](notebooks/index.md).
+Open **Notebooks → Solutions** in this namespace. Start with [Mira's refund](notebooks/solutions/returns.md) or choose from [all the stories](notebooks/index.md).
+
+[Compare 1,000 campaigns](notebooks/solutions/campaign-optimization.md) or [review a redacted export locally](notebooks/solutions/data/campaign-local.md).
 
 Use a fresh namespace for the simulated companies. The first installation selects the providers in [cernanto.json](cernanto.json), including mail and chat. All records are synthetic.
 

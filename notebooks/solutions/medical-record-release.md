@@ -87,4 +87,4 @@ Start a separate pilot with a synthetic chart behind the [chart contract](#/agen
 
 The checkout includes `solutions/connections/fhir` for a first test against a local HAPI FHIR chart.
 
-[All ten solutions](../index.md)
+[All solutions](../index.md)

@@ -84,4 +84,4 @@ For a pilot, connect read-only shipping records through [delivery evidence](#/ag
 
 For a Business Central test company, the `solutions/connections/business-central-sales` draft reads posted shipments. Check the delivered week and pack conversion on one invoice.
 
-[All ten solutions](../index.md)
+[All solutions](../index.md)
