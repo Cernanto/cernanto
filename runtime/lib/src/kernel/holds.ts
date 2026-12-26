@@ -89,9 +89,8 @@ export function holdingOf(unit: ServedUnit): Holding {
   };
 }
 
-/** Whether the copy holds nothing: nobody waits for anything it has. */
-export function holdsNothing(unit: ServedUnit): boolean {
-  const held = holdingOf(unit);
+/** Whether what a copy holds is nothing. */
+function nothingIn(held: Holding): boolean {
   return (
     held.arriving === 0 &&
     held.taken === 0 &&
@@ -100,6 +99,11 @@ export function holdsNothing(unit: ServedUnit): boolean {
     held.connections === 0 &&
     !held.snapshot
   );
+}
+
+/** Whether the copy holds nothing: nobody waits for anything it has. */
+export function holdsNothing(unit: ServedUnit): boolean {
+  return nothingIn(holdingOf(unit));
 }
 
 /** THE COPY'S REST: whether it holds nothing now, and the how-manieth
@@ -113,11 +117,12 @@ const rest: { resting: boolean; rests: number; holding?: Holding } = { resting: 
  * answers what ends the following. */
 export function trackRest(unit: ServedUnit): () => void {
   const look = (): void => {
-    const nothing = holdsNothing(unit);
+    const held = holdingOf(unit);
+    const nothing = nothingIn(held);
     if (nothing && !rest.resting) rest.rests += 1;
     rest.resting = nothing;
     if (nothing) delete rest.holding;
-    else rest.holding = holdingOf(unit);
+    else rest.holding = held;
   };
   look();
   return onIdleChange(look);

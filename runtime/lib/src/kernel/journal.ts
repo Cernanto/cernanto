@@ -35,13 +35,13 @@ import { JournalRows } from './payload.js';
 import { readingOf } from './json.js';
 import { attemptEnded, sleepMs } from './lifetime.js';
 import {
+  LogHolding,
   applyEntry,
   cancelledOutcome,
   callIdOfRequest,
   callParametersOf,
   commandKey,
   knownOf,
-  holdingOf,
   unconfirmedTakings,
   openOf,
   owedResponses,
@@ -1986,6 +1986,10 @@ export class Journal {
   /** The responses whose caller's ack was heard, each with the moment
    * it was heard, in memory. */
   readonly acked = new Map<string, number>();
+  /** What the log holds for its copy, kept as the log moves: started
+   * again wherever the state is read again from the entries, and told
+   * every entry that moves the state and every ack that is heard. */
+  private readonly held = new LogHolding();
   /** The head as last read. */
   head: LogHead;
   private last: number;
@@ -2074,6 +2078,7 @@ export class Journal {
     });
     if (head !== undefined) this.head = head;
     this.state = stateOf(this.entries);
+    this.held.startFrom(this.state, this.acked);
     this.last = this.head.last;
   }
 
@@ -2126,11 +2131,15 @@ export class Journal {
   private apply(entry: Entry): void {
     const boundary = this.state.boundary?.seq;
     applyEntry(this.state, entry);
-    if (this.state.boundary?.seq === boundary) return;
+    if (this.state.boundary?.seq === boundary) {
+      this.held.note(this.state, this.acked, entry);
+      return;
+    }
     this.state = stateOf(this.entries);
     for (const request of this.acked.keys())
       if (!this.state.taken.has(request) && this.state.closed.get(request) !== null)
         this.acked.delete(request);
+    this.held.startFrom(this.state, this.acked);
   }
 
   /** Takes the head anew under a new grant: a restored life's own.
@@ -2214,7 +2223,7 @@ export class Journal {
    * answered, the answers and takings nobody confirmed, and the
    * requests sent that nobody acknowledged. */
   holding(): { taken: number; unconfirmed: number; sent: number } {
-    return holdingOf(this.state, this.acked);
+    return this.held.holding(this.state);
   }
 
   /** THE UNACKED: what the resend posts now. */
@@ -2244,6 +2253,7 @@ export class Journal {
   noteResponseAcked(request: string): void {
     if (!this.state.taken.has(request)) return;
     this.acked.set(request, wallNowMs());
+    this.held.heard(this.state, this.acked, request);
     // What the copy holds changed: an answer is confirmed.
     noteIdleChange();
   }
@@ -2265,6 +2275,7 @@ export class Journal {
     ) {
       if (!this.acked.has(request)) {
         this.acked.set(request, wallNowMs());
+        this.held.heard(this.state, this.acked, request);
         noteIdleChange();
       }
     }

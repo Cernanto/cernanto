@@ -6,7 +6,7 @@ Say you take over a support desk's agents on a Monday. Eleven of them run, three
 
 A drawing kept by hand can't answer that, because nothing holds it to what runs. I'd rather read the picture off the agents themselves. The plane's web UI has one: the Map. It draws a namespace on one screen, every agent a block and every use a line, from the sources of the agents that run there. Nobody places a block, so the same agents always make the same picture, and a picture that nobody draws can't fall behind.
 
-Cernanto is a new programming language with sources in plain English. An agent is one file, `<id>.cern.md`, and a line of that file under `Uses:` names what the agent may reach: another agent, an MCP server, an OpenAPI document, an npm package or a file. A compile writes the TypeScript from the source, and the code can call only what those lines name ([Writing agents](../WRITING-AGENTS.md#what-an-agent-works-with)). So a line on the Map is a grant somebody wrote in a source, and a missing line is something that agent can't call.
+Cernanto is a new programming language with sources in plain English. An agent is one file, `<id>.cern.md`, and a line of that file under `Uses:` names what the agent may reach: another agent, an MCP server, an OpenAPI document, an npm package or a file. A compile writes the TypeScript from the source and holds its imports to what those lines name ([Writing agents](../WRITING-AGENTS.md#what-an-agent-works-with)); Node's own modules are the exception ([The security model](../inside/SECURITY-MODEL.md)). So a line on the Map is a grant somebody wrote in a source, and a missing line is an agent, a server, a document or a package that agent's code does not import.
 
 ## A small namespace, read off the screen
 

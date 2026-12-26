@@ -87,7 +87,7 @@ export async function welcome(name: string, greeterId: string): Promise<string> 
 }
 ```
 
-The greeter is whatever id the caller hands in. The manifest's `uses` pins the interface alone, by its contract's hash: `"examples/basics/greeting": {"contractHash": "f6cbf4cb…", "type": "interface"}`. The usher appears in welcome's source only in the `## Tests` section, on that section's own `Uses:` line, so the tests can greet through a greeter that runs as an agent of its own.
+The greeter is whatever id the caller hands in. The manifest's `uses` pins the interface alone, by its contract's hash: `"examples/basics/greeting": {"contractHash": "f6cbf4cb…"}`. The usher appears in welcome's source only in the `## Tests` section, on that section's own `Uses:` line, so the tests can greet through a greeter that runs as an agent of its own.
 
 ## Recorded: welcome greets Ada through two implementors
 

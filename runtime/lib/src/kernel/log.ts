@@ -829,22 +829,118 @@ export function holdingOf(
   let taken = 0;
   let unconfirmed = 0;
   for (const entry of state.taken.values()) {
-    const { ack, response } = entry;
-    if (response === undefined) {
-      if (ack !== undefined && ack.takenBy === undefined) taken += 1;
-      continue;
-    }
-    const heard = acked.has(response.request);
-    if (response.replyTo === undefined) {
-      if (takingUnconfirmed(entry, acked) && !ofHostJob(ack?.sender)) unconfirmed += 1;
-    } else if (!heard && !ofHostJob(response.replyTo)) unconfirmed += 1;
+    if (heldTaken(entry)) taken += 1;
+    else if (heldUnconfirmed(entry, acked)) unconfirmed += 1;
   }
-  // A request named to a host is the plane's own word to that host's
-  // job, told again at every pass of the controller: a host that is
-  // gone never takes it, and a copy that waited for it would never
-  // leave. It is no request the copy holds.
-  const sent = unackedRequests(state).filter((request) => request.host === undefined).length;
+  let sent = 0;
+  for (const entry of state.sent.values()) if (heldSent(entry)) sent += 1;
   return { taken, unconfirmed, sent };
+}
+
+/** Whether a request taken here is held as taken: acked here as this
+ * log's own and not answered. */
+function heldTaken(entry: Taken): boolean {
+  return entry.response === undefined && entry.ack !== undefined && entry.ack.takenBy === undefined;
+}
+
+/** Whether a request answered here is held as unconfirmed: its answer,
+ * or its taking where nobody waits for it, is owed to somebody who has
+ * not confirmed it, a host's job aside. */
+function heldUnconfirmed(entry: Taken, acked: Heard): boolean {
+  const { ack, response } = entry;
+  if (response === undefined) return false;
+  if (response.replyTo === undefined)
+    return takingUnconfirmed(entry, acked) && !ofHostJob(ack?.sender);
+  return !acked.has(response.request) && !ofHostJob(response.replyTo);
+}
+
+/** Whether a request sent from here is held: nobody acknowledged it,
+ * and it is named to no host. A request named to a host is the plane's
+ * own word to that host's job, told again at every pass of the
+ * controller: a host that is gone never takes it, and a copy that
+ * waited for it would never leave. */
+function heldSent(entry: Sent): boolean {
+  return stillUnacked(entry) && entry.sent.host === undefined;
+}
+
+/** WHAT A LOG HOLDS, KEPT AS THE LOG MOVES: the three counts of
+ * `holdingOf`, kept beside the log's state by whoever holds the state
+ * and the acks heard. A log that is never cut keeps every request it
+ * ever took, a process that opens one has heard no ack of what stands
+ * in it, and a copy asks what it holds at every change of its books:
+ * so the counts are moved by what moves them and read at no cost,
+ * where a walk over the log costs its whole length at every ask.
+ *
+ * What a request taken here counts for changes with a record of that
+ * request (its ack, its answer) and with the ack heard of its answer,
+ * and with nothing else; whoever writes either says so here. A request
+ * sent from here counts until it is acknowledged or a later request of
+ * its command stands, both for good, so the ones that still count are
+ * looked at again at each ask and let go there. A state read again
+ * from its entries starts the counts again. */
+export class LogHolding {
+  /** The requests taken here that count now: as taken, or as unconfirmed. */
+  private readonly counted = new Map<string, 'taken' | 'unconfirmed'>();
+  private taken = 0;
+  private unconfirmed = 0;
+  /** The requests sent from here that may still count. */
+  private readonly sent = new Set<string>();
+
+  /** Starts again from a state and the acks heard: every request the
+   * state holds is counted anew. */
+  startFrom(state: LogState, acked: Heard): void {
+    this.counted.clear();
+    this.taken = 0;
+    this.unconfirmed = 0;
+    this.sent.clear();
+    for (const request of state.taken.keys()) this.recount(state, acked, request);
+    for (const request of state.sent.keys()) this.sent.add(request);
+  }
+
+  /** An entry moved the state: the requests it speaks of are counted anew. */
+  note(state: LogState, acked: Heard, entry: Entry): void {
+    if (entry.type === 'request ack') this.recount(state, acked, entry.data.request);
+    else if (entry.type === 'response sent') {
+      this.recount(state, acked, entry.data.request);
+      if (entry.data.forward !== undefined) this.sent.add(entry.data.forward.request);
+    } else if (entry.type === 'request sent') this.sent.add(entry.data.request);
+  }
+
+  /** The ack of a request's answer was heard: the request is counted anew. */
+  heard(state: LogState, acked: Heard, request: string): void {
+    this.recount(state, acked, request);
+  }
+
+  /** What the log holds for its copy now. */
+  holding(state: LogState): { taken: number; unconfirmed: number; sent: number } {
+    let sent = 0;
+    for (const request of this.sent) {
+      const entry = state.sent.get(request);
+      if (entry === undefined || !stillUnacked(entry)) this.sent.delete(request);
+      else if (heldSent(entry)) sent += 1;
+    }
+    return { taken: this.taken, unconfirmed: this.unconfirmed, sent };
+  }
+
+  private recount(state: LogState, acked: Heard, request: string): void {
+    const entry = state.taken.get(request);
+    const now =
+      entry === undefined
+        ? undefined
+        : heldTaken(entry)
+          ? 'taken'
+          : heldUnconfirmed(entry, acked)
+            ? 'unconfirmed'
+            : undefined;
+    const before = this.counted.get(request);
+    if (before === now) return;
+    if (before === 'taken') this.taken -= 1;
+    else if (before === 'unconfirmed') this.unconfirmed -= 1;
+    if (now === 'taken') this.taken += 1;
+    else if (now === 'unconfirmed') this.unconfirmed += 1;
+    if (now === undefined) this.counted.delete(request);
+    else this.counted.set(request, now);
+  }
 }
 
 /** Whether an inbox is a host job's copy's. WHAT IS OWED TO A HOST'S JOB

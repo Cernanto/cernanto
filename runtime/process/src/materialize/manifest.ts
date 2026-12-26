@@ -50,7 +50,11 @@ export function isLoopPackage(manifest: {
 
 const text = z.string().min(1);
 const versions = z.record(z.string(), z.object({ version: text }));
-const useSchema = z.object({ type: z.enum(AGENT_TYPES), contractHash: text.optional() });
+/** An agent a package uses, by the hash of the contract its code was
+ * written against. What kind of agent it is, a package does not say:
+ * that is the agent's own to say, and may change while this package
+ * stays as it is. */
+const useSchema = z.object({ contractHash: text.optional() });
 const implementsEntrySchema = z.object({
   id: text,
   contractHash: text.optional(),
@@ -64,7 +68,6 @@ const testsSchema = z.object({
   assets: z.record(text, text).optional(),
 });
 export interface PackageUse {
-  type: AgentType;
   contractHash?: string | undefined;
 }
 

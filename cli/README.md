@@ -2,6 +2,8 @@
 
 The CLI for [Cernanto](https://cernanto.com), a programming language for AI agents and workflows.
 
+**AI agents that run your logic as code and survive a crash.** A standard AI agent lets a model choose every step, so it can skip one. Cernanto compiles your English into tested TypeScript and runs it with crash recovery, scaling and tracing.
+
 **English is the source code.** This is the entire program for a reminder agent.
 
 ```md

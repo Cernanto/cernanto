@@ -211,7 +211,7 @@ cernanto git log --graph --all -n dana
 
 `cernanto git branch` deploys nothing and pushes nothing. The branch reaches the repository with its first commit, and if the server answers that push with a pull request's address, the commit prints it. Review and merge the pull request on the server, as your team already does.
 
-`cernanto git switch` makes the namespace level with a branch, a tag or a commit. It deploys what differs and leaves the agents that are the same running. In the history, each commit shows in brackets the namespaces of the plane that are level with it. `cernanto git log examples/basics/usher -n dana` shows only the commits that changed that agent's source, its package or a file its source names.
+`cernanto git switch` makes the namespace level with a branch, a tag or a commit. It deploys what differs and leaves the agents that are the same running. In the history, each commit shows in brackets the namespaces of the plane that are level with it. `cernanto git log examples/basics/usher -n dana` shows only the commits that changed that agent's source, its package or a file its source names. So the history says who changed a rule and when: each commit has its date, the change to the source, and the name and email set for the namespace it was made in. A namespace's commits carry one name, so people who must be told apart in the history each work in a namespace of their own.
 
 ## When two people changed the same agent
 

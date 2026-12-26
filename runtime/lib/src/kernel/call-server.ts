@@ -686,7 +686,7 @@ function tryPort(host: string, port: number): Promise<Server | undefined> {
       void handle(request, response);
     });
     // The kernel's own server: no listener of the agent's, so the
-    // observer neither claims it nor ends the copy when a port of the
+    // observer neither lists it nor ends the copy when a port of the
     // range is another copy's.
     ownedByKernel(created);
     // A request that asks before it sends its body comes the same way:

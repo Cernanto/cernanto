@@ -143,9 +143,10 @@ and `publisher`, each only when there is one; `sourceHash` the hex sha256
 of the source's text; `contractHash` the hex sha256 of the contract's
 text, only when there is a contract; `contractCompatibleWith` only
 when not empty; `functions`; `uses` an object from each dependency id
-to `{type, contractHash?, range?, compiledAgainst?}` (the dependency's
-agent type, a module entry being a link; the contract hash the code
-was written against, when known); `implements`, sorted by id, each
+to `{contractHash?, range?, compiledAgainst?}` (the contract hash the
+code was written against, when known; a dependency is named by its id
+alone, since what kind of agent it is, is that agent's own to say and
+the plane reads it there); `implements`, sorted by id, each
 `{id, contractHash}` for an interface and `{id, documentHash, file}` for an
 implemented document (`id` the grant as written, `openapi:<the
 document>`; `file` the document's path in the package, `files/` and

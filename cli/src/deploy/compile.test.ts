@@ -87,7 +87,7 @@ function packageOf(name: string, source: string, uses: Record<string, string> = 
       contract,
       functions: ['run'],
       uses: Object.fromEntries(
-        Object.entries(uses).map(([id, contractHash]) => [id, { type: 'task', contractHash }]),
+        Object.entries(uses).map(([id, contractHash]) => [id, { contractHash }]),
       ),
       provenance: {},
     }),

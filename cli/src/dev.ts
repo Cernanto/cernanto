@@ -1013,6 +1013,41 @@ async function sayStop(root: string, saved: DevRecord, graceMs: number | undefin
   }
 }
 
+/** Asks the release that made a plane this cli does not read to stop
+ * it: `cernanto-agent` of the release folder that plane's record still
+ * names, where one stands there, run with a stop of no grace, as this
+ * cli's own reset stops its plane. After an upgrade that folder is
+ * still the earlier release's until the next start lays this one's.
+ * Answers whether that plane was stopped; a program that is not there
+ * answers no without a word, and a stop it could not make is said in
+ * its words. */
+async function stoppedByItsMaker(root: string, io: NativeDevIo): Promise<boolean> {
+  let program: string;
+  try {
+    const saved: unknown = JSON.parse(readFileSync(join(root, RECORD_FILE), 'utf8'));
+    const release = isRecord(saved) ? saved['release'] : undefined;
+    if (typeof release !== 'string' || release === '') return false;
+    program = blockProgram(release);
+  } catch {
+    return false;
+  }
+  if (!existsSync(program)) return false;
+  try {
+    await runProgram(process.execPath, [program, '--stop', '--grace', '0'], {
+      cwd: root,
+      env: hostEnvironment(root),
+      timeoutMs: STOP_MARGIN_MS,
+      maxBuffer: 1024 * 1024,
+    });
+  } catch (error) {
+    const words = blockWords(error);
+    io.say(`the release that made that plane could not stop it${words === '' ? '' : `: ${words}`}`);
+    return false;
+  }
+  io.say('the release that made that plane stopped what of it still ran');
+  return true;
+}
+
 /** Stops owned local processes while retaining the plane's data and versions.
  * @param io - Output and optional data directory.
  * @param options - `graceMs`: the grace the copies get to drain before
@@ -1040,6 +1075,10 @@ export async function stopNativeDev(
     // data is left as it is for the reset that removes it. The reset
     // itself hears what stands there, without being pointed at itself.
     io.say(keeps ? error.message : error.fact);
+    // THE RELEASE THAT MADE IT STOPS IT, FOR THE RESET: the one verb
+    // that takes such a plane away asks that release's own program,
+    // which reads that plane's records, to stop what of it still runs.
+    if (!keeps && (await stoppedByItsMaker(root, io))) return;
     io.say(
       `what of that plane still runs is not known to this version and is left as it is${keeps ? '; its data is retained' : ''}`,
     );
@@ -1167,6 +1206,26 @@ function putBackSettingsAndLogins(root: string, say: (line: string) => void): vo
   say('the settings and logins the reset kept are put back');
 }
 
+/** Moves a plane's folder aside for its removal, the one moment the
+ * data leaves. A SYSTEM THAT WILL NOT MOVE THE FOLDER IS SAID IN
+ * WORDS, AND NOTHING IS REMOVED: where a folder in use cannot be moved,
+ * one process that still runs from it holds the whole of it, and that
+ * is a process of the plane the stop could not end, or, for a plane
+ * another version made, one this cli never knew of. The move is tried
+ * for ten seconds first, since a process that was just ended holds its
+ * files for a moment more. */
+function moveAside(root: string, aside: string): void {
+  try {
+    renameHeld(root, aside, 10000);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code ?? '';
+    if (!['EPERM', 'EBUSY', 'EACCES'].includes(code)) throw error;
+    throw new NativeDevFault(
+      `the folder of the local plane at ${root} could not be moved away to be removed (the system answered ${code}): a process that still runs from it holds it, most likely a copy that plane left running, or this account may not change the folder it stands in; nothing was removed: end what still runs from that folder (or restart the machine), then run cernanto dev reset again`,
+    );
+  }
+}
+
 /** Removes a stopped local plane's data, optionally starting a fresh plane.
  * The processes are killed at once (nothing they would finish is kept),
  * the settings and the logins are kept beside the plane's folder unless
@@ -1186,9 +1245,7 @@ export async function resetNativeDev(
   await stopNativeDev(io, { graceMs: 0, removes: true });
   // The settings and the logins are kept before anything is removed: a
   // keep that fails leaves the plane as it is.
-  let kept = false;
-  if (options.purge === true) rmSync(keptFileOf(root), { force: true });
-  else kept = await keepSettingsAndLogins(root);
+  const kept = options.purge === true ? false : await keepSettingsAndLogins(root);
   const removals: Promise<void>[] = [];
   const asideOf = (name: string): boolean => name.startsWith(`${basename(root)}.removing-`);
   const removal = { recursive: true, force: true, ...REMOVAL_RETRIES };
@@ -1202,9 +1259,12 @@ export async function resetNativeDev(
   // the reset is the one verb that removes a plane another version made.
   if (existsSync(join(root, RECORD_FILE))) {
     const aside = `${root}.removing-${String(process.pid)}`;
-    renameHeld(root, aside, 10000);
+    moveAside(root, aside);
     removals.push(rm(aside, removal));
   }
+  // What an earlier reset kept goes with a purge once the plane itself
+  // has left: a move the system refused has removed nothing.
+  if (options.purge === true) rmSync(keptFileOf(root), { force: true });
   io.say(
     options.purge === true
       ? 'the local plane data was removed, its settings and logins with it'

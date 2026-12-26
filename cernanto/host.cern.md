@@ -63,21 +63,33 @@ yet). `started` is the start the read tells of the process at the pid,
 absent when it tells none. For an entry that is `same`, `tree` is the
 pids of its tree, the process first, and `init` is the pid of the first
 process of a pid namespace of its own among them, absent when none is.
-THE END, `--end <pid>
-<started> <boot> <word>`, is the last resort for a process a record
-names and the cleaning after one that died: the first three are the
-record's process's, an absent one handed as the empty argument, and
-`<word>` is the word the copy's launch laid into the environment of
-every command it ran, whole (WHAT ITS LAUNCH LEFT below). `cernanto-agent`
-checks the three against a read of its own before it signals anything,
-ends the process while it is still the record's, ends everything its
-launch left, and answers `{answer, ended, left}`: `answer` as the
-measure's, `ended` the pids it signalled and `left` the pids that would
-not go. With the argument `--at-once` before the pid, the process is
-killed with no term first; with the argument `--left-only` in that
-place, the process is left as it is, whatever the read says of it,
-and what its launch left is ended alone. The end is given thirty
-seconds. The acts
+THE END, `--end` followed by `--many`, is the last resort for a
+process a record names and the cleaning after one that died. It is handed on its
+standard input one JSON array of the ends asked, each `{pid, started,
+boot, word, how}`: the first three are the record's process's
+(`started` and `boot` left out where the record has none), `word` is
+the word the copy's launch laid into the environment of every command
+it ran, whole (WHAT ITS LAUNCH LEFT below), and `how` is left out for
+an end with a term first, `--at-once` for a process killed with no term
+first, and `--left-only` for a process left as it is, whatever the read
+says of it, with what its launch left ended alone. `cernanto-agent`
+checks each process against a read of its own before it signals
+anything, ends it while it is still the record's, ends everything its
+launch left, and answers on its standard output one JSON array, one
+entry for each end in the order asked: `{answer, ended, left}`,
+`answer` as the measure's, `ended` the pids it signalled and `left`
+the pids that would not go; or `{failed}`, the words of an end that
+could not be made. THE ENDS ARE ASKED TOGETHER, ONE COMMAND AT A TIME:
+an end this agent needs joins the ends that wait. While no command of
+ends runs, one is begun for all that wait, a timer of zero
+milliseconds after the first of them was asked, so the ends asked in
+one turn of the event loop go together; the ends asked while a
+command runs wait for its end and go together as the next command.
+Each end takes its own entry of its command's answer, so the ends of
+every copy of this host cost a command or two and a handful of reads
+of the machine's processes. The command is given thirty seconds; one
+that fails, answers no JSON array or answers one of another length is
+the failure of every end it carried, in its words. The acts
 that are a server's alone (the snapshots, the namespaces, the firewall
 table) run the server's own tools as commands, named below, and only a
 privileged copy reaches them.
@@ -196,7 +208,7 @@ under the host's name, which says until when it holds (below);
 riding on it; `versions/<port>` one order per version under the
 port in decimal; `control/<word>` the control words (the host's words,
 `control/<host>`, `control/upgrade/<host>` and `control/stop/<host>`,
-among them); `ports/<port>/<protocol>` one claim per fixed port;
+among them);
 `snapshots/<name>` the snapshots' records, the archives themselves
 among the objects under `snapshots/<name>`. A LISTING of a family is one
 listing of its prefix through cernanto/documents; an absence from a
@@ -247,7 +259,7 @@ the record's own fields `agentId`, `version`, `copy`, `attempt?`,
 and `lease`, what the copy's runtime writes of itself onto its record by
 compare-and-set, the rest of the record kept: whether it serves, its
 listeners (each `{protocol, port, address, family, state, fixed, bound,
-refused?, since}`), THE ADDRESS of its call server (`{host, port}`,
+since}`), THE ADDRESS of its call server (`{host, port}`,
 where this agent posts its words to it), a worker's exit code, when it
 last resumed from a pause, and the moment of the entry's last write,
 which the runtime makes when anything of the entry changes; the entry is the record's
@@ -341,7 +353,14 @@ process.
 THE MEASURE is asked of `cernanto-agent` once in every sweep, for the
 processes the records of this host name, each handed as the record's
 `process` names it (its `pid`, with its `started` and its `boot` where
-the record has them); the ask is given thirty seconds. THIS BOOT'S
+the record has them); the ask is given thirty seconds. A PID IS GIVEN
+AGAIN: the system hands the pid of a process that ended to a later
+process, so two records of this host can name one pid, each with a
+start of its own, the record of a copy that runs and the record of a
+copy that ended. Every process asked about is an entry of its own in
+the ask, one for each pid, start and boot that differ, and a record or
+a copy held is told by the answer to its own process, found by those
+three together and never by the pid alone. THIS BOOT'S
 IDENTITY is the measure's `boot`.
 
 A PROCESS IS ALIVE, first, when the record's own entry carries the
@@ -531,8 +550,8 @@ its fresh slot record. The host must be running normally, the copy
 ready under that attempt, with no stop, drain or snapshot under
 way. A request that arrived late can never reach another attempt.
 
-Use THE END with `--at-once`, the process identity held here and the
-attempt's word. Answer `{crashed: true}` only when THE END confirms
+Use THE END with the `how` `--at-once`, the process identity held here
+and the attempt's word. Answer `{crashed: true}` only when THE END confirms
 `same`, includes that process among `ended` and leaves nothing.
 Otherwise report the failure. Ask a sweep as soon as the end finishes.
 Leave the copy held for that sweep to find gone, with no stop word,
@@ -740,21 +759,31 @@ gone while a pid stands on it has the tools that copy left
 ended before its copy is started again or let go, WHAT ITS LAUNCH LEFT:
 the runtime hands every command a copy runs its attempt as
 `CERNANTO_PROCESS_GROUP_NONCE=<attempt>` in the command's environment,
-and `cernanto-agent` is asked THE END (above) with `--left-only` before the
-pid, then the pid, the start and the boot the record's process names
-(the empty argument for one the record does not have) and that word
-whole. THIS IS A CLEANING AND NEVER AN END OF THE PROCESS: with
+and `cernanto-agent` is asked THE END (above) with the `how` `--left-only`,
+the pid, the start and the boot the record's process names and that
+word whole. THIS IS A CLEANING AND NEVER AN END OF THE PROCESS: with
 `--left-only` `cernanto-agent` leaves the process the record names as it is,
 whoever holds it (a record that moved here may name a process another
 host started, which may still run), and ends what its launch left
 alone, which is no failure when nothing is left. The launches and the
 stops of one sweep run at the same time,
 each awaited on its own, and a copy keeps the one launch or stop under
-way until it ends. A record's copy is started by `cernanto-agent`, `<node>
+way until it ends. THE STARTS OF A HOST GO A FEW AT A TIME. THE COPIES
+STARTING here are the launches and the restores under way and the
+copies held that are not ready, carry no error and are not stopping.
+A sweep begins a launch or a restore of its own only while fewer
+copies are starting than the machine has processors (`cpus`, read as
+one at least), each one it begins counted from that moment; a copy to
+start that finds no room counts as no failed start and is left for a
+later sweep. THE ORDER in
+which a sweep takes the copies to start is the bring-up set's in the
+set's order, then every other record by its port and then its copy
+number. A record's copy is started by `cernanto-agent`, `<node>
 <release>/runtime/process/dist/agent/bin.js --detach <port> <n>`, with
 `<release>` the releases folder's `<the record's release>` when the
 record's release is another release among the releases installed here
-and this release otherwise; the command exits 0 once the copy's process
+and this release otherwise; the command is given three minutes, and
+exits 0 once the copy's process
 is started and its pid written on the record, AND SAYS WHAT IT STARTED:
 the last line of its standard output is one JSON object, `{attempt,
 pid, started?, boot?, epoch}`, the process as the record's `process`
@@ -852,13 +881,21 @@ answer's `left` names would not go, and is said; an answer `unknown`
 ended nothing, and is said. A stop word stands
 on the record until the next launch's attempt supersedes it.
 
+A STOP ASKS NO MEASURE OF ITS OWN. Whether the process of a copy being
+stopped is still there, through its grace, at every look after it and
+in the look that follows the stop's end, is the system's own word for
+its pid, `kill -0 <pid>`, asked once a second while the stop waits:
+the stops of every copy of a host wait at the same moment, and none of
+them runs a command for it. Whether a process at that pid is still
+the record's is the next sweep's measure to say, and THE END's own
+read before it signals anything.
+
 THE FAILED STARTS: a copy this agent launched whose process is gone
 before its entry was ever ready or within sixty seconds of becoming
 ready died quickly, A LAUNCH THAT DIED BEFORE ANY SWEEP LISTED IT ALIVE
 AMONG THEM (its record names the process `cernanto-agent` started, by its pid
 and identity, read dead by this agent's own reading of them at that
-moment: a copy whose fixed port another agent holds ends within a moment
-of its start, and such a death is read like any other, from its error
+moment, and such a death is read like any other, from its error
 stream; a launch whose record names no process ten seconds after the
 launch is let go and started again); the first quick death is forgiven,
 and the second quick death following it, with no sixty seconds of
@@ -1057,7 +1094,7 @@ from the moment of the call, a moment this agent sets: when it has passed,
 every record's process still alive is ended by THE LAST RESORT with no
 more waiting, whatever step stands, its term first as in any last
 resort. A GRACE OF 0 alone asks no order and no term: every one is
-ended by THE END asked with `--at-once` before the pid, which kills
+ended by THE END asked with the `how` `--at-once`, which kills
 with no term first and ends what the launch left.
 The host's stop takes over the stop of every copy here, one already
 under way included (a copy stopped before it, as not wanted, moved or
@@ -1305,15 +1342,16 @@ fixed listener ports the table admits. Refuse when not privileged, and
 when the machine has no `nft` command (`nftables is not on this
 machine`). Read the plane's call-port range, this agent's setting
 `call-ports` (THE HOST JOB'S OWN SETTINGS above; `{from, to}`, 20000 and
-20999 when absent or not whole numbers), and the fixed ports the copies
-this host runs listen on (every `listens` entry with `fixed` true of
-every copy under `live` of this host's own heartbeat, its `protocol` and
+20999 when absent or not whole numbers), and the fixed ports the router's
+copies on this host listen on (every `listens` entry with `fixed` true of
+every copy under `live` of this host's own heartbeat whose `agentId` is
+`cernanto/router`, its `protocol` and
 `port`), for THE HOST'S FIREWALL TABLE: an input chain that admits the
 loopback, the answers to this server's own connections, the pings, the
-plane's call ports and SSH from the private address ranges alone, every
-fixed listener port of this host from anywhere, and drops the rest.
-Nothing is passed on to another host: a port is answered on the host
-that listens on it. Render the table and apply it with `nft -f -`, the
+plane's call ports and SSH from the private address ranges alone, those
+ports of the router from anywhere, and drops the rest.
+Nothing is passed on to another host: the router answers on every host
+by itself. Render the table and apply it with `nft -f -`, the
 text on its standard input, refusing with nft's words when it exits
 non-zero. THE TABLE, exactly:
 
@@ -1334,16 +1372,16 @@ table inet cernanto {
 ```
 
 where `<calls>` is the call-port range as `<from>-<to>` and `<fixed>` is
-one line per fixed listener port, ` <protocol> dport <port> accept`,
+one line per such port of the router, ` <protocol> dport <port> accept`,
 each port once per protocol, sorted by protocol and then by port; the
 lines are joined by newlines, an empty `<fixed>` contributing no line,
 and the text ends with a newline.
 
 THE TABLE IS THIS AGENT'S OWN TO KEEP, when privileged and where `nft`
 is: `serve` applies it at its first sweep, and again at any sweep whose
-heartbeat lists other fixed listener ports for this host than the table
-last applied held, so a port a copy began to listen on is admitted from
-that sweep on. A table that could not be applied is said once in the
+heartbeat lists other such ports of the router than the table
+last applied held, so the port the router began to listen on is admitted
+from that sweep on. A table that could not be applied is said once in the
 log, in nft's words, and tried again at the next sweep.
 
 ## Describe

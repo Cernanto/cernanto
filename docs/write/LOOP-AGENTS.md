@@ -76,6 +76,8 @@ Use the first approach that handles your cases.
 | An investigation inside a procedure                       | A compiled desk that calls a read-only loop for findings          | [Triage IT tickets](../../agents/examples/notebooks/loop-finds-out.md)                      |
 | An investigation whose findings are the deliverable       | A loop with a narrow set of tools and a way to check its findings | [Diagnose an unfamiliar upload failure](#try-the-it-desk)                                   |
 
+A review at your company may sort AI by its autonomy, as [Deloitte's 2026 State of AI report](https://www.deloitte.com/content/dam/assets-shared/docs/about/2026/the-state-of-ai-in-the-enterprise.pdf) does: it informs a decision, it recommends an action, it executes within defined limits, or it acts more autonomously. The rows above map onto those levels. A read-only loop informs and recommends: the investigator reports findings and the engineer decides. A compiled agent executes within the limits its source states. A loop that holds a tool that writes or pays acts as far as that tool allows, which is why a first loop is read-only.
+
 For a known question, use `cernanto/decision` to choose among alternatives, `cernanto/llm` to extract or write text, or `cernanto/search` to research a question on the web. Code can handle a failed judgment, check an amount, or ask a person. [Choosing a judgment](JUDGMENTS.md)
 
 ## Compare model costs

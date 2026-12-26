@@ -371,10 +371,14 @@ export type StubKind = 'linked' | 'bind' | 'wire';
 /**
  * The stub a consumer imports for one dependency, written from the
  * dependency's facts: a module's linked stub and an interface's bind
- * from its contract, a wire stub from its functions. The type is the
- * consumer's word (its manifest's use) when it has one, else the
- * dependency's own; the bind's sha is the consumer's pin when it has
- * one, else the dependency's current hash. A bind and a wire stub
+ * from its contract, a wire stub from its functions. THE KIND IS THE
+ * DEPENDENCY'S OWN TO SAY, as it stands when the consumer is laid out:
+ * a consumer's package names the agents it uses and not their kinds,
+ * so an agent that becomes a module is linked into its users with no
+ * word of theirs changed. A caller hands `wiredAs` only to wire the
+ * dependency as another kind than its own, as a mock's stand-in is
+ * called and never linked; the bind's sha is the consumer's pin when
+ * it has one, else the dependency's current hash. A bind and a wire stub
  * answer what they were written from beside the source, so whoever
  * needs the same contract's words reads it no second time. The id is
  * the one the consumer's package wrote: the dependency's facts are
@@ -385,7 +389,7 @@ export type StubKind = 'linked' | 'bind' | 'wire';
  */
 export async function dependencyStubSource(
   written: string,
-  type: AgentType | undefined,
+  wiredAs: AgentType | undefined,
   contractHash: string | undefined,
   resolve: DependencyResolver,
   ids: PackageIds = IN_THE_DEFAULT_NAMESPACE,
@@ -409,7 +413,7 @@ export async function dependencyStubSource(
       `${agentId}'s contract moved since this package was compiled: the package pins ${contractHash.slice(0, 12)}, the plane serves ${facts.contractHash.slice(0, 12)}; a deploy recompiles the consumer against it`,
     );
   }
-  const kind = type ?? facts.type;
+  const kind = wiredAs ?? facts.type;
   if (kind === 'module') {
     if (facts.contract === undefined) {
       throw new Error(`${agentId} has no contract: the stub of a linked module is written from it`);
@@ -469,12 +473,12 @@ export async function dependencyStubSource(
 export async function writeDependencyStub(
   dist: string,
   written: string,
-  type: AgentType | undefined,
+  wiredAs: AgentType | undefined,
   contractHash: string | undefined,
   resolve: DependencyResolver,
   ids: PackageIds = IN_THE_DEFAULT_NAMESPACE,
 ): Promise<{ kind: StubKind; facts: DependencyFacts; declared?: DeclaredWire }> {
-  const stub = await dependencyStubSource(written, type, contractHash, resolve, ids);
+  const stub = await dependencyStubSource(written, wiredAs, contractHash, resolve, ids);
   writeText(join(dist, 'agents', `${stubFileName(written)}.js`), stub.source);
   return {
     kind: stub.kind,
@@ -544,7 +548,7 @@ async function writeGlue(
     const written = await writeDependencyStub(
       dist,
       agentId,
-      use.type,
+      undefined,
       use.contractHash,
       resolve,
       ids,

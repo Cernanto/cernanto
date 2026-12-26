@@ -190,11 +190,11 @@ export const packageTargetSchema = z.looseObject({
   runtime: z.string().min(1),
 });
 
-/** A dependency on another agent: its type (a module entry is a
- * link), the contract hash the code was written against, and the
- * registry facts for an install by range. */
+/** A dependency on another agent: the contract hash the code was
+ * written against, and the registry facts for an install by range.
+ * What kind of agent it is, a package does not say: the kind is that
+ * agent's own to say, and the plane reads it there. */
 export const packageUseSchema = z.looseObject({
-  type: agentTypeSchema,
   contractHash: z.string().regex(SHA256_HEX).optional(),
   range: z.string().min(1).optional(),
   compiledAgainst: z.string().regex(VERSION_PATTERN).optional(),

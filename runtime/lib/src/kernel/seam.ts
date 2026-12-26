@@ -578,6 +578,11 @@ export const MACHINE_WORDS = {
    * alone. The cleaning before a copy is started again, where the
    * record may name a process another host started. */
   leftOnly: '--left-only',
+  /** After the end's word, in place of one process: the ends are
+   * handed on the standard input, an `EndOfMany[]`, made by one
+   * command over shared reads, and answered as an `EndOutcome[]`, one
+   * for each in the order asked. */
+  many: '--many',
   /** A coding assistant's toolbox, made and kept current: `--toolbox <folder>
    * <program> ...`; answers a `ToolboxAnswer`. */
   toolbox: '--toolbox',
@@ -625,6 +630,23 @@ export interface EndAnswer {
   ended: number[];
   left: number[];
 }
+
+/** One end among several handed to `cernanto-agent` at once: the process as
+ * its record names it, the word its launch laid into the environment
+ * of every command it ran, whole, and how the end is made: the word the
+ * end of one process takes before its pid, `--at-once` or `--left-only`,
+ * or neither for a term first. */
+export interface EndOfMany {
+  pid: number;
+  started?: string;
+  boot?: string;
+  word?: string;
+  how?: '--at-once' | '--left-only';
+}
+
+/** What each of several ends answers: an `EndAnswer`, or the words of
+ * an end that could not be made. */
+export type EndOutcome = EndAnswer | { failed: string };
 
 /** What a toolbox answers: the `PATH` value a coding assistant's shell is
  * handed, the programs of the list the toolbox holds, and the

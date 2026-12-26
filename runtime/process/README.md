@@ -1,6 +1,8 @@
 # @cernanto/runtime
 
-The runtime of [Cernanto](https://cernanto.com), a programming language for AI agents and workflows: what runs an agent's package as one process on a plane.
+The runtime of [Cernanto](https://cernanto.com), a programming language for AI agents and workflows.
+
+A standard AI agent lets a model choose every step, so it can skip one. Cernanto compiles your English into tested TypeScript, and this package runs it with crash recovery, scaling and tracing: it is what runs an agent's package as one process on a plane.
 
 **On a laptop you do not install this package yourself.** The cli, [`cernanto`](https://www.npmjs.com/package/cernanto), installs the runtime of its own version the first time you run `cernanto dev`, and starts the plane on it. Start there:
 

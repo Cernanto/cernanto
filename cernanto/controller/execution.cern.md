@@ -80,9 +80,7 @@ release the hosts upgrade to, `control/pass` the pass lease,
 word, `drain`, `control/upgrade/<host>` the host's upgrade word,
 `control/stop/<host>` the host's stop word, and
 `control/deploy-<release>` a release's landing word.
-`ports/<port>/<protocol>` holds one claim per fixed port, `{agentId,
-since}`, the agent whose listener bound the port, written by the
-runtime at the bind. A listing of a family is one listing of its
+A listing of a family is one listing of its
 prefix; a write against a record's revision rests on the exact string
 read, and an exclusive create rests on absence.
 
@@ -310,14 +308,6 @@ one is removed already, and the answer is `{removed: true}` either
 way; the next placement removes its slot records and the host jobs
 stop the copies.
 
-`releasePorts` takes `{agentId}`, asked once the plane holds no other
-version of the agent and the version's status reads absent:
-every claim of the agent under `ports/` is removed resting on the
-string it was read at, a claim another agent made meanwhile standing;
-a removal refused for any other reason is thrown so the caller asks
-again. The answer is `{released: the count}`, zero when the agent held
-none.
-
 `list` takes `{}` and answers every order without `retiredAt` as
 `{name, agentId, version, port, copies (the open copies of its list,
 or the copies wanted for an order marked `everyHost`), readyCopies,
@@ -372,9 +362,9 @@ steps, 3, at least 1, and THE TIME TO CLOSE is `close-steps`, whole
 steps, 15, never less than the time to add. The target, the low mark
 and the memory mark are kept and handed on in whole thousandths, ten
 times the percentage rounded, so a target of 70 is 700 and its low
-mark 630. THE MINIMUMS are `task-min-copies`, 0, and
-`job-min-copies`, 2, whole numbers at or above zero: how many open
-copies a task and a job keep whatever their load.
+mark 630. THE MINIMUM of a task is `task-min-copies`, 0, a whole
+number at or above zero: how many open copies a task keeps whatever
+its load.
 
 THE IDLE TIME is `idle-minutes` through the configuration agent, 15
 when absent or not a number, in milliseconds, never less than one
@@ -684,7 +674,7 @@ release. The rest: THE RELEASE'S AGENTS
 as the scan finds them, sorted; THE EVERY-HOST AGENTS as the standing
 orders mark them, sorted; the idle minutes from `idle-minutes` (15);
 THE LOAD'S SETTINGS as `load`, `{target, lowMark, memoryMark, stepMs,
-addSteps, closeSteps}`; THE MINIMUMS as `minimums`, `{task, job}`; and
+addSteps, closeSteps}`; THE MINIMUM as `minimums`, `{task}`; and
 the copy limit, the live hosts times `copies-per-host` (4 when
 absent or not a number), at least one, or `max-copies` (8)
 when the hosts cannot be read. The settings carry the configuration

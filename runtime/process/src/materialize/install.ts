@@ -37,6 +37,7 @@ import {
   linkFolder,
   npmCommand,
   setUnder,
+  wallElapsedMs,
 } from '@cernanto/runtime-lib/machine';
 
 const INSTALL_ARGS = ['--no-audit', '--no-fund', '--loglevel=error'];
@@ -365,6 +366,34 @@ async function linkClosure(
   input.log?.(`linked ${String(linked)} entries of the closure ${key.slice(0, 12)} from the store`);
 }
 
+/** How long the rename of an installed closure into its place is tried
+ * again while the system refuses it, and how often. */
+const MOVE_WAIT_MS = 10_000;
+const MOVE_EVERY_MS = 100;
+
+/** Moves an installed closure into its place in the store. A SYSTEM MAY
+ * REFUSE THE RENAME OF A FOLDER WHILE A PROCESS HOLDS SOMETHING UNDER
+ * IT, a scan of the files npm has just written among them, and answers
+ * EPERM, EBUSY or EACCES meanwhile: the rename is tried again for ten
+ * seconds, the same on every system, and its last refusal is the
+ * install's own. A closure that came to stand in the store meanwhile
+ * ends the tries at once: another install's tree is the one to link. */
+async function moveIntoStore(temp: string, home: string): Promise<void> {
+  const began = wallElapsedMs();
+  for (;;) {
+    try {
+      renameSync(temp, home);
+      return;
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code ?? '';
+      if (!['EPERM', 'EBUSY', 'EACCES'].includes(code)) throw error;
+      if (existsSync(join(home, 'node_modules'))) throw error;
+      if (wallElapsedMs() - began >= MOVE_WAIT_MS) throw error;
+      await pause(MOVE_EVERY_MS);
+    }
+  }
+}
+
 async function installIntoStore(
   input: InstallInput,
   store: string,
@@ -413,7 +442,7 @@ async function installIntoStore(
       `npm ci (${String(count)} dependencies) into the closure store, ${key.slice(0, 12)}`,
     );
     await npmCi(temp, storeCacheFor(process.env, store));
-    renameSync(temp, home);
+    await moveIntoStore(temp, home);
   } catch (error) {
     rmSync(temp, { recursive: true, force: true });
     // Another install of the same closure finished first: its tree is

@@ -97,7 +97,7 @@ import { drainAdapter } from './drain.js';
 import { drainRandomness, installPause } from './pause.js';
 import { installIdleFile, writeReportNow } from './idle.js';
 import { installSnapshotBound, refuseStartOverSnapshot } from './snapshot.js';
-import { announceListeners, installListenerObserver, learnPortSharing } from './listeners.js';
+import { announceListeners, installListenerObserver } from './listeners.js';
 import { fence, installWords, readWordsAtBoot, watchOwnership } from './fence.js';
 import { Journal, newerHolderOwns, onUnsureWrite } from './journal.js';
 import { callIdOfRequest, serviceOfLog } from './log.js';
@@ -267,7 +267,6 @@ export async function serveAgent(definition: Definition, options: ServeOptions):
   });
   installTransparentGlobals();
   installListenerObserver();
-  await learnPortSharing();
   installConsoleCapture();
   installStreamCapture();
   for (const stream of [process.stdout, process.stderr]) stream.on('error', () => undefined);

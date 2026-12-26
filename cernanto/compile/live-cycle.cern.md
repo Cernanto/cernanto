@@ -139,12 +139,27 @@ The verification's duration runs from `verify begin` to the end of
 the leak check.
 
 THE PAIR'S REMOVAL: a failed or waiting round reads its evidence
-first, THE OUTCOME's `evidence` below, once the store holds the round:
-a copy stores its records about a second after it makes them, so the
-tester's calls are listed again with the trace agent every half
-second, for at most fifteen seconds, until a call of the tester at or
-after the round's start is listed with a status other than `running`,
-and the evidence is read after it; then the round removes its own pair
+first, THE OUTCOME's `evidence` below, once the store holds the round.
+The tester and the agent under test are two copies, and each stores
+its records about a second after it makes them, by a timer of its
+own, so the tester's end can stand in the store while what the agent
+under test did is not there yet. A call's tree lists the calls it
+made only once they are stored, while the call's own records say every
+call it made: an `agent-call` record for each, naming its `target` and
+its `function`. THE STORE HOLDS THE ROUND when a call of the tester at
+or after the round's start is listed with a status other than
+`running`, and its tree (THE TREE READ below) holds the calls its
+records say were made, at every depth: for each call of the tree,
+every `agent-call` record of its own that carries neither `mocked:
+true` nor `linked: true` has a child of its own among that call's
+children, one child for one record, a call whose agent id is the
+record's `target` and whose function is the record's `function`, with
+a status other than `running`. The tester's calls are listed again
+with the trace agent every half second, and the tree of the one that
+ended is read again, for at most fifteen seconds, until the store
+holds the round, and the evidence is read after it, with what the
+store holds once the fifteen seconds are over; then the round
+removes its own pair
 through the verify module (the tester first, then the test form); a
 removal that fails makes the round not ok with `platformFault`, the
 removal's words appended to the output on a new line; a verified round
