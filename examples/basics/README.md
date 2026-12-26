@@ -1106,8 +1106,8 @@ each operation, and the plane serves the document: the agent answers at
 its own address on the plane, `/api/<namespace>/<its id>`, with the
 document's paths after it exactly as written. The source names no port
 and the agent opens no server. It keeps the orders between
-calls, so it is a service, and an agent that serves a document keeps
-one copy up.
+calls, so it is a service, which runs one copy, and an agent that
+serves a document always keeps a copy up.
 
 ```
 $ cernanto deploy examples/basics/orders
