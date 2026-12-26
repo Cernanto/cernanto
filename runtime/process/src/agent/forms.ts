@@ -13,10 +13,18 @@
 
 import { HOST_AGENT } from '@cernanto/runtime-lib/serve';
 
-import { detach, hostJobAlone, prepare, runCopy, runHostJob, stopHost } from './main.js';
+import {
+  detach,
+  hostJobAlone,
+  materializeAsked,
+  prepare,
+  runCopy,
+  runHostJob,
+  stopHost,
+} from './main.js';
 import { MACHINE_USAGE } from './words.js';
 
-const USAGE = `cernanto-agent <version> <copy> <attempt> | ${HOST_AGENT} | --detach <what to run> | --prepare <version> <copy> | --stop [--grace <ms>] | ${MACHINE_USAGE}`;
+const USAGE = `cernanto-agent <version> <copy> <attempt> | ${HOST_AGENT} | --detach <what to run> | --prepare <version> <copy> | --materialize | --stop [--grace <ms>] | ${MACHINE_USAGE}`;
 
 const HELP = `cernanto-agent: runs one package as one process
 
@@ -24,12 +32,17 @@ const HELP = `cernanto-agent: runs one package as one process
   cernanto-agent ${HOST_AGENT}                   the host job, by the release's own package of it
   cernanto-agent --detach <what to run>          either of the two, started as a process of its own
   cernanto-agent --prepare <version> <copy>   a copy's folder laid out for a restore
+  cernanto-agent --materialize                   a version's folder laid out, by the ask handed on
+                                                 the standard input: what a copy says to a process
+                                                 of its own when its folder does not stand
   cernanto-agent --stop [--grace <ms>]           the host's stop word, and the stop of every
                                                  recorded copy here once the host job is gone
   cernanto-agent --measure                       the recorded processes handed on the standard
                                                  input: what each is now, with what runs under it
   cernanto-agent --end [--at-once | --left-only] <pid> <start> <boot> [<word>]
                                                  a recorded process ended, with what its launch left
+  cernanto-agent --end --many                    the ends handed on the standard input, made by
+                                                 this one command and answered each for itself
   cernanto-agent --toolbox <folder> <program> ...
                                                  a coding assistant's toolbox, made and kept current
 `;
@@ -66,6 +79,11 @@ async function main(words: string[]): Promise<void> {
   if (first === '--detach') {
     if (second === undefined || fourth !== undefined) throw new WrongUse();
     await detach(words.slice(1));
+    return;
+  }
+  if (first === '--materialize') {
+    if (second !== undefined) throw new WrongUse();
+    await materializeAsked();
     return;
   }
   if (first === '--prepare') {

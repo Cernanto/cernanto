@@ -14,6 +14,7 @@
 //   cernanto-agent cernanto/host                   the host job, by the release's own package of it
 //   cernanto-agent --detach <what to run>          the same, started as its own process
 //   cernanto-agent --prepare <version> <copy>   the folder laid out for a CRIU restore
+//   cernanto-agent --materialize                   a version's folder laid out, the ask on the standard input
 //   cernanto-agent --stop [--grace <ms>]           the host's stop word: its host job stops every copy here, in order
 //
 // `cernanto-agent` decides by itself what nobody is handed: the plane's
@@ -59,6 +60,7 @@ import type { Recorded } from '@cernanto/runtime-lib/machine';
 import type {
   CopyRead,
   Holding,
+  InterfaceStamp,
   ProcessFacts,
   ReadsOf,
   SendsOf,
@@ -80,10 +82,8 @@ import {
 import { rootsAloneFolder } from '../agent-user.js';
 import { parseVersionFacts } from '../version.js';
 import type { DerivedFacts, VersionFacts } from '../version.js';
-import { materializeVersion } from '../materialize/version.js';
-import { stampsOf } from '../materialize/materialize-package.js';
 import { blobDigestOf, releaseVersionOf } from '../materialize/platform.js';
-import { releasePackages } from '../materialize/release-packages.js';
+import { releaseAgentIds, releasePackageOf } from '../release-agents.js';
 import { AGENT_BIN, materializerIdentity, releaseOfProgram } from '../release-layout.js';
 import {
   asRoot,
@@ -91,6 +91,7 @@ import {
   endStarted,
   freshAttempt,
   identityHeld,
+  identityToHandOn,
   launchedLine,
   machineRule,
   ownIdentity,
@@ -303,6 +304,28 @@ function laidOut(folder: string): boolean {
   );
 }
 
+/** The interfaces the agent in a laid-out folder implements, as the
+ * folder's own wiring names them, each with the contract it was held to
+ * and the functions it answers: what a copy says of itself when it
+ * serves. Nothing for a folder that names none. */
+export function stampsOfFolder(agentDir: string): InterfaceStamp[] {
+  let wiring: unknown;
+  try {
+    wiring = JSON.parse(readFileSync(join(agentDir, 'cernanto.json'), 'utf8'));
+  } catch {
+    return [];
+  }
+  const listed = (wiring as { implements?: unknown }).implements;
+  if (!Array.isArray(listed)) return [];
+  return listed.flatMap((entry: unknown) => {
+    const { id, contractHash, methods } = (entry ?? {}) as Partial<InterfaceStamp>;
+    if (typeof id !== 'string' || typeof contractHash !== 'string') return [];
+    return Array.isArray(methods) && methods.every((name) => typeof name === 'string')
+      ? [{ id, contractHash, methods }]
+      : [{ id, contractHash }];
+  });
+}
+
 function currentMark(
   folder: string,
   facts: VersionFacts,
@@ -319,7 +342,7 @@ function currentMark(
   // agent the release carries no package of stands as it is.
   if (facts.digest === undefined) {
     if (mark.derived === undefined) return undefined;
-    const held = releasePackages(release).get(facts.agentId);
+    const held = releasePackageOf(release, facts.agentId);
     return held === undefined || mark.derived.digest === blobDigestOf(held) ? mark : undefined;
   }
   return mark.digest === facts.digest &&
@@ -328,13 +351,6 @@ function currentMark(
     : undefined;
 }
 
-/** Materializes the version's folder when it is not current for the
- * facts, under the folder's lock: two copies of one version on one
- * host share the folder and would materialize at once; the first
- * writes, the second waits for the mark. Answers the mark. The
- * privileged copy materializes from the release's own closures, never
- * from the store the plane's user writes, with the install scripts
- * off. */
 /** Whether a standing folder is this process's to trust: a privileged
  * copy runs what its folder holds with its privileges kept, so a folder
  * another user owns or can write is removed, to be laid out afresh. */
@@ -351,39 +367,149 @@ function trustedFolder(folder: string, keepsPrivileges: boolean): boolean {
   return own;
 }
 
-export async function ensureMaterialized(options: {
+/** What a version's folder is asked to stand for: the release it boots
+ * from, the machine as the launch knows it, the folder, the version's
+ * facts, and whether the copy keeps the launcher's privileges. */
+export interface MaterializeAsk {
   release: string;
   machine: MachineFacts;
   folder: string;
   facts: VersionFacts;
   keepsPrivileges: boolean;
-}): Promise<MaterializedMark> {
-  const { release, machine, folder, facts } = options;
+}
+
+/** The mark of a folder that stands current for the ask, the machine's
+ * facts written into it anew when they moved; nothing for a folder that
+ * is to be laid out. */
+function standingMark(ask: MaterializeAsk, materializer: string): MaterializedMark | undefined {
+  const { release, machine, folder, facts } = ask;
   // A privileged copy runs what its folder holds as root: the host
   // job's home, every folder above it and the folder itself are root's
   // alone.
-  if (options.keepsPrivileges) rootsAloneFolder(machine.home);
-  const materializer = materializerIdentity(release);
-  const standing = trustedFolder(folder, options.keepsPrivileges)
+  if (ask.keepsPrivileges) rootsAloneFolder(machine.home);
+  const standing = trustedFolder(folder, ask.keepsPrivileges)
     ? currentMark(folder, facts, materializer, release)
     : undefined;
-  if (standing !== undefined) {
-    // A folder laid out before: current, with the machine's facts
-    // written anew when they moved (a proof's plane named again, a mark
-    // written before the release and the node were stated in it, or by
-    // a proof's helper with no machine at all). A mark that lacks them
-    // stays current: they are the launch's facts and no condition of
-    // the folder standing.
-    const known = machineOfMark(machine, release);
-    if (JSON.stringify(standing.machine) !== JSON.stringify(known)) {
-      const marked = { ...standing, machine: known };
-      writeMark(folder, marked);
-      return marked;
-    }
-    return standing;
+  if (standing === undefined) return undefined;
+  // A folder laid out before: current, with the machine's facts
+  // written anew when they moved (a proof's plane named again, a mark
+  // written before the release and the node were stated in it, or by
+  // a proof's helper with no machine at all). A mark that lacks them
+  // stays current: they are the launch's facts and no condition of
+  // the folder standing.
+  const known = machineOfMark(machine, release);
+  if (JSON.stringify(standing.machine) !== JSON.stringify(known)) {
+    const marked = { ...standing, machine: known };
+    writeMark(folder, marked);
+    return marked;
   }
-  // The process that runs the version makes its folder: a copy under
-  // the drop its own in the agents' root, the privileged copy its own in
+  return standing;
+}
+
+/** Answers the mark of the version's folder, which stands current for
+ * the facts when this returns. A folder that does not is laid out BY A
+ * PROCESS OF ITS OWN, `cernanto-agent --materialize`, which this one
+ * waits for: the materialize loads the compiler it reads a contract
+ * with, a process holds what it loaded for as long as it runs, and a
+ * copy runs for as long as its version lives. So the process that
+ * serves loads nothing of the laying, whether its folder stood or it
+ * had it laid out. */
+export async function ensureMaterialized(options: MaterializeAsk): Promise<MaterializedMark> {
+  const materializer = materializerIdentity(options.release);
+  const standing = standingMark(options, materializer);
+  if (standing !== undefined) return standing;
+  await materializeApart(options);
+  const laid = standingMark(options, materializer);
+  if (laid === undefined)
+    throw new Error(
+      `the folder of ${options.facts.agentId} does not stand after its materialize: ${options.folder}`,
+    );
+  return laid;
+}
+
+/** Says `--materialize` to a process of its own, the ask on its
+ * standard input, and waits for it to leave: it runs as this process
+ * does, in this process's environment, so a copy under the drop has its
+ * folder laid out in the agents' root by the agents' user, and the
+ * privileged copy its own in the host job's home. Its failure is this
+ * process's, in its own words, the reason their last line. */
+async function materializeApart(ask: MaterializeAsk): Promise<void> {
+  const running = execute(process.execPath, [join(ask.release, AGENT_BIN), '--materialize'], {
+    env: process.env,
+    timeout: LOCK_PATIENCE_MS + MATERIALIZE_PATIENCE_MS + 60_000,
+    maxBuffer: 4 * 1024 * 1024,
+    windowsHide: true,
+  });
+  // A process that left before it read its ask says why by its end.
+  running.child.stdin?.on('error', () => undefined);
+  running.child.stdin?.end(JSON.stringify(ask));
+  await running.then(
+    ({ stderr }) => {
+      if (stderr !== '') process.stderr.write(stderr);
+    },
+    (error: unknown) => {
+      const said = (error as { stderr?: unknown }).stderr;
+      throw new Error(typeof said === 'string' && said.trim() !== '' ? said.trim() : String(error));
+    },
+  );
+}
+
+/** `cernanto-agent --materialize`: lays out the folder that the ask on
+ * the standard input names, and leaves. An ask that is none is refused
+ * in words. As root it lays out a privileged copy's folder alone: the
+ * materialize runs a closure's install scripts, and an author's are
+ * never run as root. */
+export async function materializeAsked(): Promise<void> {
+  let text = '';
+  process.stdin.setEncoding('utf8');
+  for await (const chunk of process.stdin) text += chunk as string;
+  const none = (): never => {
+    throw new Error(
+      '--materialize takes its ask on the standard input (the release, the machine, the folder, the facts and whether the privileges are kept), and what stands there is none',
+    );
+  };
+  let asked: unknown;
+  try {
+    asked = JSON.parse(text);
+  } catch {
+    asked = undefined;
+  }
+  if (typeof asked !== 'object' || asked === null) none();
+  const { release, machine, folder, facts, keepsPrivileges } = asked as Partial<MaterializeAsk>;
+  if (
+    typeof release !== 'string' ||
+    typeof folder !== 'string' ||
+    typeof machine !== 'object' ||
+    typeof keepsPrivileges !== 'boolean'
+  )
+    return none();
+  const ask: MaterializeAsk = {
+    release,
+    machine,
+    folder,
+    facts: parseVersionFacts(facts),
+    keepsPrivileges,
+  };
+  if (asRoot() && !keepsPrivileges)
+    throw new Error(
+      `the folder of ${ask.facts.agentId} is not laid out as root: its copy lays it out as the plane's user (the launcher starts it through its drop)`,
+    );
+  await materializeHere(ask);
+}
+
+/** Materializes the version's folder in this process when it is not
+ * current for the facts, under the folder's lock: two copies of one
+ * version on one host share the folder and would materialize at once;
+ * the first writes, the second waits for the mark. The privileged copy
+ * materializes from the release's own closures, never from the store
+ * the plane's user writes, with the install scripts off. The folder's
+ * mark stands when this returns. */
+export async function materializeHere(ask: MaterializeAsk): Promise<void> {
+  const { release, machine, folder, facts } = ask;
+  const materializer = materializerIdentity(release);
+  if (standingMark(ask, materializer) !== undefined) return;
+  // The folder is made by whom the version runs as: a copy under the
+  // drop its own in the agents' root, the privileged copy its own in
   // the host job's home.
   mkdirSync(folder, { recursive: true, mode: 0o700 });
   const lock = join(folder, LOCK_FOLDER);
@@ -398,8 +524,7 @@ export async function ensureMaterialized(options: {
       break;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
-      const again = currentMark(folder, facts, materializer, release);
-      if (again !== undefined) return again;
+      if (currentMark(folder, facts, materializer, release) !== undefined) return;
       let since = 0;
       try {
         since = statSync(lock).mtimeMs;
@@ -418,17 +543,21 @@ export async function ensureMaterialized(options: {
   // copy's too. Laying the folder out again would write the agent's
   // empty module table over the finished one and leave a copy that
   // links nothing.
-  const laidWhileWaiting = currentMark(folder, facts, materializer, release);
-  if (laidWhileWaiting !== undefined) {
+  if (currentMark(folder, facts, materializer, release) !== undefined) {
     rmSync(lock, { recursive: true, force: true });
-    return laidWhileWaiting;
+    return;
   }
   try {
-    const closures = options.keepsPrivileges
+    const closures = ask.keepsPrivileges
       ? join(machine.home, 'closures')
       : join(machine.root, 'closures');
     mkdirSync(closures, { recursive: true, mode: 0o700 });
-    if (options.keepsPrivileges) process.env['npm_config_ignore_scripts'] = 'true';
+    if (ask.keepsPrivileges) process.env['npm_config_ignore_scripts'] = 'true';
+    // THE MATERIALIZE IS LOADED HERE, where a folder is laid out, and
+    // by no import at the top of this module: it brings the compiler
+    // with it, and a process keeps what it loaded for as long as it
+    // runs.
+    const { materializeVersion } = await import('../materialize/version.js');
     // The steps are said when the materialize fails; a folder laid out
     // says nothing of how.
     const lines: string[] = [];
@@ -442,7 +571,7 @@ export async function ensureMaterialized(options: {
         releaseDir: release,
         workingDir: folder,
         closures,
-        keepsPrivileges: options.keepsPrivileges,
+        keepsPrivileges: ask.keepsPrivileges,
         log: (line) => {
           lines.push(line);
         },
@@ -459,7 +588,6 @@ export async function ensureMaterialized(options: {
       machine: machineOfMark(machine, release),
     };
     writeMark(folder, mark);
-    return mark;
   } finally {
     rmSync(lock, { recursive: true, force: true });
   }
@@ -479,7 +607,7 @@ export function hostJobAlone(agentId: string): void {
  * the port the seam names, the type the package's, no digest (the
  * materialize derives it from the release). */
 export function hostJobFacts(release: string): VersionFacts {
-  const held = releasePackages(release).get(HOST_AGENT);
+  const held = releasePackageOf(release, HOST_AGENT);
   if (held === undefined) throw new Error(`the release carries no package for ${HOST_AGENT}`);
   const type = held.pkg.manifest.type;
   if (type !== 'service' && type !== 'task' && type !== 'job' && type !== 'worker')
@@ -564,7 +692,6 @@ async function serve(options: {
     installCommandOwnership: (serving: boolean) => void;
     installTransparentGlobals: () => void;
     installListenerObserver: () => void;
-    learnPortSharing: () => Promise<void>;
   };
   // The command line stays as the table shows it: the host job reads
   // `cernanto-agent`'s program off it for the release, and a title would hide it.
@@ -611,7 +738,7 @@ async function serve(options: {
     ...(facts.traces === undefined ? {} : { traces: facts.traces }),
     ...(facts.moduleTraces === undefined ? {} : { moduleTraces: facts.moduleTraces }),
     ...(options.releaseAgents === undefined ? {} : { releaseAgents: options.releaseAgents }),
-    implements: stampsOf(agentDir),
+    implements: stampsOfFolder(agentDir),
     contractHash: createHash('sha256')
       .update(existsSync(contractFile) ? readFileSync(contractFile) : '')
       .digest('hex'),
@@ -627,9 +754,6 @@ async function serve(options: {
   // loads (kernel/listeners.ts): a server opened at the agent's load is
   // a listener too.
   runtime.installListenerObserver();
-  // Whether two versions may share a fixed port here is learned
-  // before the agent's code can open a listener.
-  await runtime.learnPortSharing();
   // The store is open before the agent's code loads: a module-scope
   // call at its load finds it open.
   await within('the plane', PLANE_PATIENCE_MS, runtime.openStore());
@@ -731,7 +855,8 @@ export async function runCopy(version: number, copy: number, attempt: string): P
     facts,
     keepsPrivileges: asRoot() && privileged(release, facts),
   });
-  linkSecrets(release, machine, folder, facts.agentId);
+  const releaseAgents = releaseAgentIds(release);
+  linkSecrets(machine, folder, releaseAgents.includes(facts.agentId));
   await serve({
     machine,
     folder,
@@ -741,7 +866,7 @@ export async function runCopy(version: number, copy: number, attempt: string): P
     placement,
     readAgain: place,
     hostNow: () => machineFacts(release).id,
-    releaseAgents: [...releasePackages(release).keys()].sort(),
+    releaseAgents,
   });
 }
 
@@ -758,7 +883,8 @@ export async function runHostJob(): Promise<void> {
   const folder = folderOf(machine, release, facts);
   const keepsPrivileges = asRoot() && privileged(release, facts);
   const mark = await ensureMaterialized({ release, machine, folder, facts, keepsPrivileges });
-  linkSecrets(release, machine, folder, facts.agentId);
+  const releaseAgents = releaseAgentIds(release);
+  linkSecrets(machine, folder, releaseAgents.includes(facts.agentId));
   const attempt = freshAttempt();
   const placement = await askingAgain('the plane', PLANE_PATIENCE_MS, async () =>
     placeHostJob({ machine, release, facts, identity: await ownIdentity(), attempt }),
@@ -781,7 +907,7 @@ export async function runHostJob(): Promise<void> {
     readAgain: place,
     hostNow: () => machineFacts(release).id,
     beside: (callNamed: CallNamed) => void ringServe(callNamed, machine),
-    releaseAgents: [...releasePackages(release).keys()].sort(),
+    releaseAgents,
   });
 }
 
@@ -981,8 +1107,11 @@ export async function detach(words: string[]): Promise<void> {
     });
     const { pid } = started;
     let identity: ProcessIdentity;
-    /** The identity as far as it was read, for the launch's own end. */
+    /** The identity as far as it was read, for the launch's own end, and
+     * whether its read was asked: a read that was asked and told nothing
+     * is not waited for a second time. */
     let told: ProcessIdentity | undefined;
+    let asked = false;
     try {
       // The pid first, by itself: the start identity is read off the
       // system's table, which takes seconds where a tool is asked for
@@ -993,8 +1122,11 @@ export async function detach(words: string[]): Promise<void> {
       // The start is the process's own only while it is there: read
       // while the launcher holds it, and written as its identity only
       // where it still held it once the read was over.
-      identity = await identityHeld(started);
-      told = identity;
+      asked = true;
+      told = await identityHeld(started);
+      // A process that still runs and whose start no read told is
+      // handed on to nobody: the launch fails, and ends it below.
+      identity = identityToHandOn(started, told);
       await recordProcess(machine.store, version, copy, attempt, { pid, ...identity });
       // The parent may already have gone away. A failed handoff is a
       // failed launch, so keep the child handle until the line is sent.
@@ -1010,7 +1142,7 @@ export async function detach(words: string[]): Promise<void> {
       // failure came before that read, and under the same rule: a
       // start read once the process has left may be another's, and
       // names nothing here.
-      told ??= await identityHeld(started).catch(() => undefined);
+      if (!asked) told = await identityHeld(started).catch(() => undefined);
       // The stop ends the process by its handle whatever the machine's
       // read tells, and fails where it could not vouch that nothing of
       // the launch is left: said as it is, never as an end that is
@@ -1109,19 +1241,8 @@ export async function prepare(version: number, copy: number): Promise<void> {
 /** The release's own agents read the plane's secrets (the operator
  * token among them) from their working folder: the folder is made when
  * it is not yet, so a token written later is read, and linked into the
- * version's folder. */
-function linkSecrets(
-  release: string,
-  machine: MachineFacts,
-  folder: string,
-  agentId: string,
-): void {
-  let own = false;
-  try {
-    own = releasePackages(release).has(agentId);
-  } catch {
-    own = false;
-  }
+ * version's folder. `own` says whether the agent is one of them. */
+function linkSecrets(machine: MachineFacts, folder: string, own: boolean): void {
   if (!own) return;
   // The plane's secrets are the host job's: in its home, root's on a
   // server, readable by the agents' group so the release's other agents

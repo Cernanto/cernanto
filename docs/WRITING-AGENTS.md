@@ -303,11 +303,11 @@ What each kind means on the plane, for when you want the detail:
   whose changing answers steer the work. A failure ends the call, and
   so does a process that dies mid-call: nothing runs the body twice,
   and a caller that tries again makes a new call, so say what must not
-  happen twice (a payment, a message) and the code keys it. A job
-  keeps memory for the life of its process, each copy its own and gone
-  with the process (a fact that must outlive it lives in an agent that
-  owns storage); it keeps two copies when idle, and may use modules and
-  implement interfaces.
+  happen twice (a payment, a message) and the code keys it. A job is
+  one process, always up: the plane never adds a second copy and
+  never parks the one. It keeps memory for the life of that process,
+  gone with the process (a fact that must outlive it lives in an agent
+  that owns storage), and may use modules and implement interfaces.
 - **worker**: a program the plane runs; it starts when deployed, keeps
   its own time in its own words ("every weekday at 18:00"), and no
   other agent may use it. If others need it, it is a service.
@@ -347,10 +347,13 @@ agent compiles or lands everything beneath it.
 
 ## What an agent works with
 
-Everything an agent touches is granted on its `Uses:` line; what the
-line does not name is unreachable by construction. The entries follow
-the colon, separated by commas, or stand one per bullet under a bare
-`Uses:`. The line is what the compile reads, so the prose says what
+Everything an agent works with is granted on its `Uses:` line: a
+compile refuses code that imports an agent, a package, a document or a
+server the line does not name. Node's own modules are the exception,
+and [the security model](inside/SECURITY-MODEL.md) says which of them
+each kind of agent may use. The entries follow the colon, separated by
+commas, or stand one per bullet under a bare `Uses:`. The line is what
+the compile reads, so the prose says what
 the agent does and never writes an entry's url or package name again;
 the coding assistant reaches each grant where the work needs it:
 
@@ -945,8 +948,10 @@ on the plane's own machine, and the token stays with the plane, so the
 agent never sees it. A login of the agent's own is not part of this
 release. TLS is the front's you put before the plane, as for the
 plane's own API. A served request is a call of the agent, listed and
-traced like any other. An agent that implements a document keeps one
-copy up and never parks to zero. A task is the usual kind for an API;
+traced like any other. An agent that implements a document always
+keeps a copy up, so it never parks to zero, and is otherwise scaled as
+its kind is: a task gets more copies while it's busy. A task is the
+usual kind for an API;
 a service serves the operations beside its other calls. The document
 may also be named by a url, so an agent can implement an API someone
 else published.

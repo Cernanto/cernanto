@@ -100,8 +100,9 @@ take it. A host may take the slot unless: it is draining; its
 starts; the slot's record
 names a snapshot whose `hostSystem` the host cannot restore (a restore
 needs the same `machineImage`, `kernel`, `criu` and `arch`, and the snapshot's
-`release` among the host's `releases`); or its `starting` has reached
-its `cpus`. Among the hosts that may, rank by: a host that holds no
+`release` among the host's `releases`). A host that may take a slot
+takes it however many copies are starting on it: how many it starts at
+one time is the host's own. Among the hosts that may, rank by: a host that holds no
 copy of the version first (THE SPREAD STEP: a host holds a copy of
 the version when a slot record of the version names it or a slot
 of it was placed on the host in this answer); then the lowest
@@ -111,16 +112,15 @@ name. A version
 marked `everyHost` is placed on every host that may take it and skips
 the others. THE HOST'S OWN COPIES FIRST: the versions marked
 `everyHost` are decided before every other slot of the answer, their
-room and their starts counted before any copy moving in from another
+copies counted on their hosts before any copy moving in from another
 host or created anew. When no host may take a slot, the
 slot is UNPLACED with the first reason met in the order above, in the
 execution module's words: `no host` when no live host stands; `the
 copy failed to start here`; `no compatible host
 system` with
-`the copy has a snapshot taken on another host's system`; `start limit`
-with `<n> copies are starting here already`. A slot placed in this
+`the copy has a snapshot taken on another host's system`. A slot placed in this
 answer counts as a copy of its version on its host and as a copy
-held and a start on its host for the slots decided after it.
+held on its host for the slots decided after it.
 
 ## A move
 
@@ -144,8 +144,8 @@ of theirs that is due is placed by the rule
 above. A slot whose move is still to come (its host gone while the
 wait runs, or its copy still draining) is answered as the rules say,
 `keep` or `drain`, and its room is HELD: a host is chosen for it by
-the rule above as if it moved now, and it counts as a copy held and a
-start on that host for every slot decided after it in the answer; a
+the rule above as if it moved now, and it counts as a copy held on
+that host for every slot decided after it in the answer; a
 slot no host can take holds no room. The tasks and jobs that move at
 once off a gone host are decided after it; one that no host may
 take is unplaced like any slot and tried again at the next pass.

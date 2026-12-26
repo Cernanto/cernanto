@@ -11,6 +11,7 @@
 export {
   answerOf,
   endRecorded,
+  endRecordedAll,
   identityOf,
   MACHINE,
   measured,
@@ -19,7 +20,14 @@ export {
   sample,
   stopOwned,
 } from './kernel/process-adapter.js';
-export type { EndHow, Identity, Recorded, Sample, StopMachine } from './kernel/process-adapter.js';
+export type {
+  EndAsk,
+  EndHow,
+  Identity,
+  Recorded,
+  Sample,
+  StopMachine,
+} from './kernel/process-adapter.js';
 export { execute, npmCommand } from './kernel/programs.js';
 export { CHILD_ENVIRONMENT_NAMES, childEnvironment, setUnder } from './kernel/child-environment.js';
 export { linkFile, linkFolder } from './kernel/links.js';
@@ -27,4 +35,4 @@ export { makeToolbox } from './kernel/toolbox.js';
 export { wallElapsedMs } from './kernel/clock.js';
 // `cernanto-agent`'s words about the machine, as the seam says them.
 export { MACHINE_WORDS } from './kernel/seam.js';
-export type { EndAnswer, ToolboxAnswer } from './kernel/seam.js';
+export type { EndAnswer, EndOfMany, EndOutcome, ToolboxAnswer } from './kernel/seam.js';

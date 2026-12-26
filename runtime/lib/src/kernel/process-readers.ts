@@ -323,32 +323,6 @@ async function windowsRead(pid: number | undefined): Promise<ProcessRow[]> {
   return parseWindowsRead(ran.stdout);
 }
 
-/** A read of every process costs half a second there, so the reads
- * asked while one runs share one more read made after it: each asker
- * still gets a read that began after its question. */
-let windowsUnderWay: Promise<ProcessRow[]> | undefined;
-let windowsNext: Promise<ProcessRow[]> | undefined;
-
-function windowsWhole(): Promise<ProcessRow[]> {
-  if (windowsUnderWay === undefined) {
-    const read = windowsRead(undefined).finally(() => {
-      if (windowsUnderWay === read) windowsUnderWay = undefined;
-    });
-    windowsUnderWay = read;
-    return read;
-  }
-  windowsNext ??= windowsUnderWay
-    .then(
-      () => undefined,
-      () => undefined,
-    )
-    .then(() => {
-      windowsNext = undefined;
-      return windowsWhole();
-    });
-  return windowsNext;
-}
-
 /** A creation time as a number: a file time is past what a double
  * holds exactly, and two starts a hundred nanoseconds apart must stay
  * two. Zero where the text is no time. */
@@ -370,22 +344,68 @@ const windowsReader: ProcessReader = {
       return started !== 0n && started >= fileTime(than);
     },
   },
-  read: (options: ReadOptions = {}): Promise<ProcessRow[]> =>
-    options.pid === undefined ? windowsWhole() : windowsRead(options.pid),
+  read: (options: ReadOptions = {}): Promise<ProcessRow[]> => windowsRead(options.pid),
   boot: (): Promise<string> => Promise.resolve(WINDOWS_BOOT),
 };
+
+/** A read that several askers share. A read of every process is a tool
+ * run, a second where the system's tool is slow, so as many reads as
+ * there are askers would be as many tools at the same moment. The
+ * reads asked while one is under way are one more read, made after it,
+ * for all of them: each asker still gets a read that began after its
+ * question, and no two run at the same moment. */
+export function shared<Read>(read: () => Promise<Read>): () => Promise<Read> {
+  let underWay: Promise<Read> | undefined;
+  let next: Promise<Read> | undefined;
+  const ask = (): Promise<Read> => {
+    if (underWay === undefined) {
+      const now = read().finally(() => {
+        if (underWay === now) underWay = undefined;
+      });
+      underWay = now;
+      return now;
+    }
+    next ??= underWay
+      .then(
+        () => undefined,
+        () => undefined,
+      )
+      .then(() => {
+        next = undefined;
+        return ask();
+      });
+    return next;
+  };
+  return ask;
+}
+
+/** A reader whose reads of every process are shared, on every system:
+ * the read with the environments and the read without are two reads,
+ * each shared by itself, and a read of one process is its asker's own. */
+function sharingWholeReads(from: ProcessReader): ProcessReader {
+  const plain = shared(() => from.read({}));
+  const withEnvironments = shared(() => from.read({ environment: true }));
+  return {
+    facts: from.facts,
+    read: (options: ReadOptions = {}): Promise<ProcessRow[]> => {
+      if (options.pid !== undefined) return from.read(options);
+      return options.environment === true ? withEnvironments() : plain();
+    },
+    boot: (): Promise<string> => from.boot(),
+  };
+}
 
 /** Every system's reader by its name, for the proofs of one system's
  * rules on another. */
 export const readers = {
-  linux: linuxReader,
-  macos: macosReader,
-  windows: windowsReader,
+  linux: sharingWholeReads(linuxReader),
+  macos: sharingWholeReads(macosReader),
+  windows: sharingWholeReads(windowsReader),
 } as const;
 
 function chosen(): ProcessReader {
-  if (process.platform === 'win32') return windowsReader;
-  return process.platform === 'darwin' ? macosReader : linuxReader;
+  if (process.platform === 'win32') return readers.windows;
+  return process.platform === 'darwin' ? readers.macos : readers.linux;
 }
 
 /** The reader of the system this process runs on. */

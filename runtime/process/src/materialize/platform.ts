@@ -37,21 +37,22 @@ export function compositionOf(
   return composition;
 }
 
-/** The platform modules one agent links directly: its uses of type
- * module that are placed packages, and the placed module implementors
- * of every interface it uses (the coding assistants' interface and its
- * implementors). */
+/** The platform modules one agent links directly: the placed packages
+ * it uses that are modules, and the placed module implementors of
+ * every interface it uses (the coding assistants' interface and its
+ * implementors). What an agent it uses is, a module, an interface or a
+ * process of its own, is read off that agent's own package: a package
+ * says nothing of the kinds of the agents it uses. */
 function directlyLinkedModulesOf(
   agentId: string,
   index: ReadonlyMap<string, ReleasePackage>,
 ): string[] {
   const held = index.get(agentId);
   if (held === undefined) return [];
-  const uses = Object.entries(held.pkg.manifest.uses);
-  const direct = uses
-    .filter(([id, use]) => id !== agentId && use.type === 'module' && index.has(id))
-    .map(([id]) => id);
-  const interfaces = new Set(uses.filter(([, use]) => use.type === 'interface').map(([id]) => id));
+  const uses = Object.keys(held.pkg.manifest.uses);
+  const typeOf = (id: string): string | undefined => index.get(id)?.pkg.manifest.type;
+  const direct = uses.filter((id) => id !== agentId && typeOf(id) === 'module');
+  const interfaces = new Set(uses.filter((id) => typeOf(id) === 'interface'));
   const implementors = [...index.values()]
     .filter(
       (other) =>

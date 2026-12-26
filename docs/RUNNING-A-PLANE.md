@@ -69,14 +69,12 @@ too, with snapshots off because their CRIU is 3.17), x86_64 or arm64, with:
   that may use them (the policy is a dozen actions on the two resources).
 - Private network between the servers: TCP 20000 to 20999 (the copies' call
   servers) open among them and from nowhere else, and the plane's port 7434
-  open to your front alone and never to the world. No agent needs a port of
-  its own: an agent that serves an API answers at its address on the plane's
-  port. One that opens a port all the same, for something no document
-  describes, is reached on the server it runs on, and that port is yours to
-  open to whoever must reach it.
+  open to your front alone and never to the world. No agent has a port of
+  its own: an agent is reached by a call from another agent, over MCP or at
+  its API's address, all of it on the plane's port.
 - SSH from inside your network alone. The host's own firewall table admits the
-  plane's call ports and SSH from the private address ranges and the ports
-  that listen on the server, the plane's 7434 among them, from anywhere, and
+  plane's call ports and SSH from the private address ranges and the plane's
+  port, 7434, from anywhere, and
   drops every other new connection to the server from the moment the host
   first applies it, so 7434 is kept from the world by your network's rule: a bastion inside the network reaches port 22, an address
   outside it does not, and your cloud's session manager (SSM on AWS) needs no

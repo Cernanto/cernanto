@@ -60,7 +60,7 @@ export { traceRecordSchema } from './traces/trace.js';
 export { installCommandOwnership } from './kernel/commands.js';
 export { installTransparentGlobals } from './kernel/globals.js';
 export type { TraceRecord } from './traces/trace.js';
-export { installListenerObserver, learnPortSharing, listenersSeen } from './kernel/listeners.js';
+export { installListenerObserver, listenersSeen } from './kernel/listeners.js';
 export type { ListenerFact } from './kernel/listeners.js';
 export type { Logs, Records, Store } from './kernel/store.js';
 export { openFilesStore } from './kernel/store/files/index.js';

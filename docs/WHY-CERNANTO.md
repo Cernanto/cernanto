@@ -49,14 +49,15 @@ Frameworks such as LangGraph and Mastra also support procedures with predefined 
 
 A procedure needs more than a successful demonstration: behavior QA can exercise, failure security reviewers can bound, evidence operations can inspect, and rules the business owner can read and change.
 
-| Need                       | What Cernanto supplies                                                                                                          |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Repeatability              | A compiled procedure, retained tests and recorded results for recovery. Fresh model judgments can still vary.                   |
-| Bounded failure            | Declared dependencies, typed model questions, and explicit branches for uncertainty or human approval.                          |
-| Evidence                   | The source, the code, the tests and the compile's pins in one package, with traces of execution.                                |
-| Predictable model use      | Explicit model-call sites. Steps that require no model run as code; provider availability and charges still apply to judgments. |
-| Operational continuity     | Journaled execution that can resume after a process failure, subject to the documented external-write and version boundaries.   |
-| Ownership of the procedure | English policies reviewed as diffs and recompiled when they change.                                                             |
+| Need                       | What Cernanto supplies                                                                                                                                                                                                                                                                      |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Repeatability              | A compiled procedure, retained tests and recorded results for recovery. Fresh model judgments can still vary.                                                                                                                                                                               |
+| Bounded failure            | Declared dependencies, typed model questions, and explicit branches for uncertainty or human approval.                                                                                                                                                                                      |
+| Evidence                   | The source, the code, the tests and the compile's pins in one package, with traces of execution.                                                                                                                                                                                            |
+| Predictable model use      | Explicit model-call sites. Steps that require no model run as code; provider availability and charges still apply to judgments.                                                                                                                                                             |
+| Operational continuity     | Journaled execution that can resume after a process failure, subject to the documented external-write and version boundaries.                                                                                                                                                               |
+| Data residency             | Self-hosted, the runtime and its store stay in your own account and region. Your agents' data leaves only in model calls, in calls to the services you named and, where an agent receives webhooks, through the relay Cernanto hosts. A local model keeps the model calls on your machines. |
+| Ownership of the procedure | English policies reviewed as diffs and recompiled when they change. Kept in Git, each change to a rule has its committer and its date. A commit holds the tested package too, so a namespace can return to an earlier one with nothing compiled.                                            |
 
 These are mechanisms to evaluate against the team's requirements, not automatic security approval or a guarantee that every rule was specified correctly. The examples make each claim inspectable.
 
@@ -111,7 +112,9 @@ The original design discussion referenced the following work. These are backgrou
 - [τ-bench: A Benchmark for Tool-Agent-User Interaction in Real-World Domains](https://arxiv.org/abs/2406.12045), on evaluating tool-using agents.
 - [Willful Disobedience: Automatically Detecting Failures in Agentic Traces](https://arxiv.org/abs/2603.23806), on detecting rule violations in traces.
 - [The Register's report on the Replit/SaaStr database incident](https://www.theregister.com/2025/07/21/replit_saastr_vibe_coding_incident/), an operational incident discussed in the original rationale.
-- [McKinsey's State of AI](https://www.mckinsey.com/capabilities/quantumblack/our-insights/the-state-of-ai), [Gartner's agentic-AI project forecast](https://www.gartner.com/en/newsroom/press-releases/2025-06-25-gartner-predicts-over-40-percent-of-agentic-ai-projects-will-be-canceled-by-end-of-2027), and [MIT Project NANDA's GenAI Divide report](https://nanda.media.mit.edu/ai_report_2025.pdf), on adoption and deployment.
+- [McKinsey's State of AI in 2026](https://www.mckinsey.com/capabilities/quantumblack/our-insights/the-state-of-ai): nearly three-quarters of the respondents it calls high performers reported fundamentally redesigning workflows because of their AI use, against one-quarter of the other respondents.
+- [Gartner's agentic-AI project forecast](https://www.gartner.com/en/newsroom/press-releases/2025-06-25-gartner-predicts-over-40-percent-of-agentic-ai-projects-will-be-canceled-by-end-of-2027), a press release of June 2025.
+- [MIT Project NANDA's GenAI Divide report](https://nanda.media.mit.edu/ai_report_2025.pdf), on adoption and deployment.
 
 For evidence specific to this project, inspect the [examples](../agents/README.md), their generated tests, and their recorded walkthroughs.
 

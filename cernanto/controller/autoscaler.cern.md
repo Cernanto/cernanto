@@ -21,33 +21,43 @@ An agent among the every-host agents (the execution module's settings name
 them: the release's bring-up set) RUNS ON EVERY HOST,
 one copy on each live host, and this rule comes before every other
 rule here: such an agent keeps the copies its hosts give it, whatever
-its type. An agent among the release's agents (the
-execution module's settings name them) that is not one of those keeps one copy
-for the life of the plane, and so does every agent that
-implements an openapi document (an `implements` entry whose id starts
-with `openapi:`), and so does one whose newest active version's
+its type. Every job (an entry whose `type` is `job`) keeps one copy
+for the life of the plane: A JOB IS ONE PROCESS, ALWAYS UP, since its live body
+lives in that process and every call of it has to find it there. So
+does an agent whose newest active version's
 status reads `listening` (a copy of it accepted connections on a fixed
-port). Given an agent's entry, the release's agents, the every-host agents and
-whether the version listens, answer whether it runs on every host,
+port). AND SO DOES AN AGENT OF THE BRING-UP THAT NO HOST HOLDS: an
+agent whose newest active version the host jobs' bring-up wrote and
+that does not run on every host (the router, on a plane whose hosts
+share one machine and one port). The plane cannot come up without it,
+and nobody calls it, so no call would start its first copy. Given an
+agent's entry, the every-host agents, whether the version listens and
+whether the bring-up wrote it, answer whether it runs on every host,
 keeps one, or neither.
 
 ## Scaled agents
 
-Given an agent's type (a service when absent), whether services park
+Given an agent's entry, whether services park
 (`park-services`), the execution module's copy limit and, last, the
-settings' minimums, `{task, job}`, say what the
+settings' minimums, `{task}`, say what the
 agent is, with its minimum, its maximum and its ceiling: `scaled`
-for a task or a job, whose count of copies may change; `parks` for a
+for a task, whose count of copies may change; `parks` for a
 service when services park, which has one copy that is put to sleep
 while nobody uses it and woken by the next call; and `fixed` for
-every other agent, which keeps the copies its version has. THE
+every other agent, a job among them, which keeps the copies its
+version has. The
+entry's type decides, a service when absent. THE
 MINIMUM of a task is the minimums' `task`, 0 when none is handed in,
-and a job's is their `job`, 2 when none is handed in, each at most
-the copy limit. THE MAXIMUM of a task or a
-job is the copy limit, at least its minimum. THE CEILING is twice
+at most
+the copy limit. THE MAXIMUM of a task
+is the copy limit, at least its minimum. THE CEILING is twice
 the maximum: a version never has more running copies than that, open
 and closed together. An agent that `parks` has the minimum 0 and the
-maximum and the ceiling 1.
+maximum and the ceiling 1. AN AGENT THAT IMPLEMENTS AN OPENAPI
+DOCUMENT (an `implements` entry whose id starts with `openapi:`) IS
+NEVER WITHOUT A COPY, since a request by its document starts none:
+the minimum of such a task is at least one, and such a service
+is `fixed` whether or not services park.
 
 ## The list
 

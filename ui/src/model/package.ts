@@ -28,7 +28,7 @@ export interface PackageManifest {
   functions?: string[];
   /** The package's own record of what it holds: a path to its weight. */
   record?: Record<string, { size: number; sha256: string }>;
-  uses?: Record<string, { type?: string; contractHash?: string }>;
+  uses?: Record<string, { contractHash?: string }>;
   /** What runs the package: a loop agent's says `english` on `loop`. */
   target?: { language?: string; runtime?: string };
   npm?: Record<string, unknown>;

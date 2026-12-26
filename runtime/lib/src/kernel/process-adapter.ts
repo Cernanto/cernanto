@@ -44,7 +44,7 @@ import { setTimeout as realDelay } from 'node:timers/promises';
 import { wallElapsedMs } from './clock.js';
 import { reader } from './process-readers.js';
 import type { ProcessReader, ProcessRow, TableFacts } from './process-readers.js';
-import type { EndAnswer, MeasureAnswer } from './seam.js';
+import type { EndAnswer, EndOutcome, MeasureAnswer } from './seam.js';
 
 export type { ProcessRow, TableFacts } from './process-readers.js';
 
@@ -863,6 +863,36 @@ export async function endRecorded(
       return { answer, ended: error.signalled, left: [...error.pids, ...error.unseen] };
     throw error;
   }
+}
+
+/** One end among several asked at once: the process as its record
+ * names it, its launch's word, and how the end is made. */
+export interface EndAsk {
+  recorded: Recorded;
+  word: string;
+  how?: EndHow | undefined;
+}
+
+/** THE ENDS OF SEVERAL RECORDED PROCESSES, asked at once: each is THE
+ * END above, made for itself and answered for itself, in the order
+ * asked. The reads of the machine's processes they ask at the same
+ * moment are the reader's to share (process-readers.ts), so the ends of
+ * every copy of a host cost a handful of reads and never one each. An
+ * end that could not be made says so in its own entry, in its
+ * failure's words, and takes nothing from the others. */
+export function endRecordedAll(
+  asks: readonly EndAsk[],
+  machine: StopMachine = MACHINE,
+): Promise<EndOutcome[]> {
+  return Promise.all(
+    asks.map(async (ask): Promise<EndOutcome> => {
+      try {
+        return await endRecorded(ask.recorded, ask.word, ask.how, machine);
+      } catch (error) {
+        return { failed: error instanceof Error ? error.message : String(error) };
+      }
+    }),
+  );
 }
 
 /** THE MEASURE: of each recorded process one of the four answers and

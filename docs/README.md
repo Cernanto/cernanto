@@ -64,6 +64,17 @@ Cernanto is a new programming language whose sources are plain English. The guid
 - [Traces](run/TRACES.md): the three settings, what the runtime records by itself, and the debug lines the compile wrote.
 - [The cli's commands](run/CLI.md): every command, argument and option, generated from the cli.
 
+## Review Cernanto for a company
+
+A reading path for a risk, security or operations review, in this order:
+
+1. [What it has for observability, governance and audit](FAQ.md#what-does-it-have-for-observability-governance-and-audit): what is traced, what a compile holds an agent to, and what an audit can read.
+2. [The security model](inside/SECURITY-MODEL.md): what the code can reach, where the keys are, what leaves your machines and where it stops.
+3. [Guarantees and limits](RUNTIME-AND-GUARANTEES.md#guarantees-and-limits): what recovery covers, and what it leaves to you.
+4. [Running a plane on servers](RUNNING-A-PLANE.md): who runs as what, who reaches the plane from outside, and what to expect.
+5. [Traces](run/TRACES.md): the three settings, what is recorded and for how long.
+6. [Stopping a call or an agent](run/WATCHING-AND-DEBUGGING.md#start-over-or-stop): cancel a call, delete an agent, and no hold.
+
 ## Tutorials
 
 - [Welcome](../agents/notebooks/index.md): run `cernanto ui` and choose **Notebooks → Welcome** in `default`. Try the counter, recover it after a crash or change one sentence in a copy.

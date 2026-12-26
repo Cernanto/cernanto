@@ -40,8 +40,13 @@ otherwise; services park when `park-services` is true; the spread is
 STARTED BY ITSELF PARKS WHATEVER THAT SETTING SAYS: wherever the
 autoscaler is told whether services park, for an entry whose `form` is
 `standalone` it is told they do. Wherever the autoscaler is asked
-what an agent is, it is handed the settings' copy limit and their
-`minimums`. Read the
+what an agent is, it is handed the agent's entry with the settings'
+copy limit and their `minimums`. Wherever it is asked whether an
+agent keeps one copy, it is handed, last, whether the bring-up wrote
+the agent's newest active version: true when that version stands on a
+port below 20000, where the host jobs' bring-up writes its orders and
+this module allocates none, and false for an agent with no active
+version. Read the
 execution module's settings and its listing of versions at the same time,
 once per pass; the settings' opaque `configuration` rides back
 on every ensure, status, change and removal of the pass. An agents record never
@@ -85,12 +90,20 @@ runnable entry in a record that is not deleting to the execution module, with th
 launch facts the rollout module composes, the `form` among them as the
 entry carries it, `test`, `tester` or `standalone` (a launch that lost
 its form would start the package as itself). A PENDING VERSION GETS ITS FIRST COPIES HERE, once its ensure
-answered its name and its status reads an empty list: as many as its
+answered its name and its status reads an empty list, through the
+execution module's `change`. ONLY A TASK STARTS WITH NO COPY: a version
+of an agent the autoscaler calls `scaled` gets as many copies as its
 agent's newest active version has open, at least its agent's minimum
-by the autoscaler's word, at least one, and at most the maximum,
-through the execution module's `change`; ONE, whatever its type, for
-an agent that keeps one copy by the autoscaler's word, a job among
-them; and a version marked to run on
+by the autoscaler's word and at most the maximum, and where that
+count is none it gets no copy at all, since nobody uses its agent, and
+the first call of the agent starts its first copy by THE SCALING
+below. A VERIFICATION PAIR IS LANDED TO BE RUN AT ONCE: for an entry
+whose `form` is `test` or `tester` that count is at least one,
+whatever its type, so the compile that landed the pair finds its
+copies up when it waits for the pair. EVERY OTHER VERSION GETS ONE: one of an agent that keeps one
+copy by the autoscaler's word, a job among them, and one of an agent
+the autoscaler calls `parks` or `fixed`, a service and a worker among
+them. A version marked to run on
 every host gets none, its copies being its hosts' own. AN AGENT THAT
 ROLLS BY REPLACEMENT (a service, a worker, and an agent whose newest
 active version's status reads `listening`) HAS ITS OLD COPIES CLOSED
@@ -122,7 +135,12 @@ removal with the same settings.
 
 THE ACTIVATION. For every pending version of a runnable entry that
 was ensured this pass, the rollout module says from its status whether
-it is gated and whether a worker is finished. A gated version is
+it is gated and whether a worker is finished. A VERSION THAT STARTS
+WITH NO COPY IS GATED WITHOUT ONE: a pending version of a `scaled`
+agent whose ensure answered its name, whose status reads an empty
+list and whose count of first copies above is none is gated in that
+pass, whatever the rollout module says of a status that holds no
+copy. A gated version is
 active for the rest of the pass, its older non-draining versions of
 the same agent draining; every draining version is told to drain
 through the execution module at each pass until the execution module answers it (a
@@ -158,8 +176,9 @@ agent the autoscaler calls `scaled` or `parks`, once per pass (a status refused 
 not listening), noting `listener-kept` (`the version <version> of
 <agentId> listens on a fixed port and keeps one copy`) the first time
 one reads `listening`. Then, for every agent that keeps one copy by
-the autoscaler's word (given its entry, the release's agents, the
-every-host agents and whether that status reads `listening`), add one
+the autoscaler's word (given its entry, the
+every-host agents, whether that status reads `listening` and whether
+the bring-up wrote that version), add one
 copy to its newest active version when it is not finished and its
 status reads it exists with a list on which no copy is open; and,
 when such an agent is a task or a job whose status does not read
@@ -218,11 +237,7 @@ leave cleanly) waits for that copy whatever the rollout says. Remove the
 objects of a version ready to go through the execution module; when its status
 read afresh after the removal reports it absent, purge what it
 left through the streams module and remove its entry, noting `version-retired` (`version <version> of <agentId> on
-port <port> retired`); and when the agents record, read afresh through the state
-module for this alone, holds no other version of the agent, release
-the agent's port claims through the execution module, noting
-`ports-released` (`<n> port(s) of <agentId> released`) when it released
-any. A purge that fails keeps the entry for a later pass. A removal that
+port <port> retired`). A purge that fails keeps the entry for a later pass. A removal that
 answers removed is a change.
 
 THE LIVES TO END, after the retirement, remove what deleted agents

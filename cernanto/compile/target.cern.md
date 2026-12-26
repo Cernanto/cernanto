@@ -144,8 +144,8 @@ where the rule it changes is said:
   Uses names, the interfaces it implements and, last, `cernanto/loop`,
   the module that runs a loop, whose contract the contract maps hold
   as any dependency's. THE PACKAGE FACTS' `uses` map carries
-  `cernanto/loop` beside the agent grants, as `{type: 'module',
-  contractHash}`, so the plane links that module into the agent's
+  `cernanto/loop` beside the agent grants, as `{contractHash}`, so the
+  plane links that module into the agent's
   version; a loop for which the maps hold no contract of it fails
   before a session with `<id>: cernanto/loop is not on this plane, and
   nothing else runs a loop`.
@@ -244,6 +244,26 @@ THE PREVIOUS EVIDENCE: before prepare, the live cycle's evidence of
 the previous tester (its root text alone, from the target's
 verification time, else the epoch) is read and handed to the change
 judgment and the amend prompt.
+
+THE EARLIER SIDE OF A USED CONTRACT. A held package names the contract
+of each agent it uses by its hash alone, and where that hash is no
+longer the hex SHA256 of the agent's contract in the contract maps,
+the change record has nothing to compare today's contract with. So,
+before the held package is presented to the code origin choice, THE
+TEXT THAT HASH NAMES IS LOOKED FOR WHERE THE COMPILE STILL HOLDS IT,
+for each such agent, in this order: the contract of that agent's own
+held package, as the membership holds it from the compile's beginning,
+then the contract of that agent's deployed entry. A text is taken only
+when its hex SHA256 is the hash. The first one taken is written under
+the target's held package's directory as `contracts/<the used agent's
+id dashed>.d.ts`, and the held package presented names that file, by
+its absolute path, in its previous compile's `contracts` under the id
+dashed; where neither answers the hash, nothing is written for that
+agent. An interface the held package implements is done the same, by
+the `contractHash` of its `implements` stamp against the implemented
+contract now, into `implements-contracts/<the id dashed>.d.ts` and the
+previous compile's `implementsContracts`; a stamp whose id begins
+`openapi:` is left as it is.
 
 An implementor's verification covers its own and its interfaces'
 Tests together. Before choosing the code origin for a stamped
@@ -639,8 +659,7 @@ source writes a package: the version (a held package's when one
 is held, else `0.0.0`) and the publisher (a held package's, when it
 names one); the source's license and copyright labels; THE DESCRIPTION
 below, when the source has one; the `uses` map (each
-id of the agent's own agent grants to `{type: <THE TYPE of the id>,
-contractHash: <the hex sha256 of the contract text the contract maps
+id of the agent's own agent grants to `{contractHash: <the hex sha256 of the contract text the contract maps
 hold for the id, the contract this compile's code was gated against;
 the held package's entry's hash when the maps hold none>, range and
 compiledAgainst: <the held package's entry's for the id, when one is

@@ -28,7 +28,7 @@ Yes. Write the English yourself or work directly with a coding assistant such as
 
 ## What can I do with a notebook?
 
-A [notebook](write/NOTEBOOKS.md) is Markdown with runnable Cernanto commands. Reproduce a bug, vary an input, walk a colleague through a decision or keep the checks you run after a deploy. Git can keep the steps and sample inputs alongside the agent. A shared file opens without running anything. Each call you run acts on the selected namespace.
+A [notebook](write/NOTEBOOKS.md) is Markdown with runnable Cernanto commands. Reproduce a bug, vary an input, walk a colleague through a decision or keep the checks you run after a deploy. Git can keep the steps and sample inputs alongside the agent. A shared file opens without running anything. Each call you run acts on the selected namespace. [The notebooks page](https://cernanto.com/notebooks) shows some of them at work.
 
 ## Is it an alternative to n8n, Zapier, Make or Power Automate?
 
@@ -36,7 +36,7 @@ Yes, when you want to maintain the procedure as English and run it on your own m
 
 ## Is there a connector for my service?
 
-You do not need one from us. If the service has an npm package, an OpenAPI document or an MCP server, name it on a `Uses:` line of your agent and say the work; the compile writes the integration and tests it on the real service. `cernanto search <service>` finds what to name. The examples under [`examples/connections/`](../agents/examples/connections/README.md) show each way, among them Slack, Gmail, Postgres, Stripe, HubSpot and Jira.
+You do not need one from us. If the service has an npm package, an OpenAPI document or an MCP server, name it on a `Uses:` line of your agent and say the work; the compile writes the integration and tests it on the real service. `cernanto search <service>` finds what to name. The examples under [`examples/connections/`](../agents/examples/connections/README.md) show each way, among them Slack, Gmail, Postgres, Stripe, HubSpot and Jira. [Search and the registry](write/SEARCH-AND-REGISTRY.md) follows one such line to its code, and [the solutions' systems](https://cernanto.com/solutions#systems) list what the business examples connect.
 
 ## Is it an alternative to Temporal, Inngest or Restate?
 
@@ -48,11 +48,11 @@ Many frameworks let you combine predefined workflows with model-driven agents. I
 
 ## Can my coding assistant write Cernanto agents?
 
-Yes. `cernanto skill` installs the language's skill for Claude Code, Codex and any assistant that reads Agent Skills. Then ask for the agent in a sentence: the assistant writes the agent, deploys it, reads what the compile read and the trace, and fixes the words. See [Use your coding assistant](RUNTIME-AND-GUARANTEES.md#use-your-coding-assistant) for the workspace and global installation paths.
+Yes. `cernanto skill` installs the language's skill for Claude Code, Codex and any assistant that reads Agent Skills. Then ask for the agent in a sentence: the assistant writes the agent, deploys it, reads what the compile read and the trace, and fixes the words. See [Use your coding assistant](RUNTIME-AND-GUARANTEES.md#use-your-coding-assistant) for the workspace and global installation paths, and [the skill's page](https://cernanto.com/docs/skill) for what the guide tells an assistant.
 
 ## Is it open source?
 
-The source is open: you can read it, change it and run it in production at any scale, free. The language surface, the cli, the examples and the interfaces are open source under Apache 2.0. The runtime and the platform are under BSL 1.1, and every release becomes Apache 2.0 four years after it ships. Until then one thing is reserved: offering Cernanto itself as a paid competing platform takes a commercial license. It limits nobody who runs their own agents. It is self-hosted, and [License](RUNTIME-AND-GUARANTEES.md#license) has the map.
+The source is open: you can read it, change it and run it in production at any scale, free. The language surface, the cli, the examples and the interfaces are open source under Apache 2.0. The compiler, the runtime, the web UI and the platform are under BSL 1.1, and every release becomes Apache 2.0 four years after it ships. Until then one use is reserved: a paid product that offers its customers an agent or workflow platform based on Cernanto, hosted or embedded, takes a commercial license. It limits nobody who runs their own agents. It is self-hosted, and [License](RUNTIME-AND-GUARANTEES.md#license) has the map. [The License page](https://cernanto.com/license) says the same with examples.
 
 ## Do I need an API key, and what does it cost?
 
@@ -60,7 +60,7 @@ On your own machine, no. [A local model with Ollama](RUNTIME-AND-GUARANTEES.md#a
 
 ## Can I use Cernanto in a commercial application?
 
-Yes, provided the application is not a competitive offering as defined in the Additional Use Grant. The grant expressly says that using Cernanto as an internal implementation component does not, by itself, make an application competitive. An expense service or support assistant is assessed by the platform capabilities it offers customers, including within a larger Product. Writing the agents for customers does not by itself exempt an offering of platform execution or management capabilities. [The license examples](RUNTIME-AND-GUARANTEES.md#applications-and-platform-services) explain the distinction.
+Yes, provided the application is not a competitive offering as defined in the Additional Use Grant. The grant expressly says that using Cernanto as an internal implementation component does not, by itself, make an application competitive. An expense service or support assistant is assessed by the platform capabilities it offers customers, including within a larger Product. Writing the agents for customers does not by itself exempt an offering of platform execution or management capabilities. [The license examples](RUNTIME-AND-GUARANTEES.md#applications-and-platform-services) explain the distinction, and [When do I need a commercial license?](https://cernanto.com/license#selling) shows four cases.
 
 ## Can I offer a Cernanto platform to other organizations?
 
@@ -96,7 +96,7 @@ A compiled agent can run without any model calls. When a step needs a judgment, 
 
 ## Can an agent act on its own?
 
-A compiled agent follows the procedure in its code. A model's answer can influence which branch it takes. A loop can choose among the tools it was given, including tools that write or pay. For a refund, give the loop read-only access and have compiled code check eligibility, amount and approval before calling the payment service. [The security model](inside/SECURITY-MODEL.md#recorded-an-invoice-the-desk-could-not-approve-by-itself)
+A compiled agent follows the procedure in its code. A model's answer can influence which branch it takes. A loop can choose among the tools it was given, including tools that write or pay. For a refund, give the loop read-only access and have compiled code check eligibility, amount and approval before calling the payment service. [The security model](inside/SECURITY-MODEL.md#recorded-an-invoice-the-desk-could-not-approve-by-itself) and [Safety](https://cernanto.com/safety) show the check that stops a wrong action.
 
 ## When should I use a loop agent?
 
@@ -116,7 +116,7 @@ The code is told. A judgment the case doesn't settle fails as inconclusive, an e
 
 ## Does my data leave my machine?
 
-During a compile, the source, the contracts and the files it names go to your coding assistant. At runtime a judgment sends its context to the chosen model. A loop can also send the assistant its instructions, inputs, tool descriptions, results and conversation history. Your agents contact the services you grant. A webhook delivery crosses the relay on its way to you.
+For data residency, the plane and its store run on your own machines: a laptop, or servers in the account and region you chose. What leaves them is this. During a compile, the source, the contracts and the files it names go to your coding assistant. At runtime a judgment sends its context to the chosen model. A loop can also send the assistant its instructions, inputs, tool descriptions, results and conversation history. Your agents contact the services you grant. A webhook delivery crosses the relay on its way to you.
 
 The plane's web UI adds four reads that your browser makes itself, each of a public list and with nothing of the plane in it: the Cernanto registry's packages, npm's search and the MCP Registry's with the words typed into a source's `Uses` field, and a directory of public OpenAPI documents, read whole. The plane looks up one thing by itself: the picture that stands for an npm package, an MCP server or an OpenAPI document that a source names or a search finds, asked for by the name of the package or of its site. [What the browser asks outside the plane](UI.md#what-the-browser-asks-outside-the-plane) names who is asked.
 
@@ -126,7 +126,11 @@ It is software you run on your own machines, so the boundary is your own network
 
 ## What does it have for observability, governance and audit?
 
-Observability comes with the runtime, with nothing to add to an agent's source: calls, judgments and failures are traced under the agent they belong to, `cernanto trace` reads a request back as a conversation, and `cernanto ls` lists each of your agents with its calls, CPU, memory and model tokens; the plane's [web UI](UI.md) shows the same in a browser. What is stored of an agent's calls is its own setting, `cernanto traces <agent> on|debug|off`: your agents start at `on`, `debug` adds the debug lines the compiled code writes, `off` stores nothing, and the platform's agents, the ones a release installs, stand at `off` unless you set them, the compiler, the language-model agent and the decision agents aside. Governance is in the compile: generated code reaches only what its source names, since an import of anything else fails a gate, a model answers a typed question and cannot act, and credentials are held by the plane, connected once by an operator and never written in an agent's source. For an audit, the package holds the source, the code, the tests and the model that wrote the code. The traces are for observing and are not a complete audit history: they are kept for seven days at most, and under heavy load the oldest records are dropped and counted, so a record you must keep is one you copy out, as `cernanto trace -o json` prints it. [Watching the plane](RUNTIME-AND-GUARANTEES.md#watching-the-plane) and [What an enterprise needs](WHY-CERNANTO.md#what-an-enterprise-needs) have the rest.
+Observability comes with the runtime, with nothing to add to an agent's source: calls, judgments and failures are traced under the agent they belong to, `cernanto trace` reads a request back as a conversation, and `cernanto ls` lists each of your agents with its calls, CPU, memory and model tokens; the plane's [web UI](UI.md) shows the same in a browser. What is stored of an agent's calls is its own setting, `cernanto traces <agent> on|debug|off`: your agents start at `on`, `debug` adds the debug lines the compiled code writes, `off` stores nothing, and the platform's agents, the ones a release installs, stand at `off` unless you set them, the compiler, the language-model agent and the decision agents aside. Governance is in the compile: generated code reaches only what its source names, since an import of anything else fails a gate, a model answers a typed question and cannot act, and credentials are held by the plane, connected once by an operator and never written in an agent's source. For an audit, the package holds the source, the code, the tests and the model that wrote the code. The traces are for observing and are not a complete audit trail: they are kept for seven days at most, and under heavy load the oldest records are dropped and counted, so a record you must keep is one you copy out, as `cernanto trace -o json` prints it. [Watching the plane](RUNTIME-AND-GUARANTEES.md#watching-the-plane) and [What an enterprise needs](WHY-CERNANTO.md#what-an-enterprise-needs) have the rest. [Ten questions a review asks](https://cernanto.com/comparisons/enterprise-agents#checklist) answers each with what stands today and where it stops.
+
+## Can I stop a call or an agent?
+
+Yes, each in one way. `cernanto cancel <call-id>` ends one call: the agent stops it at its next step, and a running call's menu in the web UI has **Cancel**. `cernanto delete <agent-id>` removes an agent from the plane, and the agents that depend on it block the delete unless you force it. There is no hold: nothing pauses an agent and keeps it deployed. A delete also removes the agent's memory and the records of its calls, and a new deploy of its package starts it empty. [Start over, or stop](run/WATCHING-AND-DEBUGGING.md#start-over-or-stop) has the commands, and [Can we stop it at once?](https://cernanto.com/comparisons/enterprise-agents#can-we-stop-it-at-once) is the same question as a reviewer asks it.
 
 ## How do I see what my agents cost?
 
@@ -134,7 +138,7 @@ Observability comes with the runtime, with nothing to add to an agent's source: 
 
 ## What does an install download, and from where?
 
-Two packages from npm, the cli (`cernanto`) and the runtime (`@cernanto/runtime`), which are the programs written by hand. The platform's agents are packages of the Cernanto registry, like any agent's: the runtime carries the list of them for its version, each named by its digest, each package pulled is held to that list, and a machine pulls the ones that fit it. A server's install also takes the release's own Node from nodejs.org, held to its checksums. A closed network names a mirror of each host. [Install the release](RUNNING-A-PLANE.md#install-the-release) has the commands.
+Two packages from npm, the cli (`cernanto`) and the runtime (`@cernanto/runtime`), which are the programs written by hand. The platform's agents are packages of the Cernanto registry, like any agent's: the runtime carries the list of them for its version, each named by its digest, each package pulled is held to that list, and a machine pulls the ones that fit it. A server's install also takes the release's own Node from nodejs.org, held to its checksums. A closed network names a mirror of each host. [Install the release](RUNNING-A-PLANE.md#install-the-release) has the commands, and [How a release is installed](run/HOW-A-RELEASE-IS-INSTALLED.md) follows the whole road.
 
 ## What does the local plane take on a laptop?
 
@@ -142,11 +146,11 @@ The local plane is the whole self-hosted platform on one machine: the router, th
 
 ## What do I keep if I stop using Cernanto?
 
-The package: your source, the TypeScript the compile wrote, its tests and its typed contract, in one plain tar file committed beside the source ([The package](inside/THE-PACKAGE.md)). The TypeScript and the tests are yours to take, and the tests are standard `node:test` files. To run the code elsewhere, you replace what the plane gives it: each call to another agent goes through a module the plane writes for the package (`./agents/*.js`), and so does each OpenAPI or MCP operation, while the journal and the replay belong to the runtime ([A call is a function call](inside/A-CALL-IS-A-FUNCTION-CALL.md)).
+The package: your source, the TypeScript the compile wrote, its tests and its typed contract, in one plain tar file committed beside the source ([The package](inside/THE-PACKAGE.md)). The TypeScript and the tests are yours to take, and the tests are standard `node:test` files. To run the code elsewhere, you replace what the plane gives it: each call to another agent goes through a module the plane writes for the package (`./agents/*.js`), and so does each OpenAPI or MCP operation, while the journal and the replay belong to the runtime ([A call is a function call](inside/A-CALL-IS-A-FUNCTION-CALL.md)). A review of lock-in asks about the model provider too: it is one setting, the plane's coding assistant, and the steps of a compiled agent that ask for no judgment need no model ([Coding assistants, model access and local services](RUNTIME-AND-GUARANTEES.md#coding-assistants-model-access-and-local-services)).
 
 ## Does it run on more than one server?
 
-Yes, for capacity and for high availability. The same host job runs on each server over one store the servers share, DynamoDB and S3 in your own account. A controller places every agent's copies on the servers by their measured load, each call is sent to a live copy found by the copies' records, and a dead server's agents come back on the others from their journals. A server runs the host job as a systemd unit, and the agents as plain processes. A laptop runs the same platform on one machine. [Where it runs](RUNTIME-AND-GUARANTEES.md#where-it-runs) and [Running a plane](RUNNING-A-PLANE.md) have the whole shape.
+Yes, for capacity and for high availability. The same host job runs on each server over one store the servers share, DynamoDB and S3 in your own account. A controller places every agent's copies on the servers by their measured load, each call is sent to a live copy found by the copies' records, and a dead server's agents come back on the others from their journals. A server runs the host job as a systemd unit, and the agents as plain processes. A laptop runs the same platform on one machine. [Where it runs](RUNTIME-AND-GUARANTEES.md#where-it-runs), [Running a plane](RUNNING-A-PLANE.md) and [Several servers](run/SEVERAL-SERVERS.md) have the whole shape.
 
 ## Can staging and production share one plane?
 
@@ -154,7 +158,7 @@ Yes. A plane holds its agents in namespaces: the same project stands in each und
 
 ## What happens to running calls when I deploy a new version?
 
-Versioning is the runtime's work, and you write nothing for the calls in flight. A task's new version starts beside the old one and takes the new calls, and the old one takes no new call and stays up to finish the ones it holds. A service is replaced: its new version starts with fresh memory, and its waiting calls start again. Agents that call the changed one keep running when its contract held. [Deploying over running work](RUNTIME-AND-GUARANTEES.md#deploying-over-running-work) has each kind and the limits.
+Versioning is the runtime's work, and you write nothing for the calls in flight. A task's new version starts beside the old one and takes the new calls, and the old one takes no new call and stays up to finish the ones it holds. A service is replaced: its new version starts with fresh memory, and its waiting calls start again. Agents that call the changed one keep running when its contract held. [Deploying over running work](RUNTIME-AND-GUARANTEES.md#deploying-over-running-work) has each kind and the limits, and [Versions side by side](inside/VERSIONS-SIDE-BY-SIDE.md) follows one deploy.
 
 ## What is it for, and what is it not for?
 

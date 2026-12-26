@@ -1905,10 +1905,22 @@ async function postAndWait(
       }
       goneAfterTaking =
         pin.accepted && !posted.acked && posted.left === true ? goneAfterTaking + 1 : 0;
+      // The pause before the next post ends with the wait: an answer
+      // that came first leaves no pause running behind it, so a process
+      // whose last call was answered is held by nothing of that call
+      // and ends when its work does.
+      const pausing = new AbortController();
       const arrived = await Promise.race([
         waiting.arrived,
-        sleepMs(pauseAfter(posted), options.signal).then(() => undefined),
-      ]);
+        sleepMs(
+          pauseAfter(posted),
+          options.signal === undefined
+            ? pausing.signal
+            : AbortSignal.any([options.signal, pausing.signal]),
+        ).then(() => undefined),
+      ]).finally(() => {
+        pausing.abort();
+      });
       if (arrived !== undefined) {
         // An answer that came by the desk alone is the request's taking.
         told();

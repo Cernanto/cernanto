@@ -85,7 +85,7 @@ The session that wrote the code is where a model decided what every request will
 
 ## One address on every server
 
-On a laptop the plane is one machine, and its port, 7434 unless a setting names another, answers for every agent on it. On a plane of several Linux servers, the router runs on every server, as one of the handful of agents a plane starts with, so every server answers that port. An agent that implements a document keeps one copy for the life of the plane, since such an agent "keeps one copy for the life of the plane" whatever its type ([`autoscaler.cern.md`](../../cernanto/controller/autoscaler.cern.md#one-copy-or-one-on-every-host)). So the desk runs on one server, and the storefront shouldn't have to know which. The router's source says why it doesn't ([`router.cern.md`](../../cernanto/router.cern.md#passing-a-request-on)):
+On a laptop the plane is one machine, and its port, 7434 unless a setting names another, answers for every agent on it. On a plane of several Linux servers, the router runs on every server, as one of the handful of agents a plane starts with, so every server answers that port. The desk is a task, so the plane scales it by its measured load like any other task: it gets more copies while it's busy and gives them up when the load falls ([Running on several servers](../run/SEVERAL-SERVERS.md#more-copies-of-the-desk-one-copy-of-the-crm)). One thing differs for an agent that implements a document: it's never without a copy, since a request by its document starts none, so the desk rests at one copy ([`autoscaler.cern.md`](../../cernanto/controller/autoscaler.cern.md#scaled-agents)). Its copies run on whichever servers the plane placed them, and the storefront shouldn't have to know which. The router's source says why it doesn't ([`router.cern.md`](../../cernanto/router.cern.md#passing-a-request-on)):
 
 ```md
 A request goes to one copy of its agent, over http, to the call server
@@ -100,7 +100,7 @@ Every copy writes the address of its call server into its record on the plane, a
 the storefront --POST :7434/api/default/examples/workflows/refund-desk/refund-requests--> server B
                                                                                              |   the router there reads the desk's record
                                                                                              v   and passes the request over the plane's call port
-                                                                                          server A   the desk's copy answers by its document
+                                                                                          server A   a copy of the desk answers by its document
 ```
 
 The call ports are the plane's own, 20000 to 20999, and each server's firewall table, which its host job keeps, admits them and SSH from the private address ranges alone, and the plane's port from anywhere ([The firewall](../../cernanto/host.cern.md#the-firewall)). So a request from outside always comes in through a router, which is also where it is let in: with one of the plane's tokens, or with none when it is made on the plane's own machine. Your network has to let the plane's port in as well ([Before you start](../RUNNING-A-PLANE.md#before-you-start)).
@@ -117,7 +117,9 @@ Who may ask is the plane's rule and the same for every agent: one of the plane's
 
 An address belongs to the longest id that fits it. If an agent `shop` implements a document with a path `/orders/{id}` and somebody deploys an agent `shop/orders`, the requests under `/api/<namespace>/shop/orders/` go to the deeper agent from then on, and the document the plane hands out for `shop` says so.
 
-A request's body is read up to 256 MiB. An agent may still open a port of its own for something no document describes, as any Node program can; such a port is the server's it runs on, and nothing of the plane stands before it. The longer list of limits is in [Guarantees and limits](../RUNTIME-AND-GUARANTEES.md#guarantees-and-limits).
+An operation that answers a stream doesn't hold its copy. The stream ends when the copy leaves, at a deploy or when the plane closes a copy it no longer needs, and the client opens it again. A stream adds nothing to the measured load either, so an agent that mostly streams stays at its one copy.
+
+A request's body is read up to 256 MiB. The longer list of limits is in [Guarantees and limits](../RUNTIME-AND-GUARANTEES.md#guarantees-and-limits).
 
 ## Try it
 

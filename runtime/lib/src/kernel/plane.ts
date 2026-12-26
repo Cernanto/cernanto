@@ -25,7 +25,6 @@ import { lifeOf } from './lives.js';
 import { serviceOfLog } from './log.js';
 import { COPIES_PREFIX, copyKey } from './store.js';
 import type { Records, Store } from './store.js';
-import { openDynamoStore } from './store/dynamodb/index.js';
 import { openFilesStore } from './store/files/index.js';
 
 /** A copy's name in words: `<version>/<copy>`. */
@@ -48,10 +47,16 @@ type PlaneHandles = Store;
 
 /** The store a plane's place names, opened for one ask: the files
  * under a `file:` url's root, or the cloud stores a `dynamodb:` url
- * names. Anything else is no place this release knows. */
-export function openPlaceStore(place: string): Store {
+ * names. Anything else is no place this release knows. The cloud
+ * store's module is loaded here, for a place that is the cloud's, and
+ * by no import at the top of this module: it brings the cloud's client
+ * with it, which a process on a plane of files never opens. */
+export async function openPlaceStore(place: string): Promise<Store> {
   const cloud = cloudPlaceOf(place);
-  if (cloud !== undefined) return openDynamoStore(cloud);
+  if (cloud !== undefined) {
+    const { openDynamoStore } = await import('./store/dynamodb/index.js');
+    return openDynamoStore(cloud);
+  }
   if (place.startsWith('file:')) return openFilesStore({ root: fileURLToPath(new URL(place)) });
   throw new Error(
     `no store at ${place}: a plane's place is a file: url to the root of its files or a dynamodb: url naming its table and bucket`,
@@ -77,7 +82,7 @@ export async function withPlane<T>(
   const named = storeNamed();
   if (named !== undefined && named.name !== 'files-sqlite')
     return ask((reading ? reopenedStore() : undefined) ?? (await planeStore()));
-  const handles = openPlaceStore(place);
+  const handles = await openPlaceStore(place);
   try {
     // A plane of another shape takes nothing from this release: the
     // ask is refused before it reads a record or writes one, a life, a

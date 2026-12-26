@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -38,6 +39,7 @@ import {
   upWords,
 } from './dev.js';
 import { planeFetch, whenLoopbackDown } from './gateway-client.js';
+import { hasUsers } from './machine.fixture.js';
 import { homeEnvironment } from './programs.js';
 import type { Assistant } from './dev.js';
 import type { Plane } from './gateway-client.js';
@@ -879,6 +881,171 @@ test('a plane another version of cernanto made is said as one and pointed at the
   );
   await resetNativeDev({ say: () => undefined, dataDir: data }, false);
   assert.equal(existsSync(data), false);
+  rmSync(root, { recursive: true, force: true });
+});
+
+test('a reset asks the release that made a plane this cli does not read to stop it first: where the record still names a release that holds a cernanto-agent, that program is run with a stop of no grace before the data leaves; one that fails is said in its words, and a plain stop asks nothing of it', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'cernanto-maker-'));
+  const data = join(root, 'plane');
+  const asked = join(root, 'asked');
+  // The plane of the release before: its own record, which names the
+  // release folder its `cernanto-agent` stands in. The program notes what
+  // it was asked and ends with the code a stop ends with.
+  const lay = (code: number): void => {
+    mkdirSync(join(data, 'earlier'), { recursive: true });
+    writeFileSync(join(data, 'earlier/record'), 'what the earlier plane held');
+    writeFileSync(
+      join(data, 'dev.json'),
+      JSON.stringify({
+        version: 7,
+        id: 'an-earlier-plane',
+        release: root,
+        ports: { gateway: 7434 },
+      }),
+    );
+    mkdirSync(join(root, 'runtime/process/dist/agent'), { recursive: true });
+    writeFileSync(
+      join(root, 'runtime/process/dist/agent/bin.js'),
+      `require('node:fs').appendFileSync(${JSON.stringify(asked)}, JSON.stringify(process.argv.slice(2)) + '\\n');
+if (${String(code)} !== 0) process.stderr.write('cernanto-agent: the stop could not be said on the plane\\n');
+process.exit(${String(code)});
+`,
+    );
+  };
+  const askedWords = (): string[][] =>
+    existsSync(asked)
+      ? readFileSync(asked, 'utf8')
+          .trim()
+          .split('\n')
+          .map((line) => JSON.parse(line) as string[])
+      : [];
+
+  // The release that made it stops it, and then the data leaves.
+  lay(0);
+  const stopped: string[] = [];
+  await resetNativeDev({ say: (line) => stopped.push(line), dataDir: data }, false);
+  assert.deepEqual(askedWords(), [['--stop', '--grace', '0']]);
+  assert.ok(
+    stopped.includes('the release that made that plane stopped what of it still ran'),
+    stopped.join('\n'),
+  );
+  assert.ok(!stopped.some((line) => /is not known to this version/.test(line)), stopped.join('\n'));
+  assert.equal(existsSync(data), false);
+
+  // A stop that release could not make is said in its words, and the
+  // reset goes on as it does where no such program stands: what still
+  // runs is not known here, and the move of the folder tells the rest.
+  rmSync(asked, { force: true });
+  lay(1);
+  const failed: string[] = [];
+  await resetNativeDev({ say: (line) => failed.push(line), dataDir: data }, false);
+  assert.deepEqual(askedWords(), [['--stop', '--grace', '0']]);
+  assert.ok(
+    failed.includes(
+      'the release that made that plane could not stop it: the stop could not be said on the plane',
+    ),
+    failed.join('\n'),
+  );
+  assert.ok(
+    failed.includes(
+      'what of that plane still runs is not known to this version and is left as it is',
+    ),
+    failed.join('\n'),
+  );
+  assert.equal(existsSync(data), false);
+
+  // A plain stop keeps that plane's data and asks nothing of its
+  // release: the reset is the one verb that takes such a plane away.
+  rmSync(asked, { force: true });
+  lay(0);
+  const down: string[] = [];
+  await stopNativeDev({ say: (line) => down.push(line), dataDir: data });
+  assert.deepEqual(askedWords(), []);
+  assert.equal(
+    down.at(-1),
+    'what of that plane still runs is not known to this version and is left as it is; its data is retained',
+  );
+  assert.ok(existsSync(join(data, 'earlier/record')));
+  rmSync(root, { recursive: true, force: true });
+});
+
+/** Makes a folder one the system will not let be moved, by the
+ * machine's own answer: where files have no modes a live process that
+ * stands in a folder under it holds it, as a copy of a plane stands in
+ * its version's folder, and elsewhere the folder it stands in is
+ * closed to changes. Answers the word that lets it go. */
+async function unmovable(folder: string, under: string): Promise<() => Promise<void>> {
+  if (hasUsers) {
+    const parent = join(folder, '..');
+    chmodSync(parent, 0o555);
+    return () => {
+      chmodSync(parent, 0o755);
+      return Promise.resolve();
+    };
+  }
+  // The process holds the folder it stands in once it runs, which is
+  // later than its start: its own word says that it does.
+  const holder = spawn(
+    process.execPath,
+    ['-e', "process.stdout.write('stands\\n'); setInterval(() => {}, 1000)"],
+    { cwd: under, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true },
+  );
+  await once(holder.stdout, 'data');
+  return async () => {
+    const left = once(holder, 'exit');
+    holder.kill();
+    await left;
+  };
+}
+
+test("a reset that cannot move the plane's folder says so in words and removes nothing: the system's answer is named with what most likely holds the folder and the way out, and the same reset removes the plane once nothing holds it", async (t) => {
+  // An account that may change any folder is refused no move.
+  if (process.getuid?.() === 0) {
+    t.skip('root moves a folder whatever its mode');
+    return;
+  }
+  const root = mkdtempSync(join(tmpdir(), 'cernanto-held-'));
+  const data = join(root, 'plane');
+  const held = join(data, 'versions/one/held');
+  mkdirSync(join(data, 'versions/one'), { recursive: true });
+  writeFileSync(held, 'what the earlier plane held');
+  // A plane another version made: this cli stops nothing of it, so a
+  // process of it may still run from its folder when the reset comes.
+  writeFileSync(join(data, 'dev.json'), JSON.stringify({ version: 2, id: 'an-earlier-plane' }));
+  // What an earlier reset kept beside the plane: a purge removes it too,
+  // and only once the plane itself has left.
+  const kept = `${data}.kept.sqlite`;
+  writeFileSync(kept, 'the settings and logins an earlier reset kept');
+  const letGo = await unmovable(data, join(data, 'versions/one'));
+  const words: string[] = [];
+  try {
+    await assert.rejects(
+      resetNativeDev({ say: (line) => words.push(line), dataDir: data }, false, { purge: true }),
+      (error: Error) => {
+        assert.match(
+          error.message,
+          /^the folder of the local plane at .* could not be moved away to be removed \(the system answered E(PERM|ACCES|BUSY)\): /,
+        );
+        assert.match(error.message, /a copy that plane left running/);
+        assert.match(
+          error.message,
+          /; nothing was removed: end what still runs from that folder \(or restart the machine\), then run cernanto dev reset again$/,
+        );
+        return true;
+      },
+    );
+    assert.ok(existsSync(held), "the plane's data stays");
+    assert.ok(existsSync(kept), 'and so does what an earlier reset kept: nothing was removed');
+    assert.ok(
+      !words.some((line) => line.startsWith('the local plane data was removed')),
+      words.join('\n'),
+    );
+  } finally {
+    await letGo();
+  }
+  await resetNativeDev({ say: () => undefined, dataDir: data }, false, { purge: true });
+  assert.equal(existsSync(data), false);
+  assert.equal(existsSync(kept), false, 'the purge removed what was kept, with the plane');
   rmSync(root, { recursive: true, force: true });
 });
 

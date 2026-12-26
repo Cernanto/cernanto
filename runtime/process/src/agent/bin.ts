@@ -13,9 +13,11 @@
 //   cernanto-agent cernanto/host
 //   cernanto-agent --detach <what to run>
 //   cernanto-agent --prepare <version> <copy>
+//   cernanto-agent --materialize
 //   cernanto-agent --stop [--grace <ms>]
 //   cernanto-agent --measure
 //   cernanto-agent --end [--at-once | --left-only] <pid> <start> <boot> [<word>]
+//   cernanto-agent --end --many
 //   cernanto-agent --toolbox <folder> <program> ...
 //   cernanto-agent --help
 

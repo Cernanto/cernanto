@@ -61,7 +61,7 @@ import { agentUserOf, rootsAloneFolder } from '../agent-user.js';
 import type { AgentUser } from '../agent-user.js';
 import type { VersionFacts } from '../version.js';
 import { blobDigestOf, releaseVersionOf } from '../materialize/platform.js';
-import { releasePackages } from '../materialize/release-packages.js';
+import { releasePackageOf } from '../release-agents.js';
 import { AGENT_BIN } from '../release-layout.js';
 import { errorFileOf, proofsEnvironment } from './place.js';
 import type { MachineFacts } from './place.js';
@@ -194,14 +194,14 @@ export function machineRule(root: string): MachineRule {
 
 /** Whether a copy keeps the launcher's privileges: the host job, the
  * one agent of the release whose acts on the machine (a snapshot, a
- * restore, the forwarding table) are root's, when the package it runs
+ * restore, the firewall table) are root's, when the package it runs
  * is the release's own by digest; it runs dropped like any other copy
  * otherwise. */
 export function privileged(release: string, facts: VersionFacts): boolean {
   if (facts.agentId !== HOST_AGENT) return false;
   if (facts.digest === undefined) return true;
   try {
-    const own = releasePackages(release).get(HOST_AGENT);
+    const own = releasePackageOf(release, HOST_AGENT);
     return own !== undefined && blobDigestOf(own) === facts.digest;
   } catch {
     return false;
@@ -499,33 +499,95 @@ export async function endStarted(
  * still says the process runs once the read is over; the boot is the
  * machine's own and stands either way. */
 export async function identityHeld(started: Started): Promise<ProcessIdentity> {
-  const told = await identityOf(started.pid);
+  const told = await identityOf(started.pid, lookedUp, START_PATIENCE_MS, () => started.runs());
   return started.runs() ? told : { boot: told.boot };
+}
+
+/** THE IDENTITY A LAUNCH HANDS ITS PROCESS ON WITH: A PROCESS A READ
+ * CAN VOUCH FOR, OR NONE. A record that named a live process by its
+ * pid alone would answer every later read with "unknown": no stop could
+ * vouch for the process, so none would end it, and it would run on
+ * under a plane that cannot stop it. The launcher is the one that still
+ * holds the process then, so a process that still runs and whose start
+ * no read told fails its launch here, in these words, and the launch's
+ * own end takes it (`endStarted`). A process that left before its
+ * start was read keeps the boot alone: its death is read like any
+ * other, off its record and its error stream. `identity` is what
+ * `identityHeld` read of the process. */
+export function identityToHandOn(started: Started, identity: ProcessIdentity): ProcessIdentity {
+  if (identity.started === undefined && started.runs())
+    throw new Error(
+      `no read of this machine's processes told the start of the process ${String(started.pid)}, so nothing could vouch for it later`,
+    );
+  return identity;
 }
 
 /** The identity of a process as a record carries it: this boot's, and
  * the process's start where the system's table named one. */
 export type ProcessIdentity = Identity;
 
+/** How long the launcher waits in all for the system to tell the start
+ * of the process it started: well inside the time the host job gives a
+ * launch. A read is a tool run, and a tool that does not answer under a
+ * storm of starts takes its own limit for each try, so tries counted
+ * one by one could outlast whoever waits for the launcher; ended over
+ * its wait, the launcher would leave a live process whose record holds
+ * a pid and no start, which no read can vouch for. So the wait has one
+ * end, and the launcher that is not told by then fails its own launch
+ * and ends its own process. */
+export const START_PATIENCE_MS = 30_000;
+
 /** The identity of a process just started, by the process adapter's
  * own lookup: its start as the system tells it and this boot's
- * identity. The launcher's part is the patience: asked again a few
- * times when the read does not list the pid yet, or fails. A start the
- * read never named is left out, and the record then knows its process
- * by the pid alone; a boot no read told fails the launch, in the
- * read's own words. */
-export async function identityOf(pid: number): Promise<ProcessIdentity> {
+ * identity. The launcher's part is the patience: asked again when the
+ * read does not list the pid yet, or fails, until the start is told,
+ * the process has left (`there`, the word of whoever holds it: no later
+ * read lists a process that left, as one that ends at its load) or
+ * the patience is over, and an ask still under way then is waited for
+ * no longer. A start the read never named is left out, and what
+ * becomes of the launch then is `identityToHandOn`'s to say; a boot no
+ * read told fails the launch, in the last read's own words, or in
+ * these when no read answered at all. */
+export async function identityOf(
+  pid: number,
+  lookup: (pid: number) => Promise<ProcessIdentity> = lookedUp,
+  patienceMs: number = START_PATIENCE_MS,
+  there: () => boolean = () => true,
+): Promise<ProcessIdentity> {
   let told: ProcessIdentity | undefined;
-  for (let ask = 1; ask <= 10; ask += 1) {
-    try {
-      told = await lookedUp(pid);
-      if (told.started !== undefined) return told;
-    } catch {
-      // The processes could not be read: asked again.
+  let failure: Error | undefined;
+  const wait = { over: false };
+  const waiting = (): boolean => !wait.over;
+  const asks = (async (): Promise<void> => {
+    while (waiting()) {
+      try {
+        const answer = await lookup(pid);
+        if (!waiting()) return;
+        told = answer;
+        if (answer.started !== undefined) return;
+      } catch (error) {
+        if (!waiting()) return;
+        failure =
+          error instanceof Error
+            ? error
+            : new Error('the processes could not be read', { cause: error });
+      }
+      if (!there()) return;
+      await pause(50);
     }
-    await pause(50);
-  }
-  return told ?? lookedUp(pid);
+  })();
+  let timer: NodeJS.Timeout | undefined;
+  const patience = new Promise<void>((done) => {
+    timer = setTimeout(done, patienceMs);
+  });
+  await Promise.race([asks, patience]);
+  wait.over = true;
+  clearTimeout(timer);
+  if (told !== undefined) return told;
+  if (failure !== undefined) throw failure;
+  throw new Error(
+    `no read of this machine's processes told the process ${String(pid)} within ${String(patienceMs)} ms`,
+  );
 }
 
 /** Issues the grant of a copy's log for a launch or a restore, under

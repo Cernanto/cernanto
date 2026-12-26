@@ -24,8 +24,8 @@ that runs them.
 - **A runtime, process package or cli patch.** Welcome, small and with
   its tests where the package carries them. The process package
   (`runtime/process`) with the host job is the whole of what runs a
-  plane on one machine or on many, the plane's coordination, the port
-  forwarding, the upgrade and the snapshots included; the maintainers
+  plane on one machine or on many, the plane's coordination, the
+  upgrade and the snapshots included; the maintainers
   verify a patch against the test tiers that run on their own
   infrastructure (a local tier of three hosts and a lab of two
   servers) before it lands.

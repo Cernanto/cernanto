@@ -5,7 +5,7 @@
   </picture>
 </h1>
 
-<p align="center"><b>English is the source code.</b></p>
+<p align="center"><b>AI agents that run your logic as code and survive a crash.</b></p>
 
 <p align="center">
   <a href="#quickstart">Quickstart</a> ·
@@ -15,11 +15,11 @@
   <a href="#license">License</a>
 </p>
 
-**Cernanto is a programming language for AI agents and workflows.** Write a `.cern.md` file in plain English. For compiled agents, Cernanto generates and tests the TypeScript. When the work changes, edit the English file your team reviews in Git.
+A standard AI agent lets a model choose every step, so it can skip one. **Cernanto is a programming language for AI agents and workflows.** Write a `.cern.md` file in plain English. Cernanto compiles it into tested TypeScript and runs it with crash recovery, scaling and tracing. When the work changes, edit the English file your team reviews in Git.
 
 ## An agent in English
 
-This is the entire program in `ops/reminder.cern.md`.
+**English is the source code.** This is the entire program in `ops/reminder.cern.md`.
 
 ```md
 # Reminder
@@ -208,6 +208,15 @@ The desk asks for clarification and reserves **nothing**. A genuine BX24 order r
 
 The [support agent](agents/examples/workflows/support-follow-up.cern.md) classifies a ticket, tells the team and waits. Its [walkthrough](agents/examples/workflows/support-follow-up/README.md#5-interrupt-a-waiting-call) interrupts the process during that wait. The runtime recovers the call and reuses the recorded classification.
 
+### What the runtime gives your agents
+
+- **Durable execution.** Every call, timer and model answer is journaled. After a crash the agent resumes where it stopped. [The journal and snapshots](docs/inside/JOURNAL-AND-SNAPSHOTS.md)
+- **Fast recovery.** On supported Linux servers, CRIU snapshots shorten replay for long-running work.
+- **High availability.** [Several Linux servers](docs/run/SEVERAL-SERVERS.md) in one availability zone run plain processes under systemd over one shared store. When one dies, its agents come back on the others.
+- **Scalability.** [Agents that keep no memory](docs/write/AGENT-TYPES.md) between calls scale out across your servers by load, and to zero when idle.
+- **Change an agent while it runs.** A new version takes the new calls while the old one finishes those it holds. An agent that keeps memory starts its new version with fresh memory. [Versions side by side](docs/inside/VERSIONS-SIDE-BY-SIDE.md)
+- **Observability.** Every call, judgment and failure is [traced](docs/run/TRACES.md) with nothing added to your source.
+
 ### Guarantees and limits
 
 - **Recovery.** The journal records calls, timers, operations and model results. A destination may accept a write just before the worker stops. Preventing duplicates then requires support from that destination, such as an idempotency key.
@@ -266,7 +275,7 @@ Start on your laptop. The same tested package can run on your servers or in a cl
 
 You keep your English source, generated application code, tests and traces. Moving to another runtime requires replacing the Cernanto services your agent uses.
 
-The language and package formats, CLI, documentation and examples use **Apache 2.0**. The compiler, runtime and web UI are source-available under **BSL 1.1**. You can run your own agents in production for free at any scale. Infrastructure and model costs still apply. The grant restricts paid competitive offerings, including hosted and embedded products.
+The language and package formats, CLI, documentation and examples use **Apache 2.0**. The compiler, runtime, web UI and platform are source-available under **BSL 1.1**. You can run your own agents in production for free at any scale. Infrastructure and model costs still apply. The grant restricts paid competitive offerings, including hosted and embedded products.
 
 [License by folder](LICENSE) · [Production use and commercial licensing](docs/RUNTIME-AND-GUARANTEES.md#applications-and-platform-services)
 

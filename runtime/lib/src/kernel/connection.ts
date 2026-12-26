@@ -24,7 +24,6 @@ import {
 } from './store.js';
 import type { Store, StoreName } from './store.js';
 import { openFilesStore } from './store/files/index.js';
-import { openDynamoStore } from './store/dynamodb/index.js';
 
 export { subjectToken };
 
@@ -376,7 +375,14 @@ function openNamed(): Promise<Store> {
         }),
       );
     }
-    return Promise.resolve(openDynamoStore(named.cloud));
+    // THE CLOUD STORE'S MODULE IS LOADED HERE, where the plane's place
+    // is the cloud's, and by no import at the top of this module: it
+    // brings the cloud's client with it, which a process on a plane of
+    // files never opens and would hold for as long as it runs.
+    const { cloud } = named;
+    return import('./store/dynamodb/index.js').then(({ openDynamoStore }) =>
+      openDynamoStore(cloud),
+    );
   }
   if (named.root === undefined) {
     return Promise.reject(
