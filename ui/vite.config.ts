@@ -11,7 +11,7 @@ import {
 } from '@cernanto/package-format/browser';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
-import { defineConfig } from 'vite';
+import { defineConfig, normalizePath } from 'vite';
 import type { Plugin } from 'vite';
 
 /** The dev plane's gateway, which the dev server passes the API on to. */
@@ -24,7 +24,12 @@ const PLANE = 'http://127.0.0.1:7434';
  * gateway, to npm's registry for the search of its packages, to the
  * Cernanto registry's packages host for the search of its agents, to
  * the MCP Registry for the search of its servers, and to the one
- * repository on GitHub that holds the directory of OpenAPI documents. */
+ * repository on GitHub that holds the directory of OpenAPI documents.
+ * Additional platforms can receive requests only under the versioned
+ * gateway path, over HTTPS or on the developer's loopback interface. */
+const API_TARGETS = ['https://*:*', 'http://127.0.0.1:*', 'http://localhost:*']
+  .map((origin) => origin + '/api/cernanto/api/v1/')
+  .join(' ');
 const POLICY = [
   "default-src 'none'",
   "script-src 'self'",
@@ -33,7 +38,7 @@ const POLICY = [
   "img-src 'self' data: blob:",
   "frame-src 'self'",
   "worker-src 'self'",
-  `connect-src 'self' https://registry.npmjs.org ${REGISTRY_INDEX_DEFAULT} ${MCP_REGISTRY} ${OPENAPI_DIRECTORY}`,
+  `connect-src 'self' https://registry.npmjs.org ${REGISTRY_INDEX_DEFAULT} ${MCP_REGISTRY} ${OPENAPI_DIRECTORY} ${API_TARGETS}`,
   "base-uri 'none'",
   "form-action 'none'",
 ].join('; ');
@@ -41,7 +46,7 @@ const POLICY = [
 /** Writes the content policy first in the built document's head. The
  * dev server's document carries none, since its hot reload is written
  * inline. */
-function contentPolicy(): Plugin {
+function contentPolicy(demo: boolean): Plugin {
   return {
     name: 'cernanto-content-policy',
     apply: 'build',
@@ -50,7 +55,15 @@ function contentPolicy(): Plugin {
       handler: () => [
         {
           tag: 'meta',
-          attrs: { 'http-equiv': 'Content-Security-Policy', content: POLICY },
+          attrs: {
+            'http-equiv': 'Content-Security-Policy',
+            content: demo
+              ? POLICY.replace(
+                  /connect-src [^;]+/,
+                  "connect-src 'self' https: http://127.0.0.1:* http://localhost:*",
+                )
+              : POLICY,
+          },
           injectTo: 'head-prepend',
         },
       ],
@@ -256,20 +269,47 @@ function thirdPartyNotices(): Plugin {
   };
 }
 
+// The hosted entry can load the simulator. No part of it may ship in
+// a script served by an installed platform, including lazy chunks.
+function installedModules(): Plugin {
+  const directory = normalizePath(join(HERE, 'src', 'demo')) + '/';
+  return {
+    name: 'cernanto-installed-modules',
+    apply: 'build',
+    generateBundle(_options, bundle) {
+      for (const chunk of Object.values(bundle)) {
+        if (chunk.type !== 'chunk') continue;
+        for (const [id, mod] of Object.entries(chunk.modules)) {
+          if (normalizePath(id).startsWith(directory) && mod.renderedLength > 0)
+            this.error('Simulator module in installed console: ' + id);
+        }
+      }
+    },
+  };
+}
+
 // The gateway serves three kinds of file: the document at `/`, the
 // scripts under `/ui/js/` and the stylesheets under `/ui/css/`. So the
 // build lays its scripts and its stylesheet in those two folders, each
 // a file of the folder itself, and carries the font and the drawings
 // inside them. The notices of what those files carry of other parties
 // ride as one more script.
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
+  define: { __CERNANTO_DEMO__: JSON.stringify(mode === 'demo') },
   base: '/ui/',
   // The gateway serves every script, including the PDF worker, from /ui/js/.
   worker: {
     format: 'es',
     rollupOptions: { output: { entryFileNames: 'js/[name]-[hash].js' } },
   },
-  plugins: [react(), tailwindcss(), tabIcon(), contentPolicy(), thirdPartyNotices()],
+  plugins: [
+    react(),
+    tailwindcss(),
+    tabIcon(),
+    contentPolicy(mode === 'demo'),
+    mode !== 'demo' && installedModules(),
+    thirdPartyNotices(),
+  ],
   build: {
     outDir: 'dist',
     emptyOutDir: true,
@@ -294,4 +334,4 @@ export default defineConfig({
       '/oauth': PLANE,
     },
   },
-});
+}));

@@ -28,6 +28,7 @@
 // serves. A copy closed for a reason it may be opened again from has no
 // other copy in its place and binds as an open copy does.
 
+import { wallNowMs } from './clock.js';
 import net from 'node:net';
 
 import { ownEntryKey, sayEntry } from './copy-entry.js';
@@ -63,7 +64,7 @@ let installed = false;
  * pipe writes asynchronously on some systems, and the line is what the
  * host job keeps of the end). A proof hands its own. */
 let end: (error: Error) => void = (error) => {
-  kernelSay(`${error.message}; the copy ends\n`, () => {
+  kernelSay(`${error.message}; the copy ends\n`, 'error', () => {
     closeListeners();
     process.exit(1);
   });
@@ -142,7 +143,7 @@ function scheduleWrite(): void {
 }
 
 function writeNow(): void {
-  sayEntry({ listens: tracked.map((entry) => ({ ...entry.fact })) });
+  sayEntry({ listens: listenersSeen() });
 }
 
 /** Whether an address is the loopback's. */
@@ -283,7 +284,7 @@ function track(handle: net.Server, asked: { port: number; host: string | undefin
       state: 'closed',
       fixed: asked.port > 0,
       bound: boundOf(asked.host),
-      since: Date.now(),
+      since: wallNowMs(),
     },
   };
   tracked.push(entry);
@@ -305,7 +306,7 @@ function landed(entry: Tracked, address: net.AddressInfo | string | null): void 
     entry.fact.bound = boundOf(address.address);
   }
   entry.fact.state = 'accepting';
-  entry.fact.since = Date.now();
+  entry.fact.since = wallNowMs();
   scheduleWrite();
 }
 
@@ -398,8 +399,7 @@ function countedOnFixedPort(server: net.Server): void {
   });
 }
 
-/** A server that tells the connections that carry nothing from the
- * ones at work, and ends the first on request: an http server does. */
+/** HTTP servers can close idle connections without interrupting requests in progress. */
 type TellsConnectionsAtRest = net.Server & { closeIdleConnections(): void };
 
 function tellsConnectionsAtRest(server: net.Server): server is TellsConnectionsAtRest {
@@ -409,8 +409,10 @@ function tellsConnectionsAtRest(server: net.Server): server is TellsConnectionsA
   );
 }
 
-/** The listeners that stopped listening while the process runs on: a
- * connection of one of them is ended when it comes to rest. */
+/**
+ * Once a listener stops accepting connections, close its remaining connections as they become
+ * idle. The process itself can keep running.
+ */
 const restingAfterStop = new WeakSet<net.Server>();
 
 function patchedListen(this: net.Server, ...givenArgs: unknown[]): net.Server {
@@ -482,10 +484,6 @@ export function installListenerObserver(options: ListenerObserverOptions = {}): 
   if (installed) return;
   installed = true;
   Object.assign(net.Server.prototype, { listen: patchedListen });
-  process.once('exit', () => {
-    for (const entry of tracked) entry.fact.state = 'closed';
-    writeNow();
-  });
 }
 
 /** The listeners seen so far, as the entry reports them. */
@@ -547,7 +545,7 @@ export function stopListeningOnFixedPorts(): void {
  * them where the process now runs, since a restored process runs no
  * `listen` again. */
 export function announceListeners(): Promise<void> {
-  const moment = Date.now();
+  const moment = wallNowMs();
   for (const entry of tracked) entry.fact.since = moment;
   writeNow();
   return Promise.resolve();

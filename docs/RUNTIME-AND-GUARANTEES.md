@@ -6,9 +6,11 @@ Cernanto's local runtime is called a plane. This guide covers setup, execution b
 
 ## Local setup
 
-Use Node.js 26 or later on macOS, Linux or Windows. Claude Code on Linux also needs `bubblewrap` and `socat`. Run it as an ordinary user: `cernanto dev` runs the local plane as the user who starts it, and it refuses root, since an agent never runs as root ("start it as a user of your own, any user but root"). Where your shell is root, as on a fresh cloud machine, make a user first.
+Use Node.js 26 or later on macOS, Linux or Windows. If you use Claude Code on Linux, you also need `bubblewrap` and `socat`.
 
-Development requires [a coding assistant with model access](#coding-assistants-model-access-and-local-services). Sign in with your provider’s tool, or use a model API with your own key or a local model. Startup sends a short test prompt that can use provider quota.
+If your shell runs as root, as it might on a fresh cloud machine, create an ordinary user account first. Run `cernanto dev` as that user. The local plane runs under the account that starts it. It refuses root because agents never run as root ("start it as a user of your own, any user but root").
+
+Cernanto can use your existing sign-in for Claude Code, Codex, Antigravity or Grok Build. On the first start, `cernanto dev` looks for Claude Code first, then Codex. If you use Antigravity or Grok Build, [choose your assistant](#coding-assistants-model-access-and-local-services) when you start Cernanto. You can also use a model API or a local model.
 
 ```bash
 npm install -g cernanto
@@ -17,11 +19,11 @@ cernanto dev
 
 Run that block on its own and wait for `Cernanto is ready!` on the first successful start. Startup checks the local runtime, web UI and Welcome notebook, then verifies that your coding assistant answers. If setup fails, follow the printed instructions and run `cernanto dev` again. The runtime stays available for configuration if the assistant check fails.
 
-The first successful start lists commands for the terminal and the optional web UI. Later starts run the same checks, including the model request, and print the version, gateway address and verified assistant. A reset starts a fresh runtime and shows the commands again.
+The first successful start lists commands for the terminal and the optional web UI. Later starts run the same checks, including the model request, and print the version, plane address and verified assistant. A reset starts a fresh runtime and shows the commands again.
 
 The same commands work in scripts. Startup asks a question only at a terminal, and only while no coding assistant is connected. In a script it prints what is missing and exits. Startup never opens a browser: use `cernanto ui` for that. Use `cernanto doctor` to repeat the checks on the running local runtime, including the model request, without installing anything or changing settings. A successful check exits with code 0. An incomplete setup exits with code 1.
 
-For a guided first run, type `cernanto ui` before deploying anything. Open **Notebooks → Welcome** in `default` and use **Shift Enter** to try the counter. Then [choose an example or a simulated company](write/NOTEBOOKS.md#choose-a-notebook). The first five Welcome cells use the precompiled counter. They make no further model requests.
+For a guided first run, type `cernanto ui` before deploying anything. Open **Notebooks → Welcome** in `default` and use **Shift Enter** to try the counter. Then [choose an example or a simulated company](write/NOTEBOOKS.md#choose-a-notebook). Welcome uses the precompiled counter and makes no further model requests.
 
 For the terminal walkthrough below, use a fresh namespace. Choose one way to deploy the full collection on this plane. Orders and Refund desk share the runtime’s port. Use the address for the namespace and agent you deployed.
 
@@ -41,8 +43,6 @@ On a fresh counter, the answer is `1`. Calls that ask a model need the model acc
 
 The plane serves its own web UI. One command opens it in your browser:
 
-<!-- lab manual: it opens a browser on the reader's own machine -->
-
 ```bash
 cernanto ui
 ```
@@ -52,8 +52,6 @@ Select `examples/basics/counter` in the list of agents. The call you just made i
 ### Get the examples without git
 
 After installing the CLI and starting the plane, make a folder of your own:
-
-<!-- lab manual: an alternative registry workspace; the lab supplies its own checkout -->
 
 ```bash
 mkdir agents
@@ -66,9 +64,9 @@ The registry supplies the source beside each package. [The examples guide](../ag
 
 ### Coding assistants, model access and local services
 
-Cernanto writes and tests code with a coding assistant. Use one you already have: install the provider's tool on the machine that runs Cernanto and sign in from your terminal. Cernanto leaves login credentials with the provider's tool. Or use a model API, hosted or local, with no coding assistant CLI.
+Cernanto uses a coding assistant to write and test code. If you’re already signed in on this computer, skip the sign-in column. Your credentials stay with the assistant’s tool. You can also use a hosted or local model API without a coding assistant CLI.
 
-| Coding assistant                                             | Sign in                                                  | Select and verify                   |
+| Coding assistant                                             | Sign in if needed                                        | Select and verify                   |
 | ------------------------------------------------------------ | -------------------------------------------------------- | ----------------------------------- |
 | [Claude Code](https://code.claude.com/docs/en/setup)         | `claude auth login`                                      | `cernanto dev --assistant claude`   |
 | [Codex](https://developers.openai.com/codex/cli/)            | `codex login`                                            | `cernanto dev --assistant codex`    |
@@ -76,49 +74,51 @@ Cernanto writes and tests code with a coding assistant. Use one you already have
 | [Grok Build](https://docs.grok.com/build/overview)           | `grok login`                                             | `cernanto dev --assistant grok`     |
 | None: a model API                                            | [Choose a provider, a model and a key](#use-a-model-api) | `cernanto dev --assistant opencode` |
 
-On a fresh plane, `cernanto dev` takes a signed-in Claude Code, then Codex. With neither, it asks you to sign in to a coding assistant or to choose a model API. It never picks a model API by itself, even where your environment holds an API key. Antigravity and Grok Build also apply your personal rules to the plane's judgments and searches. Choose either explicitly to agree. The runtime remembers a successful selection and checks that assistant on later starts. If a check fails, follow the printed fix and rerun the command. You can also choose another assistant. A failed check keeps the existing selection.
+If Cernanto cannot find a signed-in Claude Code or Codex session, it asks which assistant or model API to use. It never selects a model API automatically, even if you set an API key. Antigravity and Grok Build apply your personal rules to judgments and searches, so you must select either one explicitly.
+
+Cernanto remembers your choice after a successful start. If the assistant fails a later check, Cernanto keeps that choice. Follow the printed instructions and run the command again, or choose another assistant.
 
 A hosted model needs your account or an API key. A local model through Ollama needs neither. The compiler uses the selected assistant to write and test code. Search uses it at run time. By default, language-model values and decisions use it too. You can [select a separate assistant for either](RUNNING-A-PLANE.md#using-a-separate-assistant-for-values-or-decisions), or answer decisions with a [decision model](HOW-IT-WORKS.md#decision-models-jev-and-llms) such as Jev, on its own key.
 
 Each startup check asks the selected assistant for a short answer inside the compiler. It sends no workspace files and runs no compile. Web search and external accounts can have additional requirements.
 
-The four coding assistants also take an API key in place of a sign-in. Set the key and the mode under the assistant's own agent, name that agent as the plane's coding assistant, then run `cernanto dev` to verify access:
-
-<!-- lab manual: requires your provider's API key and changes the plane's coding assistant -->
+The four assistants with their own CLI also take an API key in place of a sign-in. Set the key and the mode under the assistant's own agent, name that agent as the plane's coding assistant, then run `cernanto dev` to verify access:
 
 ```sh
 cernanto config cernanto/assistant/claude-code api-key=YOUR_API_KEY mode=api-key
 cernanto config cernanto/assistant default=cernanto/assistant/claude-code
 ```
 
-For Codex, Antigravity or Grok Build, write `codex`, `antigravity` or `grok-build` in place of `claude-code`. The key is a Gemini API key for Antigravity and an xAI API key for Grok Build. Each coding assistant compiles on its own coding default (Claude Code's Sonnet 5.6 at medium, Codex's GPT-6.2 Sol at medium, Antigravity's Gemini 4 Hydrogen at medium, Grok Build's Composer 2.5); `model` and `effort` set under the coding assistant's own agent change it for that one alone. A plane on servers always runs on a key.
+For Codex, Antigravity or Grok Build, write `codex`, `antigravity` or `grok-build` in place of `claude-code`. The key is a Gemini API key for Antigravity and an xAI API key for Grok Build. A plane on servers always needs a key.
 
-The first `cernanto dev` installs the local runtime (`@cernanto/runtime` from npm at the same version) under `~/.cernanto`, pulls the platform's agents, which are packages of the Cernanto registry like any agent's, then starts the plane: it lands the platform's npm dependencies under `~/.cernanto`, starts the plane on port 7434, and touches nothing else. The plane listens on every address of the machine and takes a request with no operator token from this machine alone. An agent that serves an API of its own opens no port: it answers at its own address on that one port, under the same rule, as `examples/basics/orders` and `examples/workflows/refund-desk` do among the examples. `cernanto dev down` stops it, `cernanto dev reset` wipes its data but its settings and logins (`--purge` wipes those too), and `npm uninstall -g cernanto` with `rm -rf ~/.cernanto` removes it. A new release arrives with `npm install -g cernanto@latest`; it updates the runtime under your agents at their next start and none of your generated code until you recompile.
+Claude Code compiles with Sonnet 5.6 by default, Codex with GPT-6.2 Sol and Antigravity with Gemini Helium. All three default to medium effort. Grok Build defaults to Composer 2.5. If you set `model` and `effort` on a coding assistant’s own agent, the change applies only to that assistant.
+
+The first `cernanto dev` installs the matching `@cernanto/runtime` under `~/.cernanto`, fetches the platform packages and installs their npm dependencies. The router listens on all addresses on port 7434 by default. All agent APIs share this port. Only [direct local requests](inside/SECURITY-MODEL.md#on-a-server-who-runs-as-what-and-who-reaches-what) can use the operator API without a token. Restrict access to the port on your network.
+
+Use `cernanto dev down` to stop the local plane. **Back up your data before a reset.** `cernanto dev reset` removes deployed agents, journals and traces, keeping settings and logins unless you add `--purge`. See [Stopping, upgrading, removing](../cli/README.md#stopping-upgrading-removing) for the full procedure.
 
 ### Use a model API
 
 A model API needs no coding assistant CLI. [OpenCode](https://opencode.ai/docs/sdk/) runs the session inside Cernanto, with nothing more to install. Run `cernanto dev --assistant opencode`. It asks for the provider, the model and the key, sends the model a short test and keeps your choice once the model answered. The web UI offers the same under **Settings → Coding assistant**, as **Model API**.
 
-For a script, or to change a setting later, use `cernanto config`:
-
-<!-- lab manual: requires your provider's API key and changes the plane's coding assistant -->
+To change an existing configuration from a script, substitute your provider's model ID and supply its key securely. A command that contains a key can remain in shell history.
 
 ```sh
-cernanto config cernanto/assistant/opencode model=anthropic/claude-sonnet-5-6 api-key=YOUR_API_KEY
+cernanto config cernanto/assistant/opencode model=anthropic/YOUR_MODEL_ID api-key=YOUR_API_KEY
 cernanto dev --assistant opencode
 ```
 
-`model` names the provider, a slash, and the model by the provider's own name for it, as OpenCode's configuration does.
+Use `provider/model`, substituting a model ID available to your account. For a local server, use its exact model name or installed tag. The examples below show the format. Check access with `cernanto dev --assistant opencode` after switching models.
 
-| Provider                          | `model`                                  | It also needs                                                                                                  |
-| --------------------------------- | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| OpenAI                            | `openai/gpt-6.2-sol`                     | `api-key`                                                                                                      |
-| Anthropic                         | `anthropic/claude-sonnet-5-6`            | `api-key`                                                                                                      |
-| Google                            | `google/gemini-4-hydrogen`               | `api-key`                                                                                                      |
-| OpenRouter                        | `openrouter/anthropic/claude-sonnet-5.6` | `api-key`                                                                                                      |
-| Ollama on this machine            | `ollama/<tag>`                           | Nothing. See [a local model](#a-local-model-with-ollama)                                                       |
-| Your own server, OpenAI format    | `openai-compatible/<name>`               | `base-url` with its version path, such as `http://localhost:8000/v1`, and `api-key` if the server asks for one |
-| Your own server, Anthropic format | `anthropic-compatible/<name>`            | The same                                                                                                       |
+| Provider                          | `model`                            | It also needs                                                                                                  |
+| --------------------------------- | ---------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| OpenAI                            | `openai/<model-id>`                | `api-key`                                                                                                      |
+| Anthropic                         | `anthropic/<model-id>`             | `api-key`                                                                                                      |
+| Google                            | `google/<model-id>`                | `api-key`                                                                                                      |
+| OpenRouter                        | `openrouter/<provider>/<model-id>` | `api-key`                                                                                                      |
+| Ollama on this machine            | `ollama/<tag>`                     | Nothing. See [a local model](#a-local-model-with-ollama)                                                       |
+| Your own server, OpenAI format    | `openai-compatible/<name>`         | `base-url` with its version path, such as `http://localhost:8000/v1`, and `api-key` if the server asks for one |
+| Your own server, Anthropic format | `anthropic-compatible/<name>`      | The same                                                                                                       |
 
 vLLM, LM Studio and LiteLLM speak the OpenAI format. Other [providers OpenCode knows](https://opencode.ai/docs/providers) take the same settings under their own id. If the assistant can't reach one by itself, it says so before any request.
 
@@ -155,13 +155,13 @@ cernanto dev --assistant opencode
 
 Both settings matter. `num_ctx` sets Ollama's window for this model. `context-window` sets the coding assistant's budget, which defaults to 131,072 tokens for a local model and includes up to 16,384 output tokens. It respects the model's limits, smaller positive `num_ctx` and `num_predict` values, and the known active allocation. It sends the output limit to Ollama as `max_tokens`.
 
-**What to expect.** On a Mac with an M4 Max and 128 GB of memory, this configuration passed all 13 trials on the first round, including 11 fresh compiles and two platform recompiles with the original contract and tests. With the model warm, [Orders](../agents/examples/basics/orders.cern.md) took 73–95 seconds across five runs. The large OpenAPI and npm connector exercises took about 2½ to 7 minutes. During one OpenAPI compile, a single model request used 100,809 input tokens. We haven't verified this setup on a 64 GB Mac.
+**Check capacity on your hardware.** Start with [Orders](../agents/examples/basics/orders.cern.md), then compile a representative agent with its real dependencies. Compare peak memory, context use and elapsed time with the model cold and warm. Large API documents can require considerably more context than the startup check.
 
 Cernanto reaches Ollama on the loopback address, port 11434. It uses the exact tag you name, checks that it is installed and supports tools, and never downloads a model. Use `effort=default` to follow the model's own reasoning setting. Only vision models accept images. The assistant refuses PDFs. Web tools and agents that use external services can still make network requests.
 
 ### Check recovery with the counter
 
-In a demo namespace with the examples deployed, call the counter, crash its process, and call it again. These commands work on Windows, macOS and Linux. You can also run the cells in [The counter](../agents/notebooks/counter.md) in the web UI.
+In a demo namespace with the examples deployed, call the counter, crash its process, and call it again. These commands work on Windows, macOS and Linux. You can also run the cells in [Welcome](../agents/notebooks/index.md#3-crash-the-ticket-machine) in the web UI.
 
 ```bash
 cernanto call examples/basics/counter next
@@ -171,13 +171,11 @@ cernanto call examples/basics/counter next
 
 The host ends the process without warning. The command waits for a new process to serve the same version and reports how long that took. If the first number was `1` and nobody else called the counter, expect `2`. A deliberate `cernanto restart` starts a new version with a fresh count.
 
-The [support walkthrough](../agents/examples/workflows/support-follow-up/README.md#5-interrupt-a-waiting-call) demonstrates an interrupted wait with a recorded model decision.
+The [support walkthrough](../agents/examples/notebooks/support-follow-up.md#2-interrupt-the-desk) demonstrates an interrupted wait with a recorded model decision.
 
 ## One file of your own
 
 Open a terminal outside the Cernanto checkout and make a folder for your agents:
-
-<!-- lab manual: the lab supplies a disposable project outside its examples workspace -->
 
 ```bash
 mkdir acme
@@ -186,9 +184,6 @@ mkdir ops
 ```
 
 Create `ops/reminder.cern.md` with this content:
-
-<!-- lab workspace acme -->
-<!-- lab file ops/reminder.cern.md -->
 
 ```md
 # Reminder
@@ -214,8 +209,6 @@ Without a `cernanto.json` marker, the folder where you run the command is the wo
 ### Give it a judgment
 
 Now have the agent rewrite the message as a friendly reminder after the wait. Replace the file with:
-
-<!-- lab file ops/reminder.cern.md -->
 
 ```md
 # Reminder
@@ -246,8 +239,6 @@ It installs the guide in `.claude/skills/cernanto/` for Claude Code and `.agents
 
 For every workspace on this machine:
 
-<!-- lab manual: installs into your home folder rather than the disposable project -->
-
 ```bash
 cernanto skill --global
 ```
@@ -256,94 +247,88 @@ The global form uses `~/.claude/skills/cernanto/` and `~/.agents/skills/cernanto
 
 ## Guarantees and limits
 
-- **Verified means:** the type checker, the import and structure gates, then tests written in a separate session from the source and the contract, run against the deployed agent and its real dependencies. It is not a proof of equivalence to English: two sessions can share a misunderstanding, and a live dependency cannot supply a rule the author left out.
-- **Durable means:** every call to another agent, every OpenAPI and MCP operation, every timer and every judgment is journaled, so after a crash or a restart the procedure resumes where it stopped, its recorded steps answered from the journal. What the journal does not hold (a fetch, a query, a command written straight into an agent) runs again on a replay, which is why the world is reached through an agent whose job is that reach. A new version of a service starts its waiting calls again from their first line, with fresh memory. The one boundary every durable system shares: a crash between an external write and its record can repeat the write, so the source's "never twice" sentence is what the code keys on, and a supporting API deduplicates the retry. In the trade's words this is durable execution: a step the journal holds is not run again, a write to the outside world is at-least-once, and the idempotency key is what makes it exactly once at an API that honors one.
-- **Long-running by design:** a call can wait for a timer or for a person, the human-in-the-loop step, for as long as it takes; the wait costs nothing and resumes after a restart. On Linux servers a long-running agent's journal is cut at a snapshot, so its recovery replays the short journal after the snapshot.
+The runtime assigns one ID to each agent call. Two calls with the same arguments get different IDs. Redelivery, recovery and handoff to a replacement service keep its ID. The call summary identifies the copy and version. The acceptance event, trace and cancellation use that same value. An older ID cannot cancel a later call. If putting the same order through twice would cause a problem, check the order number in your business logic.
+
+- **Verification.** For a compiled task, service, job or module, a separate session writes tests from the source and contract. The default live run uses real dependencies except where `Mocks:` replaces one. Check the package's verification stamp. A deploy with `--no-verify` can skip the live run. Workers, interfaces and loops have no live verification stamp. Even passing tests can share a misunderstanding with the implementation.
+- **Recovery.** Tasks, services and workers replay recorded operations, including calls, timers and judgments. A loop uses the task lifecycle. Modules inherit their caller's behavior. Jobs run live. A raw fetch, command or database query outside a recorded operation can repeat. Recovery after a process failure differs from [deploying a new version](#deploying-over-running-work).
+- **External writes.** The generated OpenAPI and MCP clients can retry reads and definite refusals. In a journaled call they record a write's intent before dispatch and its outcome separately. If recovery finds only the intent, it reports an unknown outcome without repeating the write. Check the provider's receipt before submitting another external write. Use a stable business key to protect against duplicate submissions.
+- **Long waits.** A call can wait for a timer or a person across process restarts. Waiting uses little CPU, but the copy, journal and outstanding requests still consume resources. Eligible Linux servers can use snapshots to shorten replay.
 - **Control flow.** A compiled procedure fixes the checks and branches. Fresh judgments can vary. Replay reuses recorded answers. A loop chooses its own next step when the journal has no recorded move.
-- **A judgment cannot act.** It answers a typed question into a branch you wrote, behind the same thresholds as every answer; it cannot invent an action or reach a tool the source did not name. A source that asks for no judgment, and names nothing that does, makes no model calls when it runs.
-- **Two models, kept apart.** The package names the model that wrote the code, the version of the compiler's instructions it was given and when the tests passed; changing the coding model changes nothing until you recompile. A judgment uses the judgment model the runtime is configured with, and recovery reuses its recorded result.
-- **What leaves your machine:** during a compile, the source, the contracts and the files it names go to your coding assistant, which may also read a library's public documentation; at run time, a judgment's context goes to the judgment model; your agents talk to the services you named; a webhook delivery crosses the relay on its way to you; and the plane looks up the picture that stands for an npm package, an MCP server or an OpenAPI document a source names, by the name of the package or of its site. Nothing else, on a laptop or on servers. The plane's [web UI](UI.md) adds four reads that your browser makes itself, each of a public list and with nothing of the plane in it ([What the browser asks outside the plane](UI.md#what-the-browser-asks-outside-the-plane)).
+- **Judgments.** A judgment returns a typed answer. The caller's code controls which actions it can trigger. A dependency or a loop can use a model even when the calling agent has no judgment of its own.
+- **Model choices.** Changing the coding model leaves existing code intact until you recompile. Judgments and loops can use the same assistant or separate settings. The package's `provenance` identifies the model used for compilation. A replay uses a recorded result when one exists.
+- **What leaves your machine.** Startup can send a test prompt. Depending on your choices, the assistant can receive source, granted files, contracts, questions, attachments, tool results and conversation history. Other contacts include package and Git hosts, web searches, services used by your code, the webhook relay, and UI search and icon providers. See [the data flow by feature](inside/SECURITY-MODEL.md#what-leaves-your-machines) before using private data.
 
 [The journal and snapshots](inside/JOURNAL-AND-SNAPSHOTS.md) follows a call through a killed process and tells what each kind of agent records, and [The security model](inside/SECURITY-MODEL.md) what a judgment can and cannot change.
 
 ### When a task calls a loop
 
-A [loop agent](write/LOOP-AGENTS.md) uses the task lifecycle and pays for a model session on each call. The runtime reuses recorded moves during replay. An interrupted tool request can have an uncertain outcome. In particular an MCP server may receive the same request again if it acted before the result reached the journal. Give external writes an idempotency key or check a receipt before retrying.
+A [loop agent](write/LOOP-AGENTS.md) starts a model session for each call. Replay reuses recorded moves. Granted MCP tools follow the same recovery rules as in compiled tasks. Only tools marked read-only in the granted listing are treated as reads. A model can choose to submit a new request, so guard writes at the provider.
 
 The assistant can start a fresh session with the recorded history and choose a different next step. Its scratch files and local commands have no replay guarantee. A loop has a checked contract and currently carries no generated test suite or verification stamp. Its source instructions, inputs, tool results and history can reach the model provider.
 
 ## Deploying over running work
 
-A deploy does not stop your system, and you write nothing for what follows: versioning is the runtime's work. What it does to the calls in progress, the calls in flight, depends on the kind of agent:
+You can deploy a change while the system is running. The runtime handles versioning for you. What happens to calls in progress depends on the agent type.
 
-- **A task or a job rolls with overlap.** The new version starts beside the old one and takes calls from the moment it is ready. The old one takes no new call and stays up to finish the calls it holds, however long they wait; then it is retired.
-- **A service or a worker is replaced.** A service's new version starts with fresh memory, and the calls that waited on the old version's memory start again in the new one from their first line. A worker's run ends, and the new version starts its own. A call made while the new version is still starting waits for it.
-- **A module rolls the agents that use it.** It runs inside them, so each of them gets a new version of its own, by its own kind's rule, a few at a time.
-- **What calls the agent keeps running.** When the agent's contract held, its callers are neither recompiled nor restarted, and their next call reaches the new version. When the contract broke, the compile recompiles the callers in the same run. A call that is already running in an older caller still speaks the old contract, so where calls in flight matter, keep a change compatible: add to a contract rather than change what it already promises.
+- **A task or a job rolls with overlap.** The new version takes calls when ready. The old version finishes the calls it holds. Each task version has its own CPU allowance on each host. Starting copies count toward that version's limit. Closed copies can finish work without using an open slot.
+- **A service or a worker is replaced.** A service starts with fresh memory. A call waiting only on the old memory starts again from its first line on the new version. A call with an armed timer or an outstanding recorded operation can stay on the old one. A later approval can reach the new copy and leave the original request to expire. See [what a deploy does to a wait](write/WAITING.md#what-a-deploy-does-to-a-wait). A worker ends its old run and starts a new one.
+- **Updating a module also updates its callers.** The module runs inside each agent that uses it. Those agents get new versions a few at a time. Each follows the update rules for its type.
+- **Callers can keep running.** If the contract stays compatible, callers keep running without a recompile or restart. Their next call reaches the new version. If the contract breaks, the compiler recompiles callers in the same run. A call already in progress in an older caller still uses the old contract. If you need those calls to finish, keep the change compatible by adding to the contract and preserving what it already promises.
 
-**How a call finds a version.** Every copy of every agent keeps a record in the plane's store: the server and the port it listens on, the version it runs, whether it serves and whether it is closed. A caller reads the records, takes the open copies in turn and sends the call straight to one, server to server, and the call is journaled. A copy that runs takes every call sent to it and starts it at once: it turns none away for being closed or busy, and there is no limit of calls at a time. A closed copy is offered no new call and finishes the ones it has. A call belongs to the copy it was sent to: the caller asks that same copy again until it hears, also while the copy is being started again. Only when the copy has left for good does the caller choose another, and a copy leaves only when it holds nothing, so it never took that call. The call runs once either way. An agent with no open copy gets one started for the call, which waits for it.
+**How a call finds a version.** A caller chooses an open copy and sends directly to it. A copy that is starting can hold the request until it is ready. If a reply is lost, the caller resends the saved inputs with the same call ID to the same copy. The receiving journal recognizes the ID and returns the recorded outcome when it has one. A copy that leaves empty retains a departure record for at least a minute. A sender that sees this proof or has never posted the request can choose another copy of the same deployment. If the controller removes a record without that confirmation, the runtime can report an unknown outcome. Check the effect before starting a new call. A replacement service can restart the waiting function from its first line with fresh memory under the same call ID. A cancellation is confirmed only when a running copy recorded it.
 
-**Two limits.** A call is finished by the copy that took it, under the version that took it. When that copy's process is lost, as when its server dies, the copy is started again as itself, on its server or on another, and finishes what its log holds. A task's call is replayed from its journal: the steps it had recorded are answered and not run again, and the step that was cut short runs again. A job keeps no journal, so its call is answered to its caller as an error and is not run again. And a service's memory belongs to its version: what must outlive a deploy lives in an agent that owns storage.
+**Task scaling.** Each copy reports process CPU use over time. The controller uses that history to adjust the number of task copies and decides where to place them. A burst of waiting calls alone cannot increase the target. A request can wake an agent that has no serving copy. Placement, recovery and deployment remain separate from CPU scaling.
 
-**Publishing a call.** Await the call with `wait: false` to learn that the receiving copy accepted it. The sender keeps an unacknowledged request through parent completion and checkpoints. After recording acceptance, the sender confirms it to the receiver. The receiver says the taking to the sender again until it is confirmed, or until the sender is owed nothing because its copy has left for good or its agent's life has ended. It retains the ID for a day after both confirmation and completion, then drops it at a checkpoint. A service replaced while an unfinished publish waits on its memory keeps the request until a copy of the new version serves, and forwards it there. A confirmed cancellation survives a restart and prevents that forward. That request can run a function on fresh service memory. External effects still need idempotency keys. Deleting the deployment or retiring its log ends the retention guarantee.
+**When a process dies.** The plane recovers a copy on an eligible host under the same version. A task reuses completed steps from its journal. A service reconstructs its memory for that version. A job records the incoming request and its final answer. Its body runs live. If the process dies before answering, the call fails. Check for external effects before submitting another call.
 
-The runtime waits for an in-flight WAL write before deciding whether a request was sent. A function that returns while a call still has no durable request or outcome gets an error naming the unsent call. Cancelling a parent does not retract an already committed child request. Delivery continues under the same request ID. A request still pending after a day is reported during resend. An unfinished linked write or prompt also prevents a successful return. Its effect may already have reached the provider. Check the outcome before retrying. A timeout can still win a race against an already issued call. Its late answer cannot resume a function that has returned.
+**Publishing a call.** When you await a call with `wait: false`, you learn that the receiving copy accepted it. The sender keeps an unacknowledged request across checkpoints, even after the parent call finishes.
 
-The basics tour [changes an agent while one of its calls waits](../agents/examples/basics/README.md#triage-a-judgment-and-a-wait-route-a-support-request), and shows the two versions answering side by side. The platform's own release is rolled the same way, one server at a time: [Upgrading](RUNNING-A-PLANE.md#upgrading). [Versions side by side](inside/VERSIONS-SIDE-BY-SIDE.md) follows one deploy over a waiting call, and [A call is a function call](inside/A-CALL-IS-A-FUNCTION-CALL.md) one call from the caller's line to the copy that answers it.
+The receiver repeats its acceptance until the sender records and confirms it. It also stops repeating the acceptance if the sending copy is gone for good or its agent’s life ends. Once the call finishes and the sender confirms acceptance, the receiver keeps the ID for a day, then drops it at a checkpoint.
+
+If a service is replaced while a published request still needs its memory, the old version keeps the request until a copy of the new version is ready. It then forwards the request to that copy. The function can run with fresh service memory. A confirmed cancellation survives a restart and prevents forwarding. External effects still need idempotency keys. Deleting the deployment or retiring its log ends the retention guarantee.
+
+The runtime waits for an in-flight WAL write before deciding whether a request was sent. A function that returns while a call still has no durable request or outcome gets an error naming the unsent call. Cancelling a parent does not retract an already committed child request. Delivery continues under the same call ID. A request still pending after a day is reported during resend. An unfinished linked write or prompt also prevents a successful return. Its effect may already have reached the provider. Check the outcome before retrying. A timeout can still win a race against an already issued call. Its late answer cannot resume a function that has returned.
+
+The example collection [changes an agent while one of its calls waits](../agents/examples/notebooks/triage.md#two-live-versions), and shows the two versions answering side by side. The platform's own release is rolled the same way, one server at a time: [Upgrading](RUNNING-A-PLANE.md#upgrading). [Versions side by side](inside/VERSIONS-SIDE-BY-SIDE.md) follows one deploy over a waiting call, and [A call is a function call](inside/A-CALL-IS-A-FUNCTION-CALL.md) one call from the caller's line to the copy that answers it.
 
 ## Watching the plane
 
-Observability comes with the runtime, with nothing to add to an agent's source. `cernanto ls` lists your agents, one line each, the way `ps` lists processes. Its header and one of its lines, the triage example while one of its two calls still waited:
+Run `cernanto ls` for a row per agent. Start a call that waits, then run `cernanto ls` again to see which agent holds it and how much work is in progress.
 
-```
-AGENT                           TYPE       STATUS    CPU  RAM    SNAPSHOT  JOURNAL  CALLS IN  ACTIVE IN  CALLS OUT  ACTIVE OUT  AI TOKENS  AI COST
-examples/basics/triage          task       ready     1m   389Mi  -         4Ki      2         1          6          0           20.7K      $0.0534
-```
-
-- **STATUS** is `ready`, `starting`, `closing` or `parked` for an agent that runs, `closing` while its closed copies finish what they hold, `waiting for login` for one whose call waits for an account, `linked` for a module, which runs inside the agents that use it, and `contract` for an interface. A module called by itself is listed beside its own line as `<module>-standalone`, a service.
+- **STATUS** includes `ready`, `starting`, `degraded`, `failed`, `unknown` and `parked`. A `closing` copy is finishing outstanding work. You may also see `waiting for login`, `linked` for a module or `contract` for an interface. A standalone module runs as a service. See [the complete column guide](run/WATCHING-AND-DEBUGGING.md#what-each-column-says).
 - **CPU and RAM** are what the agent's own processes use, in thousandths of a core and in mebibytes. Each copy measures itself, every ten seconds while it works; a command or a local MCP server it started is in no count.
 - **SNAPSHOT and JOURNAL** are the snapshot the plane holds of the agent and the journal written since: what a restart loads and what it replays. A laptop keeps the journal alone.
 - **CALLS IN and CALLS OUT** are the calls it took and the calls it made since the totals began; `cernanto ls <agent>` says since when.
 - **ACTIVE IN and ACTIVE OUT** are the calls its copies hold right now, asked of the copies themselves. A `+` after the number says a copy did not answer, and `?` that none did.
-- **AI TOKENS and AI COST** are the tokens of the model requests made for the agent, and their price where the provider reports one. They are counted for your agent that asked, whichever of the platform's agents made the request. Claude Code reports a price, a hosted model API has one where the model's price is known, and a decision model when its answer carries one; Codex, a local model and a server of your own report the tokens alone. On a subscription the figure is the provider's price for those tokens, never a charge.
+- **AI TOKENS and AI COST** show the tokens used for an agent’s model requests and the price when available. The totals count toward the agent that asked, even if a platform agent made the request. Claude Code reports a price. A hosted model API shows a cost when the model’s price is known. A decision model shows one when its answer includes a price. Codex, a local model and a server of your own report only tokens. On a subscription, the amount shows the provider’s price for those tokens. It isn’t a charge.
 
 `cernanto ls -w` prints the table again whenever it changes, and `-o json` gives the exact numbers. `cernanto ls <agent>` adds the agent's functions, the agents a module runs inside and an interface's implementors. `cernanto calls <agent>` lists its recent calls, and `cernanto trace <agent>` reads the latest one as a conversation, `-f` following the agent live.
 
-What is stored of an agent's calls is the agent's own setting, `cernanto traces <agent> on|debug|off`: `on` stores each call with its details and the lines it printed, `debug` adds the debug lines the compiled code writes at each operation, and `off` stores nothing. The totals and the active calls above are counted under all three. A change starts the agent again as a new version, so a service's memory starts over, and it is in effect once that version serves. Your agents start at `on`. The platform's agents, the ones a release installs, stand at `off` unless you set them, which keeps their traces off your disk and your store's bill, and a trace of your agent then ends at the call it made of them. The compiler, the language-model agent and the decision agents (`cernanto/compile`, `cernanto/llm` and the ones under `cernanto/decision/`) start at `on`, since the plane reads their records back.
+Use `cernanto traces <agent> on|debug|off` to control stored traces for a runnable agent. Totals and active calls are counted at every setting. A change starts a new version, so a service starts with fresh memory. Your agents normally start at `on`. [Trace defaults and exceptions](run/TRACES.md#on-debug-or-off) lists the platform agents and assistant modules that record by default.
 
-The plane's [web UI](UI.md) shows the same in a browser: its Overview is this table, sorted by any column, and an agent's Calls and Trace tabs are its recent calls and each call as a conversation. [Watching and debugging](run/WATCHING-AND-DEBUGGING.md) follows a wrong answer back to the step that gave it, and [Traces](run/TRACES.md) tells what each setting stores and who writes each line.
+In the [web UI](UI.md), open Overview to sort this table by any column. Select an agent and open Calls to see recent calls or Trace to read a call as a conversation. [Watching and debugging](run/WATCHING-AND-DEBUGGING.md) follows a wrong answer back to the step that gave it, and [Traces](run/TRACES.md) tells what each setting stores and who writes each line.
 
 ## Where it runs
 
-**Develop anywhere on one machine.** The whole platform runs on a laptop or any always-on machine, macOS, Linux or Windows: the compiler with every gate, the live tester, the durable runtime, the traces, as ordinary processes under one host job with no Docker needed. Your agents survive its reboots, and it is free for production use at any size on your own machines. A service's memory is its journal here, replayed at a restart; the journal grows for the life of a version, which is fine for development and small production on one machine.
+**One machine.** Run the whole platform under your own account on macOS, Linux or Windows. The local plane takes no process snapshots. A service restores its memory from its journal, which grows over the lifetime of a version. Plan disk space and recovery time accordingly.
 
-**Run production on Linux servers, one or many.** The same host job on each server, one server first and more in the same zone for a plane that survives a server: one store the servers share, DynamoDB and S3 in your own account, across three zones by the store's own nature, and the hosts taking the copies of every agent, spread over the servers, so a dead server's agents come back elsewhere from their journals. That is the plane's high availability: recovery onto the other servers, over a store the cloud keeps in three zones. Two features of this shape are Linux's: an agent's process is saved into a snapshot with CRIU once its journal has grown, and restored where its copy comes back, which bounds its replay, and every fixed port is forwarded by the kernel to the server that holds the copy. It installs onto your own servers or into your own cloud account from the same npm packages as the laptop, with the unit file the process package carries and the operator's guide, [docs/RUNNING-A-PLANE.md](RUNNING-A-PLANE.md); what leaves it is the same list as under Guarantees: the model calls, the services you named, the relay.
+**Linux servers.** Run a host job on each server with a shared DynamoDB table and S3 bucket. Several compatible servers let the controller move work after a host failure. See [Running a plane](RUNNING-A-PLANE.md) for installation, placement and backup requirements.
 
-**Two hosted services,** both optional. A webhook delivery reaches your plane through the relay at `hooks.cernanto.com`, so a laptop needs no public address: the payload passes through the relay's memory and is never stored, and a channel's url lets a provider deliver into it and nobody read from it. The registry at `registry.cernanto.com` serves the packages you install and the ones you publish. Nothing else on your machines talks to Cernanto. Both are free for the planes you run on Cernanto, each under its own terms, which the software license does not govern.
+**Hosted services.** A standard installation fetches platform packages from the Cernanto registry. An isolated installation can use [mirrors](RUNNING-A-PLANE.md#install-the-release). Publishing makes a package public. The [webhook relay](write/WEBHOOK-RELAY.md) is used when you receive webhooks through it. The relay and registry have their own terms.
 
 ## Production notes: one machine or many
 
-The runtime on your laptop is the same platform on one machine, converged the same way as a plane of several servers, and a package compiled on it deploys to such a plane unchanged. What several servers add is replication and capacity beyond one machine; nothing else in this table changes.
+| Operation           | One machine                                                                             | Several servers                                                                                        |
+| ------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Run a procedure     | Compiled code controls the steps. Judgments can vary and loops choose tools at runtime. | Same execution rules                                                                                   |
+| Recover a call      | Replay recorded work from the journal. A job interrupted mid-call fails.                | The same rules apply on a compatible replacement host, with a snapshot when available.                 |
+| Keep service memory | For the lifetime of a version                                                           | The same version can recover on another compatible server.                                             |
+| Scale a task        | Across local cores, down to zero when idle by default                                   | Across eligible hosts. Placement favors spreading a version before comparing memory pressure.          |
+| Lose a machine      | Wait for the machine or a replacement.                                                  | The controller can move copies. Detection, lease delays, capacity and restore time determine downtime. |
+| Upgrade the runtime | Plan a restart.                                                                         | With multiple live hosts, `cernanto cluster upgrade` drains one at a time.                             |
+| Review a call       | Inspect the package and the retained trace. Traces can expire or be incomplete.         | Same retention and verification rules                                                                  |
 
-| Property                      | What it means                                                                                                                                                              | The mechanism                                                                                                         | One machine  | Several servers |
-| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | ------------ | --------------- |
-| Predictable                   | the procedure is code; a judgment is a typed answer into a declared branch                                                                                                 | compiled control flow, five typed judgment functions                                                                  | yes          | yes             |
-| Deterministic where it can be | what can be fixed is fixed at compile time; what cannot is recorded once and never re-asked                                                                                | the gates, the journaled judgment, replay                                                                             | yes          | yes             |
-| Durable                       | a crash or a restart resumes the procedure where it stopped                                                                                                                | every call, timer and judgment journaled                                                                              | yes          | yes             |
-| State preserving              | a service keeps its memory across calls and restarts                                                                                                                       | the journal, the version's memory                                                                                     | yes          | yes             |
-| Scales out and to zero        | a task gets copies by its measured load and goes to zero when nobody uses it                                                                                               | each copy's own measure of its load, the controller's slow rules, placement by the runtime                            | across cores | across servers  |
-| Capacity beyond one machine   | when one server's CPU and memory are not enough, agent copies spread across servers                                                                                        | placement by the controller onto the host with the least measured load, with no budget per copy                       | no           | yes             |
-| Survives a dead server        | the plane's store across three zones, a dead server replaced in minutes                                                                                                    | DynamoDB and S3 under the store seam, a server's copies coming back elsewhere from their journals and their snapshots | no           | yes             |
-| Changed while it runs         | a deploy starts the new version beside the calls in progress, and the old one finishes what it holds                                                                       | versions side by side for a task, replacement for a service, each call routed by the copies' records                  | yes          | yes             |
-| Upgraded while it runs        | a release takes one server at a time, each draining first                                                                                                                  | the hosts' turns, `cernanto cluster upgrade`                                                                          | no           | yes             |
-| Auditable                     | each stored call, judgment and failure is attributed to its agent, and what runs is a package that holds its source, its code, its tests and the model that wrote the code | the package; the traces, set per agent and kept seven days at most                                                    | yes          | yes             |
-| Verified before it runs       | tests its writer never saw, run live against the real dependencies                                                                                                         | the second session, the live tester                                                                                   | yes          | yes             |
-| Governed                      | what the source names is the only reach; credentials kept by the plane, connected once by an operator                                                                      | the import gate, the auth agent                                                                                       | yes          | yes             |
-| Self-hosted                   | only the model calls, the services you named and the relay leave your machines                                                                                             | one machine, or one or more plain servers in your own cloud account                                                   | yes          | yes             |
-
-The platform is one way to package, deploy, connect, observe and recover agents, and it does four things for them together: it compiles them, verifies them, journals their calls and judgments, and replays them. On servers: one plain server first and more by capacity, the same host job on each over one store the servers share, the hosts taking the copies of each agent version and bringing a dead server's agents back elsewhere from their journals and snapshots; a controller that converges the plane on every change and reads the hosts' heartbeats. An enterprise moves a process onto it in rungs with the same sources at every rung: assist, approve with a sentence in the source, run with the traces as evidence; the traces justify each promotion.
-
-Coding sessions run in a sandbox where the system provides one, with the runtime's ports unreachable from it. Generated code reaches only what the source names: every dependency is a declaration file the compiler hands the session, and an import of anything else fails the gate. Credentials are never in sources.
+**Access and data handling.** The compiler checks imports against declared dependencies and permitted Node APIs. Some agents can make network requests, read files or run commands with the process's permissions. Namespaces separate names and state. They share the operator's authority. Put credentials in accounts or secret settings. Values typed into a local MCP command become part of its source and package. Review [the security model](inside/SECURITY-MODEL.md#where-it-stops) and [external data flows](inside/SECURITY-MODEL.md#what-leaves-your-machines).
 
 [Several servers](run/SEVERAL-SERVERS.md) follows a server's death and where its agents come back, and [From your laptop to your servers](run/FROM-LAPTOP-TO-SERVERS.md) the road of one package from a laptop's tests to production.
 

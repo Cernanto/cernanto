@@ -16,9 +16,10 @@ import {
   STATUS_WORDS,
   TOOLS,
   carriesOwnSetup,
-  inspectLogin,
+  inspectLoginAsync,
 } from './assistant-tools.js';
 import type { Assistant, CommandAssistant, ToolStatus } from './assistant-tools.js';
+import type { DevProgress } from './dev-progress.js';
 import { gatewayClients, unwrap } from './gateway-client.js';
 import type { Plane } from './gateway-client.js';
 import * as gateway from './gateway/sdk.gen.js';
@@ -123,9 +124,10 @@ function checkCodingTools(name: string): void {
 
 /** Exercise the shipped notebooks agent. This runs real code without
  * deploying anything in the user's namespace or advancing their counter. */
-export async function checkRuntime(plane: Plane, say?: Say): Promise<void> {
+export async function checkRuntime(plane: Plane, say?: Say, progress?: DevProgress): Promise<void> {
   const client = gatewayClients(plane).within(15_000);
   const help = 'Run cernanto dev down, then cernanto dev to restart the local runtime.';
+  progress?.begin('ui');
   try {
     const options = { signal: AbortSignal.timeout(10_000), redirect: 'error' as const };
     const response = await fetch(uiAddress(plane), options);
@@ -139,6 +141,7 @@ export async function checkRuntime(plane: Plane, say?: Say): Promise<void> {
     throw new Error('The web UI did not load. ' + message(error) + '\n' + help);
   }
   say?.('✓ Web UI  ' + uiAddress(plane));
+  progress?.begin('notebook');
   try {
     const notebook = unwrap(
       await gateway.notebook({ client, query: { origin: 'release', name: 'index' } }),
@@ -149,6 +152,7 @@ export async function checkRuntime(plane: Plane, say?: Say): Promise<void> {
     throw new Error('The notebooks agent could not load Welcome. ' + message(error) + '\n' + help);
   }
   say?.('✓ Welcome notebook available');
+  progress?.end();
 }
 
 function message(error: unknown): string {
@@ -246,13 +250,14 @@ async function checkModel(plane: Plane, name: string, model?: string): Promise<v
 }
 
 export interface CheckOptions {
+  progress?: DevProgress;
   assistant?: Assistant;
   /** A model a person chose for the model API: kept once it answered. */
   model?: ModelChoice;
   doctor?: boolean;
   /** The terminal of a person who can be asked. */
   io?: ConnectIo;
-  probe?: (name: CommandAssistant) => ToolStatus;
+  probe?: (name: CommandAssistant) => ToolStatus | Promise<ToolStatus>;
   signIn?: (name: CommandAssistant) => Promise<SignedIn>;
 }
 
@@ -265,6 +270,8 @@ export async function checkAssistant(
   say: Say,
   options: CheckOptions = {},
 ): Promise<string> {
+  const { progress } = options;
+  progress?.begin('assistant');
   const gatewayClient = gatewayClients(plane).within(15_000);
   const current = unwrap(
     await gateway.assistantView({ client: gatewayClient }),
@@ -272,18 +279,22 @@ export async function checkAssistant(
   ).assistant;
   let name = options.assistant ?? current?.assistant;
   let model = options.model;
-  const probe = options.probe ?? inspectLogin;
+  const probe = options.probe ?? inspectLoginAsync;
   // A tool found or chosen here was seen signed in a moment ago.
   const found = name === undefined;
   if (name === undefined) {
     const issues: string[] = [];
     for (const tool of tools) {
-      const status = probe(tool);
+      const status = await probe(tool);
       if (status === 'missing') continue;
       if (status !== true) {
         issues.push(problem(tool, status));
         // A login that could not be checked is no answer to the question below.
-        if (status !== false) options.io?.write('\n' + problem(tool, status) + '\n');
+        if (status !== false && options.io) {
+          progress?.pause();
+          options.io.write('\n' + problem(tool, status) + '\n');
+          progress?.resume();
+        }
         continue;
       }
       if (carriesOwnSetup(tool)) {
@@ -303,7 +314,9 @@ export async function checkAssistant(
       if (options.io === undefined)
         throw issues.length ? new Error([...issues, '', ...MODEL_API].join('\n')) : missing();
       const signIn = options.signIn ?? ((tool) => Promise.resolve(signInLocally(tool)));
+      progress?.pause();
       ({ assistant: name, model } = await askAssistant(options.io, signIn));
+      progress?.resume();
     }
   }
   if (!/^[a-z0-9][a-z0-9_-]*$/i.test(name))
@@ -335,7 +348,7 @@ export async function checkAssistant(
   };
   const mode = own ? '' : ((same ? current.mode : await text('mode')) ?? 'plan');
   if (mode === 'plan' && !found && isTool(name)) {
-    const status = probe(name);
+    const status = await probe(name);
     if (status !== true) throw new Error(problem(name, status));
   }
   checkCodingTools(name);
@@ -348,24 +361,35 @@ export async function checkAssistant(
           MODEL_COMMANDS.join('\n  '),
       );
     }
+    progress?.pause();
     model = await askModel(options.io);
+    progress?.resume();
     using = modelSetting(model);
   }
   const title = isTool(name) ? TOOLS[name].name : own ? 'Model API, ' + (using ?? '') : name;
-  if (options.doctor) {
+  if (progress) {
+    progress.end(title + (own ? '' : ' connected'));
+  } else if (options.doctor) {
     const credential = mode === 'plan' ? 'machine login' : mode === 'api-key' ? 'API key' : mode;
     say('✓ Coding assistant  ' + title + (own ? '' : ' (' + credential + ')'));
   } else {
     say('✓ ' + title + (own ? '' : ' connected'));
   }
-  say(
-    using?.startsWith('ollama/')
-      ? '\nChecking local model access...\n'
-      : '\nChecking model access (uses a small amount of provider quota)...\n',
-  );
+  const local = using?.startsWith('ollama/');
+  if (progress) {
+    if (!local) say('The model check uses a small amount of provider quota.');
+    progress.begin('model');
+  } else {
+    say(
+      local
+        ? '\nChecking local model access...\n'
+        : '\nChecking model access (uses a small amount of provider quota)...\n',
+    );
+  }
   // A server that is not there is asked again for a while, and a large local
   // model takes a while to load: a person sees what the wait is for.
   const tried = async (): Promise<void> => {
+    if (progress) return checkModel(plane, name, using);
     const waiting = setInterval(() => {
       say(`Waiting for ${model?.address ?? using ?? title} to answer...`);
     }, 15000);
@@ -396,6 +420,7 @@ export async function checkAssistant(
       '/v1/assistant',
     );
   }
-  say('✓ Model access verified');
+  if (progress) progress.end();
+  else say('✓ Model access verified');
   return title;
 }

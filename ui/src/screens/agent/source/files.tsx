@@ -285,7 +285,7 @@ export function standingWords(line: FileStanding): string {
   const many = line.files.length > 1 ? `${String(line.files.length)} files. ` : '';
   if (line.standing === 'carried') return `${many}In the package the agent runs.`;
   if (line.standing === 'waiting') {
-    return `${many}Chosen in this browser: ${line.files.length > 1 ? 'they go' : 'it goes'} to the plane with the next deploy.`;
+    return `${many}Chosen in this browser: ${line.files.length > 1 ? 'they go' : 'it goes'} to the platform with the next deploy.`;
   }
   if (line.standing === 'outside')
     return 'This path leaves the workspace: no file can stand there.';

@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
+import { request as sendRequest } from './transport.js';
 import { directoryDocuments, OPENAPI_DIRECTORY_LIST } from '@cernanto/package-format/browser';
 import type { DirectoryDocument } from '@cernanto/package-format/browser';
 import { useQuery } from '@tanstack/react-query';
@@ -13,11 +14,11 @@ import type { UseQueryResult } from '@tanstack/react-query';
 
 /** Every document of the directory. */
 export async function readOpenApiDirectory(signal?: AbortSignal): Promise<DirectoryDocument[]> {
-  const response = await fetch(OPENAPI_DIRECTORY_LIST, {
+  const response = await sendRequest(OPENAPI_DIRECTORY_LIST, {
     ...(signal === undefined ? {} : { signal }),
     credentials: 'omit',
   });
-  if (!response.ok) throw new Error(`The directory answered ${String(response.status)}.`);
+  if (!response.ok) throw new Error(`The directory returned HTTP ${String(response.status)}.`);
   return directoryDocuments((await response.json()) as unknown);
 }
 

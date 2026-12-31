@@ -7,22 +7,16 @@ Uses: npm:fs-extra
 The machine a copy runs on, as the platform's agents reach it: the
 node the plane runs on, npm's command under that node, the basics of
 a child's environment, and a link. Each is answered one way on every
-system: read from `cernanto-agent`'s mark in this copy's working folder,
-from a short-lived command that ends with the call, or made with the
-file system's own calls and the filesystem package it grants. Where
-two systems differ, it tries the call and goes by what is there, and
-it asks no system its name.
+system. Read the installation details from the platform os module,
+run a short-lived command for a command result, and make links with
+the file system and the package granted above. Where two systems
+differ, try the call and go by what is there.
 
-THE NODE is the folder of the node the plane runs on, as `cernanto-agent`'s
-mark names it: read the mark, the file `materialized.json` in this
-copy's working folder, with the file system's own read, once at the
-first call that needs it and kept for the life of the process, and
-take the `node` entry of its `machine` object (`machine.node`), a
-non-empty text; null when the mark cannot be read or names none.
+THE NODE is the folder of the node the plane runs on. Return
+`machine().node` from `./os.js` when asked. It is synchronous.
 
 THE NODE'S PROGRAM is the file `node.exe` in THE NODE's folder when
-that file exists and the file `node` in it otherwise; the program
-`node`, found by its name, when THE NODE is null.
+that file exists and the file `node` in it otherwise.
 
 THE NPM COMMAND for given arguments, the file to run and its
 arguments: THE NODE'S PROGRAM with npm's own entry script as its first
@@ -31,7 +25,7 @@ of these three files that exists: `node_modules/npm/bin/npm-cli.js`
 in THE NODE's folder, `lib/node_modules/npm/bin/npm-cli.js` under
 that folder's parent, and
 `libexec/lib/node_modules/npm/bin/npm-cli.js` under that folder's
-parent. When THE NODE is null or none of the three exists, npm is run
+parent. When none of the three exists, npm is run
 by its name: where THE BASICS name a command interpreter (the
 variable `ComSpec`, found whatever the case its name is spelled in),
 that program with the arguments `/d`, `/c` and `npm` and the
@@ -81,8 +75,11 @@ folder.
 Uses: npm:fs-extra
 
 The tests run on the live plane of this module's own machine. THE
-NODE is a folder that holds a node program; THE NPM COMMAND for
-`--version`, run, prints a version of digits and dots; THE BASICS
+NODE is a folder that holds a node program. Check the npm command
+with `--version` and with multiple arguments. Assert the arguments
+are preserved in order and the chosen Node and npm files exist when
+using a direct path. The integration test runs the command because
+these tests cannot start a child process. Check THE BASICS
 hold a `PATH` and a `HOME` that are not empty, and no name whose
 value is empty. They make their links in a temporary folder of their
 own with the granted filesystem package and remove it after: a link

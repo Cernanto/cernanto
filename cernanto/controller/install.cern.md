@@ -352,15 +352,12 @@ whose dev verb lands the tree's packages itself), there is no release
 to land: answer `{landed: [], skipped: <the reason>}` and leave the
 plane as it is. A release the execution module reports as deployed is
 landed already: answer `{landed: []}` and leave the plane as it is.
-THE RELEASE FOLDER is where that release lies on this machine. THE
-MARK, the file `materialized.json` in this copy's working folder, read
-with the file system's own read, names the release this process runs
-from: the `release` entry of its `machine` object, `{folder, version}`
-(`machine.release`). When THE RELEASE is that release's own `version`, the
+THE RELEASE FOLDER is where that release lies on this machine. The
+current installation is `machine().release` from `./os.js`, read
+synchronously, with fields `folder` and `version`. When THE RELEASE is that release's own `version`, the
 release folder is its `folder`; otherwise it is the folder named by THE
 RELEASE in the parent of that `folder`, the releases folder, where a
-machine keeps every release it installed under its name. A
-mark that cannot be read or names no release, or a release folder that
+machine keeps every release it installed under its name. A release folder that
 is not there, is no release to land here: answer `{landed: [], skipped:
 <the reason>}` and leave the plane as it is. Else read THE RELEASE'S
 RECORD, the file

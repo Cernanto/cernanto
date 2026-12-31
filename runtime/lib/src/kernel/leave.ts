@@ -33,7 +33,7 @@
 // and says it only once what the reason asks of it is done: a worker
 // whose run was cut says so when the run has ended, so the copy that
 // takes its place starts no run beside one that still unwinds.
-import { isDraining, setClosedFor, setLeaving } from './admission.js';
+import { closedFor, isDraining, setClosedFor, setLeaving } from './admission.js';
 import { ownEntryKey, sayEntry, sayLeft } from './copy-entry.js';
 import type { LeftWrite } from './copy-entry.js';
 import { copyRecordAt } from './copy-record.js';
@@ -50,18 +50,6 @@ import { kernelSay } from '../traces/observe.js';
 /** How long the copy waits before it asks a store again that could not
  * be reached for the second act. */
 const ASK_AGAIN_MS = 1000;
-
-/** Whether this copy knows itself closed: told so, or read so on its
- * record at its start. */
-let closed = false;
-/** Why, as it was told: its record's `closed`, which its host job
- * tells it and which it says back on its record as the gate it knows. */
-let closedWhy: string | undefined;
-
-/** Whether this copy knows itself closed. */
-export function knowsItselfClosed(): boolean {
-  return closed;
-}
 
 /** Installs the copy's leave on a served unit: the gate it is told is
  * kept, and whenever the books change while it is closed, it looks
@@ -92,12 +80,14 @@ export function installLeave(unit: ServedUnit, exit: (why: string) => void): () 
       if (came === 'open') {
         // Opened again in the meantime: the opening landed first, so
         // the copy never left, and it takes calls as before.
-        closed = false;
-        closedWhy = undefined;
+        setClosedFor(undefined);
         sayEntry({ gate: 'open' });
         acting = false;
         setLeaving(false);
-        kernelSay('the copy was opened again as it was leaving; it takes calls as before\n');
+        kernelSay(
+          'the copy was opened again as it was leaving; it takes calls as before\n',
+          'info',
+        );
         return;
       }
       exit(
@@ -111,7 +101,7 @@ export function installLeave(unit: ServedUnit, exit: (why: string) => void): () 
     }
   };
   const consider = (): void => {
-    if (over() || acting || !closed || isDraining()) return;
+    if (over() || acting || closedFor() === undefined || isDraining()) return;
     if (!holdsNothing(unit)) return;
     // The check and the first act are this one turn: from here on a
     // post is answered "ask again" and nothing is taken.
@@ -123,23 +113,21 @@ export function installLeave(unit: ServedUnit, exit: (why: string) => void): () 
   let endWait: (() => void) | undefined;
   const endGate = installGate((isClosed, why) => {
     const reason = isClosed ? why : undefined;
-    // A first closing, or a new reason for a copy closed already.
-    const anew = isClosed && (!closed || reason !== closedWhy);
-    if (closed !== isClosed || anew)
-      kernelSay(`the gate is ${isClosed ? 'closed' : 'open'}: ${why}\n`);
-    closed = isClosed;
-    closedWhy = reason;
-    setClosedFor(isClosed ? why : undefined);
-    if (anew) ownRuleWhenClosed(unit, why);
+    // A different closing reason can require different shutdown work.
+    if (reason !== closedFor()) {
+      kernelSay(`the gate is ${isClosed ? 'closed' : 'open'}: ${why}\n`, 'info');
+      setClosedFor(reason);
+      if (reason !== undefined) ownRuleWhenClosed(unit, reason);
+    }
     endWait?.();
     endWait = undefined;
     const say = (): void => {
-      sayEntry({ gate: closed ? (closedWhy ?? 'closed') : 'open' });
+      sayEntry({ gate: closedFor() ?? 'open' });
     };
     // A worker's run was cut: the copy says that it knows only once the
     // run has ended, since the plane starts the copy in its place on
     // that word.
-    if (isClosed && unit.definition.kind === 'worker' && unit.bodies.size > 0) {
+    if (isClosed && unit.run !== undefined && unit.bodies.size > 0) {
       const ended = onIdleChange(() => {
         if (unit.bodies.size > 0) return;
         ended();
@@ -164,7 +152,7 @@ export function installLeave(unit: ServedUnit, exit: (why: string) => void): () 
  * free, the worker's run is cut and the service's waits are being
  * answered, so the plane may start the copy that serves in its place. */
 function ownRuleWhenClosed(unit: ServedUnit, why: string): void {
-  if (unit.definition.kind === 'worker') abortCalls();
+  if (unit.run !== undefined) abortCalls();
   if (why !== CLOSED_FOR.version) return;
   stopListeningOnFixedPorts();
   void unit.program?.answerWaitingReplaced().catch(() => undefined);

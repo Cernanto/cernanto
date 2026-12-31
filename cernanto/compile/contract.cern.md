@@ -580,10 +580,10 @@ under its documentation, followed by a blank line, for the agents
 that have it, then the two call declarations in that order, `export
 const call: { (agentId: string, functionName: string, args: unknown):
 Promise<unknown>; (agentId: string, functionName: string, args: unknown,
-options: { idempotencyKey?: string; wait?: boolean; host?: string;
-namespace?: string; prepared?: { contractHash: string; digest: string; interface?: string }; accepted?: (call: { callId: string; requestId: string; copy: { key:
+options: { wait?: boolean; host?: string;
+namespace?: string; prepared?: { contractHash: string; digest: string; interface?: string }; assigned?: (callId: string) => void; accepted?: (call: { callId: string; copy: { key:
 string; epoch?: number; address: { host: string; port: number } } })
-=> void }): Promise<{ callId: string; requestId?: string; result?:
+=> void }): Promise<{ callId: string; result?:
 unknown }> } = callImpl;` (one declaration with two call signatures,
 spelled on one line) and
 `export const cancel: (callId: string) => Promise<boolean> =
@@ -675,11 +675,13 @@ these powers; the block teaches, for each function, these facts:
   function of none.` WITH A FOURTH ARGUMENT, the options, the answer is the
   call itself, `{ callId, result }`: `callId` the call's id, the id
   `cancel` takes and the plane files the call's records under, and
-  `result` what the function answered. `idempotencyKey` names the
-  call: repeated requests under one key (a retry, a relayed copy) are
-  ONE call while it runs and until its answer is delivered. `wait:
+  `result` what the function answered. The runtime assigns a fresh call id.
+  Two calls always have different ids even with identical arguments.
+  Resending one call keeps that id. A business reference belongs in
+  the arguments. Use a receipt to protect an external write from
+  being applied twice. `wait:
   false` starts the call and answers as soon as the plane has stored
-  it, with its `callId` alone (an id that names no version yet): the
+  it, with its `callId` alone: the
   call runs on when this function returns, its answer goes to nobody
   and nothing of it is kept for a later question, so work whose end
   others must learn writes that end itself where they read it (a
@@ -703,15 +705,14 @@ these powers; the block teaches, for each function, these facts:
   `interface` id, its contract hash and the implementor's package
   digest. The receiving copy checks its own contract or interface
   stamp. A copy from an older release must run that exact package.
+  `assigned` receives the runtime's one call id before waiting for
+  a copy. This tells who to follow and does not prove acceptance.
   `accepted` is told the moment a copy took the call, before its answer, with the
-  call's `callId`, its `requestId` (the id of the request the call's
-  records are kept under: the call's id with its request in it) and the
-  `copy` that took it (its record's key, its epoch and its address), for
-  a caller that follows the call while it runs; the answer still comes
-  when it comes. A waited call's answer carries its `requestId` beside
-  its `callId`. The
+  same `callId` the answer carries and the `copy` that took it
+  (its record's key, its epoch and its address). That id is also the
+  one to follow or cancel. The caller cannot choose it. The
   one example calls a tester by the id a round gave it and then starts
-  a compile under its compile id without waiting.
+  a compile without waiting. Its compile id belongs in the input only.
 - `usage`: says what one request to a model cost, right after the
   model answered: its input and output tokens and its cost in US
   dollars when the provider prices it; the plane adds it to the
@@ -721,7 +722,7 @@ these powers; the block teaches, for each function, these facts:
   request to a model, for every request made, a request made again
   included, and an agent called for an answer reports its own; the
   example reports a model answer's usage.
-- `cancel`: asks for a call to end, by its id (the `callId` a
+- `cancel`: asks for a call to end, by its id (the full `callId` a
   `call` with options answered, or the `callId()` a running call
   handed over): the process that holds the call ends the attempt in
   hand, and whoever waits for the call hears that it was cancelled; a

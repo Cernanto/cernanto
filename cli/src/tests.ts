@@ -16,19 +16,20 @@ import type { OutputOptions } from './output.js';
 // as `contract` reads it: a deployed agent, a package file, or a
 // package in the registry.
 
-/** What a package without tests says: an interface's tests are its
- * implementors', a worker carries none, a loop agent's are not run
- * yet, and any other package says it holds none. */
+/**
+ * Explain why a package has no test files. Interfaces rely on their implementations for tests.
+ * Workers have none, and loop agents keep the test instructions in the source.
+ */
 export function noTestsWords(pkg: CernPackage): string {
   const { name, type } = pkg.manifest;
   if (isLoopTarget(pkg.manifest.target)) {
-    return `${name} is a loop agent: its Tests section is kept and not run, and its package carries no tests`;
+    return `${name} is a loop agent. Its source keeps the Tests section, but the package has no runnable tests.`;
   }
   if (type === 'interface') {
-    return `${name} is an interface: the agents that implement it carry the tests`;
+    return `${name} is an interface. Look for tests in the agents that implement it.`;
   }
-  if (type === 'worker') return `${name} is a worker, and a worker carries no tests`;
-  return `no tests in the package of ${name}`;
+  if (type === 'worker') return `${name} is a worker. Workers have no packaged tests.`;
+  return `The package for ${name} contains no tests.`;
 }
 
 /** The tests of the package an argument names, as text or json. */
@@ -41,10 +42,10 @@ export function registerTests(program: Command): void {
     .command('tests')
     .argument(
       '<agent-id-or-package>',
-      'an agent by id, a .cern package file, or a registry package by name or name@version',
+      'a deployed agent ID, a .cern file or a registry package (name or name@version)',
     )
-    .option('-o, --output <format>', 'text or json (each file by its path)')
-    .description('the tests the compile wrote for an agent, every file under its name')
+    .option('-o, --output <format>', 'text or json, with each file identified by path')
+    .description("show an agent's generated tests, grouped by file")
     .action(async (target: string, options: { output?: string }) => {
       try {
         process.stdout.write(await testsOf(target, outputOf(options), readSeams()));

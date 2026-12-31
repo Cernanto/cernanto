@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
+import { storagePrefix } from '../api/connection.js';
 import { waitingForALine } from '../model/files.js';
 import type { WaitingFile } from '../model/files.js';
 import { entriesNaming, renamedIn, withEntryAt, withoutAgent } from '../model/source.js';
@@ -177,7 +178,7 @@ const claims = new Set<string>();
  * page's namespace keeps it, so two namespaces' agents of one id each
  * have a lock. */
 function lockOf(agentId: string): string {
-  return `cernanto.${keptIn(`${FAMILY}${agentId}`)}`;
+  return `${storagePrefix}${keptIn(`${FAMILY}${agentId}`)}`;
 }
 
 /**

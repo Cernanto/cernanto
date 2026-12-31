@@ -42,11 +42,8 @@ counts, ids, paths, hashes and outcomes alone.
 ## The folders
 
 This agent's data folder is the folder `vibe` under the plane's root,
-so it outlives a version of this agent: the plane's root is the `root`
-entry of the `machine` object of `cernanto-agent`'s mark, the file
-`materialized.json` in this copy's working folder, read with the file
-system's own read (`machine.root`), and the working folder itself when
-the mark cannot be read or names none. THE CONVERSATION'S FOLDER is
+so it outlives a version of this agent: the plane's root is `machine().root`
+from the synchronous `machine()` of `./os.js`. THE CONVERSATION'S FOLDER is
 `conversations/<the conversation's id>` under it. It holds `turns`,
 the marks of the turns; `files`; `narration`; `session`, a JSON file
 holding `{assistant, sessionId}`, the full id of the coding assistant
@@ -94,9 +91,7 @@ that folder, it first runs THE CLI there with the one argument
 THE CLI is the `cernanto` command of this plane, and it is found
 fresh at every call. Where the release holds one it is the release's
 own: the file `cli/dist/main.js` under `<release>`, the folder
-`cernanto-agent`'s mark names (`machine.release.folder` of the file
-`materialized.json` in this copy's working folder, read with the file
-system's own read). This agent then runs it with the node of that
+given by `machine().release.folder`. This agent then runs it with the node of that
 release, the file as the first argument: the release's own
 `<release>/bin/node` when that file exists, otherwise the program
 `node` in the folder cernanto/machine answers for the node the plane
@@ -462,8 +457,8 @@ own name, which must be a plain file name (no separator of a path, no
 its path is the absolute one.
 
 THE RUN. The turn hands what it made to `assistantRun`, called by name
-as this agent's own id, on its own host, the `id` of the `machine`
-object of the mark: the turn's namespace, conversation and turn, and
+as this agent's own id, on its current host from `machine().host` in
+`./os.js`. Pass the turn's namespace, conversation and turn, and
 `prepared`, which holds THE INPUT, THE INSTRUCTIONS, THE PROGRAM
 FOLDERS, the settings the call names, the matching session id when
 there is one, THE NARRATION's file, and one hour for the turn. While

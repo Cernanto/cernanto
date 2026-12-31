@@ -115,10 +115,10 @@ export function AskCard({ ask }: { ask: AgentAsk }): ReactNode {
       </div>
       <div className="text-xs text-ink-muted">
         The account <span className="mono text-[11px]">{ask.name}</span> at {ask.provider}
-        {ask.agentId !== ask.agent && <> · asked by a call of {ask.agentId}</>}
+        {ask.agentId !== ask.agent && <> · requested by {ask.agentId}</>}
       </div>
       {ask.refused !== undefined && (
-        <ErrorLine>The provider refused what was given before: {ask.refused}</ErrorLine>
+        <ErrorLine>The provider rejected the previous sign-in: {ask.refused}</ErrorLine>
       )}
       {ask.instructions !== undefined && <Steps text={ask.instructions} />}
       {ask.kind === 'display' && ask.message !== undefined && <Steps text={ask.message} />}
@@ -129,7 +129,7 @@ export function AskCard({ ask }: { ask: AgentAsk }): ReactNode {
           rel="noreferrer noopener"
           className="inline-flex items-center gap-1 self-start text-[13px] text-accent-text underline underline-offset-2"
         >
-          Where the steps start <ExternalLink size={12} />
+          Open the setup page <ExternalLink size={12} />
         </a>
       )}
       {ask.kind === 'oauth' && (
@@ -140,7 +140,7 @@ export function AskCard({ ask }: { ask: AgentAsk }): ReactNode {
             // a copy keeps them apart. One longer than the card breaks
             // inside its own line.
             <div className="grid grid-cols-[max-content_minmax(0,1fr)] items-baseline gap-x-1.5 text-xs text-ink-muted">
-              <span>It asks for:</span>
+              <span>Requested permissions</span>
               <ul className="flex min-w-0 flex-col gap-1">
                 {ask.scopes.map((scope) => (
                   <li key={scope}>
@@ -162,7 +162,7 @@ export function AskCard({ ask }: { ask: AgentAsk }): ReactNode {
               Open the {ask.provider} sign-in <ExternalLink size={13} />
             </a>
           ) : (
-            <ErrorLine>The plane gave no sign-in address for this ask.</ErrorLine>
+            <ErrorLine>The platform didn't provide a sign-in link for this request.</ErrorLine>
           )}
         </>
       )}

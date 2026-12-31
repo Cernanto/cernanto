@@ -1,28 +1,28 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
 
-// Booting a served process: the commands owned, the console captured,
-// the store opened before the agent's code loads, the copy's log
-// owned by its grant (the launcher's, or one issued here when none was
-// handed), the agent named in the directory, the one served agent of
-// the process on its call server, the words to it taken, every request
-// the log took and never answered met by its type, a worker's own run
-// started, the copy's record said on the plane, the idle file written,
-// the drain armed, the dead logs of the service swept.
+// Boot owns the store, journal grant, server, tracing and shutdown.
+// The entry selects the copy's execution model. Recovery starts only
+// after control and replies are available, before fresh intake opens.
 
+import { wallNowMs } from './clock.js';
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { callsAtWork, installGracefulShutdown, isDraining, onWorkBegins } from './admission.js';
+import {
+  closeInOrder,
+  type Closer,
+  installGracefulShutdown,
+  isDraining,
+  callsAtWork,
+  onWorkBegins,
+} from './admission.js';
 import { installLeave, readGateAtBoot } from './leave.js';
-import { holdingOf, restNow, trackRest } from './holds.js';
-import { LoadMeter } from './load.js';
+import { trackRest } from './holds.js';
 import {
   askingAgain,
-  dueWaitMoments,
   endWithProcess,
   rearmDueWaits,
   retireProcess,
-  sleepMs,
   setRetireHook,
 } from './lifetime.js';
 import { CernantoError, failureForRecord } from '../language/errors.js';
@@ -39,31 +39,25 @@ import {
   storeSuspended,
   suspendStore,
 } from './connection.js';
+import { within, PLANE_PATIENCE_MS } from '../host/waiting.js';
 import { installCommandOwnership } from './commands.js';
 import { agentCodeLiesUnder, installTransparentGlobals } from './globals.js';
 import { closeBootCall, openBootCall } from '../traces/boot-call.js';
 import { installConsoleCapture, installStreamCapture } from '../traces/observe.js';
 import { traceSink } from '../traces/sink.js';
 import type { TraceSink } from '../traces/trace.js';
-import { PROGRAM_FUNCTION } from '../language/program.js';
-import { callIdOfKey } from './durable-backend.js';
 import { HOST_AGENT, SEAM } from './seam.js';
 import type { CopyNamed, CopyWord } from './seam.js';
 import {
   onWord,
   openDesk,
   registerJournal,
-  resendNow,
+  pausePosts,
+  resumePosts,
   tellController,
   tellHostJob,
 } from './transport.js';
-import {
-  RECORDING_SHAPE,
-  RUN_CUT_EXIT,
-  processFacts,
-  processIdentity,
-  setProcessFacts,
-} from './facts.js';
+import { processFacts, processIdentity, setProcessFacts, type PlatformMachine } from './facts.js';
 import { writeTracePart } from '../traces/delivery.js';
 import {
   ownLife,
@@ -73,39 +67,41 @@ import {
   tracesOf,
   writerNow,
 } from './trace-facts.js';
-import { workerRunKey } from './status.js';
 import { entrySaid, forgetEntry, ownEntryKey, sayEntry } from './copy-entry.js';
 import {
   arrivingCalls,
   closeCallServer,
-  openCallServer,
   setDocument,
   setTraceFollow,
   setWorkload,
 } from './call-server.js';
 import type { ServeDocument } from './call-server.js';
-import { workloadOf } from './workload.js';
-import { closeListeners } from './listeners.js';
+import { processReport, workloadOf } from './workload.js';
 import { CallLane, ServedUnit } from './units.js';
 import { meetTaken, serveRequest } from './serve.js';
-import { ProgramUnit } from './program.js';
 import { sweepDeadLogs } from './resume.js';
 import { asksLifeWord, serveLifeWord } from './life-words.js';
 import type { CallEnvelope } from './envelope.js';
 import { CONTROL_FOLDER } from './control.js';
 import { drainAdapter } from './drain.js';
-import { drainRandomness, installPause } from './pause.js';
-import { installIdleFile, writeReportNow } from './idle.js';
+import { drainRandomness, installPause, onPause } from './pause.js';
+import { LoadMeter } from './load.js';
 import { installSnapshotBound, refuseStartOverSnapshot } from './snapshot.js';
 import { announceListeners, installListenerObserver } from './listeners.js';
-import { fence, installWords, readWordsAtBoot, watchOwnership } from './fence.js';
+import {
+  takeGate,
+  takeWord,
+  exitFenced,
+  installWords,
+  readWordsAtBoot,
+  watchOwnership,
+} from './fence.js';
 import { Journal, newerHolderOwns, onUnsureWrite } from './journal.js';
-import { callIdOfRequest, serviceOfLog } from './log.js';
+import { serviceOfLog } from './log.js';
 import { callEnvelopeOf } from './envelope.js';
-import { nameInDirectory } from './lives.js';
 import type { Store } from './store.js';
 import type { Holding } from './plane.js';
-import type { Definition } from '../language/core.js';
+import type { ExecutionModel } from '../models.js';
 import { kernelSay } from '../traces/observe.js';
 
 /** The sink the process's traces go through, each agent's kept by what
@@ -185,11 +181,7 @@ async function resumeJournals(
       try {
         await askingAgain(`the ownership of ${own.log}`, () => own.reown(handles, attempt, launch));
       } catch (error) {
-        if (newerHolderOwns(error)) {
-          closeListeners();
-          kernelSay(`fenced: ${failureForRecord(error).error}; the process exits\n`);
-          process.exit(2);
-        }
+        if (newerHolderOwns(error)) return exitFenced(failureForRecord(error).error);
         throw error;
       }
     }
@@ -204,15 +196,12 @@ async function resumeJournals(
       const body = unit.bodies.get(request);
       if (body === undefined) continue;
       kernelSay(
-        `${unit.service}: the request ${request} was answered in another life; its work here is stopped\n`,
+        `${unit.agentId}: the request ${request} was answered in another life; its work here is stopped\n`,
+        'info',
       );
       body.end();
     }
   }
-  // What the tail left owed (a response the first life recorded and
-  // never posted, a request it never heard the ack of) is posted now,
-  // not at the loop's next tick.
-  resendNow();
   return records;
 }
 
@@ -226,28 +215,53 @@ export interface ServeOptions {
   /** A worker's run number: the process starts that run itself once it
    * serves. */
   run?: number;
-  /** The working folder: the pause's words land under its control
-   * folder, the idle file beside them. */
+  /** The private folder of this process. */
   workingDir?: string;
+  /** The stable location of the host's control files. */
+  versionDir?: string;
   /** The copy's holding, read anew after a pause: `cernanto-agent`'s read of
    * its record. None in a process the plane does not run. */
   holding?: () => Promise<Holding | undefined>;
   /** The host the process runs on, read from its machine at the ask:
    * a resume holds the record to it. None in a process the plane does
    * not run. */
-  hostNow?: () => string | undefined;
+  machineNow?: () => PlatformMachine | undefined;
   /** What answers a request of the world by the OpenAPI document the
    * agent implements, on the copy's own call server. None for an agent
    * that implements none. */
   document?: ServeDocument | undefined;
 }
 
+// A copy owns each resource only after acquiring it. Stop activity before
+// removing the serving hooks. Finish traces while the store is still open.
+// Only a copy that published an entry can announce its departure.
+const closeOrder = [
+  'children',
+  'ownership',
+  'words',
+  'pause',
+  'snapshot',
+  'meter',
+  'leave',
+  'bootCall',
+  'server',
+  'callbacks',
+  'journal',
+  'traces',
+  'entry',
+  'notify',
+  'store',
+] as const;
+type Cleanup = Partial<Record<(typeof closeOrder)[number], Closer>>;
+type Source =
+  ExecutionModel | (() => Promise<{ agent: ExecutionModel; document?: ServeDocument | undefined }>);
+
 /**
  * Serves the one agent of this process on the store, the agent its
  * facts name. The returned promise resolves once the agent takes its
  * calls.
  */
-export async function serveAgent(definition: Definition, options: ServeOptions): Promise<void> {
+export async function serveAgent(source: Source, options: ServeOptions): Promise<void> {
   const agentId = processFacts().agentId;
   if (agentId === undefined || agentId === '') {
     throw new CernantoError({
@@ -255,7 +269,25 @@ export async function serveAgent(definition: Definition, options: ServeOptions):
       message: 'a served process names its agent in its facts before it serves',
     });
   }
-  installCommandOwnership();
+  const end: Cleanup = {};
+  const closers = closeOrder.map((name) => () => end[name]?.());
+  try {
+    await startServing(agentId, source, options, end, closers);
+  } catch (error) {
+    if (!isDraining()) await closeInOrder(closers);
+    throw error;
+  }
+}
+
+async function startServing(
+  agentId: string,
+  source: Source,
+  options: ServeOptions,
+  end: Cleanup,
+  closers: Closer[],
+): Promise<void> {
+  installCommandOwnership(typeof source === 'function');
+  end.children = endWithProcess;
   // A write of unknown outcome on any log of this process (a take, an
   // answer, a caller's ack, an observation) retires it: the next life
   // reads the log as it stands, where this one can neither read nor
@@ -267,10 +299,16 @@ export async function serveAgent(definition: Definition, options: ServeOptions):
   });
   installTransparentGlobals();
   installListenerObserver();
+  agentCodeLiesUnder(options.workingDir);
+  const handles = await within('the plane', PLANE_PATIENCE_MS, openStore());
+  end.store = closeStore;
+  const { agent: definition, document } =
+    typeof source === 'function' ? await source() : { agent: source, document: options.document };
+  if (!Object.hasOwn(definition, 'mark'))
+    throw new Error('the prepared entry has no execution model: ' + agentId);
   installConsoleCapture();
   installStreamCapture();
   for (const stream of [process.stdout, process.stderr]) stream.on('error', () => undefined);
-  const closers: (() => Promise<void>)[] = [];
   let flushTraces: (() => Promise<void>) | undefined;
   if (options.traceDir !== undefined) {
     const traceDir = options.traceDir;
@@ -287,11 +325,20 @@ export async function serveAgent(definition: Definition, options: ServeOptions):
   } else if (options.traces === 'store') {
     const sink = traceSink({
       write: writeTracePart,
+      onOverflow: () => {
+        kernelSay(agentId + ': trace queue full, dropping oldest records\n', 'stderr');
+      },
       own: ownLife,
       writer: writerNow,
       retentionMs,
     });
-    closers.push(() => sink.close());
+    end.traces = async () => {
+      try {
+        await sink.close();
+      } finally {
+        setTraceFollow(undefined);
+      }
+    };
     // Before a snapshot is taken, what is counted is formed into numbered
     // saves: the snapshot keeps the number its first life gave each, so a
     // save counts once whichever life sends it.
@@ -299,26 +346,45 @@ export async function serveAgent(definition: Definition, options: ServeOptions):
       sink.formSaves();
       return sink.flush();
     };
-    setTraceFollow((story, send, done) => sink.follow(story, send, done));
-    closers.push(() => {
-      setTraceFollow(undefined);
-      return Promise.resolve();
-    });
+    setTraceFollow(
+      (story, send, done) => sink.follow(story, send, done),
+      async (id) => {
+        // The first follower can arrive before the first batch. Only
+        // the copy holding this call has anything to publish.
+        if (tracesOf(agentId) === 'off' || !unit.journal?.takenOf(id)) return false;
+        await sink.flush();
+        return true;
+      },
+    );
     setTraceSink(keptBySetting(sink.sink));
   }
   drainRandomness();
-  const handles = await openStore();
   // The lives the traces and the journal are kept under, before the
   // journal opens: the launch's, else the names'.
   await resolveTraceFacts(handles);
   await openDesk();
-  const version = String(processFacts().versionPort ?? 0);
-  const unit = new ServedUnit(agentId, definition, version, {
-    workingDir: options.workingDir,
+  const detachServer = onPause({
+    prepare: async () => {
+      await pausePosts();
+      await closeCallServer();
+    },
+    resume: async () => {
+      try {
+        await openDesk();
+        resumePosts();
+      } catch (error) {
+        return exitFenced(
+          'the call server could not reopen after resume: ' + failureForRecord(error).error,
+        );
+      }
+    },
   });
-  // The folder the process boots from is where the agent's own code
-  // lies: its timers and draws are named by their place in it.
-  agentCodeLiesUnder(options.workingDir);
+  end.server = () => {
+    detachServer();
+    return closeCallServer();
+  };
+  const version = String(processFacts().versionPort ?? 0);
+  const unit = new ServedUnit(agentId, definition);
   // The copy's log, owned by its grant: a record that names a snapshot is
   // restored by the host job, never booted afresh over the log.
   await refuseStartOverSnapshot();
@@ -334,78 +400,37 @@ export async function serveAgent(definition: Definition, options: ServeOptions):
       launch: facts.launch,
     });
   } catch (error) {
-    if (newerHolderOwns(error)) {
-      fence(failureForRecord(error).error);
-      await sleepMs(60_000);
-      process.exit(2);
-    }
+    if (newerHolderOwns(error)) return exitFenced(failureForRecord(error).error);
     throw error;
   }
   unit.journal = journal;
   // The totals name this copy by its life and its log, and a save is
   // numbered by the grant this process owns the log by now.
   setOwnLog(journal.log, () => journal.launch);
-  const unregisterJournal = registerJournal(journal);
-  closers.unshift(() => {
-    unregisterJournal();
-    return Promise.resolve();
-  });
-  // The directory names the agent from here, under the life this copy
-  // runs.
-  await nameInDirectory(
-    handles,
-    { service: unit.service, agentId, type: definition.kind },
-    life,
-  ).catch(() => undefined);
-  const lanes = (
-    room: ConstructorParameters<typeof CallLane>[1],
-    handle: ConstructorParameters<typeof CallLane>[2],
-  ): void => {
-    unit.lane = new CallLane(unit.service, room, handle);
-  };
-  const notACall = (
-    posted: { refuse: (error: { kind: string; message: string }) => void },
-    id: string,
-  ): void => {
-    posted.refuse({
-      kind: 'contract-violation',
-      message: `the message ${id} is no call of ${unit.service}`,
-    });
-  };
-  if (definition.kind === 'service') {
-    const program = new ProgramUnit(unit, unit.functions);
-    unit.program = program;
-    lanes({ has: () => true, holds: (id) => unit.holdsRequest(id) }, (posted, handed) => {
+  end.journal = registerJournal(journal);
+  unit.lane = new CallLane(
+    unit.agentId,
+    (id) => unit.holdsRequest(id),
+    (posted, handed) => {
       const envelope = callEnvelopeOf(handed.body);
-      if (envelope === undefined) {
-        notACall(posted, handed.id);
+      if (envelope === undefined || envelope.request !== handed.id) {
+        posted.refuse({
+          kind: 'contract-violation',
+          message: 'the message ' + handed.id + ' is no call of ' + unit.agentId,
+        });
         return;
       }
-      if (asksLifeWord(envelope.function)) return serveLifeWord(posted, envelope);
+      if (agentId === HOST_AGENT && asksLifeWord(envelope.function))
+        return serveLifeWord(posted, envelope);
       if (otherLife(envelope)) {
         refuseOtherLife(posted, envelope);
         return;
       }
-      return program.arrive(posted, envelope);
-    });
-  } else {
-    lanes(
-      { has: (pending) => unit.hasRoom(pending), holds: (id) => unit.holdsRequest(id) },
-      (posted, handed) => {
-        const envelope = callEnvelopeOf(handed.body);
-        if (envelope === undefined) {
-          notACall(posted, handed.id);
-          return;
-        }
-        if (asksLifeWord(envelope.function)) return serveLifeWord(posted, envelope);
-        if (otherLife(envelope)) {
-          refuseOtherLife(posted, envelope);
-          return;
-        }
-        return serveRequest(unit, posted, envelope);
-      },
-    );
-  }
+      return unit.program === undefined
+        ? serveRequest(unit, posted, envelope)
+        : unit.program.arrive(posted, envelope);
+    },
+  );
   // Cancellation keeps its road: a word posted to this copy; the copy
   // that holds a call ends its attempt and answers the cancellation.
   onWord((word) => {
@@ -421,89 +446,30 @@ export async function serveAgent(definition: Definition, options: ServeOptions):
       });
       return;
     }
-    const writes: Promise<boolean>[] = [];
-    for (const [held, body] of unit.bodies) {
-      if (callIdOfRequest(held) !== callId) continue;
-      writes.push(body.journal.cancel(held));
+    const owner = unit.bodies.get(callId);
+    if (!owner) {
+      word.answer({ done: false });
+      return;
     }
-    void Promise.all(writes).then(
-      (results) => {
-        word.answer({ done: results.some(Boolean) });
+    void owner.journal.cancel(callId).then(
+      (done) => {
+        word.answer({ done });
       },
       () => {
         word.answer({ done: false });
       },
     );
   });
-  closers.unshift(() => {
-    onWord(undefined);
-    return Promise.resolve();
-  });
-  // A worker's own run: a process whose launch names its run starts it
-  // here at boot; a process that came back continues the same run, or
-  // finds it answered and leaves it so.
-  const ownRun = options.run;
-  const startOwnRun = (): void => {
-    if (ownRun === undefined || unit.definition.kind !== 'worker') return;
-    const callId = callIdOfKey(workerRunKey(unit.agentId, version, ownRun));
-    const request = `${callId}:run`;
-    const functionName =
-      PROGRAM_FUNCTION in unit.definition.functions
-        ? PROGRAM_FUNCTION
-        : Object.keys(unit.definition.functions)[0];
-    if (functionName === undefined) return;
-    unit.runRequest = request;
-    void untilServed(`the run of ${unit.service}`, async () => {
-      const taken = journal.takenOf(request);
-      if (taken?.response !== undefined) {
-        // Answered in an earlier life: the process ends with the run's
-        // code, as the first life's did.
-        if (!unit.runsEnded.has(request)) {
-          const outcome = taken.response.outcome;
-          const code = unit.runEnded(
-            request,
-            'error' in outcome
-              ? { error: { kind: 'terminal', message: 'the run failed' } }
-              : { result: outcome.result },
-          );
-          unit.endProcess?.(code);
-        }
-        return;
-      }
-      if (taken !== undefined || unit.bodies.has(request)) return;
-      const written = await journal.take({
-        request,
-        from: '',
-        function: functionName,
-        args: {},
-        shape: RECORDING_SHAPE,
-        at: Date.now(),
-      });
-      if (!written) return;
-      meetTaken(
-        unit,
-        journal,
-        journal.takenOf(request) as NonNullable<ReturnType<Journal['takenOf']>>,
-      );
-    });
-  };
-  // The copy answers for its own workload: the calls its logs hold now.
-  setWorkload(() => workloadOf(unit));
-  closers.unshift(() => {
-    setWorkload(undefined);
-    return Promise.resolve();
-  });
-  setDocument(options.document);
-  closers.unshift(() => {
+  end.callbacks = () => {
     setDocument(undefined);
-    return Promise.resolve();
-  });
-  const address = await openCallServer({
-    lanes: () => (unit.lane === undefined ? [] : [unit.lane]),
-  });
-  closers.unshift(() => closeCallServer());
-  unit.setServing(true);
-  sayEntry({ ready: true, ...(address === undefined ? {} : { address }) });
+    setWorkload(undefined);
+    onWord(undefined);
+  };
+  const load = new LoadMeter(() => callsAtWork() > 0);
+  setWorkload((report) => (report ? processReport(unit, load) : workloadOf(unit)));
+  setDocument(document);
+  const address = await openDesk({ lane: unit.lane, takeGate, takeWord });
+  end.entry = forgetEntry;
   /** This copy as the controller and the host job are told of it;
    * nothing for a process the plane placed nowhere. */
   const copyNamed = (): CopyNamed | undefined => {
@@ -516,83 +482,71 @@ export async function serveAgent(definition: Definition, options: ServeOptions):
   /** This copy as the controller is told of it: its agent by its two
    * values, read off the whole id. */
   const wordOf = (named: CopyNamed): CopyWord => ({ ...named, ...agentOfWholeId(named.agentId) });
-  closers.push(() => forgetEntry());
-  closers.push(async () => {
+  end.notify = async () => {
     const named = copyNamed();
     if (ownEntryKey() === undefined || named === undefined) return;
     await tellController(SEAM.controller.copyExited, { ...wordOf(named), why: leaving }).catch(
       () => undefined,
     );
-  });
-  closers.push(closeStore);
+  };
   let leaving = 'signal';
   openBootCall(agentId, definition.kind, version);
-  closers.unshift(() => {
+  end.bootCall = () => {
     closeBootCall(leaving);
-    return Promise.resolve();
-  });
+  };
   const stopIntake = drainAdapter(unit);
   const shutdown = installGracefulShutdown(stopIntake, closers, {
-    signalCode: definition.kind === 'worker' ? RUN_CUT_EXIT : 0,
+    signalCode: unit.run?.cutExit ?? 0,
     arriving: () => arrivingCalls() > 0 || unit.starting.size > 0,
   });
   setRetireHook(() => {
     leaving = 'retired';
     shutdown(1);
   });
-  const endWords = installWords({
+  end.words = installWords({
     drain: (why, code) => {
       leaving = why;
       shutdown(code);
     },
     word: (word, why) => {
       leaving = `${word} word: ${why}`;
-      shutdown(definition.kind === 'worker' ? RUN_CUT_EXIT : 0);
+      shutdown(unit.run?.cutExit ?? 0);
     },
   });
   // The copy's own leave: closed, and holding nothing, it writes that
   // it has left and the process ends as on a drain.
-  const endLeave = installLeave(unit, (why) => {
+  end.leave = installLeave(unit, (why) => {
     leaving = why;
     shutdown(0);
   });
-  closers.unshift(() => {
-    endLeave();
-    return Promise.resolve();
-  });
   const endRest = trackRest(unit);
-  // The copy's load: measured from the moment it serves, and said with
-  // its rest in the one report it writes.
-  const load = new LoadMeter(() => callsAtWork() > 0, writeReportNow);
+  const versionDir = options.versionDir ?? options.workingDir;
   onWorkBegins(() => {
     load.workBegins();
   });
-  const endIdleFile = installIdleFile(unit, options.workingDir, undefined, () => ({
-    ...restNow(),
-    load: load.report(),
-    calls: holdingOf(unit).taken,
-  }));
-  closers.unshift(() => {
+  // A restored process can have different CPU counters. Never combine
+  // readings across a snapshot or count time suspended as a cold step.
+  const stopMeterHooks = onPause({
+    prepare: () => {
+      load.end();
+      return Promise.resolve();
+    },
+    resume: () => {
+      load.start();
+    },
+  });
+  end.meter = () => {
     onWorkBegins(undefined);
+    stopMeterHooks();
     load.end();
-    endIdleFile();
     endRest();
-    return Promise.resolve();
-  });
-  const endSnapshotBound = installSnapshotBound(unit);
-  closers.unshift(() => {
-    endSnapshotBound();
-    return Promise.resolve();
-  });
-  const copy = processFacts().copy;
-  const unpause = installPause({
+  };
+  end.snapshot = installSnapshotBound(unit);
+  end.pause = installPause({
     unit,
     holding: options.holding ?? (() => Promise.resolve(undefined)),
-    ...(options.hostNow === undefined ? {} : { hostNow: options.hostNow }),
-    ...(unit.workingDir === undefined
-      ? {}
-      : { workingDir: unit.workingDir, controlDir: join(unit.workingDir, CONTROL_FOLDER) }),
-    ...(copy === undefined ? {} : { copy }),
+    ...(options.machineNow === undefined ? {} : { machineNow: options.machineNow }),
+    ...(versionDir === undefined ? {} : { controlDir: join(versionDir, CONTROL_FOLDER) }),
     flushTraces: () => flushTraces?.() ?? Promise.resolve(),
     resumeUnfinished: () => {
       for (const taken of journal.state.taken.values()) meetTaken(unit, journal, taken);
@@ -606,19 +560,14 @@ export async function serveAgent(definition: Definition, options: ServeOptions):
       void openDesk().catch(() => undefined);
     },
     storeSuspended,
-    dueWaitMoments,
     rearmDueWaits,
     markReady: () => {
-      sayEntry({ ready: true, resumedAt: Date.now() });
+      sayEntry({ ready: true, resumedAt: wallNowMs() });
     },
     announceListeners,
     identityChanged: (holder, attempt, launch) => {
       setProcessFacts({ ...processFacts(), holder, attempt, launch });
     },
-  });
-  closers.unshift(() => {
-    unpause();
-    return Promise.resolve();
   });
   await readWordsAtBoot();
   const standing = await readGateAtBoot();
@@ -627,18 +576,9 @@ export async function serveAgent(definition: Definition, options: ServeOptions):
     ...(standing?.addSteps === undefined ? {} : { addSteps: standing.addSteps }),
     ...(standing?.closeSteps === undefined ? {} : { closeSteps: standing.closeSteps }),
   });
+  if (isDraining()) return;
   load.start();
-  const endOwnership = watchOwnership(journal);
-  closers.unshift(() => {
-    endOwnership();
-    endWords();
-    return Promise.resolve();
-  });
-  closers.unshift(endWithProcess);
-  unit.endProcess = (code) => {
-    leaving = `run over, exit ${String(code)}`;
-    shutdown(code);
-  };
+  end.ownership = watchOwnership(journal);
   // The program's loop is the kernel's own, outside any execution. A
   // task, a job or a worker meets every request its log took and never
   // answered, once, at boot.
@@ -647,7 +587,14 @@ export async function serveAgent(definition: Definition, options: ServeOptions):
     outsideExecution(() => {
       for (const taken of journal.state.taken.values()) meetTaken(unit, journal, taken);
     });
-    startOwnRun();
+    unit.run?.start(unit, journal, version, options.run, (code) => {
+      leaving = `run over, exit ${String(code)}`;
+      shutdown(code);
+    });
+  }
+  if (!isDraining()) {
+    unit.setServing(true);
+    sayEntry({ ready: true, address });
   }
   // The dead logs of the service are swept once, when the copy serves:
   // no copy keeps a clock for them, and a dead log stays until a copy
@@ -655,7 +602,7 @@ export async function serveAgent(definition: Definition, options: ServeOptions):
   setTimeout(() => {
     void sweepDeadLogs(unit).catch((error: unknown) => {
       kernelSay(
-        `the sweep of ${unit.service}'s dead logs failed: ${failureForRecord(error).error}\n`,
+        `the sweep of ${unit.agentId}'s dead logs failed: ${failureForRecord(error).error}\n`,
       );
     });
   }, 5000).unref();
@@ -669,20 +616,4 @@ export async function serveAgent(definition: Definition, options: ServeOptions):
       );
   }
   await planeStore();
-}
-
-/** Runs a boot-time ask until it settles: a store away at boot only
- * delays it, and a draining process lets it go. */
-async function untilServed(what: string, ask: () => Promise<void>): Promise<void> {
-  for (let attempt = 1; !isDraining(); attempt += 1) {
-    try {
-      await ask();
-      return;
-    } catch (error) {
-      kernelSay(
-        `${what}: ${error instanceof Error ? error.message : String(error)}; asking again\n`,
-      );
-    }
-    await sleepMs(Math.min(1000 * 2 ** (attempt - 1), 30_000));
-  }
 }

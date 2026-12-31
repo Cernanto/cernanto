@@ -14,7 +14,6 @@ import {
 } from '@cernanto/package-format';
 import type { CernPackage, PackageIndex } from '@cernanto/package-format';
 
-import type { CardPlane } from './card.js';
 import { agentsRootOf, resolveAgentSelector, treePackages } from './deploy/landing.js';
 import type { AgentEntry } from './gateway/types.gen.js';
 import { pasted } from './namespace.js';
@@ -32,9 +31,11 @@ import { ServerClient } from './server-client.js';
 
 /** The plane surface the reading verbs read; the gateway client
  * satisfies it. */
-export interface ReadPlane extends CardPlane {
+export interface ReadPlane {
+  agentMap: ServerClient['agentMap'];
+  agentContract: ServerClient['agentContract'];
   entries(): Promise<AgentEntry[]>;
-  describe(agentId: string): Promise<{ agent: AgentEntry; contract?: string }>;
+  describe: ServerClient['describe'];
   versions: ServerClient['versions'];
   /** The agent's versions with their starts, for when the running version began. */
   history?: ServerClient['history'];
@@ -94,11 +95,8 @@ function treePackageOf(agentsRoot: string, agentId: string): string | undefined 
 }
 
 /**
- * Reads one argument on the road it names, in the deploy's order: a
- * `.cern` file is that file; a name with a version is the registry's;
- * an id is the agent the plane runs, else the package of that id in
- * the tree, else the registry's package of that name.
- *
+ * Resolve `.cern` files directly and versioned names through the registry. For an unversioned
+ * ID, try the deployed agent first, then its workspace package, then the registry.
  * @param target - The argument as given: an agent id, a package file or a registry reference.
  * @param seams - Where the roads read from.
  * @param roads - What the verb reads on each road.
@@ -160,7 +158,7 @@ export async function deployedPackage(
 /** The package the plane runs for an agent: the entry the plane
  * describes, then the package that entry names. */
 async function planePackage(client: ReadPlane, agentId: string): Promise<CernPackage> {
-  let agent: AgentEntry;
+  let agent: { digest: string };
   try {
     agent = (await client.describe(agentId)).agent;
   } catch (error) {
@@ -238,11 +236,8 @@ export function folderFiles(pkg: CernPackage, folder: WrittenFolder): [string, s
 }
 
 /**
- * What `compiled` and `tests` print: one folder of the package an
- * argument names, each file under a heading with its path in the
- * package, or as json each file's text by its path. A folder that
- * holds no file prints the words the verb gives for it.
- *
+ * For `compiled` and `tests`, show each file under its package path. JSON output maps paths to
+ * file contents. Let the command explain an empty folder.
  * @param target - The argument as given.
  * @param folder - The folder to print.
  * @param options - The output form.

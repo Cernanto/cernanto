@@ -3,7 +3,7 @@
 openapi: 3.1.0
 info:
   title: Cernanto API
-  version: 0.2.0
+  version: 0.4.0
   license:
     name: Apache License, Version 2.0
     identifier: Apache-2.0
@@ -17,7 +17,7 @@ tags:
   - name: assistant
     description: "The plane's coding assistant at the web UI: a turn of a conversation, and what it offers to choose."
   - name: git
-    description: "Git for a namespace: a namespace of the plane connected to a git repository, what the repository's commits hold deployed with nothing compiled, and what runs committed back. Every operation of the tag is the function of the same name of the agent `cernanto/git`: each parameter of the request, and each field of its body, is handed to the function's parameter of that name, and the request's `namespace` to its `namespace`. The git agent holds the rules of that namespace itself, and the status alone answers for every namespace at once. A READ answers the function's answer as it is, and a refusal in the status of its kind, in the git agent's words. AN ACT ANSWERS AS SERVER-SENT EVENTS, as `callAgentStream` answers a call: opened by a `: stream open` comment line with a `: ping` comment every fifteen seconds. It is one call of that function, made under the request's `idempotencyKey` as a call's own key (the key is no argument of the function), with the function's parameters as its arguments by their names, and followed from its acceptance: the event `{accepted: {callId}}` with the id of the call's request once a copy took it, then an event `{record}` for each record of the call as the copy makes it, the act's own lines among them as the lines of its console, then `{result}` with the function's answer, or `{error: {kind, message}}`, which ends the stream. An act's own refusals end its stream so, in the git agent's words. The call is stopped by `cancel` with the id `accepted` named, and read again by `call` and `callStream`. An act changes one namespace at a time: while one is being made there, another ends with `<the act> has been under way since <the moment>: say the command again when it has ended`."
+    description: "Git for a namespace: a namespace of the plane connected to a git repository, what the repository's commits hold deployed with nothing compiled, and what runs committed back. Every operation of the tag is the function of the same name of the agent `cernanto/git`: each parameter of the request, and each field of its body, is handed to the function's parameter of that name, and the request's `namespace` to its `namespace`. The git agent holds the rules of that namespace itself, and the status alone answers for every namespace at once. A READ answers the function's answer as it is, and a refusal in the status of its kind, in the git agent's words. AN ACT ANSWERS AS SERVER-SENT EVENTS, as `callAgentStream` answers a call: opened by a `: stream open` comment line with a `: ping` comment every fifteen seconds. It is one call of that function, with the function's parameters as its arguments by their names, and followed from its acceptance: the event `{accepted: {callId}}` with the call id once a copy took it, then an event `{record}` for each record of the call as the copy makes it, the act's own lines among them as the lines of its console, then `{result}` with the function's answer, or `{error: {kind, message}}`, which ends the stream. An act's own refusals end its stream so, in the git agent's words. The call is stopped by `cancel` with the id `accepted` named, and read again by `call` and `callStream`. An act changes one namespace at a time: while one is being made there, another ends with `<the act> has been under way since <the moment>: say the command again when it has ended`."
   - name: agents
     description: "The deployed agents: the plane's agents, one agent, its calls, its program."
   - name: calls
@@ -218,9 +218,21 @@ paths:
       operationId: ls
       tags:
         - agents
-      summary: "Every agent of a namespace: status, resources, journal, calls in and out, the calls active now, ai usage and cost; focused on one agent, its functions."
+      summary: List agents with status, CPU, memory, storage, calls, tokens and AI cost.
+      description: |
+        With no selector, list the namespace or request allNamespaces. An exact agent
+        includes its functions, followed by its implementors for an interface or
+        its hosts for a module. Repeated prefix parameters select a union within
+        one namespace, including platform IDs when explicitly requested. Match
+        whole path components as in agentMap. For example, shop selects shop and
+        shop/cart but skips shopping. Return each matching agent once. A prefix
+        never adds related agents outside the selection. Keep interface statistics
+        intact even when implementors are outside the selection. The usage window
+        starts at the earliest totalsSince among returned rows, or sampledAt if
+        none have totals. An empty namespace with no selector returns an empty list.
       parameters:
         - $ref: "#/components/parameters/agentQ"
+        - $ref: "#/components/parameters/agentPrefix"
         - $ref: "#/components/parameters/namespace"
         - $ref: "#/components/parameters/allNamespaces"
       responses:
@@ -230,8 +242,20 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/LsResult"
+        "400":
+          description: Invalid namespace or prefix, agent and prefix together, or a selector with allNamespaces.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: An exact agent or at least one requested prefix has no match.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "500":
           $ref: "#/components/responses/Unexpected"
         "503":
@@ -258,12 +282,99 @@ paths:
           $ref: "#/components/responses/Unexpected"
         "503":
           $ref: "#/components/responses/Unavailable"
+  /v1/agents/{agentId}/contract:
+    get:
+      operationId: agentContract
+      tags: [agents]
+      summary: Read the calling contract of one deployed agent.
+      description: |
+        Return the served function names and the exact contract text that the controller
+        recorded, including documentation and type declarations. Preserve the original bytes
+        for call preparation. Omit dependency lists, package contents and deployment history.
+        Resolve a platform ID in the platform namespace after validating the requested namespace.
+      parameters:
+        - $ref: "#/components/parameters/agentId"
+        - $ref: "#/components/parameters/namespace"
+      responses:
+        "200":
+          description: The public contract.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentContract"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: 'No deployed agent with this ID. The message is exactly `no agent "<agentId>"`.'
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          $ref: "#/components/responses/Unexpected"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /v1/map:
+    get:
+      operationId: agentMap
+      tags: [agents]
+      summary: Read the dependency graph of a namespace, one agent or a set of prefixes.
+      description: |
+        With neither filter, return every deployed agent in the namespace. Omit verification
+        copies and testers. One agent selects it, its direct users, its dependencies including
+        modules, the interfaces it implements and their direct providers when it is an
+        interface. Include only connections incident to the center. An indirect module host
+        belongs in composedInto and does not add a direct edge. Platform agents used from
+        other namespaces are outside references unless explicitly focused.
+        Repeated prefix parameters select a union. Match whole path components, including
+        the exact ID. For example, shop matches shop and shop/pay but never shopping.
+        Include the connections that cross the selection boundary. Deduplicate overlapping
+        prefixes, nodes and edges. Sort nodes by ID. An empty namespace returns an empty graph.
+        Never return contract text, source prose, generated code, credentials or file contents.
+        Live calls remain available through namespaceCallsStream.
+      parameters:
+        - $ref: "#/components/parameters/namespace"
+        - name: agent
+          in: query
+          description: One exact agent ID. Omit prefix when using agent.
+          schema:
+            type: string
+            minLength: 1
+            pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*)*$'
+        - $ref: "#/components/parameters/agentPrefix"
+      responses:
+        "200":
+          description: The selected agents and their connections.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentMapResult"
+        "400":
+          description: 'Invalid namespace or selector. Combining agent and prefix returns `Choose an agent or one or more prefixes.`'
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: 'The agent does not exist (`no agent "<agentId>"`) or a requested prefix matches nothing (`no agents under "<prefix>"`).'
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          $ref: "#/components/responses/Unexpected"
+        "503":
+          $ref: "#/components/responses/Unavailable"
   /v1/agents/{agentId}:
     get:
       operationId: describe
       tags:
         - agents
-      summary: "One agent: its entry as shipped and its contract."
+      summary: "Identify a deployed agent and its package. Read its contract and map through their own operations."
       parameters:
         - $ref: "#/components/parameters/agentId"
         - $ref: "#/components/parameters/namespace"
@@ -333,7 +444,7 @@ paths:
       tags:
         - agents
       summary: "Calls one exported function of a deployed agent and waits for its answer, for as long as it works."
-      description: "A person's tool to debug, test and trace an agent, behind the cli's `call` and the web UI's Trace tab: what the plane offers the cli, the web UI or a script is an operation of its own in this document. The entry gate (an id nothing is deployed as: 404; a module's function is called inside an agent that links the module, the one the body's `in` names, else by itself, in the module's standalone agent, which this call starts when the module is not started by itself; an interface is served by its default implementor, the gate judging that id, or refused when it has none: 400), then one call under the body's idempotency key, waited for until it answers. A target-unavailable failure (a deploy still converging) repeats the call every 300 milliseconds for up to sixty seconds before answering 503. A module's function is taken by a copy that links the module's package as deployed and by no other: while the agent called is rolling onto that package, a copy that still links the one before refuses the call before anything of it runs, and the call is repeated the same way until a copy that links it takes it."
+      description: "A person's tool to debug, test and trace an agent, behind the cli's `call` and the web UI's Trace tab: what the plane offers the cli, the web UI or a script is an operation of its own in this document. The entry gate (an id nothing is deployed as: 404; a module's function is called inside an agent that links the module, the one the body's `in` names, else by itself, in the module's standalone agent, which this call starts when the module is not started by itself; an interface is served by its default implementor, the gate judging that id, or refused when it has none: 400), then one call, waited for until it answers. A target-unavailable failure (a deploy still converging) repeats the call every 300 milliseconds for up to sixty seconds before answering 503. A module's function is taken by a copy that links the module's package as deployed and by no other: while the agent called is rolling onto that package, a copy that still links the one before refuses the call before anything of it runs, and the call is repeated the same way until a copy that links it takes it."
       parameters:
         - $ref: "#/components/parameters/agentId"
         - $ref: "#/components/parameters/functionName"
@@ -391,8 +502,15 @@ paths:
       tags:
         - agents
       summary: "Calls one exported function of a deployed agent and answers as server-sent events, opened by a `: stream open` comment line with a `: ping` comment every fifteen seconds: the call's id once a copy took it, each record as the copy makes it, then its answer or its failure."
-      description: "As `callAgent`, a person's tool to debug, test and trace an agent. The entry gate of `callAgent` first, answered in its statuses before the stream opens; then one call under the body's idempotency key, followed from its acceptance by the copy that took it and joined with what the store holds, so every record of the call is told once, in the order of its runs and their places, and the stream ends with the call's answer."
+      description: "As `callAgent`, a person's tool to debug, test and trace an agent. The entry gate of `callAgent` first, answered in its statuses before the stream opens; then one call, followed from its acceptance by the copy that took it and joined with what the store holds, so every record of the call is told once, in the order of its runs and their places, and the stream ends with the call's answer."
       parameters:
+        - name: earlyId
+          in: query
+          description: Send the assigned call id before waiting for acceptance.
+          schema:
+            type: string
+            enum:
+              - "true"
         - $ref: "#/components/parameters/agentId"
         - $ref: "#/components/parameters/functionName"
         - $ref: "#/components/parameters/streamView"
@@ -710,7 +828,7 @@ paths:
         - $ref: "#/components/parameters/callId"
       responses:
         "200":
-          description: "Always {ok: true}, whether the call was reached or had ended already."
+          description: "The ok field is true only when the process holding the call confirmed cancellation."
           content:
             application/json:
               schema:
@@ -1697,7 +1815,7 @@ paths:
       tags:
         - assistant
       summary: "Runs one turn of a conversation with the plane's coding assistant at the web UI, and answers as server-sent events, as `callAgentStream` answers a call: opened by a `: stream open` comment line with a `: ping` comment every fifteen seconds, the call's id once a copy took the turn, each record as the copy makes it, the turn's lines among them, then its answer or its failure."
-      description: "The turn is one call, made and followed as `callAgentStream` makes and follows a call of a function, the body's fields its arguments by their names: the event `{accepted: {callId}}` with the id of the call's request once a copy took it, then an event `{record}` for each record of the call as the copy makes it, then `{result}` with the turn's answer, an AssistantAnswer, or `{error: {kind, message}}`, which ends the stream. What the coding assistant does in the turn is told in the records, as the lines of its console. A turn's own refusals end its stream so, in their words: an id that is not letters, digits, `-` and `_`, one to sixty-four of them; a file whose name is no plain file name; a namespace that is no namespace's name, or one the plane does not list. A turn already run is not run again, and answers that it was cut short. The call is stopped by `cancel` with the id `accepted` named, and read again by `call` and `callStream`."
+      description: "The turn is one call, made and followed as `callAgentStream` makes and follows a call of a function, the body's fields its arguments by their names: the event `{accepted: {callId}}` with the call id once a copy took it, then an event `{record}` for each record of the call as the copy makes it, then `{result}` with the turn's answer, an AssistantAnswer, or `{error: {kind, message}}`, which ends the stream. What the coding assistant does in the turn is told in the records, as the lines of its console. A turn's own refusals end its stream so, in their words: an id that is not letters, digits, `-` and `_`, one to sixty-four of them; a file whose name is no plain file name; a namespace that is no namespace's name, or one the plane does not list. A turn already run is not run again, and answers that it was cut short. The call is stopped by `cancel` with the id `accepted` named, and read again by `call` and `callStream`."
       requestBody:
         required: true
         content:
@@ -1960,11 +2078,10 @@ paths:
       tags:
         - git
       summary: "Disconnects a namespace from its repository, as an act: the login of the connection is forgotten and what the plane kept of the repository is discarded; every agent goes on running."
-      description: "An act of the tag `git`, its key the query's `idempotencyKey`; its `result` is a GitDisconnected. It names the connection that its caller was shown: another than the namespace's own ends the stream with `<namespace> is connected otherwise by now: read it again`, so a request that comes late removes no repository that was connected since. An act that is being made refuses it as it refuses every act, and an act that was cut is dropped, what it landed left as it runs."
+      description: "An act of the tag `git`. its `result` is a GitDisconnected. It names the connection that its caller was shown: another than the namespace's own ends the stream with `<namespace> is connected otherwise by now: read it again`, so a request that comes late removes no repository that was connected since. An act that is being made refuses it as it refuses every act, and an act that was cut is dropped, what it landed left as it runs."
       parameters:
         - $ref: "#/components/parameters/gitConnection"
         - $ref: "#/components/parameters/namespace"
-        - $ref: "#/components/parameters/gitIdempotencyKey"
       responses:
         "200":
           $ref: "#/components/responses/GitActStream"
@@ -2664,6 +2781,19 @@ components:
       schema:
         type: string
       description: A pending ask's id, as the auth list shows it.
+    agentPrefix:
+      name: prefix
+      in: query
+      description: Select this ID and its descendants. Repeat for additional prefixes.
+      style: form
+      explode: true
+      schema:
+        type: array
+        minItems: 1
+        items:
+          type: string
+          minLength: 1
+          pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*)*$'
     agentQ:
       name: agent
       in: query
@@ -2781,12 +2911,6 @@ components:
       schema:
         type: string
       description: "The id of the connection that the caller was shown, as `gitRemote` answered it."
-    gitIdempotencyKey:
-      name: idempotencyKey
-      in: query
-      schema:
-        type: string
-      description: "Names the act's call when given: the call's id is made of this key, so it is known before any copy took the call. A key does not stop a second call: a request under a key whose call is over is a new one."
     gitAgentId:
       name: agentId
       in: query
@@ -3385,7 +3509,7 @@ components:
           type: string
         callId:
           type: string
-          description: "The compile's own call id: the id its trace is filed under, which a cancellation takes. For a waiting compile, the id the query named, which names no version yet."
+          description: "The compile's own call id: the id its trace is filed under, which a cancellation takes. For a waiting compile, the id the query named, with the version that accepted the call."
         attemptId:
           type: string
           description: "The claim that owns this progress. Absent while waiting for the first claim."
@@ -3517,16 +3641,15 @@ components:
       properties:
         callId:
           type: string
-          description: "The started call's id, which a cancellation takes. It names no version: a process takes the call afterwards."
+          description: "The started call's id, which a cancellation takes. The runtime assigns it on acceptance."
       required:
         - callId
     CancelResponse:
-      description: The call was asked to end.
+      description: Whether the runtime confirmed cancellation.
       type: object
       properties:
         ok:
           type: boolean
-          const: true
       required:
         - ok
     Condition:
@@ -3721,16 +3844,124 @@ components:
         - name
         - forgotten
     DescribeResult:
-      description: "One agent, whole: its entry as shipped with its live facts and the contract it runs."
       type: object
+      description: Agent identity for package and trace lookups.
+      required: [agent]
       properties:
         agent:
-          $ref: "#/components/schemas/AgentEntry"
+          type: object
+          required: [namespace, agentId, digest, type]
+          properties:
+            namespace: { type: string }
+            agentId: { type: string }
+            digest: { type: string }
+            type: { type: string }
+            description: { type: string }
+            form: { type: string }
+    AgentContract:
+      type: object
+      required: [namespace, agentId, type, functions]
+      properties:
+        namespace: { type: string }
+        agentId: { type: string }
+        type: { type: string }
+        description: { type: string }
+        form: { type: string }
+        functions:
+          type: array
+          items: { type: string }
+          description: The function names the deployed entry serves.
         contract:
           type: string
-          description: The contract text as the entry recorded it; absent when the entry carries none.
-      required:
-        - agent
+          description: Exact TypeScript declarations. Absent only when the entry has no contract.
+    AgentMapResult:
+      type: object
+      required: [namespace, prefixes, agents, edges]
+      properties:
+        namespace: { type: string }
+        agent:
+          type: string
+          description: Present only for a single-agent focus.
+        prefixes:
+          type: array
+          items: { type: string }
+          description: Distinct requested prefixes, in request order.
+        agents:
+          type: array
+          items:
+            $ref: "#/components/schemas/MapAgent"
+        edges:
+          type: array
+          items:
+            $ref: "#/components/schemas/MapEdge"
+    MapAgent:
+      type: object
+      description: |
+        One selected node. On a focused map, the other nodes describe only the
+        connections to the center. Only the center includes external grants and tests.
+        For full and prefix maps every selected node includes all its direct connections.
+      required: [namespace, agentId, type, digest, uses, links, usedBy, implements, implementedBy, composedInto]
+      properties:
+        namespace: { type: string }
+        agentId: { type: string }
+        type:
+          type: string
+          description: The agent type, including loop for a task that uses cernanto/loop.
+        digest: { type: string }
+        description: { type: string }
+        uses:
+          type: array
+          items: { type: string }
+          description: Direct non-module IDs and external npm, mcp, openapi and file grants as written, including ranges.
+        links:
+          type: array
+          items: { type: string }
+          description: Directly linked module IDs.
+        usedBy:
+          type: array
+          items: { type: string }
+          description: Direct users, including agents that link this module. Exclude test-only uses.
+        implements:
+          type: array
+          items: { type: string }
+          description: Implemented interface IDs and openapi documents.
+        implementedBy:
+          type: array
+          items: { type: string }
+          description: Agents that implement this interface.
+        composedInto:
+          type: array
+          items: { type: string }
+          description: Hosts whose newest deployed version contains this module, including indirect hosts.
+        tests:
+          type: object
+          description: Present only for an explicit Tests section. Its grants and mocks are separate from runtime dependencies.
+          required: [uses, mocks]
+          properties:
+            uses:
+              type: array
+              items: { type: string }
+            mocks:
+              type: array
+              items: { type: string }
+    MapEdge:
+      type: object
+      required: [from, to, kind]
+      description: |
+        A direct connection between agents. The user points to what it uses or links.
+        An implementor points to its interface. Tests point from their owner to a test
+        dependency. External resources appear on the node only. No edge between two
+        unselected nodes is returned.
+      properties:
+        from: { type: string }
+        to: { type: string }
+        kind:
+          type: string
+          enum: [uses, links, implements, tests]
+        outside:
+          type: string
+          enum: [from, to]
+          description: Which endpoint is outside the selected nodes. Omit for internal edges.
     ErrorEnvelope:
       description: "A classified failure: the kind decides the status and whether a caller retries."
       type: object
@@ -4748,15 +4979,12 @@ components:
       properties:
         args:
           description: "The function's input: one parameter as itself, several as one record keyed by their names."
-        idempotencyKey:
-          type: string
-          description: "Names the call when given: the call's id is made of the agent's whole id and this key, `<whole id>::k-<key>`, so it is known before any copy took the call. A key does not stop a second call: a request under a key whose call is over is a new one."
         in:
           type: string
           description: "For a module's function: the agent to run it inside, its id as the request's namespace writes it, one of the agents that link the module. The call is that agent's own, with the module's memory in the copy that takes it. Absent, the call runs the module by itself, in its standalone agent, which the call starts when the module is not started by itself."
         contractHash:
           type: string
-          description: "The contract the arguments were read against: the sha256 hex of its text, as `describe` answered it. Given, the call is refused when the agent's contract is of any other text now, and, for an interface, when the implementor it is called through implements it under another contract, so arguments shaped for one contract never reach another. Absent, the call is made as it is."
+          description: "The contract the arguments were read against: the sha256 hex of its text, as `agentContract` answered it. Given, the call is refused when the agent's contract is of any other text now, and, for an interface, when the implementor it is called through implements it under another contract, so arguments shaped for one contract never reach another. Absent, the call is made as it is."
     AgentCallResponse:
       type: object
       properties:
@@ -4764,7 +4992,7 @@ components:
           description: What the function answered, as it is.
         callId:
           type: string
-          description: "The id of the call's request, under which its records are kept: the call's handle with the request's own part after one more colon."
+          description: "The unique call id assigned by the runtime. Use this same id for cancellation and tracing."
         started:
           type: string
           description: "The module's standalone agent, its id as the request's namespace writes it, when this call started the module by itself; absent from every other answer."
@@ -4772,15 +5000,23 @@ components:
         - result
         - callId
     AgentCallStreamEvent:
-      description: "One event of a call that answers as a stream: `accepted` once a copy took the call, naming the id its traces are filed under; then a `record` as the copy makes each (with its `lines` under a view), or `traces` alone where the agent keeps none; then the call's `result`, or its `error`, which ends the stream."
+      description: "A Git act or an earlyId stream starts with the assigned id. All call streams say `accepted` once a copy took the call, naming the id its traces are filed under; then a `record` as the copy makes each (with its `lines` under a view), or `traces` alone where the agent keeps none; then the call's `result`, or its `error`, which ends the stream."
       type: object
       properties:
+        assigned:
+          type: object
+          description: The runtime chose this id. The call may still be waiting for a copy.
+          properties:
+            callId:
+              type: string
+          required:
+            - callId
         accepted:
           type: object
           properties:
             callId:
               type: string
-              description: "The id of the call's request, under which its records are kept: the call's handle with the request's own part after one more colon."
+              description: "The unique call id assigned by the runtime. Use this same id for cancellation and tracing."
             started:
               type: string
               description: "The module's standalone agent, its id as the request's namespace writes it, when this call started the module by itself; absent otherwise."
@@ -5445,6 +5681,15 @@ components:
             - running
         error:
           type: string
+        copy:
+          type: object
+          description: The copy that most recently ran the call.
+          properties:
+            version:
+              type: integer
+            copy:
+              type: integer
+          required: [version, copy]
         parentCallId:
           type: string
         callerAgentId:
@@ -5753,9 +5998,6 @@ components:
         - $ref: "#/components/schemas/SleepRecord"
         - $ref: "#/components/schemas/BeginRecord"
         - $ref: "#/components/schemas/LogRecord"
-    GitIdempotencyKey:
-      type: string
-      description: "Names the act's call when given: the call's id is made of this key, so it is known before any copy took the call, and a key does not stop a second call once the first is over. A client draws one key for one act, and sends it again with a request that it makes again."
     GitSyncSettings:
       description: "How a namespace is kept in sync with its branch, each member set where it is named."
       type: object
@@ -5791,8 +6033,6 @@ components:
         attended:
           type: boolean
           description: "True when a person is there to answer the login's ask: the act then waits for the answer. Absent or false, nobody is asked, and the act ends with the words that say how the login is given."
-        idempotencyKey:
-          $ref: "#/components/schemas/GitIdempotencyKey"
     GitLsRemoteBody:
       description: "A repository to ask for its branches."
       type: object
@@ -5806,8 +6046,6 @@ components:
         attended:
           type: boolean
           description: "True when a person is there to answer a login's ask: the act then asks for the login that the repository asks for, and waits for it. Absent, nothing is asked, and a repository that asks for a login is answered with `asksLogin`."
-        idempotencyKey:
-          $ref: "#/components/schemas/GitIdempotencyKey"
       required:
         - address
     GitLsRemoteResult:
@@ -5860,8 +6098,6 @@ components:
         attended:
           type: boolean
           description: "True when a person is there to answer a login's ask, as `gitRemoteLogin` takes it."
-        idempotencyKey:
-          $ref: "#/components/schemas/GitIdempotencyKey"
       required:
         - address
     GitPullBody:
@@ -5876,8 +6112,6 @@ components:
           items:
             type: string
           description: "The ids of the agents whose removal was allowed. A removal of the plan that is not among them is left, and its agent goes on running."
-        idempotencyKey:
-          $ref: "#/components/schemas/GitIdempotencyKey"
     GitSyncBody:
       description: "A sync as its caller was shown it."
       type: object
@@ -5885,8 +6119,6 @@ components:
         plan:
           type: string
           description: "The id of the plan that the caller was shown, as `gitPull` takes it. A sync asks for no removal to be allowed: what left the repository is removed."
-        idempotencyKey:
-          $ref: "#/components/schemas/GitIdempotencyKey"
     GitSwitchBody:
       description: "Where a namespace is switched to."
       type: object
@@ -5902,8 +6134,6 @@ components:
           items:
             type: string
           description: "The ids of the agents whose removal was allowed, as `gitPull` takes them."
-        idempotencyKey:
-          $ref: "#/components/schemas/GitIdempotencyKey"
       required:
         - to
     GitCommitBody:
@@ -5931,8 +6161,6 @@ components:
           items:
             type: string
           description: "The paths, from the repository's root, at which an agent's file may take the place of one that the repository already holds with other content, each a file's path or a folder's with all that lies under it. A commit otherwise refuses such a file, `<path> stands here with other content, and <agentId> would write over it`."
-        idempotencyKey:
-          $ref: "#/components/schemas/GitIdempotencyKey"
       required:
         - message
     GitBranchBody:
@@ -5965,8 +6193,6 @@ components:
         abort:
           type: boolean
           description: "True to drop the merge that waits, in the place of making one."
-        idempotencyKey:
-          $ref: "#/components/schemas/GitIdempotencyKey"
     GitRestoreBody:
       description: "One agent, and the way it is restored."
       type: object
@@ -5980,8 +6206,6 @@ components:
         commit:
           type: string
           description: "For `source`, the commit whose version is deployed: a branch, a tag or a commit's id. For `ours` and `theirs`, the repository's commit that was shown with the word, whole or shortened."
-        idempotencyKey:
-          $ref: "#/components/schemas/GitIdempotencyKey"
       required:
         - agentId
         - way
@@ -6022,8 +6246,6 @@ components:
         forget:
           type: string
           description: "The id of a deploy from source whose end is no longer waited for. With it nothing is begun, and `request` is not read."
-        idempotencyKey:
-          $ref: "#/components/schemas/GitIdempotencyKey"
     GitPlanBody:
       description: "The act whose plan is asked for."
       type: object
@@ -6968,7 +7190,7 @@ components:
           description: "The namespace the answer is of."
         deploy:
           type: string
-          description: "The request's id."
+          description: "The runtime-assigned call id."
         agents:
           type: array
           items:

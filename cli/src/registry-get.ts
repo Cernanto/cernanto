@@ -28,18 +28,13 @@ import { fetchPackage, resolveInIndex } from './registry.js';
 import type { RegistryClient, ResolvedPackage } from './registry.js';
 import { pasted } from './namespace.js';
 
-// `cernanto registry get <name | folder/>[@version]`: a package of the
-// registry, or every package under a folder of it, brought into this
-// workspace AS SOURCE. For each package the source lies at the path its
-// id names, the package beside it in its own place, and the files the
-// source grants where its grant lines name them, so the agent is the
-// reader's own from then on: a deploy lands it with nothing to compile,
-// and an edit of its source is an amend. Nothing is deployed and no plane
-// is needed. A get is all or nothing and over nothing: every package is
-// fetched and every path it would write is held before the first file
-// is written.
+// `cernanto registry get <name | folder/>[@version]` downloads editable sources without
+// requiring a plane or deploying anything. Write each source at its agent ID, the compiled
+// package beside it and the granted files at the paths in the source. A later deploy can use
+// the package as is or amend it after an edit. Fetch every package and check all destination
+// paths before writing anything. Never overwrite existing files.
 
-/** How many packages are asked of the registry at once. */
+/** Maximum number of concurrent registry downloads. */
 const PACKAGES_AT_ONCE = 8;
 
 /** What a get was asked for: one package by its name, or every package
@@ -249,10 +244,10 @@ export function registerRegistryGet(registry: Command, open: () => Promise<Regis
     .command('get')
     .argument(
       '<name-or-folder>',
-      'a registry package by name or name@version, or every package under a folder: examples/, examples/@0.4.0',
+      'a registry package by name or name@version, or a folder such as examples/ or examples/@<version>',
     )
     .description(
-      'bring a registry package, or a folder of them, into this workspace as source: the source file, the package, the granted files',
+      'download a registry package or folder into this workspace, including the source, package and files the source uses',
     )
     .action(async (argument: string) => {
       try {

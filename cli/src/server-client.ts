@@ -1,7 +1,13 @@
 // Copyright (c) 2026 Cernanto.
 // SPDX-License-Identifier: Apache-2.0
-import { CernantoError, PLATFORM_NAMESPACE, wholeIdOf } from '@cernanto/package-format';
+import {
+  CernantoError,
+  selectionParameters,
+  PLATFORM_NAMESPACE,
+  wholeIdOf,
+} from '@cernanto/package-format';
 
+import type { AgentSelection } from '@cernanto/package-format';
 import {
   accepted,
   currentPlane,
@@ -22,6 +28,9 @@ import type {
   AgentCrashResult,
   AgentDeleteResult,
   AgentEntry,
+  AgentContract,
+  AgentMapResult,
+  DescribeResult,
   AgentsResult,
   AgentStartResult,
   AgentTracesResult,
@@ -70,25 +79,9 @@ const PACKAGE_REQUEST_MS = 120_000;
 
 const enc = encodeURIComponent;
 
-/**
- * The call's id of a request's id: a record's `callId` names one request
- * of a call (`<service>:<version>:<call>:<request>`, a linked call's
- * with its link's mark after it, `~...`), and the language names the
- * call by the id without the request's part. The part before the first
- * `~`, when it is four parts, loses its last; the mark stays; any other
- * id is answered as it is.
- *
- * @param id - A request's id, or a call's.
- * @returns The call's id.
- * @example
- * callOfRequest('ops/bank:20001:c-7:5f2a9c1e0b3d4a6f~2'); // 'ops/bank:20001:c-7~2'
- */
-export function callOfRequest(id: string): string {
-  const mark = id.indexOf('~');
-  const head = mark === -1 ? id : id.slice(0, mark);
-  const tail = mark === -1 ? '' : id.slice(mark);
-  const parts = head.split(':');
-  return `${parts.length === 4 ? parts.slice(0, 3).join(':') : head}${tail}`;
+/** The enclosing call of a record, including nested linked functions. */
+export function callRoot(id: string): string {
+  return id.split('~', 1)[0] ?? id;
 }
 
 /**
@@ -268,11 +261,17 @@ export class ServerClient {
   /** Every agent of a namespace, with the
    * figures the plane samples; focused on one agent, its functions
    * and outstanding runs. */
-  async ls(agent?: string, of: ListingOf = {}): Promise<LsResult> {
+  async ls(agent?: string, of: ListingOf & { prefixes?: string[] } = {}): Promise<LsResult> {
     return unwrap(
       await gateway.ls({
         client: this.gateways.client,
-        query: { ...(agent === undefined ? {} : { agent }), ...this.listed(of) },
+        query: {
+          ...selectionParameters({
+            ...(agent === undefined ? {} : { agent }),
+            prefixes: of.prefixes ?? [],
+          }),
+          ...this.listed(of),
+        },
       }),
       '/v1/ls',
     );
@@ -370,8 +369,29 @@ export class ServerClient {
     return (await this.agents(of)).versions;
   }
 
-  /** One agent: its entry and its contract. */
-  async describe(agentId: string): Promise<{ agent: AgentEntry; contract?: string }> {
+  async agentMap(selection: AgentSelection): Promise<AgentMapResult> {
+    return unwrap(
+      await gateway.agentMap({
+        client: this.gateways.client,
+        query: { ...this.named, ...selectionParameters(selection) },
+      }),
+      '/v1/map',
+    );
+  }
+
+  async agentContract(agentId: string): Promise<AgentContract> {
+    return unwrap(
+      await gateway.agentContract({
+        client: this.gateways.client,
+        path: { agentId },
+        query: this.named,
+      }),
+      `/v1/agents/${enc(agentId)}/contract`,
+    );
+  }
+
+  /** Only the identity and package reference are needed to read an agent's files. */
+  async describe(agentId: string): Promise<DescribeResult> {
     return unwrap(
       await gateway.describe({
         client: this.gateways.client,
@@ -816,10 +836,16 @@ export class ServerClient {
 
   /** Ends a call. */
   async cancel(callId: string): Promise<CancelResponse> {
-    return unwrap(
+    const answer = unwrap(
       await gateway.cancel({ client: this.gateways.client, path: { callId } }),
       `/v1/calls/${enc(callId)}/cancel`,
     );
+    if (!answer.ok)
+      throw new CernantoError({
+        kind: 'terminal',
+        message: `Cancellation of ${callId} was not confirmed. The call may have ended or its copy may be unavailable.`,
+      });
+    return answer;
   }
 
   /** Names the release the plane's hosts upgrade to, one at a time. */

@@ -21,12 +21,16 @@ function Page({
   pdf,
   number,
   initialAspect,
+  onOpen,
 }: {
   pdf: PDFDocumentProxy;
   number: number;
   initialAspect: number;
+  /** Where the page stands for its document: a press asks for the whole of it. */
+  onOpen?: (() => void) | undefined;
 }): ReactNode {
   const box = useRef<HTMLDivElement>(null);
+  const pressed = onOpen !== undefined;
   const [wide, setWide] = useState(false);
   const [page, setPage] = useState<PDFPageProxy>();
   const [near, setNear] = useState(false);
@@ -84,27 +88,33 @@ function Page({
       canvas.height = Math.ceil(viewport.height * density);
       canvas.className = 'absolute inset-0 size-full';
       canvas.setAttribute('aria-hidden', 'true');
-      const text = document.createElement('div');
-      text.className = 'nb-pdf-text';
-      text.style.setProperty('--total-scale-factor', String(viewport.scale * page.userUnit));
-      node.replaceChildren(canvas, text);
+      // A page that stands for its document is pressed and never read: it carries no text to select,
+      // which would take the press.
+      const text = pressed ? undefined : document.createElement('div');
+      if (text) {
+        text.className = 'nb-pdf-text';
+        text.style.setProperty('--total-scale-factor', String(viewport.scale * page.userUnit));
+      }
+      node.replaceChildren(...(text ? [canvas, text] : [canvas]));
       const render = page.render({ canvas, viewport, transform: [density, 0, 0, density, 0, 0] });
-      const layer = new TextLayer({
-        container: text,
-        viewport,
-        textContentSource: page.streamTextContent(),
-      });
+      const layer = text
+        ? new TextLayer({
+            container: text,
+            viewport,
+            textContentSource: page.streamTextContent(),
+          })
+        : undefined;
       let active = true;
       void render.promise.catch((err: unknown) => {
         if (active) setError(wordsOf(err));
       });
       // A document can render successfully even when it has no usable text layer.
-      void layer.render().catch(() => {
-        text.remove();
+      void layer?.render().catch(() => {
+        text?.remove();
       });
       release = () => {
         active = false;
-        layer.cancel();
+        layer?.cancel();
         render.cancel();
         node.replaceChildren();
         canvas.width = canvas.height = 0;
@@ -116,7 +126,7 @@ function Page({
       release?.();
       page.cleanup();
     };
-  }, [page, near]);
+  }, [page, near, pressed]);
   const aspect = page ? aspectOf(page) : initialAspect;
   const label = `Page ${String(number)} of ${String(pdf.numPages)}`;
   return (
@@ -132,10 +142,13 @@ function Page({
       >
         <button
           type="button"
-          aria-label={`${label}, ${wide ? 'fit page' : 'fit width'}`}
+          aria-label={
+            onOpen ? `${label}, show the document` : `${label}, ${wide ? 'fit page' : 'fit width'}`
+          }
           className={`absolute inset-0 size-full ${wide ? 'cursor-zoom-out' : 'cursor-zoom-in'}`}
           onClick={() => {
-            setWide((value) => !value);
+            if (onOpen) onOpen();
+            else setWide((value) => !value);
           }}
         />
         <div
@@ -154,8 +167,19 @@ function Page({
   );
 }
 
-/** PDF.js only renders the supplied bytes. No document scripts, plugins or external viewer. */
-export default function PdfView({ bytes, name }: { bytes: Uint8Array; name: string }): ReactNode {
+/**
+ * PDF.js only renders the supplied bytes. No document scripts, plugins or external viewer.
+ * Given `onOpen`, the document is drawn by its first page alone, and a press on it asks for the rest.
+ */
+export default function PdfView({
+  bytes,
+  name,
+  onOpen,
+}: {
+  bytes: Uint8Array;
+  name: string;
+  onOpen?: () => void;
+}): ReactNode {
   const [loaded, setLoaded] = useState<{
     bytes: Uint8Array;
     pdf: PDFDocumentProxy;
@@ -188,8 +212,14 @@ export default function PdfView({ bytes, name }: { bytes: Uint8Array; name: stri
   if (loaded?.bytes !== bytes) return <Quiet>Reading PDF…</Quiet>;
   return (
     <div role="region" aria-label={name} className="flex w-full min-w-0 flex-col gap-3">
-      {Array.from({ length: loaded.pdf.numPages }, (_, i) => (
-        <Page key={i} pdf={loaded.pdf} number={i + 1} initialAspect={loaded.aspect} />
+      {Array.from({ length: onOpen ? 1 : loaded.pdf.numPages }, (_, i) => (
+        <Page
+          key={i}
+          pdf={loaded.pdf}
+          number={i + 1}
+          initialAspect={loaded.aspect}
+          onOpen={onOpen}
+        />
       ))}
     </div>
   );

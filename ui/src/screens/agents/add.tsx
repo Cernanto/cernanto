@@ -43,10 +43,10 @@ interface ChosenPackage {
 
 /** What a line of the sheet says of a source that becomes no draft. */
 const STANDING_WORDS: Record<NonNullable<ReturnType<typeof importStandings>[number]>, string> = {
-  invalid: 'not an id an agent may take',
-  agent: 'exists on this plane',
-  draft: 'a draft holds this id',
-  twice: 'the same id as a file above',
+  invalid: 'Invalid agent ID',
+  agent: 'exists on this platform',
+  draft: 'A draft already uses this ID',
+  twice: 'Another file above uses this ID',
 };
 
 /** The sheet of sources: each becomes a new agent, listed before anything is done. */
@@ -91,8 +91,8 @@ function SourcesSheet({
         Put them under
         <Field
           value={folder}
-          placeholder="a prefix, such as payments"
-          aria-label="The prefix the agents are put under"
+          placeholder="Prefix, e.g. payments"
+          aria-label="Prefix for imported agent IDs"
           className="mono max-w-64"
           onChange={(event) => {
             setFolder(event.target.value);
@@ -133,7 +133,7 @@ function SourcesSheet({
                 {standing !== undefined
                   ? STANDING_WORDS[standing]
                   : source.issues > 0
-                    ? `${String(source.issues)} to look at`
+                    ? `${String(source.issues)} to review`
                     : source.uses.length > 0
                       ? `uses ${String(source.uses.length)}`
                       : ''}

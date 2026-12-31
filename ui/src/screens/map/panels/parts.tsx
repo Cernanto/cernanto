@@ -45,7 +45,7 @@ export function Party({
         <AgentName agentId={id} className="text-left text-[14px]" />
         <span className="flex items-center gap-1 text-xs text-ink-muted">
           {agent === undefined ? (
-            'The plane does not have it'
+            'Not on this platform'
           ) : (
             <>
               <TypeSign type={agent.type} size={11} />

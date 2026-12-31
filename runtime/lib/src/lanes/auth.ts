@@ -1,20 +1,69 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
 
-// The auth agent as the ladders are handed it. A ladder speaks to the auth agent in
-// its own records (`OpenApiAuth`, `McpAuth`); the auth agent's contract
-// declares each function's parameters by name. A generated module hands
-// in THE AUTH AGENT BY NAME, each function taking the one record keyed by the
-// contract's parameter names as the seam says it, and the shaping here
-// answers the members the ladder takes: the optional settings gathered
-// into one record, the help url left empty where the ladder names none.
-// The seam's entries type one side and the interfaces of the auth agent's members the
-// other, so a change of either that the other does not follow is
-// refused by the type-check.
+// Both generated clients use the same account and browser sign-in.
+// The auth agent stores OpenAPI setup fields and scoped state separately.
+// An MCP account holds one value, including any discovered server and client.
 
 import type { ReadsOf, SEAM, SendsOf } from '../kernel/seam.js';
-import type { McpAuth } from './mcp/ladder.js';
-import type { OpenApiAuth } from './openapi/ladder.js';
+
+export interface Account {
+  provider: string;
+  name?: string;
+}
+
+export function accountOf(provider: string, name?: string): Account {
+  return name === undefined ? { provider } : { provider, name };
+}
+
+/** One credential field the operator fills. */
+interface AskedField {
+  name: string;
+  label: string;
+  secret?: boolean;
+}
+
+export interface AccountAuth {
+  login(
+    args: Account & {
+      instructions: string;
+      fields: AskedField[];
+      helpUrl?: string;
+      scopes?: string[];
+      refused?: string;
+    },
+  ): Promise<{ fields: Record<string, string>; scopes: string[] }>;
+  accepted?(args: { name: string }): Promise<{ ok: boolean }>;
+}
+
+export interface BrowserAuth {
+  pin(args: Account): Promise<{ state: string; redirectUrl: string }>;
+  authorize(
+    args: Account & {
+      authUrl: string;
+      state?: string;
+      codeVerifier?: string;
+      scopes?: string[];
+    },
+  ): Promise<{ code: string; codeVerifier?: string }>;
+}
+
+export interface McpAuth extends AccountAuth, BrowserAuth {
+  read(args: { name: string }): Promise<{ value: string | null }>;
+  store(args: Account & { kind: string; value: string }): Promise<{ ok: boolean }>;
+}
+
+export interface OpenApiAuth extends AccountAuth, Partial<BrowserAuth> {
+  saveState?(args: {
+    name: string;
+    state: unknown;
+    grantedScopes?: string[];
+  }): Promise<{ ok: boolean }>;
+  state?(args: {
+    name: string;
+    requiredScopes?: string[];
+  }): Promise<{ state: unknown; stale: boolean }>;
+}
 
 type AuthAgent = typeof SEAM.auth;
 
@@ -25,25 +74,14 @@ type ByName<Entry> = (sends: SendsOf<Entry>) => Promise<ReadsOf<Entry>>;
 /** The auth agent by name as an openapi module hands it in: the oauth2 four
  * for an oauth2 flow alone, the accepted word when the plane's auth agent
  * offers it. */
-export interface OpenApiAuthAgent {
-  login: ByName<AuthAgent['login']>;
-  pin?: ByName<AuthAgent['pin']>;
-  authorize?: ByName<AuthAgent['authorize']>;
-  saveState?: ByName<AuthAgent['saveState']>;
-  state?: ByName<AuthAgent['state']>;
-  accepted?: ByName<AuthAgent['accepted']>;
-}
+type AgentMembers<Keys extends keyof AuthAgent> = { [Key in Keys]: ByName<AuthAgent[Key]> };
+type OpenApiAuthAgent = AgentMembers<'login'> &
+  Partial<AgentMembers<'pin' | 'authorize' | 'saveState' | 'state' | 'accepted'>>;
 
 /** The auth agent by name as an mcp module hands it in: the accepted word
  * when the plane's auth agent offers it. */
-export interface McpAuthAgent {
-  login: ByName<AuthAgent['login']>;
-  pin: ByName<AuthAgent['pin']>;
-  authorize: ByName<AuthAgent['authorize']>;
-  read: ByName<AuthAgent['read']>;
-  store: ByName<AuthAgent['store']>;
-  accepted?: ByName<AuthAgent['accepted']>;
-}
+type McpAuthAgent = AgentMembers<'login' | 'pin' | 'authorize' | 'read' | 'store'> &
+  Partial<AgentMembers<'accepted'>>;
 
 /** A member a record carries only when it is given. */
 function given<Key extends string, Value>(
@@ -53,7 +91,7 @@ function given<Key extends string, Value>(
   return (value === undefined ? {} : { [key]: value }) as { [K in Key]?: Value };
 }
 
-function loginOf(login: ByName<AuthAgent['login']>): McpAuth['login'] {
+function loginOf(login: ByName<AuthAgent['login']>): AccountAuth['login'] {
   return (asked) =>
     login({
       provider: asked.provider,
@@ -68,11 +106,11 @@ function loginOf(login: ByName<AuthAgent['login']>): McpAuth['login'] {
     });
 }
 
-function pinOf(pin: ByName<AuthAgent['pin']>): McpAuth['pin'] {
+function pinOf(pin: ByName<AuthAgent['pin']>): BrowserAuth['pin'] {
   return (asked) => pin({ provider: asked.provider, ...given('name', asked.name) });
 }
 
-function authorizeOf(authorize: ByName<AuthAgent['authorize']>): McpAuth['authorize'] {
+function authorizeOf(authorize: ByName<AuthAgent['authorize']>): BrowserAuth['authorize'] {
   return (asked) =>
     authorize({
       provider: asked.provider,
@@ -86,7 +124,7 @@ function authorizeOf(authorize: ByName<AuthAgent['authorize']>): McpAuth['author
     });
 }
 
-function acceptedOf(accepted: ByName<AuthAgent['accepted']>): NonNullable<McpAuth['accepted']> {
+function acceptedOf(accepted: ByName<AuthAgent['accepted']>): NonNullable<AccountAuth['accepted']> {
   return (asked) => accepted({ name: asked.name });
 }
 

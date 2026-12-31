@@ -1,27 +1,29 @@
 # Running a plane on your own servers
 
-A plane is the running system: one laptop, or one or more Linux servers. On a
-laptop `cernanto dev` is the whole of it. This page is the servers: one machine
-first, more as capacity asks, each running the Cernanto host, `cernanto-host`
-(the host job `cernanto/host`, which does the plane's work on the machine, run
-by the release's `cernanto-agent`), over one store the servers share. The hosts cooperate over the
-plane's records in that store: the controller writes what each agent is to run
-and places every copy on a host, the host job on each host starts and stops the
-copies placed on it, and a dead server's agents come back on another from their
-journals and, on Linux, from their snapshots, which the host job on each
-server takes and restores. The same software runs on a laptop and on the
-servers, under the same license, free for production use at any size on your
-own machines; what this page adds is the procedure, which is the operator's own
-work and fits an afternoon.
+A plane is a running Cernanto system. On a laptop, `cernanto dev` starts the
+whole system. This guide covers Linux servers. Start with one and add more
+as you need capacity.
 
-Everything here is cloud-agnostic in what the plane needs from a machine: a
-hostname, a store it can reach, and a private address the servers reach one
-another at. The store has two implementors today: the files and SQLite of one
-machine (a laptop, or a single server with the store on its own disk), and
-DynamoDB with S3 on AWS, where the plane's records and journals live in
-one table and its packages, payloads and snapshots in one bucket, both across
-three zones by the store's own nature; a server reaches them through its
-instance role, and no credential of the plane's reaches any process.
+Each server runs the Cernanto host, `cernanto-host`. The release's
+`cernanto-agent` runs the host job, `cernanto/host`. The servers coordinate
+through records in a shared store. The controller records what each agent
+should run and assigns each copy to a host. The host job starts and stops
+the copies assigned to that machine. If a server fails, its agents recover on
+another server using their journals and, on Linux, the snapshots that the
+host job takes and restores.
+
+The software and license are the same on your laptop and your servers.
+Production use on your own machines is free at any scale. You handle the
+setup yourself. Plan on an afternoon.
+
+On any cloud, each machine needs a hostname, access to the store and a private
+address that the other servers can reach. There are two ways to store the data.
+
+- On a laptop or a single server, the store uses files and SQLite on the local disk.
+- On AWS, one DynamoDB table holds the records and journals. One S3 bucket holds
+  the packages, payloads and snapshots. Both span three availability zones.
+  Each server uses its instance role to reach them. No process receives
+  credentials from the plane.
 
 ## The shape
 
@@ -40,11 +42,10 @@ instance role, and no credential of the plane's reaches any process.
   trace record's text above 64 KiB rides the bucket, and the traces are
   kept seven days at most).
   The servers' role may read and write both and nothing else of the account's.
-- **The copies' call servers**: every copy opens an HTTP server on a port of
-  the plane's own range, 20000 to 20999, bound to the server's private
-  address, which the other servers' copies reach and nobody else does; the
-  network admits that range among the plane's servers alone, and the host's
-  own firewall table admits it from the private ranges alone.
+- **The copies' call servers.** Each copy opens an HTTP server on the machine’s
+  private address. It uses a port from 20000 to 20999. Allow connections to
+  those ports only between the plane’s servers. Each host’s firewall accepts
+  connections to those ports only from private address ranges.
 - **The plane's address**: port 7434 on every server, in plain http. The
   router holds it, the agent that lets a request in and passes it on: the
   plane's API, its web UI and every agent's own address answer there. What
@@ -72,13 +73,13 @@ too, with snapshots off because their CRIU is 3.17), x86_64 or arm64, with:
   open to your front alone and never to the world. No agent has a port of
   its own: an agent is reached by a call from another agent, over MCP or at
   its API's address, all of it on the plane's port.
-- SSH from inside your network alone. The host's own firewall table admits the
-  plane's call ports and SSH from the private address ranges and the plane's
-  port, 7434, from anywhere, and
-  drops every other new connection to the server from the moment the host
-  first applies it, so 7434 is kept from the world by your network's rule: a bastion inside the network reaches port 22, an address
-  outside it does not, and your cloud's session manager (SSM on AWS) needs no
-  port at all.
+- Allow SSH only from inside your network. A bastion inside the network can
+  reach port 22. An outside address cannot. Your cloud’s session manager
+  (SSM on AWS) needs no open port.
+- Restrict access to port 7434 in your network rules. The host’s own firewall
+  accepts connections to port 7434 from anywhere. Once the host applies its
+  firewall rules, it accepts SSH and calls to the plane’s call ports only from
+  private address ranges and drops all other new connections.
 - What the local MCP servers of your agents run on. An agent that names a
   local server by its command runs that command as a child of its own
   process, as the agents' user, wherever the plane places it, so the program
@@ -145,13 +146,11 @@ npm install --prefix /opt/cernanto/npm/$V cernanto@$V @cernanto/runtime@$V
 node /opt/cernanto/npm/$V/node_modules/cernanto/dist/install-release.js /opt/cernanto/npm/$V /opt/cernanto/releases/$V
 ```
 
-It does three things. It pulls the platform's packages: `@cernanto/runtime`
-carries the list of them for its version, each named by its digest, and each
-package pulled is held to the list. A server pulls the ones that fit it: where
-an interface has one implementor per store or per system (the documents, the
-objects, the trace reader, the machine), it holds the one of its own store and
-its own system and leaves the others out, so the plane binds what is installed
-and nothing names an implementor in a setting or a file. It lays the release's own Node: a release
+The installer verifies each platform package against the list in `@cernanto/runtime`.
+It selects the document, object and trace reader implementations for the server's
+store. The shared `cernanto/machine` module reads machine facts from the runtime.
+
+The installer also supplies Node. The release
 names the Node it runs on, and that very version is taken from nodejs.org,
 held to nodejs.org's list of checksums, and laid at `bin/node` of the release
 folder with npm beside it, so every server of a plane runs one Node whatever
@@ -169,8 +168,8 @@ any Node 26 or newer does.
 The launcher and the chooser come from the release:
 
 ```sh
-install -m 755 /opt/cernanto/releases/$V/runtime/process/bin/cernanto-host /opt/cernanto/bin/
-install -m 755 /opt/cernanto/releases/$V/runtime/process/bin/cernanto-release /opt/cernanto/bin/
+install -m 755 /opt/cernanto/releases/$V/runtime/materialize/bin/cernanto-host /opt/cernanto/bin/
+install -m 755 /opt/cernanto/releases/$V/runtime/materialize/bin/cernanto-release /opt/cernanto/bin/
 ```
 
 A server reaches three hosts to install a release and bring a plane up:
@@ -282,46 +281,55 @@ install -m 644 $T/cernanto-host.service /etc/systemd/system/
 systemctl daemon-reload && systemctl enable --now cernanto-host
 ```
 
-The lease on a copy is thirty seconds, the plane measures each copy's memory and
-never limits it (the figure is the copy's own process as it counts itself; what a
-copy starts, a coding tool's session during a compile among it, is in no count),
-and the snapshots and the host's firewall table follow CRIU's and nftables'
-presence; services stay resident until the operator lets them park
-(`cernanto config cernanto/controller/reconcile park-services=true`, and the
-autoscaler's `cernanto/controller/autoscaler/park-services` with it), and every copy with a
-journal (a service, a task's long call, a worker's run) bounds it by snapshots
-of its own process where CRIU is (`cernanto/host/snapshots`, on where CRIU is): at
-a hundred entries once the copy is at rest, at five hundred whatever it does,
-the copy asks the host job for its snapshot and cuts its journal behind it, and
-a copy with a snapshot is restored from it wherever its process is found gone.
-The host is the release's `cernanto-agent`, the one command that
-makes a package ready and runs it, running the host job, `cernanto/host`, the
-release's own package of that name, with its privileges kept on every server.
-The host job does the plane's work on the machine: it beats the host's heartbeat,
-starts every copy the plane places on the server by the same command (the
-controller's among them, at a fresh plane) and stops it by a word on its record,
-takes a snapshot of a service's process with CRIU, restores one from
-its snapshot, each asked by the plane's controller of the copy on that very
-server, and keeps the server's firewall table by itself. The host
-runs as root, as every program that runs other users' processes does; every
-agent process but the host job runs as `cernanto` with no capability, a service
-in a pid and mount namespace of its own where CRIU is. The unit's stop says one
-word on the plane (`cernanto-host --stop`): the host job stops every copy on the
-host in order, the platform's agents last and the packages agent the very last, so
-each serves the ones leaving before it; it ends what is still there when the
-grace is over, and exits as soon as nothing is left. A host that crashes comes
-back by its unit, which the journal records.
+Each copy has a thirty-second lease. The plane measures memory use without
+setting a limit. The figure covers only the copy’s own process. It excludes
+child processes, such as a coding assistant’s session during a compile.
+
+Services stay in memory unless the operator allows them to park. To allow
+parking, set `cernanto config cernanto/controller/reconcile park-services=true`
+and the autoscaler’s `cernanto/controller/autoscaler/park-services` setting
+together.
+
+If CRIU is available, `cernanto/host/snapshots` is on. Copies with a
+journal, such as a service, a task on a long call or a running worker, use
+snapshots to limit the journal’s size. Once the journal reaches a hundred
+entries, the copy requests a snapshot when it’s at rest. At five hundred
+entries it requests one even if it’s busy. The host job takes the snapshot,
+and the copy discards the journal entries it covers. If the process disappears
+and a snapshot exists, the plane restores the copy from that snapshot.
+
+On each server, the release’s `cernanto-agent` command prepares and runs
+packages. It runs the release’s host job, `cernanto/host`, with its privileges
+intact. The host job sends the host’s heartbeat and uses the same command to
+start each copy assigned to the server, including the controller on a new
+plane. It asks a copy to stop by writing to its record.
+
+The controller asks the host job on the server running a service to take or
+restore a snapshot of that service with CRIU. Where nftables is available,
+the host job maintains the server’s firewall table.
+
+The host runs as root so it can run processes for other users. Every agent
+process except the host job runs as `cernanto` with no capabilities. Where
+CRIU is available, each service has its own PID and mount namespaces.
+
+When the unit stops, `cernanto-host --stop` signals the plane. The host job
+stops copies in order so each can serve the ones that stop before it. The
+platform agents stop last, with the packages agent after all the others.
+At the end of the grace period, the host job terminates any remaining
+processes. It exits as soon as none remain. If the host crashes, its unit
+restarts it and the journal records the restart.
 
 ## The first start
 
-At a fresh plane the first host's host job writes what is to run and its own records of
-the platform's first processes (the packages agent, the configuration, the trace
-agent, the controller, the plane's API), and starts them; the controller
-places the router; once the plane answers, the release's packages are put onto
-the plane, with no compile. A cold start takes a minute or two. The host job sets the decision
-default to `cernanto/decision/llm` only if no choice exists. The operator
-sets the coding assistant. Each process discovers its release, machine
-and store on the host.
+On a new plane, the host job on the first server records which processes to
+run and starts them. These include the packages agent, configuration, the trace agent,
+the controller and the plane’s API. The controller places the router. Once the
+plane responds, it receives the release’s packages without compiling them. A
+cold start takes a minute or two.
+
+If no decision provider is set, the host job selects `cernanto/decision/llm`.
+The operator sets the coding assistant. Each process discovers its release,
+machine and store on the host.
 Then:
 
 ```sh
@@ -345,13 +353,15 @@ your agents with `cernanto deploy` from their workspace.
 
 ## The engines and their keys
 
-A server has no machine login, so the plane's engines are bound and keyed by hand,
-each engine a setting under the agent that reads it: which implementor serves an
-interface is the interface's own setting, `<the interface id>/default`, and a key
-is a setting of its engine like any other. The
-whole configuration is secret: no trace on the plane carries a setting, and
-a write echoes the key alone. The verb takes the agent first, then a name
-to read it or `name=value` to write it, and `name=null` removes it.
+Configure the server's assistant and other engines with settings under their
+own agent IDs. An interface's provider is its `default` setting. A configuration
+call hides its arguments and result in traces, and a write echoes the setting
+name alone. Application output and debug logs can still reveal values. Keep
+credentials out of shell history, shared scripts and debug messages.
+
+Use `cernanto config <agent> <name>` to read a value, `name=value` to write
+and `name=null` to remove it. Choose one assistant configuration below.
+Replace the placeholders with values for that provider.
 
 ```sh
 cernanto config cernanto/assistant/codex api-key=<api key> mode=api-key   # or claude-code, antigravity, grok-build; plan is a laptop's mode
@@ -365,7 +375,7 @@ cernanto config cernanto/decision/model model=typesafe/jev-latest api-key=<api k
 cernanto config cernanto/decision default=cernanto/decision/model
 
 cernanto config cernanto/assistant                                    # an interface's default beside its settings
-cernanto config                                                       # every agent's settings on the plane
+cernanto config                                                       # settings in the current namespace
 ```
 
 By default, compilation, search, language-model values and LLM decisions
@@ -388,12 +398,12 @@ default.
 ### Using a separate assistant for values or decisions
 
 Set `assistant` on `cernanto/llm` or `cernanto/decision/llm` independently.
-For example, to use a model API for both while keeping the current
-assistant for compilation and search, configure it and select it on
-those two agents.
+To use a model API for both while keeping the current assistant for compilation
+and search, replace `YOUR_MODEL_ID` with a model available to your account and
+supply the key through your secret manager.
 
 ```sh
-cernanto config cernanto/assistant/opencode model=openai/gpt-6.2-sol api-key="$OPENAI_API_KEY"
+cernanto config cernanto/assistant/opencode model=openai/YOUR_MODEL_ID api-key="$OPENAI_API_KEY"
 cernanto config cernanto/llm assistant=cernanto/assistant/opencode
 cernanto config cernanto/decision/llm assistant=cernanto/assistant/opencode
 ```
@@ -469,80 +479,87 @@ operator needs to know of it:
 
 ## What to expect
 
-- **A server dies**: within a lease its heartbeat lapses, the controller's next
-  pass places its copies on the other servers, and the agents come back from
-  their journals, or from their snapshots where the host job took them,
-  with their memory. A plane of one server is down until the server is back or
-  replaced; the store, in three zones, loses nothing.
+- **Host failure.** Once the controller marks a host gone, tasks and jobs are
+  eligible to move. Services and listeners wait one more lease. A move requires
+  capacity and a compatible host for any snapshot. Jobs interrupted mid-call
+  fail. A single-server plane is unavailable until you restore or replace its
+  host. [Several servers](run/SEVERAL-SERVERS.md#if-the-server-dies-during-the-wait)
+  explains the sequence and its limits.
 - **An agent's API**: at the agent's own address on the plane's port, on every
   server; the router there passes a request to the agent's copy wherever it
   runs. A port an agent opens by itself is the server's it runs on.
 - **A long-lived service**: its journal is cut behind each snapshot, so its replay
   at a restore is bounded. Without CRIU it replays its whole journal, correct and
   slower.
-- **The platform's own traces**: the platform's agents, the ones a release
-  installs (the plane's API, the controller, the trace agent and the rest), store
-  nothing of their calls unless you set them, so the store holds your agents'
-  traces and not the platform's. Their call totals in `cernanto ls -n cernanto` count all the same. To
-  read what one of them does, turn it on,
-  `cernanto traces cernanto/controller on`, and off again after: each change
-  starts that agent again as a new version, and what it stores is what it does
-  from then on. The compiler and the model agents (`cernanto/compile`,
-  `cernanto/llm` and the ones under `cernanto/decision/`) are on from the
-  start, since a deploy's progress and a judgment's model and cost are read
-  from their records. After an upgrade from a release before this, the
-  platform's agents go off as the upgrade rolls them.
+- **Platform traces.** Most platform agents start with traces off. The compiler,
+  language-model agent, decision implementations and coding assistant modules
+  start with traces on. Check [trace defaults and exceptions](run/TRACES.md#on-debug-or-off)
+  before handling sensitive data. Totals appear in `cernanto ls -n cernanto`
+  at every setting. Changing a trace setting can start a new version.
 
 ## Upgrading
 
-Lay the next release beside the running one on every server (the `npm install`
-and the `install-release` of the new version, under its own folders), then
-name it to the plane:
+Back up the plane before upgrading. Check store compatibility, available
+capacity and the releases needed to restore existing snapshots. Install the
+new release beside the running one on each host using [the install steps](#install-the-release).
+
+**One live host.** Schedule downtime and restart the `cernanto-host` unit.
+Its launcher selects the highest installed release. The controller refuses
+both `cluster upgrade` and `cluster drain` with only one live host.
+
+**Several live hosts.** Check `cernanto cluster hosts` and confirm that the
+remaining hosts can take the work of a draining server. Then run
 
 ```sh
 cernanto cluster upgrade <release>
 ```
 
-Each host, one at a time by a token, drains and ends; its unit starts the
-launcher, which runs the highest release installed under the releases folder,
-so a word naming a lower release is refused by every host. A version of an agent keeps the
-release it was born with, so a service's snapshots restore on the
-binaries they were taken under, and a new version takes the new release.
-Nothing rolls to the new release while a host still runs the one before, so a
-host draining for its turn keeps the room the others need: once every host runs
-the new release, the controller lands the release's packages and the platform's
-agents roll to it; when the packages bring a new controller, that
-controller lands them once more before the release counts as landed, so a
-release is always landed by its own rules.
-`cernanto cluster drain <host>` drains one host for the others to take its
-copies, before you take the machine down; `cernanto cluster hosts` names them.
+A token lets one host at a time drain and stop. Its unit starts the launcher,
+which runs the highest release installed in the releases folder. Every host
+refuses a request to run a lower release.
 
-**After an upgrade, deploy again the agents that reach a secured API or a
-remote MCP server.** Such an agent keeps the release its version was born
-with, and it gains what the new release changed for it when a version of it
-is born under that release: at its next deploy that changes its package, or
-when it is deleted and deployed again. An agent taken from the registry at
-the new version is a new package, so getting it and deploying it is enough.
-A call that reached a secured operation comes back from its journal when its
-copy died past that operation. A call an older version took under a release
-that recorded a secured operation in another order is ended when the new
-version meets it, and says so in its answer: ask it again.
+Each agent version keeps the release it started with. A service restores its
+snapshots with the same binaries that made them. A new version uses the new
+release. The plane waits for every host to finish upgrading before it moves
+agents to the new release. That leaves room for the other hosts to take over
+as each host drains.
+
+Once every host runs the new release, the controller installs its packages
+and the platform agents switch to it. If the packages include a new controller,
+that controller installs them again under its own rules before the upgrade
+counts as complete.
+
+Before taking a machine down, use `cernanto cluster hosts` to find its name.
+Run `cernanto cluster drain <host>` so the other hosts can take its copies.
+
+Existing agent versions keep the runtime release they started on. Deploy a
+changed package to create a version on the new runtime. Keep earlier releases
+available while their versions are still in use.
+
+The runtime checks the journal's recording format before replaying a body.
+An incompatible task call fails. A service that cannot reconstruct its memory
+retires that process. Inspect the call and check receipts for external effects
+before deciding whether to submit new work.
 
 ## Installing again over a previous plane
 
-A plane installed again on servers that ran one is wiped as a whole first:
-every host stopped, and the store emptied (the table's items, the bucket's
-objects) before any host starts again. A fresh plane over a stale store would
-read the old records as its own and never serve.
+**Replacing a server on the same plane.** Reuse the compatible store, snapshot
+key and required releases. Keep the original store intact. Check the new
+host's status with `cernanto cluster hosts` before retiring the old machine.
+
+**Starting a separate plane or encountering an incompatible store.** A fresh
+store starts with no deployed agents, settings, logins or call history. Stop
+all writers before taking a consistent backup of the original plane. Preserve
+the records, journals, receipts, objects, snapshots and keys together. Configure
+all hosts of the new plane to use a new table and bucket. Keep the old store
+available for recovery. Emptying it destroys the original plane's data.
 
 ## The same, automated
 
-Nobody installs a plane's servers by hand twice. The steps above are what a configuration
-management role or a first-boot script performs per server: the packages, the
-launcher with its chooser, the snapshot key, the machine file, the sysctl, the
-unit. Our own automation for one cloud is ours and not
-published; a reference role is a later deliverable, driven by the operators who
-ask for it.
+For repeatable installations, automate the user and folder setup, release
+installation, launcher, machine file, kernel settings and systemd unit.
+Distribute the same snapshot key securely to each server. Check the release
+and host status before adding a server to your front end.
 
 Copyright (c) 2026 Cernanto. This document is licensed under the Apache License,
 Version 2.0.

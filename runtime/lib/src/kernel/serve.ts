@@ -17,40 +17,30 @@
 
 import { debuglog } from 'node:util';
 import {
-  admitWhenFree,
-  callSlot,
+  admit,
+  trackCall,
   closedFor,
   holdDrain,
   isDraining,
   isLeaving,
   release,
 } from './admission.js';
-import type { CallSlot } from './admission.js';
 import { CernantoError, failureForRecord, markSecretFailure } from '../language/errors.js';
 import { countTotals } from '../traces/trace.js';
 import { checkReplayShape, ofOtherShape, runUnrecorded, traceCounter } from './execution.js';
 import { openFunctionRecords, runUnderExecution, wireResult } from './function-run.js';
 import { secretRequest, stateOver, storyOfRun } from './stories.js';
-import { callHandle, planeStore } from './connection.js';
+import { planeStore } from './connection.js';
 import { entryOfAgent } from './agents-record.js';
 import { compatiblePins } from './seam.js';
 import type { InterfaceStamp } from './seam.js';
 import { CallLifetime, retireProcess } from './lifetime.js';
-import { wallElapsedMs, wallNowMs } from './clock.js';
+import { wallNowMs } from './clock.js';
 import { durableBackend } from './durable-backend.js';
 import { unconfirmedWrite } from './journal.js';
-import type { Journal } from './journal.js';
+import type { CommandJournal, Journal } from './journal.js';
 import { readingOf } from './json.js';
-import {
-  callIdOfRequest,
-  cancelledOutcome,
-  deadJobWords,
-  requestIdFor,
-  logNameOf,
-  lostSnapshotWords,
-  recoveryOf,
-  storyOfLog,
-} from './log.js';
+import { cancelledOutcome, logNameOf, lostSnapshotWords } from './log.js';
 import type {
   Known,
   Outcome,
@@ -64,10 +54,10 @@ import { considerResend, postResponse } from './transport.js';
 import { callerAgentOf, parentCallOf } from './envelope.js';
 import type { CallEnvelope } from './envelope.js';
 import { FIRST_RECORDING_SHAPE, RECORDING_SHAPE, processFacts } from './facts.js';
-import { failureRecord, noteRoom, ServedUnit, callParentField, writableOutcome } from './units.js';
+import { failureRecord, ServedUnit, callParentField, writableOutcome } from './units.js';
 import type { PostedCall } from './units.js';
 import type { CallContext } from './execution.js';
-import type { AgentFunction } from '../language/function-types.js';
+import type { ServedFunction } from '../language/function-types.js';
 import { kernelSay } from '../traces/observe.js';
 
 const debug = debuglog('cernanto-serve');
@@ -105,7 +95,7 @@ function preparedRefusal(agentId: string, prepared?: PreparedCall): RecordedErro
   const actual =
     prepared.interface === undefined
       ? facts.contractHash
-      : facts.implements?.find((stamp) => stamp.id === prepared.interface)?.contractHash;
+      : facts.implements?.[prepared.interface]?.contractHash;
   if (actual === prepared.contractHash) return undefined;
   return { ...violation(`agent "${agentId}" serves another contract`), status: 409 };
 }
@@ -123,7 +113,7 @@ export function refusalOf(
   const { bound } = request;
   const stamps = processFacts().implements;
   if (bound === undefined || stamps === undefined) return undefined;
-  const stamp = stamps.find((entry) => entry.id === bound.interface);
+  const stamp = Object.hasOwn(stamps, bound.interface) ? stamps[bound.interface] : undefined;
   if (stamp === undefined)
     return violation(
       `agent "${agentId}" does not implement ${bound.interface}: a binding through ${bound.interface} reaches its implementors alone`,
@@ -140,12 +130,10 @@ export function refusalOf(
   return undefined;
 }
 
-/** The ack a request is taken under: the request as it arrived, the
- * caller's inbox in `from`. */
+/** What the receiver records before accepting an incoming call. */
 export function ackOf(envelope: CallEnvelope): RequestAck {
   return {
     request: envelope.request,
-    from: envelope.replyTo ?? '',
     ...(envelope.sender === undefined ? {} : { sender: envelope.sender }),
     function: envelope.function,
     args: envelope.args,
@@ -199,7 +187,7 @@ export async function serveRequest(
   if (known !== undefined) {
     // The log knows the request: the post is acked from it, and
     // nothing runs.
-    debug('%s %s: %s in the log', unit.service, envelope.request, known.as);
+    debug('%s %s: %s in the log', unit.agentId, envelope.request, known.as);
     posted.confirm(ackFrom(known));
     return;
   }
@@ -215,7 +203,7 @@ export async function serveRequest(
     // known of the pin, so the request is neither taken nor refused, and
     // its sender asks again.
     kernelSay(
-      `${unit.service}/${envelope.function} ${envelope.callId}: its pin could not be checked: ${failureForRecord(error).error}; the post is given back\n`,
+      `${unit.agentId}/${envelope.function} ${envelope.request}: its pin could not be checked: ${failureForRecord(error).error}; the post is given back\n`,
     );
     posted.giveBack(1000);
     return;
@@ -243,7 +231,6 @@ export async function serveRequest(
   try {
     if (!(await journal.take(ack))) {
       unit.starting.delete(ack.request);
-      noteRoom();
       const taken = journal.knows(ack.request);
       if (taken) posted.confirm(ackFrom(taken));
       else posted.giveBack(500);
@@ -255,16 +242,15 @@ export async function serveRequest(
       // sender is never declined and pins nowhere else, and the process
       // leaves for the log to be read again by the next life.
       kernelSay(
-        `${unit.service}/${envelope.function} ${envelope.callId}: ${failureForRecord(error).error}; the process leaves\n`,
+        `${unit.agentId}/${envelope.function} ${envelope.request}: ${failureForRecord(error).error}; the process leaves\n`,
       );
       posted.giveBack(1000);
       retireProcess(failureForRecord(error).error);
       return;
     }
     unit.starting.delete(ack.request);
-    noteRoom();
     kernelSay(
-      `${unit.service}/${envelope.function} ${envelope.callId} was not taken: ${failureForRecord(error).error}\n`,
+      `${unit.agentId}/${envelope.function} ${envelope.request} was not taken: ${failureForRecord(error).error}\n`,
     );
     posted.giveBack(1000);
     return;
@@ -274,7 +260,7 @@ export async function serveRequest(
   // after.
   posted.confirm();
   countTotals({ callsIn: 1 });
-  drive(unit, journal, ack, envelope.args);
+  drive(unit, journal, ack);
 }
 
 /** Meets a request this copy's own log took and never answered, at the
@@ -283,26 +269,31 @@ export async function serveRequest(
 export function meetTaken(unit: ServedUnit, journal: Journal, taken: Taken): void {
   const ack = taken.ack;
   if (ack === undefined || taken.response !== undefined) return;
-  if (unit.bodies.has(ack.request)) return;
+  // A live take can already be durable while its body is being registered.
+  if (unit.starting.has(ack.request) || unit.bodies.has(ack.request)) return;
+  if (unit.run?.interrupted(ack.request)) return;
   if (ack.cancelled) {
     void answerInPlace(unit, journal, ack, {
-      error: cancelledOutcome(ack.request, unit.service, ack.function),
+      error: cancelledOutcome(ack.request, unit.agentId, ack.function),
     });
     return;
   }
-  if (unit.definition.kind === 'job') {
+  if (unit.definition.interrupted) {
     void answerInPlace(unit, journal, ack, {
-      error: { kind: 'terminal', message: deadJobWords(unit.agentId, ack.function, ack.request) },
+      error: {
+        kind: 'terminal',
+        message: unit.definition.interrupted(unit.agentId, ack.function, ack.request),
+      },
     });
     return;
   }
   // A task's or a worker's request whose history lay in a snapshot that
   // the record names no more: the history went with it.
-  if (recoveryOf(taken, false) === 'lost') {
+  if (taken.fromMark) {
     void answerInPlace(unit, journal, ack, {
       error: {
         kind: 'terminal',
-        message: lostSnapshotWords(unit.service, ack.function, ack.request),
+        message: lostSnapshotWords(unit.agentId, ack.function, ack.request),
       },
     });
     return;
@@ -312,7 +303,7 @@ export function meetTaken(unit: ServedUnit, journal: Journal, taken: Taken): voi
     void answerInPlace(unit, journal, ack, { error: refused });
     return;
   }
-  drive(unit, journal, ack, ack.args);
+  drive(unit, journal, ack);
 }
 
 /** A SERVICE'S CALL THAT NOBODY WAITS FOR, ENDED BECAUSE ITS VERSION IS
@@ -330,22 +321,22 @@ export function forwardOnReplacement(
 ): { forward?: RequestSent } {
   if (
     ack.cancelled ||
-    unit.definition.kind !== 'service' ||
+    unit.program === undefined ||
     ack.replyTo !== undefined ||
     !('error' in outcome) ||
     !outcome.error.replaced
   )
     return {};
-  const to = unit.program?.successor;
+  const to = unit.program.successor;
   if (to === undefined) {
     kernelSay(
-      `${unit.service}/${ack.function} ${callIdOfRequest(ack.request)}: ended as replaced with no copy serving in this version's place; nobody waits for it, and it goes on to none\n`,
+      `${unit.agentId}/${ack.function} ${ack.request}: ended as replaced with no copy serving in this version's place; nobody waits for it, and it goes on to none\n`,
     );
     return {};
   }
   return {
     forward: {
-      request: requestIdFor(callIdOfRequest(ack.request)),
+      request: ack.request,
       parent: 'forward/' + ack.request,
       ordinal: 1,
       to: { ...to, life: journal.life },
@@ -380,12 +371,12 @@ export async function answerInPlace(
   if (writing === undefined) {
     if (held() !== undefined) return held();
     kernelSay(
-      `${unit.service}/${ack.function} ${callIdOfRequest(ack.request)}: ${'error' in outcome ? outcome.error.message : 'answered'}\n`,
+      `${unit.agentId}/${ack.function} ${ack.request}: ${'error' in outcome ? outcome.error.message : 'answered'}\n`,
     );
     writing = answer(unit, journal, ack, outcome)
       .catch((error: unknown) => {
         kernelSay(
-          `${unit.service}/${ack.function} ${callIdOfRequest(ack.request)}: the answer could not be recorded: ${failureForRecord(error).error}\n`,
+          `${unit.agentId}/${ack.function} ${ack.request}: the answer could not be recorded: ${failureForRecord(error).error}\n`,
         );
       })
       .finally(() => {
@@ -426,24 +417,17 @@ async function answer(
   // holds is what the caller is posted, now and at every resend,
   // whatever the body's code does to the value it returned.
   const response = written.data;
-  stateOver(unit, journal.log, ack, response.outcome);
+  stateOver(unit, ack, response.outcome);
   if (ack.replyTo !== undefined) {
     const acked = await postResponse(response).catch(() => false);
     if (acked) journal.noteResponseAcked(ack.request);
     else considerResend();
   }
-  if (unit.definition.kind === 'worker' && ack.request === unit.runRequest) {
-    const said = response.outcome;
-    const code = unit.runEnded(
-      ack.request,
-      'error' in said ? { error: said.error } : { result: said.result },
-    );
-    unit.endProcess?.(code);
-  }
+  unit.run?.finish(ack.request, response.outcome);
 }
 
 /** Runs a body under its ack and answers it. */
-function drive(unit: ServedUnit, journal: Journal, ack: RequestAck, args: unknown): void {
+function drive(unit: ServedUnit, journal: Journal, ack: RequestAck): void {
   const { request } = ack;
   if (unit.bodies.has(request)) return;
   // A resumed task can import a stop written by the previous owner.
@@ -451,18 +435,17 @@ function drive(unit: ServedUnit, journal: Journal, ack: RequestAck, args: unknow
     unit.bodies.get(id)?.end();
   };
   const lifetime = new CallLifetime();
-  lifetime.abortOnDrain = unit.definition.kind === 'worker';
+  lifetime.abortOnDrain = unit.run !== undefined;
   unit.bodies.set(request, {
     journal,
     end: () => {
       lifetime.abort();
     },
   });
-  if (unit.definition.kind === 'worker') unit.runRequest ??= request;
   const drain = holdDrain();
   void (async () => {
     try {
-      const fn = unit.functions[ack.function];
+      const fn = unit.functions[ack.function]?.run;
       let outcome: Outcome | 'cut';
       if (fn === undefined) {
         outcome = {
@@ -472,13 +455,13 @@ function drive(unit: ServedUnit, journal: Journal, ack: RequestAck, args: unknow
           },
         };
       } else {
-        outcome = await runCall(unit, journal, fn, ack, args, lifetime);
+        outcome = await runCall(unit, journal, fn, ack, lifetime);
       }
       if (outcome === 'cut') return;
-      await answer(unit, journal, ack, writableOutcome(outcome, `${unit.service}/${ack.function}`));
+      await answer(unit, journal, ack, writableOutcome(outcome, `${unit.agentId}/${ack.function}`));
     } catch (error) {
       kernelSay(
-        `${unit.service}/${ack.function} ${callIdOfRequest(request)}: ${failureForRecord(error).stack ?? failureForRecord(error).error}\n`,
+        `${unit.agentId}/${ack.function} ${request}: ${failureForRecord(error).stack ?? failureForRecord(error).error}\n`,
       );
     } finally {
       drain();
@@ -493,31 +476,27 @@ function drive(unit: ServedUnit, journal: Journal, ack: RequestAck, args: unknow
 async function runCall(
   unit: ServedUnit,
   journal: Journal,
-  fn: AgentFunction,
+  fn: ServedFunction,
   ack: RequestAck,
-  args: unknown,
   owner: CallLifetime,
 ): Promise<Outcome | 'cut'> {
   const { request, function: functionName } = ack;
   const scope = journal.scope(request);
   // The story the request is in the traces: its call's handle at the
   // destination its caller chose, which the log it lies in names.
-  const storyId = storyOfLog(journal.log, request);
+  const storyId = request;
   await scope.nextAttempt(owner.signal, (error) => {
     owner.abandon(error);
   });
-  await admitWhenFree(functionName);
-  // The attempt's place among the slots: its waits for another
-  // agent's answer give the slot back for as long as they last.
-  const slot = callSlot();
+  admit(functionName);
+  const activity = trackCall();
   unit.starting.delete(request);
   const runOf = journal.nextRun();
   try {
-    if (unit.definition.kind !== 'job') checkReplayShape(shapeOfTake(ack));
-    const output = await runFunction(unit, scope.lane(request), fn, ack, args, owner, {
+    const output = await runFunction(unit, scope.lane(request), fn, ack, owner, {
       storyId,
       runOf,
-      slot,
+      activity,
     });
     owner.assertActive();
     // The body's code is done: its end is held to its log, as each of
@@ -532,15 +511,13 @@ async function runCall(
     await owner.close().catch(() => undefined);
     const fenced = error instanceof CernantoError && error.details?.['fenced'] === true;
     if (scope.diverged !== undefined) {
-      kernelSay(
-        `${unit.service}/${functionName} ${callIdOfRequest(request)}: ${scope.diverged.message}\n`,
-      );
+      kernelSay(`${unit.agentId}/${functionName} ${request}: ${scope.diverged.message}\n`);
       return { error: failureRecord(scope.diverged) };
     } else if (fenced) {
-      kernelSay(`${unit.service}/${functionName} ${callIdOfRequest(request)}: ${error.message}\n`);
+      kernelSay(`${unit.agentId}/${functionName} ${request}: ${error.message}\n`);
       return 'cut';
     } else if (journal.takenOf(request)?.ack?.cancelled) {
-      return { error: cancelledOutcome(request, unit.service, functionName) };
+      return { error: cancelledOutcome(request, unit.agentId, functionName) };
     } else if (owner.abortOnDrain && (isDraining() || closedFor() !== undefined)) {
       return 'cut';
     } else {
@@ -553,37 +530,43 @@ async function runCall(
           ? undefined
           : scope.endsOffPath(request);
       if (off !== undefined)
-        kernelSay(`${unit.service}/${functionName} ${callIdOfRequest(request)}: ${off.message}\n`);
+        kernelSay(`${unit.agentId}/${functionName} ${request}: ${off.message}\n`);
       return { error: failureRecord(off ?? error) };
     }
   } finally {
-    slot.over();
+    activity.over();
     release();
-    noteRoom();
   }
 }
 
-/** Tasks and workers use the call's journal. Jobs own the same
- * lifetime and run live, with only their request and response recorded. */
-async function runFunction(
+// All incoming functions share argument isolation, lifetime, tracing and
+// the call context. A service replays a take in a shared program, so the
+// take and the end can be on opposite sides of the replay boundary.
+export async function runFunction(
   unit: ServedUnit,
-  journal: ReturnType<ReturnType<Journal['scope']>['lane']>,
-  fn: AgentFunction,
+  journal: CommandJournal,
+  fn: ServedFunction,
   ack: RequestAck,
-  input: unknown,
   owner: CallLifetime,
-  run: { storyId: string; runOf: () => string; slot: CallSlot },
+  run: {
+    storyId: string;
+    runOf: () => string;
+    activity?: ReturnType<typeof trackCall>;
+    replayedTake?: boolean;
+  },
 ): Promise<unknown> {
   const { function: functionName } = ack;
-  const callId = callHandle(unit.service, callIdOfRequest(ack.request), unit.version);
+  const callId = ack.request;
   const secret = secretRequest(unit, ack);
   const callerAgentId = callerAgentOf(ack);
   const parentCallId = parentCallOf(ack);
   const parentStoryId = ack.caller?.story;
-  const kind = unit.definition.kind;
+  const live = unit.definition.interrupted !== undefined;
+  const shared = run.replayedTake !== undefined;
+  if (!shared && !live) checkReplayShape(shapeOfTake(ack));
   const context: CallContext = {
     agentId: unit.agentId,
-    ...(kind === 'job' ? { attemptId: owner.id } : {}),
+    ...(live ? { attemptId: owner.id } : {}),
     callId,
     handle: callId,
     ...(callerAgentId === undefined ? {} : { callerAgentId }),
@@ -595,7 +578,6 @@ async function runFunction(
     childParentStory: run.storyId,
     runOf: run.runOf,
     ...(ack.caller?.charge === undefined ? {} : { charge: ack.caller.charge }),
-    shape: shapeOfTake(ack),
   };
   const recorded = !secret;
   const story = recorded ? storyOfRun(ack, run) : undefined;
@@ -604,10 +586,10 @@ async function runFunction(
     ...(callerAgentId === undefined ? {} : { callerAgentId }),
   };
   const backend = durableBackend({
-    ...(kind === 'job' ? {} : { journal }),
+    ...(live ? {} : { journal }),
     context,
     signal: owner.signal,
-    slot: run.slot,
+    ...(run.activity ? { activity: run.activity } : {}),
     end: (error) => {
       owner.abandon(error instanceof Error ? error : new Error(String(error)));
     },
@@ -620,26 +602,30 @@ async function runFunction(
         callId,
         attemptId: context.attemptId,
         function: functionName,
-        input,
+        input: ack.args,
         credentials: ack.credentials,
         ...lineage,
         story,
       },
       trace,
-      { begin: recorded && !journal.isReplaying() },
+      { begin: recorded && !(run.replayedTake ?? journal.isReplaying()) },
     );
     try {
+      if (shared) checkReplayShape(shapeOfTake(ack));
       // Neither the take nor a later replay sees application mutations.
-      const output = await runUnderExecution({ backend, context, kind, owner, trace }, owner, () =>
-        Promise.resolve(fn(readingOf(input))).then(wireResult),
+      const output = await runUnderExecution(
+        { backend, context, commands: unit.definition.commands, owner, trace },
+        owner,
+        () => Promise.resolve(fn(readingOf(ack.args))).then(wireResult),
       );
       owner.assertActive();
-      if (kind !== 'job') await journal.requireSent();
-      if (recorded) records.ended(output, wallElapsedMs() - records.startedAt);
+      if (!live) await journal.requireSent();
+      if (shared) owner.assertActive();
+      if (recorded && (!shared || !journal.isReplaying())) records.ended(output);
       return output;
     } catch (error) {
       const failure = secret ? markSecretFailure(error) : error;
-      if (recorded) records.failed(failure);
+      if (recorded && (!shared || !journal.isReplaying())) records.failed(failure);
       throw failure;
     }
   };

@@ -76,11 +76,10 @@ no `exitCode`; `{ended: true, failed: false}` when its `exitCode` is
 0; `{ended: true, failed: true}` for any other.
 
 `runHandle {agentId, version, run}`, the version its port in
-decimal, answers `{handle}`: `<service>:<version>:<callId>`,
-`service` the agent's service name and `callId` the text
-`k-worker:<agentId>:p<version>`, with `:r<run>` appended when the
-run is above zero (run 2 of `ops/mailer` on port 20003 is
-`k-worker:ops/mailer:p20003:r2`), from its arguments alone.
+decimal, answers `{handle}` with the runtime's worker call ID
+`<agentId>:<version>:w-<run>` from its arguments alone. Keep the
+whole agent id including slashes. Run 0 of `ops/mailer` on port 20003
+is `ops/mailer:20003:w-0` and run 2 is `ops/mailer:20003:w-2`.
 
 ## What a version leaves
 

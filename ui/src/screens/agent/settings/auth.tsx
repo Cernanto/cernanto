@@ -28,7 +28,7 @@ import {
 // keeps its own accounts alone, and may keep many: a line each, with
 // its provider, its kind and when it was logged in, never a value.
 
-/** What is stored of an account: its kind, and the names of its fields. */
+/** Show the account type and field names without exposing their values. */
 function kindWords(account: AgentAccount): string {
   return account.fieldNames.length === 0
     ? account.kind
@@ -50,7 +50,7 @@ export function Accounts({
   agentId: string;
   accounts: AgentAccount[];
   asks: AgentAsk[];
-  /** Why the accounts could not be read, in words. */
+  /** Explain why the accounts could not be loaded. */
   trouble: string | undefined;
 }): ReactNode {
   const client = useQueryClient();
@@ -88,7 +88,7 @@ export function Accounts({
       {unread !== undefined && <ErrorLine>{unread}</ErrorLine>}
       {accounts.length === 0 ? (
         unread === undefined && (
-          <p className="text-[13px] text-ink-muted">This agent is logged in to no account.</p>
+          <p className="text-[13px] text-ink-muted">This agent has no saved logins.</p>
         )
       ) : (
         // The table goes by the width this part is given, whatever the
@@ -144,7 +144,7 @@ export function Accounts({
                     <Button
                       small
                       look="quiet"
-                      title="The next call that needs it asks again"
+                      title="The next call that needs this account will ask you to sign in again"
                       disabled={busy === account.name}
                       onClick={() => {
                         forget(account.name);

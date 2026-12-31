@@ -65,7 +65,7 @@ test('a context keeps a namespace beside its plane: a new address or a new token
   assert.throws(() => keepNamespace('a--b', 'local', file), /no namespace's name/);
   assert.throws(() => keepNamespace('staging', 'ghost', file), /no context named "ghost"/);
   const empty = join(mkdtempSync(join(tmpdir(), 'ctx-ns-empty-')), 'contexts.json');
-  assert.throws(() => keepNamespace('staging', undefined, empty), /no context is current/);
+  assert.throws(() => keepNamespace('staging', undefined, empty), /No current context/);
 });
 
 test('the namespace of a run is its own -n, else the one its context keeps, else default; and a first use in default reads no word of a namespace', async () => {
@@ -205,10 +205,10 @@ test("-A is a listing's: beside a named agent it is refused before the plane is 
     assert.equal(everyNamespace(), true);
     assert.throws(() => {
       nameNamespace(undefined, true, true);
-    }, /^Error: -A lists every namespace at once, and a command that names an agent acts in one/);
+    }, /^Error: -A lists all namespaces\. To select an agent or group, omit -A and use -n <namespace>/);
     assert.throws(() => {
       nameNamespace('staging', true, true);
-    }, /leave -A out, and name the namespace with -n <namespace>$/);
+    }, /omit -A and use -n <namespace> to choose its namespace\.$/);
     // One namespace beside a named agent is the ordinary command.
     nameNamespace('staging', false, true);
     assert.equal(commandNamespace(), 'staging');

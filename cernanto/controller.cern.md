@@ -85,8 +85,9 @@ pass its own after the call. They are the runtime's and the host job's
 own, said of a copy's record, and they name an agent by its two
 values, as every function here does: its `agentId` as its `namespace`
 writes it, and that `namespace` (`default` when absent), of which this
-agent makes the agent's whole id before anything reads it; no person
-and no agent's code says them. `need {agentId, namespace?}` is a caller's word that
+agent makes the agent's whole id before anything reads it. The
+platform router also says `need` for an OpenAPI task with no serving
+copy. `need {agentId, namespace?}` is a caller's word that
 its call for the agent found no copy to send it to; the runtime
 says it, and says it again every minute while it still asks. The word
 is noted through the streams module, where the pass reads it as the

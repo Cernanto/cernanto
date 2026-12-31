@@ -5,7 +5,7 @@ import { relative } from 'node:path';
 import { CernantoError } from '@cernanto/package-format';
 
 import { whenLoopbackDown } from '../gateway-client.js';
-import { callOfRequest, recordKeyOf } from '../server-client.js';
+import { callRoot, recordKeyOf } from '../server-client.js';
 import type { PlaneCompileResponse } from '../gateway/types.gen.js';
 import type { TraceRecord } from '../gateway/types.gen.js';
 import { elapsed, timeOfDay } from '../output.js';
@@ -27,19 +27,10 @@ import { planeCompile } from './upload.js';
 import type { CompileClient } from './upload.js';
 import { pasted } from '../namespace.js';
 
-// What `cernanto deploy` prints while the plane compiles: the log, one
-// timestamped line per thing that happened as it happens (the steps the
-// compile narrates into its document), the same on a terminal and on a
-// pipe (the way a cloud deploy streams its events:
-// append-only, greppable, no cursor control), a heartbeat when a long
-// step is silent, the sessions' activity as the coding assistant works, the
-// conversations of the tests while they run (the tester's and the
-// agent's, as `cernanto trace -f` shows them, each line named by its
-// party), and at the end the summary table and the verdict line. The
-// words and the layout live in the compile view and, for the
-// conversations, in the trace view on the plane (the gateway renders each
-// record of a live stream and hands the lines with it); this file only
-// decides when and where to print.
+// `cernanto deploy` prints the same timestamped lines to the terminal and to pipes, in order
+// and without moving the cursor. Show progress during long steps, coding assistant activity
+// and both sides of the live test conversation, just like `cernanto trace -f`. Finish with the
+// summary and result. The compile and trace views format the lines. This file schedules them.
 
 /** Where the screen follows the sessions' activity: an agent's live
  * trace stream (the plane's), stopped by the returned function.
@@ -238,17 +229,13 @@ function isAnotherCompilesRound(agentId: string, compileId: string): boolean {
   return round !== null && round[1] !== compileId;
 }
 
-/** Whether an ask parked on the plane is one a compile waits on. An ask
- * raised since the compile began is, whoever raised it (a linked module
- * inside the agent under test asks as itself), unless a tester or a
- * test form of another compile did, whose ask is that compile's. An
- * older ask of an agent the compile works on, one an earlier run left
- * pending, is the one the compile's own ask joins, and it joins it from
- * a test round: the ask is the compile's once a round of it is under
- * way. Before that nothing of the compile waits on it, and no copy of
- * its agent stands to answer what the login's own steps ask of the
- * agent (a provider that checks the agent's url before it lets the
- * person go on). */
+/**
+ * Show login requests from this compile's start time, allowing for two minutes of clock skew,
+ * including those from linked modules, unless a request belongs to another compile's tester
+ * or test agent. For an agent in this compile, also show an older pending request once
+ * testing starts. Tests can join an earlier login, but some providers need to reach the
+ * agent's URL and the test copy isn't available before then.
+ */
 export function askOfCompile(
   ask: PendingAsk,
   compile: {
@@ -264,14 +251,11 @@ export function askOfCompile(
   return fresh && !isAnotherCompilesRound(ask.agentId, compile.compileId);
 }
 
-/** Whether a compile is held by an ask, so a watch that asks nobody
- * ends on it: the account of an agent the compile works on, whatever
- * the ask's age and whoever raised it first (a compile joins the ask a
- * run before it left), or an ask a call of this compile's own test
- * round waits on (a module linked into the agent under test asks for an
- * account of its own from there). An ask another agent raised a moment
- * ago is that agent's: several compiles of one hour stop on their own
- * accounts alone. The screen shows more than this holds a compile to. */
+/**
+ * With `--no-ask`, stop only for a login that blocks this compile. An agent can reuse an older
+ * pending login. A linked module can request its own account through this test round. Other
+ * requests might appear on screen but must not stop the compile.
+ */
 export function askHoldsCompile(
   ask: PendingAsk,
   compile: { agents: readonly string[]; compileId: string },
@@ -325,7 +309,7 @@ function outcomeWords(response: PlaneCompileResponse): string {
  * ended: how it ended, and that the login is still the person's to
  * answer or to leave, the verdict following either way. */
 function endedUnderLogin(outcome: string): string {
-  return `the compile ended while this login waits: ${outcome}. The login above is still open: answer it to keep the account for the next run, or press Ctrl-C; the verdict follows either way.`;
+  return `The compile finished while you were signing in. Result: ${outcome}. Finish signing in to save the account for next time, or press Ctrl-C. The final report follows either way.`;
 }
 
 /** The account an ask is for, in the words a person reads: the
@@ -355,7 +339,7 @@ export class AccountNeeded extends CernantoError {
   constructor(ask: PendingAsk, stopped: boolean) {
     super({
       kind: 'terminal',
-      message: `${ask.agentId} needs ${accountWords(ask)}, and this run asks nobody (--no-ask): log it in with ${pasted('auth login', ask.account, ask.account)}, then run this again${stopped ? '' : '; the test run that waits for it ends by itself on the plane'}`,
+      message: `${ask.agentId} needs ${accountWords(ask)}. With --no-ask, the CLI cannot prompt you. Run ${pasted('auth login', ask.account, ask.account)}, then retry this command.${stopped ? '' : ' The pending test run on the plane will time out on its own.'}`,
     });
     this.name = 'AccountNeeded';
     this.ask = ask;
@@ -613,12 +597,12 @@ export class CompileScreen {
           ? `${who.padEnd(this.agentWidth)}  `
           : `${timeOfDay(new Date(this.now()).toISOString(), this.options.utc)}  ${who.padEnd(this.agentWidth)}  ${step.padEnd(COMPILE_STEP_WIDTH)}  `;
         const which = accountWords(ask);
-        this.line(`${prefix}${ask.agentId} asked the operator ${need} for ${which}`);
+        this.line(`${prefix}${ask.agentId} requested ${need} for ${which}`);
         if (this.options.onAsk !== undefined) {
           this.runConnect(ask.account);
         } else {
           this.line(
-            `${' '.repeat(prefix.length)}log it in from another terminal: ${pasted('auth login', ask.account, ask.account)} (this run resumes by itself)`,
+            `${' '.repeat(prefix.length)}Run ${pasted('auth login', ask.account, ask.account)} in another terminal. This command will resume automatically.`,
           );
         }
       }
@@ -887,8 +871,7 @@ export class CompileScreen {
     if (source === undefined || callId === undefined || assistant === undefined) return;
     // A linked assistant writes to the compiler's stream. A separate
     // assistant turn names the compile as its parent on its own stream.
-    const rootOf = (id: string) => callOfRequest(id.split('~')[0] ?? id);
-    const compileCall = rootOf(callId);
+    const compileCall = callRoot(callId);
     const assistantTurns = new Set([compileCall]);
     const shown = new Set<string>();
     const stops = [assistant, 'cernanto/compile'].map((agent) =>
@@ -897,13 +880,13 @@ export class CompileScreen {
         if (
           (record.kind === 'begin' || record.kind === 'function') &&
           record.parentCallId !== undefined &&
-          rootOf(record.parentCallId) === compileCall
+          callRoot(record.parentCallId) === compileCall
         ) {
-          assistantTurns.add(rootOf(record.callId));
+          assistantTurns.add(callRoot(record.callId));
           return;
         }
         if (record.kind !== 'log' || record.level !== 'info') return;
-        if (!assistantTurns.has(rootOf(record.callId))) return;
+        if (!assistantTurns.has(callRoot(record.callId))) return;
         const key = recordKeyOf(record);
         if (shown.has(key)) return;
         shown.add(key);
@@ -1046,6 +1029,7 @@ export interface WatchedCompileOptions {
   write?: (text: string) => void;
   agentsRoot?: string;
   importedSources?: ReadonlyMap<string, string>;
+  inlineGrants?: readonly string[];
   pollMs?: number;
   tickMs?: number;
   heartbeatMs?: number;
@@ -1214,6 +1198,7 @@ export async function watchedCompile(
       ...(options.importedSources === undefined
         ? {}
         : { importedSources: options.importedSources }),
+      ...(options.inlineGrants === undefined ? {} : { inlineGrants: options.inlineGrants }),
       ...(options.agentsRoot === undefined ? {} : { agentsRoot: options.agentsRoot }),
       ...(options.pollMs === undefined ? {} : { pollMs: options.pollMs }),
       ...(options.compileId === undefined ? {} : { compileId: options.compileId }),

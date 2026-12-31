@@ -28,6 +28,13 @@ on confirmed newer terms or statement, using fresh evidence. Never
 repeat an uncertain dispatch. Keep the dispute open until recovery
 and report the evidence, balances, letter and next action.
 
+When a charge still needs classification, report only the confirmed
+allowable balance, keep the unresolved amount in the evidence and
+identify it as pending a decision. No disputed amount has yet been
+established on such a statement. Record and report zero disputed
+cents, refer to a person and send nothing. Reserve a positive disputed
+amount for a proven difference.
+
 ## Tests
 
 Uses:

@@ -9,7 +9,23 @@
 // contract on the receiving side says where to turn the text back
 // (language/shapes.ts).
 
+import { createHash } from 'node:crypto';
 import { errorWords } from '../language/errors.js';
+
+/** The journal matches an operation by its mode and the exact input
+ * the caller supplied. Resolved credentials stay outside this identity. */
+export function operationLabel(name: string, mode: string, input: unknown): string {
+  const digest = createHash('sha256')
+    .update(mode)
+    .update(encodeJson([input]))
+    .digest('hex');
+  return `${name}#${digest}`;
+}
+
+export function wireValue(args: unknown): unknown {
+  const text: unknown = encodeJson(args);
+  return typeof text === 'string' ? (JSON.parse(text) as unknown) : undefined;
+}
 
 /** The JSON text of a value, bytes as base64; everything else is
  * JSON.stringify's own, a value with nothing to spell answering

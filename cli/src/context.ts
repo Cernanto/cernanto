@@ -10,13 +10,10 @@ import { DEFAULT_NAMESPACE, NAMESPACE_FORM, NAMESPACE_PATTERN } from '@cernanto/
 import { fail } from './output.js';
 import { writePrivateFile } from './private-file.js';
 
-// Contexts: each names a plane
-// (its url and its bearer token). `cernanto dev` saves one for the plane
-// it brings up and `cernanto login` one for a plane the user did not
-// start; `context` lists them or switches, `--context <name>` picks one
-// for a single run. The file is the one place the cli remembers a
-// plane. A context keeps a namespace beside its plane: the one a
-// command acts in when it names none.
+// A context stores a plane URL, bearer token and optional default namespace. `cernanto dev`
+// saves the local plane and `cernanto login` saves a connection to another plane. Use `context`
+// to list or switch saved contexts and `--context <name>` to override the selection for one
+// command.
 
 export interface PlaneContext {
   server: string;
@@ -36,11 +33,10 @@ export function contextsPath(): string {
   return join(homedir(), '.cernanto', 'contexts.json');
 }
 
-/** The refusal of a contexts file that does not read: the planes it
- * names stay in it for the operator to recover. */
+/** Leave the file intact if it cannot be read so the user can recover saved connections. */
 function unreadable(file: string, why: string): Error {
   return new Error(
-    `${file} does not read as the cli's contexts (${why}); it is left as it is: fix it, or move it away and log in again`,
+    `Cannot read the saved contexts in ${file} (${why}). The file is unchanged. Fix it or move it aside and sign in again.`,
   );
 }
 
@@ -82,7 +78,7 @@ function read(file: string): ContextsFile {
     throw unreadable(file, error instanceof Error ? error.message : String(error));
   }
   if (!isContextsFile(parsed)) {
-    throw unreadable(file, 'a "contexts" mapping of planes, each with its "server", was expected');
+    throw unreadable(file, 'expected a "contexts" object with a "server" for each plane');
   }
   return parsed;
 }
@@ -132,12 +128,12 @@ export function keepNamespace(
   const chosen = name ?? overridden ?? data.current;
   if (chosen === undefined) {
     throw new Error(
-      'no context is current, so there is none to keep a namespace in: start the local plane (cernanto dev) or log in to one (cernanto login <url> --token <token>)',
+      'No current context. Start a local plane with cernanto dev or sign in with cernanto login <url> --token <token> before setting a default namespace.',
     );
   }
   const context = data.contexts[chosen];
   if (context === undefined) {
-    throw new Error(`no context named "${chosen}"; cernanto context lists them`);
+    throw new Error(`no context named "${chosen}". Run cernanto context to list saved contexts.`);
   }
   // The context without the namespace it kept, and with the one named
   // unless that is `default`, which is kept as none.
@@ -155,7 +151,7 @@ export function useContext(name: string, file: string = contextsPath()): PlaneCo
   const context = data.contexts[name];
   if (context === undefined) {
     throw new Error(
-      `no context named "${name}"; create one with: cernanto login <url> --token <token> --name ${name}`,
+      `no context named "${name}". Create one with cernanto login <url> --token <token> --name ${name}`,
     );
   }
   data.current = name;
@@ -209,8 +205,8 @@ export function currentContext(file: string = contextsPath()): PlaneContext | un
   if (context === undefined) {
     throw new Error(
       overridden === undefined
-        ? `the current context "${name}" names no plane in ${file}; switch to one with: cernanto context <name>, or save it again with: cernanto login <url> --token <token> --name ${name}`
-        : `no context named "${overridden}"; cernanto context lists them`,
+        ? `The current context "${name}" has no plane in ${file}. Run cernanto context <name> to switch, or sign in again with cernanto login <url> --token <token> --name ${name}`
+        : `no context named "${overridden}". Run cernanto context to list saved contexts.`,
     );
   }
   return context;
@@ -240,12 +236,9 @@ function contextWords(name: string, context: PlaneContext): string {
 export function registerContext(program: Command): void {
   program
     .command('context')
-    .argument('[name]', 'context to switch to; empty lists them')
-    .option(
-      '-n, --namespace <name>',
-      'keep a namespace in the context: the one a command acts in when it names none',
-    )
-    .description('the planes this machine knows; switch the current one, or keep a namespace in it')
+    .argument('[name]', 'switch to this context. Omit the name to list contexts')
+    .option('-n, --namespace <name>', 'set the default namespace for commands using this context')
+    .description("list saved planes, switch contexts or set a context's default namespace")
     .action((name: string | undefined, options: { namespace?: string }) => {
       try {
         if (options.namespace !== undefined) {
@@ -263,7 +256,7 @@ export function registerContext(program: Command): void {
         }
         const contexts = listContexts();
         if (contexts.length === 0) {
-          process.stdout.write('no contexts; the cli talks to the local plane\n');
+          process.stdout.write('No saved contexts. Using the local plane.\n');
           return;
         }
         for (const context of contexts) {

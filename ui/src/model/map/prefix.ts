@@ -1,5 +1,7 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
+import { covers } from '../../shared/agents.js';
+export { covers };
 import { thingId } from './picture.js';
 import type { MapAgent, MapLine, MapThing, Picture } from './picture.js';
 
@@ -27,19 +29,6 @@ export interface PrefixRow {
 /** The parts of an id. */
 function partsOf(id: string): string[] {
   return id.split('/');
-}
-
-/**
- * Whether an id stands under one of some prefixes: it is the prefix
- * itself, or begins with it and a `/`. A PREFIX IS WHOLE PARTS OF AN
- * ID, never letters: `git` holds `git` and `git/plane`, and not
- * `github`.
- *
- * @example covers(['git'], 'git/provider/ssh'); // true
- * @example covers(['git'], 'github'); // false
- */
-export function covers(prefixes: readonly string[], id: string): boolean {
-  return prefixes.some((prefix) => id === prefix || id.startsWith(`${prefix}/`));
 }
 
 /**
@@ -227,13 +216,24 @@ export function narrowed(
   also: readonly string[] = [],
 ): Narrowed {
   if (prefixes.length === 0) return { picture: whole, usedBy: NOBODY };
-  const held = new Set(whole.agents.map((agent) => agent.id));
   // A choice that holds none of the namespace's agents narrows to nothing: the whole stands.
   if (!whole.agents.some((agent) => covers(prefixes, agent.id))) {
     return { picture: whole, usedBy: NOBODY };
   }
-  const inside = (id: string): boolean =>
-    held.has(id) && (covers(prefixes, id) || also.includes(id));
+  return narrowedTo(
+    whole,
+    new Set(
+      whole.agents
+        .filter(({ id }) => covers(prefixes, id) || also.includes(id))
+        .map(({ id }) => id),
+    ),
+  );
+}
+
+/** Apply the boundary treatment to a server selection, including an empty set. */
+export function narrowedTo(whole: Picture, selection: { has(id: string): boolean }): Narrowed {
+  const held = new Set(whole.agents.map((agent) => agent.id));
+  const inside = (id: string): boolean => held.has(id) && selection.has(id);
   const agents: MapAgent[] = whole.agents
     .filter((agent) => inside(agent.id))
     .map((agent) => ({

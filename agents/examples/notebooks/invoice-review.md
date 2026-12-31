@@ -4,7 +4,7 @@ A supplier bills €31 a bag for 60 bags of coffee. The order says €28.50. One
 
 A **loop** is a familiar kind of AI agent. At each call the model reads the instructions, chooses its tools and decides what to do next. A **task** runs code Cernanto writes and tests at deployment. That code can still ask a model for help.
 
-Use a fresh examples namespace with Claude Code connected in [Settings](#/settings/assistant). Press **Shift Enter** to run the cells. The records are fictional and read-only. The two review calls use your model account.
+Use a fresh examples namespace with a loop-capable assistant connected in [Settings](#/settings/assistant). Press **Shift+Enter** to run the cells. The records are fictional and read-only. The two review calls use your model account.
 
 ## 1. Read the work once
 
@@ -13,7 +13,14 @@ $ cernanto deploy examples/workflows/invoice-review examples/workflows/invoice-r
 $ cernanto source examples/workflows/invoice-review
 ```
 
-Both forms have the same instructions, records, tools and return type. The second has `Type: loop`. The invoice, ledger, purchase order and delivery receipts are separate records.
+Compare the loop and the compiled task. They use the same instructions, records, tools and return type. Only the agent type changes.
+
+```diff
+- Type: loop
++ Type: task
+```
+
+A task is the default. Its source can omit the `Type` line.
 
 ## 2. Check the same 50 lines
 
@@ -35,7 +42,23 @@ Now run the compiled task.
 $ cernanto call examples/workflows/invoice-review reviewInvoice invoiceId=INV-050
 ```
 
-Look for `review`, 50 lines checked, line 1 flagged, no different goods and `differenceCents` of 15000. The descriptions mean the same thing. The **price** is wrong. Neither agent can pay the invoice.
+Look for `review` and check that the agent inspected all 50 lines. It should flag line 1 with `differenceCents` of 15000. The descriptions refer to the same goods. The **price** is wrong. Neither agent can pay the invoice.
+
+A task can compare amounts in code and reserve judgment for names that differ.
+
+```ts
+const diffCents = line.quantity * line.unitCents - line.quantity * ordered.unitCents;
+```
+
+[See the surrounding TypeScript](#/agents/examples/workflows/invoice-review?tab=code&file=code/index.ts&line=110)
+
+---
+
+Compare the token counts and cost for these agents. The totals include earlier reviews in this namespace. Use the traces below to see what each model received.
+
+```
+$ cernanto ls examples/workflows/invoice-review/ examples/workflows/invoice-review-loop/
+```
 
 ## 3. What did the model need to see?
 
@@ -45,14 +68,14 @@ $ cernanto trace examples/workflows/invoice-review --details
 
 Find the two judgments in the task's trace.
 
-- **Do the goods match?** `cernanto/decision` gets just “Espresso beans, 1 kg” and “Roasted espresso coffee, 1000 g”.
+- **Do the goods match?** `cernanto/decision` gets the two descriptions with the catalogue’s matching and unit rules. If it can’t tell, the buyer gets a line to check. The price check still runs.
 - **What should we tell the buyer?** `cernanto/llm` gets the invoice number, the flagged line numbers and the price difference.
 
 Code checked the other 49 descriptions, quantities and prices. The loop gets the tools' results as it works. Open [the loop trace](#/agents/examples/workflows/invoice-review-loop?tab=trace) to compare.
 
 ## 4. What did it cost?
 
-One call per cell of the comparison, on 21 December 2026 with Claude Code and `claude-sonnet-5-5`. Both forms found the same discrepancy at all three sizes.
+These measurements predate the explicit catalogue and fallback rules. Each cell reports one call on 21 December 2026 with Claude Code and `claude-sonnet-5-5`. Both forms found the same discrepancy at all three sizes.
 
 | Invoice              | Loop model cost | Task model cost | Loop input tokens | Task input tokens |
 | -------------------- | --------------: | --------------: | ----------------: | ----------------: |
@@ -69,8 +92,8 @@ Want a control? This invoice matches in every respect. The task can finish witho
 $ cernanto call examples/workflows/invoice-review reviewInvoice invoiceId=INV-OK
 ```
 
-## Where to go next
+> The input size tells you how much context the model received. The task still pays for the judgments it needs.
 
-- [A policy with no model calls](loop-and-compiled.md) turns the loop into a task by changing one line.
-- [When the model is wrong](loop-with-a-wrong-model.md) shows which mistakes code can prevent.
-- [Why did the uploads fail?](loop-finds-out.md) shows when an internal investigation earns its model cost.
+---
+
+**[Check the €6,000 invoice](invoice-intake.md)** · [All examples](index.md)

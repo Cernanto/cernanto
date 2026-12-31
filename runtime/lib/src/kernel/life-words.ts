@@ -1,18 +1,15 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
 
-// The words of a life: the plane decides when a life begins and
-// ends, and a kernel acts, since the kernel owns the name's record,
-// the life's files and its keys. A platform agent asks by the
-// runtime's own functions, on the call road like any call, answered
-// in the post's own answer and recorded nowhere:
+// Only the host handles these calls. The controller decides which
+// deployment lives to keep. The runtime owns their records and files.
+// The reply goes directly in the response to the post.
 // `#life {agentId, ending?}` answers the life the name stands under,
 // made when none stands (with `ending`, a record naming that life is
 // ended first); `#endLife {agentId, life}` ends it and removes what
 // it kept, answering whether nothing is left.
 
 import { failureForRecord } from '../language/errors.js';
-import { serviceNameOf } from '../language/naming.js';
 import { END_LIFE_FUNCTION, LIFE_FUNCTION } from '../language/program.js';
 import { planeStore } from './connection.js';
 import type { CallEnvelope } from './envelope.js';
@@ -40,14 +37,13 @@ export async function serveLifeWord(posted: PostedCall, envelope: CallEnvelope):
     });
     return;
   }
-  const service = serviceNameOf(agentId);
   try {
     const handles = await planeStore();
     if (envelope.function === LIFE_FUNCTION) {
       // The lives to end: one id, or a list of them.
       const asked = Array.isArray(args?.ending) ? (args.ending as unknown[]) : [args?.ending];
       const ending = asked.filter((life): life is string => isLifeId(life));
-      posted.confirm({ outcome: { result: { life: await lifeOf(handles, service, ending) } } });
+      posted.confirm({ outcome: { result: { life: await lifeOf(handles, agentId, ending) } } });
       return;
     }
     const life = args?.life;
@@ -62,7 +58,7 @@ export async function serveLifeWord(posted: PostedCall, envelope: CallEnvelope):
       });
       return;
     }
-    posted.confirm({ outcome: { result: { done: await endLife(handles, service, life) } } });
+    posted.confirm({ outcome: { result: { done: await endLife(handles, agentId, life) } } });
   } catch (error) {
     posted.confirm({
       outcome: {

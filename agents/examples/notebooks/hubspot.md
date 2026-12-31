@@ -1,40 +1,48 @@
-# HubSpot: an OpenAPI document that needs an account
+# HubSpot · Does Ada already have a contact record?
 
-HubSpot publishes the document that describes its API. One line of this agent's source names it, and the compile types its operations. It finds a contact by email, creates or updates a contact, and creates a deal. It needs a HubSpot account of your own. A free one is enough.
+Look up Ada by email before writing anything. Compare the result with the contact the HubSpot agent returns after an update.
 
-Press `Shift Enter` to go down the page: each press runs the command it reaches.
+Use a test HubSpot account in a separate namespace. The write below can create a contact or change an existing one. Press **Shift+Enter** to step through.
 
-## 1. Install it
+## 1. Start HubSpot
 
 ```
 $ cernanto deploy examples/connections/hubspot
 ```
 
-## 2. Read its source
+## 2. Read the English
 
-The line that connects it begins with `openapi:` and is HubSpot's own address for the document. The sentences say what each function answers. They name none of HubSpot's paths.
+Find the line that starts with `openapi:`. It points to HubSpot's own API document. The English describes what each function returns without listing HubSpot's API paths.
 
 ```
 $ cernanto source examples/connections/hubspot
 ```
 
-## 3. See its functions
+---
+
+## 3. Inspect the contract
 
 ```
 $ cernanto contract examples/connections/hubspot
 ```
 
-## 4. Connect your account
+A search uses a typed operation from HubSpot’s OpenAPI document.
 
-The first call asks for the account, and the ask carries the steps: create a service key in HubSpot with the four scopes for contacts and deals, and paste it. The ask has three fields. Paste the key into the token field and leave the other two empty. The ask shows on [the agent's Settings tab](#/agents/examples/connections/hubspot?tab=settings). From a terminal:
-
-```text
-cernanto auth login examples/connections/hubspot api.hubapi.com
+```ts
+const result = await postCrmV3ObjectsObjectTypeSearchDoSearch(args, account);
 ```
 
-## 5. Use it
+[See the surrounding TypeScript](#/agents/examples/connections/hubspot?tab=code&file=code/index.ts&line=65)
 
-Use a test account and a synthetic address you control. The first cell looks up the contact by email and answers `null` if it finds none. The second creates or updates that contact. Use the same address in both cells.
+## 4. Check access
+
+The first lookup opens a sign-in request if needed. Follow the instructions in [HubSpot settings](#/agents/examples/connections/hubspot?tab=settings). Use an account that can create a service key. Only enter it in the sign-in form.
+
+---
+
+## 5. Try the test account
+
+Use a test account. Enter the same synthetic address you control in both cells. The first cell looks up the contact by email and returns `null` if it finds none. The second cell creates or updates that contact.
 
 <!-- lab manual: needs your own HubSpot account, connected in step 4 -->
 
@@ -50,14 +58,12 @@ What happens to an existing phone number when the update supplies only a name? F
 $ cernanto call examples/connections/hubspot upsertContact email=ada@example.com firstName=Ada lastName=Lovelace
 ```
 
-## What this shows
+> After creating the test contact, repeat the lookup. Check that its ID stays the same after a second update. Use a disposable address unique to your test account.
 
-- **The document is the connection.** The same one line as a public service, and the account is asked for when it is first needed.
-- **The key never reaches the code.** The plane keeps it and signs each request.
-- **The email selects the contact.** Repeat the lookup after the update and check the returned ID.
+## Verify an edit
 
-## Where to go next
+**Only if you recompile.** The live tests create and remove sample contacts. They also create a deal that stays in the default pipeline. Use a disposable test account.
 
-- [Open-Meteo](open-meteo.md) is the same kind of line with no account.
-- [Renewal desk](renewal-desk.md) is a workflow whose real form uses a CRM like this one.
-- [Examples](index.md) is the list of every example, with what each one shows.
+---
+
+**[Compare a parameterized database query](postgres.md)** · [All examples](index.md)

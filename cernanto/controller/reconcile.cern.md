@@ -53,8 +53,9 @@ on every ensure, status, change and removal of the pass. An agents record never
 written is read as empty, and the pass runs over it and answers.
 
 THE PAIRS FIRST. Each distinct `owner` of a test or tester entry
-is the compile's call id. Ask `cernanto/trace`'s `over` once per
-owner. Only a confirmed end of the call, including cancellation,
+is the compile's runtime call id `<service>:c-<uuid>`. It contains
+one colon and no version. Ask `cernanto/trace`'s `over` once per
+owner with that exact id. Only a confirmed end of the call, including cancellation,
 retires its pair. In one mutation, remove only test and tester entries
 that still carry that owner and mark their
 non-draining versions draining, noting `pair-removed` with the
@@ -97,7 +98,20 @@ agent's newest active version has open, at least its agent's minimum
 by the autoscaler's word and at most the maximum, and where that
 count is none it gets no copy at all, since nobody uses its agent, and
 the first call of the agent starts its first copy by THE SCALING
-below. A VERIFICATION PAIR IS LANDED TO BE RUN AT ONCE: for an entry
+below. An OpenAPI task follows the same rule as a plain task. The
+router tells the controller about the first HTTP request.
+
+For an ordinary task, each version has its own CPU allowance.
+Give the pending version the full initial count above. Keep the
+active version serving until the normal handoff. Remove the special
+early close to make space on a full plane. Never close a copy of the
+older version just to admit a newer version. Keep the existing pause
+of normal scaling while a newer version wants copies. A zero copy
+limit from an unavailable host list defers first placement and scaling
+of ordinary tasks without closing a serving copy. Keep the fixed-port
+handoff and every-host rules separate.
+
+A VERIFICATION PAIR IS LANDED TO BE RUN AT ONCE: for an entry
 whose `form` is `test` or `tester` that count is at least one,
 whatever its type, so the compile that landed the pair finds its
 copies up when it waits for the pair. EVERY OTHER VERSION GETS ONE: one of an agent that keeps one
@@ -196,9 +210,16 @@ that leaves a pressed host, given the hosts the execution module
 lists, each by its name with its pressure, the newest active versions
 of the agents the autoscaler calls `scaled` that keep no one copy and
 run on no every host, each by its port with the list its status
-answers, and the spread; the copy it answers, when it answers one, is
-handed on below as `away` in its version's list. Hosts that cannot be
-listed leave the step out. Then, for the newest active version of each
+answers, and the spread. Treat its answer as a proposed move.
+Only mark that copy `away` and schedule a step for the proposed move
+when another ready host has CPU space for this task. A host has space
+when fewer open copies of this version are starting or serving there
+than its reported whole processors (`cpuMillicores`
+divided by 1000 and rounded down). Count the version's current list.
+Otherwise skip that optional move and let ordinary CPU scaling proceed.
+A pressure move must never wait on a second copy that cannot fit.
+This check leaves real host drains and failure recovery alone.
+Hosts that cannot be listed leave the step out. Then, for the newest active version of each
 agent the autoscaler calls `scaled` or `parks` that keeps no one copy and runs
 on no every host, read the demand of its agent through the streams
 module by the agent's id, as the controller notes its needs, once per

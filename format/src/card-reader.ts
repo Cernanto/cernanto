@@ -283,25 +283,27 @@ function parseMembers(body: string[]): ContractField[] {
       i++;
       if (depth <= 0 && counted.trimEnd().endsWith(';')) break;
     }
-    const raw = collapse(consumed);
-    if (raw === '') continue;
-    const colonAt = raw.indexOf(':');
-    const parenAt = raw.indexOf('(');
-    const method = /^([\w$]+)(\?)?\s*[(<]/.exec(raw);
-    const property = /^(?:readonly\s+)?([\w$]+|'[^']*'|"[^"]*")(\?)?\s*:\s*(.*)$/.exec(raw);
-    if (method !== null && parenAt !== -1 && (colonAt === -1 || parenAt < colonAt)) {
-      fields.push({ raw, name: method[1] ?? raw, doc });
-    } else if (property !== null) {
-      fields.push({
-        raw,
-        name: `${property[1] ?? ''}${property[2] ?? ''}`,
-        type: property[3] ?? '',
-        doc,
-      });
-    } else {
-      fields.push({ raw, doc });
+    // Compact declarations can put several members on one line.
+    // Preserve separators inside nested types and quoted literal values.
+    for (const raw of splitOutside(collapse(consumed), ';')) {
+      const colonAt = raw.indexOf(':');
+      const parenAt = raw.indexOf('(');
+      const method = /^([\w$]+)(\?)?\s*[(<]/.exec(raw);
+      const property = /^(?:readonly\s+)?([\w$]+|'[^']*'|"[^"]*")(\?)?\s*:\s*(.*)$/.exec(raw);
+      if (method !== null && parenAt !== -1 && (colonAt === -1 || parenAt < colonAt)) {
+        fields.push({ raw, name: method[1] ?? raw, doc });
+      } else if (property !== null) {
+        fields.push({
+          raw,
+          name: `${property[1] ?? ''}${property[2] ?? ''}`,
+          type: property[3] ?? '',
+          doc,
+        });
+      } else {
+        fields.push({ raw, doc });
+      }
+      doc = [];
     }
-    doc = [];
   }
   return fields;
 }

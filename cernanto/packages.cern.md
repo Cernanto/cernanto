@@ -81,19 +81,15 @@ an unsafe integer in words naming `number` before any storage access.
 Keep the argument values themselves out of the error.
 
 THE SCAN finds the release's agents in the folder the release's
-packages lie in. Read the mark, the file `materialized.json` in this
-copy's working folder, with the file system's own read, and take the
-`folder` of the `release` entry of its `machine` object
-(`machine.release.folder`): the release this process runs from. Under
+packages lie in. Read `machine().release.folder` synchronously from
+`./os.js`, the release this process runs from. Under
 that folder's `cernanto` folder, walk every folder at any depth, a link
 to a folder walked as a folder, and a folder whose name starts with a
 dot left out unless its name is `.cern`: every file whose name ends in
 `.cern` and that lies in a folder named `.cern` is a package, and its
 id is its path from the release's folder with the `.cern` folder and
 the `.cern` ending dropped, so `cernanto/compile/.cern/gates.cern` is
-`cernanto/compile/gates`. The scan is made by the ask that needs it. A
-mark that cannot be read, or that names no release's folder, or a
-folder that cannot be read, means none: no agent is among them, and the
+`cernanto/compile/gates`. The scan is made by the ask that needs it. A folder that cannot be read means none: no agent is among them, and the
 pair and the operator are served as ever.
 
 `packageManifest {digest}` answers `{manifest}`: the package's

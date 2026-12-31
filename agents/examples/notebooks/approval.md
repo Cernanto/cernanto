@@ -1,35 +1,48 @@
-# Approval: a call that waits for a person
+# Approval · Can you approve a deployment too early?
 
-A call can wait for a person to answer it, for a minute or for a week. This notebook asks for an approval, leaves the request waiting, and answers it. It needs nothing else: no model and no account.
+A release manager clicks Approve. The call says Done, yet the request expires. Recreate the timing, then interrupt a request while it’s waiting for you.
 
-Press `Shift Enter` to go down the page: each press runs the command it reaches.
+Use a quiet demo namespace. A crash interrupts the service and its other calls. No model or account is needed. Press **Shift+Enter** to step through.
 
-## 1. Install it
+## 1. Start the approval service
 
-The approval agent takes a request with a name and a time limit, and waits for a person to approve or reject it by that name. The line under the cell will say `installed from the registry`, or `runs already` if you had it.
+Use a new request name if someone else has already started this exercise. Each decision goes to the earliest open request with that name.
 
 ```
 $ cernanto deploy examples/basics/approval
 ```
 
-## 2. Read its source
+## 2. What counts as a decision?
 
-The waiting is in its first sentence: "wait for a person to approve or reject it by name". The source says what should happen, and nobody wrote how to wait.
+The English says “wait for a person to approve or reject it by name”. What should happen when two people share a request name?
 
 ```
 $ cernanto source examples/basics/approval
 ```
 
+If two requests share a name, the service applies the decision to the one that has been waiting longer.
+
+```ts
+const waiter = queue?.shift();
+```
+
+[See the surrounding TypeScript](#/agents/examples/basics/approval?tab=code&file=code/index.ts&line=20)
+
+---
+
 ## 3. Ask for an approval, then give it
 
-The first command asks for the approval of `deploy-42` and allows five minutes. Its cell stays open and waits, as it would for a person. The second command is that person's answer: when it runs, the waiting request answers `approved`.
+Start the request for `deploy-42`. It waits up to five minutes. Run the table and find one call under **Active in**. Approve it. What changes in the table?
 
 ```
 $ cernanto call examples/basics/approval requestApproval name=deploy-42 timeLimitMinutes:=5 &
+$ cernanto ls examples/basics/approval
 $ cernanto call examples/basics/approval approve name=deploy-42
 $                                                       # the request answers
 "approved"
 ```
+
+---
 
 ## 4. Crash the service while it waits
 
@@ -43,7 +56,9 @@ $                                                       # the original request a
 "approved"
 ```
 
-Only one request was made. The replacement recovered the waiting request and matched your decision to it.
+You sent only one request. After the crash, the new process recovered that request and applied your decision to it.
+
+---
 
 ## 5. Can you approve a request before it exists?
 
@@ -55,16 +70,10 @@ $ cernanto call examples/basics/approval requestApproval name=a-pony timeLimitMi
 "expired"
 ```
 
-The decision had no request to settle. The new request waits six seconds and expires. If two requests are waiting under one name, a decision settles only the earliest. [How the service matches a decision to a request](https://cernanto.com/docs/waiting#the-sentence-and-the-code-it-became)
+You approved before there was a request, so the new request waits six seconds and expires. If two requests are waiting under one name, a decision applies only to the earliest one. [How the service matches a decision to a request](https://cernanto.com/docs/waiting#the-sentence-and-the-code-it-became)
 
-## What this shows
+> Try a rejection instead. The name on the decision must match an open request.
 
-- **A waiting call is an ordinary call.** The code that asks gets its answer when the person decides. It asks once and is told.
-- **The agent is a service.** The waiting request lives in its memory, and the person's call has to reach that same memory.
-- **`reject` is the other answer.** A request that is rejected answers `rejected`.
+---
 
-## Where to go next
-
-- [The approval's own screen](#/agents/examples/basics/approval?tab=trace) keeps every call you made here, as conversations.
-- [Examples](index.md) is the list of every example, with what each one shows.
-- [Invoice approval](invoice-approval.md) puts a person in the middle of a purchase decision.
+**[Decide whether a supplier gets paid](invoice-approval.md)** · [All examples](index.md)

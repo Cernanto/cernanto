@@ -9,6 +9,7 @@
 // one, against the head it read, and leaves one whose records still
 // show work unfinished, which a copy that left never leaves behind.
 
+import { wallNowMs } from './clock.js';
 import { planeStore } from './connection.js';
 import { processFacts } from './facts.js';
 import type { Entry } from './log.js';
@@ -37,14 +38,14 @@ function ownLifeId(): string {
  * retention is retired against the head the sweep read; the head stays.
  * The copy's own log is its to keep. Answers the logs retired. */
 export async function sweepDeadLogs(
-  unit: Pick<ServedUnit, 'service' | 'journal'>,
+  unit: Pick<ServedUnit, 'agentId' | 'journal'>,
 ): Promise<string[]> {
   const handles = await planeStore();
-  const logs = handles.logsOf(unit.service, ownLifeId());
+  const logs = handles.logsOf(unit.agentId, ownLifeId());
   const retired: string[] = [];
   const own = unit.journal?.log;
-  const now = Date.now();
-  for (const { log, head } of await logs.list(serviceLogsPrefix(unit.service))) {
+  const now = wallNowMs();
+  for (const { log, head } of await logs.list(serviceLogsPrefix(unit.agentId))) {
     if (log === own || head.last === 0) continue;
     const named = destinationOfLog(log);
     if (named === undefined) continue;
@@ -66,18 +67,24 @@ export async function sweepDeadLogs(
     // A log with work unfinished (a request taken and not answered, a
     // request sent and not acked) is retired by nobody.
     const entries: Entry[] = [];
-    await logs.scan(log, 0, (row) => {
-      // Only requests, their responses and the checkpoint determine
-      // unfinished work. Observations can contain large provider results.
-      if (row.type !== 'observed') entries.push(entryOf(row));
-    });
+    // Observations do not decide unfinished work. Exclude them before
+    // the store reads potentially large external provider responses.
+    await logs.scan(
+      log,
+      0,
+      (row) => {
+        entries.push(entryOf(row));
+      },
+      (type) => type !== 'observed',
+    );
     const state = stateOf(entries);
     if (unfinishedWork(state)) continue;
     if (await logs.retire(log, { launch: head.launch, last: head.last })) retired.push(log);
   }
   if (retired.length > 0)
     kernelSay(
-      `${unit.service}: ${String(retired.length)} dead logs retired: ${retired.join(', ')}\n`,
+      `${unit.agentId}: ${String(retired.length)} dead logs retired: ${retired.join(', ')}\n`,
+      'info',
     );
   return retired;
 }

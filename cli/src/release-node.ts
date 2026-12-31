@@ -20,16 +20,10 @@ import { execute } from './programs.js';
 // Node's own name for this host, used by the installer and local checks.
 export const nodePlatform: NodeJS.Platform = process.platform;
 
-// The release's own Node on a server. A release names the Node it runs
-// on, a fact of the release beside its version, and a release folder
-// keeps that very Node at `bin/node`, with npm beside it: a restore maps
-// the same binaries by path, on the server that took a snapshot and on
-// any other, so every server of a plane holds one Node at one path, and
-// no upgrade of a machine's own Node moves it under a running plane.
-// The Node a machine has to run npm with is a tool of the install and
-// never runs the plane. The archive is nodejs.org's own, of that exact
-// version, held to nodejs.org's list of checksums before a file of it
-// is laid.
+// Restore needs the same binaries at the same paths on every server. Install the release's
+// exact Node version at `bin/node` and npm beside it, so upgrading the machine's Node won't
+// change a running plane. The system Node is only needed for installation. Check the archive
+// against the checksums from nodejs.org before extracting any files.
 
 /** Where the Node archives are taken from, unless a mirror is named:
  * the folder that holds one folder per version. */

@@ -20,11 +20,15 @@
 // for the life of its process (a worker's, the host job's `serve`),
 // and a call nobody waits for.
 
+import { admissionState } from './admission.js';
+import { holdingOf, restNow } from './holds.js';
+import { journalBytesSinceMark } from './journal.js';
+import type { LoadMeter } from './load.js';
+import { isWorkerRun } from './status.js';
 import { agentOfWholeId } from '../language/naming.js';
 
 import { heldCalls } from './active-calls.js';
-import { unackedRequests } from './log.js';
-import type { LogState, RequestAck } from './log.js';
+import type { RequestSent, RequestAck } from './log.js';
 import { HOST_AGENT } from './seam.js';
 import type { ServedUnit } from './units.js';
 
@@ -54,37 +58,21 @@ const HOST_RUN = 'serve';
 
 /** Whether a request is a run the plane itself started, which lasts as
  * long as its process and is no call anybody made of the agent: a
- * worker's own run (its id ends in `:run`, where a caller's request
- * ends in its own sixteen hex digits), and on the host job its
+ * worker's own run, and on the host job its
  * `serve`. */
 function isOwnRun(ack: RequestAck, hostJob: boolean): boolean {
-  return ack.request.endsWith(':run') || (hostJob && ack.function === HOST_RUN);
+  return isWorkerRun(ack.request) || (hostJob && ack.function === HOST_RUN);
 }
 
-/** The calls in a log holds: every request acked there and not
- * answered. A pointer names the sibling whose log holds the request,
- * and is none of this log's. `hostJob` says the log is the host
- * job's. */
-export function incomingActiveOf(state: LogState, hostJob = false): number {
+export function incomingActiveOf(incoming: RequestAck[], hostJob = false): number {
   let active = 0;
-  for (const taken of state.taken.values()) {
-    const ack = taken.ack;
-    if (ack === undefined || ack.takenBy !== undefined || taken.response !== undefined) continue;
-    if (isOwnRun(ack, hostJob)) continue;
-    active += 1;
-  }
+  for (const ack of incoming) if (!isOwnRun(ack, hostJob)) active++;
   return active;
 }
 
-/** The calls out a log holds, by the agent whose code made each (`own`
- * for a request that names no caller): every request sent from a body
- * still running that somebody waits for and that is not answered, the
- * newest of its command. */
-export function outgoingActiveOf(state: LogState, own: string): Map<string, number> {
+export function outgoingActiveOf(outgoing: RequestSent[], own: string): Map<string, number> {
   const active = new Map<string, number>();
-  for (const sent of unackedRequests(state)) {
-    if (sent.replyTo === undefined || state.taken.get(sent.parent)?.response !== undefined)
-      continue;
+  for (const sent of outgoing) {
     const agentId = sent.caller?.agentId ?? own;
     active.set(agentId, (active.get(agentId) ?? 0) + 1);
   }
@@ -101,9 +89,11 @@ export function workloadOf(unit: ServedUnit): Workload {
     if (more !== 0) counts.set(agentId, (counts.get(agentId) ?? 0) + more);
   };
   add(incoming, own, unit.program?.queuedCalls() ?? 0);
-  for (const journal of unit.openJournals()) {
-    add(incoming, own, incomingActiveOf(journal.state, hostJob));
-    for (const [agentId, count] of outgoingActiveOf(journal.state, own))
+  const journal = unit.journal;
+  if (journal !== undefined) {
+    const calls = journal.activeCalls();
+    add(incoming, own, incomingActiveOf(calls.incoming, hostJob));
+    for (const [agentId, count] of outgoingActiveOf(calls.outgoing, own))
       add(outgoing, agentId, count);
   }
   const held = heldCalls();
@@ -117,4 +107,23 @@ export function workloadOf(unit: ServedUnit): Workload {
   for (const agentId of new Set([...incoming.keys(), ...outgoing.keys()]))
     if (agentId !== own) modules[agentOfWholeId(agentId).agentId] = callsOf(agentId);
   return { calls: callsOf(own), modules };
+}
+
+// The host needs process counters only. Unlike a listing, a poll must
+// take constant time even when the copy has a long journal.
+export function processReport(unit: ServedUnit, load: LoadMeter) {
+  const cpu = process.cpuUsage();
+  const { holdsNothing, rests } = restNow();
+  return {
+    cpuMs: Math.round((cpu.user + cpu.system) / 1000),
+    cpuMillicores: load.cpuMillicores,
+    rssMi: Math.round(process.memoryUsage.rss() / (1024 * 1024)),
+    inFlight: admissionState().inFlight,
+    calls: holdingOf(unit).taken,
+    holdsNothing,
+    rests,
+    journalSince: unit.journal?.sinceMark() ?? 0,
+    journalBytesSince: journalBytesSinceMark(),
+    load: load.report(),
+  };
 }

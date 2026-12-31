@@ -145,7 +145,7 @@ export function transactionConflict(error: unknown): boolean {
 }
 
 /** Whether an error is S3's word for an object that is not there. */
-export function noSuchKey(error: unknown): boolean {
+function noSuchKey(error: unknown): boolean {
   if (typeof error !== 'object' || error === null) return false;
   const { name, $metadata } = error as { name?: unknown; $metadata?: { httpStatusCode?: number } };
   return name === 'NoSuchKey' || name === 'NotFound' || $metadata?.httpStatusCode === 404;

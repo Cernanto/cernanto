@@ -114,9 +114,9 @@ export interface PlaneAgents {
 }
 
 /** The plane's agents: the listing, the entries as shipped and the asks, laid over each other by id. */
-export function usePlaneAgents(): PlaneAgents {
-  const ls = useLs();
-  const shipped = useAgents();
+export function usePlaneAgents(refreshOnMount = false): PlaneAgents {
+  const ls = useLs(refreshOnMount);
+  const shipped = useAgents(refreshOnMount);
   const auth = useAuth();
   const lines = ls.data?.agents;
   const lastCalls = useLastCalls(lines ?? NO_LINES);

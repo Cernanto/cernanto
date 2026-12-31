@@ -260,7 +260,7 @@ test('an agent that takes deliveries ends on its call line like any other', asyn
   });
   const plane: ShipPlane = {
     ...base.plane,
-    describe: (agentId) => {
+    agentContract: (agentId) => {
       asked.push(agentId);
       return Promise.resolve({});
     },
@@ -296,7 +296,7 @@ test('an agent that takes deliveries ends on its call line like any other', asyn
   );
   // A plane that cannot describe prints the same card off the plane.
   const silent: ShipPlane[] = [
-    { ...base.plane, describe: () => Promise.reject(new Error('no')) },
+    { ...base.plane, agentContract: () => Promise.reject(new Error('no')) },
     base.plane,
   ];
   for (const one of silent) {
@@ -356,7 +356,7 @@ test('an agent that landed as it was ends as a compiled one does, read as the pl
           composition: { 'lib/format': 'sha256:f' },
         },
       ]),
-    describe: (agentId) => {
+    agentContract: (agentId) => {
       asked.push(agentId);
       return Promise.resolve({ contract });
     },
@@ -366,7 +366,7 @@ test('an agent that landed as it was ends as a compiled one does, read as the pl
   const card = [
     '',
     'Ticket Counter   ops/ticket-counter   stateful   deployed   verified live 2026-08-21 10:00:00',
-    'uses  lib/format',
+    'links  lib/format',
     '',
     '',
     'Next number',
@@ -453,7 +453,7 @@ test('a landed card reads its contract from the plane, and a plane that cannot d
   await afterShip(
     {
       entries: () => Promise.resolve([entry]),
-      describe: () => Promise.resolve({ contract }),
+      agentContract: () => Promise.resolve({ contract }),
     },
     landing,
     { write: (line) => lines.push(line) },
@@ -468,7 +468,7 @@ test('a landed card reads its contract from the plane, and a plane that cannot d
   // carries; with none there, the agent ends on its deployed line.
   const refusing = (entries: ShipEntryWire[]): ShipPlane => ({
     entries: () => Promise.resolve(entries),
-    describe: () => Promise.reject(new Error('no')),
+    agentContract: () => Promise.reject(new Error('no')),
   });
   const carried: string[] = [];
   await afterShip(refusing([{ ...entry, contract }]), landing, {
@@ -525,7 +525,7 @@ test('afterShip says of an agent whose tests wait for a person that it is not de
   );
   assert.deepEqual(outcome, { shipped: 0, linkedOnly: 1 });
   assert.deepEqual(lines, [
-    'ops/pay is not deployed: its tests wait for you; give what they wait for and deploy again\n',
+    'ops/pay is not deployed. Its tests need your input. Provide the requested login or setting, then deploy again.\n',
   ]);
 });
 
@@ -788,7 +788,7 @@ test('the packages written back: one line with the reminder for one, the digests
   assert.match(writtenLines(two, false, ''), /^wrote .*greeter\.cern\nwrote .*other\.cern\n$/);
 });
 
-test("a deployed agent's card names who uses it, off the plane, as contract does", async () => {
+test("a deployed agent's card names who uses it, as map does", async () => {
   // The card is the one contract prints, gathered the same way: the
   // plane's entries that grant the agent are its `used by` line.
   const { plane } = planeOf({

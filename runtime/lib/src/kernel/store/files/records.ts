@@ -8,7 +8,7 @@
 // swept inside a write that lands, at most once a minute in a process.
 
 import type { PlaneDatabase } from './database.js';
-import { wallElapsedMs } from '../../clock.js';
+import { wallElapsedMs, wallNowMs } from '../../clock.js';
 import type { RecordRead, Records } from '../../store.js';
 
 /** How long after one sweep the next may run. */
@@ -69,7 +69,7 @@ export class FileRecords implements Records {
     if (this.swept !== undefined && passed - this.swept < SWEEP_EVERY_MS) return;
     this.swept = passed;
     try {
-      this.db.sweep(Date.now());
+      this.db.sweep(wallNowMs());
     } catch {
       // Swept at a later write.
     }

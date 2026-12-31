@@ -144,33 +144,34 @@ export function DeleteDialog({
       title={`Delete ${id}?`}
       description={
         agent.standaloneOf === undefined
-          ? `On ${where}. A delete removes everything of an agent: its versions, its copies, its settings and its accounts. It cannot be undone.`
-          : `On ${where}. This is ${agent.standaloneOf} running by itself. A delete ends it and removes what it holds: its memory and the records of the calls made there. The next call of ${agent.standaloneOf} by itself starts it again, empty. It cannot be undone.`
+          ? `Deleting this agent on ${where} removes all its versions, copies, settings and accounts. You can't undo this.`
+          : `This stops the standalone copy of ${agent.standaloneOf} on ${where} and deletes its memory and call records. The next standalone call starts it with empty memory. You can't undo this.`
       }
       width={480}
     >
       <div className="flex flex-col gap-3">
         {agent.entry?.package === undefined && agent.standaloneOf === undefined && (
           <p className="text-[13px] text-ink-secondary">
-            If its source lives nowhere else, export it first: the agent's menu has "Export source".
+            If this is your only copy of the source, choose "Export source" from the agent menu
+            first.
           </p>
         )}
         {consumers.length > 0 && (
           <div className="rounded-md border border-bad/60 p-3 text-[13px]">
-            <div className="font-semibold text-ink">Deployed agents depend on it:</div>
+            <div className="font-semibold text-ink">These deployed agents depend on it:</div>
             <ul className="mono mt-1 text-xs text-ink-secondary">
               {consumers.map((id) => (
                 <li key={id}>{id}</li>
               ))}
             </ul>
             <p className="mt-2 text-ink-secondary">
-              Removed all the same, they stay deployed and call an agent that is gone.
+              They'll stay deployed, but their calls to this agent will fail.
             </p>
           </div>
         )}
         {careful && (
           <label className="flex flex-col gap-1 text-[13px] text-ink-secondary">
-            Type the agent's id to confirm
+            Type the agent ID to confirm
             <Field
               autoFocus
               value={typed}
@@ -185,7 +186,7 @@ export function DeleteDialog({
         {trouble !== undefined && consumers.length === 0 && <ErrorLine>{trouble}</ErrorLine>}
         <div className="flex justify-end gap-2">
           <Button look="quiet" onClick={close}>
-            Keep it
+            Cancel
           </Button>
           <Button
             look="danger"
@@ -194,7 +195,7 @@ export function DeleteDialog({
               remove(consumers.length > 0);
             }}
           >
-            {consumers.length > 0 ? 'Delete it all the same' : 'Delete the agent'}
+            {consumers.length > 0 ? 'Delete anyway' : 'Delete agent'}
           </Button>
         </div>
       </div>
@@ -257,8 +258,7 @@ export function AgentMenu({
       // not sent to be compiled, whichever button asks. It is asked of
       // the page's reading of Markdown, loaded when it is first needed.
       const { saysWhatItDoes } = await import('../../model/markdown.js');
-      if (!saysWhatItDoes(text))
-        throw new Error('The source does not say what the agent does: there is nothing to deploy.');
+      if (!saysWhatItDoes(text)) throw new Error('Describe what the agent does before deploying.');
       startCompile({
         agentId: agent.id,
         text,
@@ -293,8 +293,8 @@ export function AgentMenu({
           <MenuItem
             hint={
               type === 'worker'
-                ? 'A new version of the same code runs it from the top'
-                : 'The same code from the top, with an empty memory'
+                ? 'Run the same code again as a new version'
+                : 'Restart the same code with empty memory'
             }
             onSelect={() => {
               act(async () => {
@@ -322,11 +322,11 @@ export function AgentMenu({
         {agent.entry?.package === undefined && !alone && (
           <MenuSub
             word="Deploy again"
-            hint="The source it runs, with nothing changed"
+            hint="Use the currently deployed source"
             disabled={digest === undefined || compiling}
           >
             <MenuItem
-              hint="Its tests run where they have not passed"
+              hint="Run tests if the package hasn't passed them yet"
               onSelect={() => {
                 deployAgain('deploy', {});
               }}
@@ -407,7 +407,7 @@ export function AgentMenu({
         {!alone && (
           <>
             <MenuItem
-              hint={`${stem}.cern.md, for git and for an editor`}
+              hint={`${stem}.cern.md for editing or checking into Git`}
               disabled={digest === undefined}
               onSelect={() => {
                 act(async () => {
@@ -424,7 +424,7 @@ export function AgentMenu({
               Export source
             </MenuItem>
             <MenuItem
-              hint={`${stem}.cern, the file to send to someone`}
+              hint={`${stem}.cern to share the compiled package`}
               disabled={digest === undefined}
               onSelect={() => {
                 act(async () => {
@@ -453,7 +453,7 @@ export function AgentMenu({
         {runsAlone !== undefined && (
           <MenuItem
             danger
-            hint="The module running by itself: its memory and its calls' records"
+            hint="Stop the standalone module and delete its memory and call records"
             onSelect={() => {
               setEndingAlone(true);
             }}

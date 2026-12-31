@@ -8,6 +8,7 @@ Uses:
 - cernanto/compile/npm
 - cernanto/machine
 - npm:typescript
+- npm:@types/node@26.6.6
 - npm:fs-extra
 - file:workspace/assets/
 
@@ -81,7 +82,22 @@ generated modules; removed whole first), each file remembered, and
 some marked hidden:
 
 - `os.ts`, the os module the contract module renders for the agent's
-  type and id, unless it renders empty;
+  type, unless it renders empty. Only for a platform package (the agent id
+  starts with `cernanto/`), append this import and synchronous function to
+  the nonempty os source before emitting its declaration. Use the same
+  rule for code and tester workspaces. This exposes the running machine
+  to platform code without a dependency on a host process.
+
+  ```ts
+  import { machine as machineImpl } from '@cernanto/runtime-lib';
+  /** Current host and installation. Ask again after a restore. */
+  export function machine(): {
+    host: string; root: string; plane: string; node: string;
+    release: { folder: string; version: string };
+    settings: Record<string, unknown>; everyHost?: boolean; leaseMs?: number;
+  } { return machineImpl(); }
+  ```
+
 - the granted files: each copied under the assets folder at its own
   path, and `assets.ts`, the assets module the contract module renders
   for the grants;
@@ -205,8 +221,8 @@ each of `@cernanto/runtime-lib`, `zod` and `@types/node`,
 own `package.json`, and the folder that holds it is the library's
 folder. The runtime library and zod are the plane's own, linked into
 every agent's folder, so a workspace is checked against the very ones
-this module runs with; node's declarations are the ones this module's
-own packages bring. Each is found once, at the first call that needs
+this module runs with. This module grants Node’s declarations directly
+so it can link them into tester workspaces. Each is found once, at the first call that needs
 it, and kept for the life of the process. A library that cannot be
 found fails the call terminal with exactly `the workspace module cannot
 find its own <the name>`.
@@ -357,12 +373,11 @@ answer is `{dir}`.
 Uses: npm:fs-extra
 
 Every operation works on directories the test makes in a temporary
-folder with the granted file package and removes at the end (THE SEED
-OVER AN EXISTING `src/index.ts` among them, the index handed as the
-previous code and never written into the folder, which the
-materialize makes afresh: its text kept first and the stubs of the
-operations it does not export appended after one blank line, asserted
-on the file's exact text); sources,
+folder with the granted file package and removes at the end. Exercise
+the seed through the public workspace call. Rematerializing a folder
+clears its previous src, so the complete document stubs are written
+again. Assert their exact text. Check that platform code and tester
+workspaces include `machine()` and ordinary workspaces omit it. Sources,
 contracts and kept tests are written there as files and handed by
 path. The links are made through cernanto/machine as on any plane.
 Every workspace links the real platform

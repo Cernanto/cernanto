@@ -53,11 +53,11 @@ the copy limit. THE MAXIMUM of a task
 is the copy limit, at least its minimum. THE CEILING is twice
 the maximum: a version never has more running copies than that, open
 and closed together. An agent that `parks` has the minimum 0 and the
-maximum and the ceiling 1. AN AGENT THAT IMPLEMENTS AN OPENAPI
-DOCUMENT (an `implements` entry whose id starts with `openapi:`) IS
-NEVER WITHOUT A COPY, since a request by its document starts none:
-the minimum of such a task is at least one, and such a service
-is `fixed` whether or not services park.
+maximum and the ceiling 1. A TASK THAT IMPLEMENTS AN OPENAPI
+DOCUMENT has the same minimum as every other task, zero by default.
+Its first HTTP request wakes it through the router. A service
+implementing such a document (an `implements` entry whose id starts
+with `openapi:`) stays `fixed` whether or not services park.
 
 ## The list
 
@@ -72,7 +72,8 @@ one that left for good; `restMs`, for how long the copy has held
 nothing, absent while it holds something; `away`, true when the copy
 is to leave its host, the host leaving the plane or being pressed;
 `host`, the host it runs on; THE COPY'S LOAD, `low`, the lowest share
-of a step it was busy for over the time to add, and `high`, the
+of one processor used by its process in a complete step over the time
+to add, and `high`, the
 highest over the time to close, each in whole thousandths, zero to a
 thousand, and each absent until the copy has served that long;
 `calls`, how many calls it holds, none when absent; and `trouble`,
@@ -151,8 +152,11 @@ close: [], replace: []}`.
    The last open copy is never closed by this rule.
 7. THE LAST COPY GOES WHEN NOBODY USES THE AGENT. When the minimum
    is 0, no call waits, exactly one copy is open, it serves and its
-   `restMs` has reached the idle time: close it, with why `idle` for
-   a `scaled` agent and `park` for one that `parks`.
+   `restMs` has reached the idle time, park it with why `park` for one
+   that `parks`. For a `scaled` agent, close it with why `idle` only when
+   the load terms are present, the copy has a complete `high` at or below
+   the low mark and `stillMs` has reached `closeMs`. A missing CPU window
+   cannot count as zero. A high reading keeps the last task open.
 8. THE CEILING. A rule that adds a copy adds none once the copies
    that run, open and closed together, have reached the ceiling: it
    opens where it may, and else the call waits until a copy has
@@ -169,7 +173,9 @@ whole thousandths, answer whether the version is looked at again a
 step on: true for a `scaled` agent when an open copy that runs
 carries a `low` or a `high` above the low mark, when the open copies
 that run are more than one and more than the minimum, so a copy
-could be closed, or when an open copy is `replaced`; false otherwise,
+could be closed, when the minimum is zero and just one open copy runs
+and has a `restMs` (it may still need its complete CPU window), or when
+an open copy is `replaced`; false otherwise,
 and false for every agent that is not `scaled`.
 
 ## The copy that leaves a pressed host
@@ -197,7 +203,16 @@ idle time, as ISO text: when the minimum is 0, exactly one copy is
 open, it serves and it carries a `restMs` below the idle time, the
 moment plus the idle time less that `restMs`. None otherwise: a copy
 that holds something has no such moment, and one whose rest has
-reached the idle time is closed by the change above.
+reached the idle time can close once the other conditions hold.
+
+## Tests
+
+A task implementing an OpenAPI document and one without a document
+have identical limits for an absent, zero or positive task minimum.
+With no minimum both may rest at zero, wake to one on the first
+request and return to zero under the same idle and CPU rules. A
+service with a document stays fixed. A task with no processor capacity
+can add no copy.
 
 ## License
 

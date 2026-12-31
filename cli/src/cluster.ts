@@ -46,12 +46,12 @@ export function hostRows(hosts: HostSummary[]): string[][] {
 export function registerCluster(program: Command): void {
   const cluster = program
     .command('cluster')
-    .description("the operator's words on a plane of several servers");
+    .description('manage hosts and releases on a plane with several servers');
   cluster
     .command('hosts')
     .option('-o, --output <format>', 'table or json')
     .option('--no-headers', 'omit the header row')
-    .description("the plane's hosts: whether each is live, its cpu and memory, its release")
+    .description("list each host's status, CPU, memory and release")
     .action(async (options: { output?: string; headers?: boolean }) => {
       try {
         const listed = await new ServerClient().hosts();
@@ -72,15 +72,13 @@ export function registerCluster(program: Command): void {
   cluster
     .command('upgrade')
     .argument('<release>')
-    .description('name the release the hosts upgrade to, one host at a time')
+    .description('upgrade to the specified release, one host at a time')
     .action(async (release: string) => {
       try {
         const refused = emptyReleaseWords(release);
         if (refused !== undefined) throw new Error(refused);
         const outcome = await new ServerClient().upgrade(release);
-        process.stdout.write(
-          `the release word names ${outcome.release}; the hosts upgrade to it one at a time\n`,
-        );
+        process.stdout.write(`Hosts will upgrade to ${outcome.release} one at a time.\n`);
       } catch (error) {
         fail(error);
       }
@@ -88,13 +86,15 @@ export function registerCluster(program: Command): void {
   cluster
     .command('drain')
     .argument('<host>')
-    .description('tell one host to let its copies go for the other hosts to take')
+    .description('drain a host by moving its agent copies to other hosts')
     .action(async (host: string) => {
       try {
         const refused = emptyHostWords(host);
         if (refused !== undefined) throw new Error(refused);
         const outcome = await new ServerClient().drainHost(host);
-        process.stdout.write(`host ${outcome.host} drains: its copies move to the other hosts\n`);
+        process.stdout.write(
+          `Draining ${outcome.host}. Its agent copies will move to other hosts.\n`,
+        );
       } catch (error) {
         fail(error);
       }

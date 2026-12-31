@@ -141,36 +141,31 @@ export function assistantName(assistant: string | undefined): string {
   return last === '' ? 'a coding assistant' : last;
 }
 
-/** What the UI says of code that was modified: how many times a deploy
- * after a change of the source had the coding assistant change the code
- * that stood, since the code was last written whole. Of code no deploy
- * modified it says nothing, as the cli says nothing of it. */
+/**
+ * Count edits to existing code since the last full compile. Omit the label when the count is
+ * zero, just like the CLI.
+ */
 export function codeWord(modified: number): string | undefined {
   if (modified <= 0) return undefined;
   const times = modified === 1 ? 'once' : modified === 2 ? 'twice' : `${String(modified)} times`;
   return `modified ${times} since the last full compile`;
 }
 
-/** What it is that code was modified, and by whom, for a reader who
- * points at the words. */
+/** Explain the edit count and point to the full compile option. */
 export const MODIFIED_WORDS =
-  'Each time the source changed, the coding assistant modified the existing code instead of writing it again. "Write the code again from the source", among the ways to deploy, is a full compile.';
+  'The coding assistant updated the existing code when the source changed. Choose "Recompile from source" for a full compile.';
 
-/**
- * How a compile says the code of an agent came to be, in a reader's
- * words and never in the compiler's own: written whole from the source,
- * modified where it stood, or kept.
- */
+/** Describe how the compiler produced the code for this package. */
 export function codeCameWords(code: NonNullable<CompileAgentReport['code']>): string | undefined {
   switch (code) {
     case 'fresh':
-      return 'the code written from the source';
+      return 'generated from source';
     case 'amended':
-      return 'the code modified';
+      return 'existing code updated';
     case 'regated':
-      return 'the code kept and checked again';
+      return 'existing code rechecked';
     case 'refreshed':
-      return 'the code kept';
+      return 'existing code reused';
   }
 }
 

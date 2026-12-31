@@ -27,10 +27,19 @@ import {
   UpdateCommand,
 } from '@aws-sdk/lib-dynamodb';
 
-import { wallElapsedMs } from '../../clock.js';
+import { wallElapsedMs, wallNowMs } from '../../clock.js';
 import { freshUUID } from '../../entropy.js';
 import { RECORDING_SHAPE } from '../../facts.js';
-import { checkLogShape, LifeEnded, LogRefusal, isLogType, lifeKey } from '../../store.js';
+import { DynamoRecords } from './records.js';
+import {
+  lifeOfRecord,
+  isLifeId,
+  checkLogShape,
+  LifeEnded,
+  LogRefusal,
+  isLogType,
+  lifeKey,
+} from '../../store.js';
 import type { CapturedHead, LogHead, LogRow, LogType, Logs } from '../../store.js';
 import {
   conditionFailed,
@@ -192,7 +201,7 @@ export class DynamoLogs implements Logs {
               {
                 Put: {
                   TableName: this.table.table,
-                  Item: { pk: LOGS_INDEX, sk: `${this.life}/${log}`, at: Date.now() },
+                  Item: { pk: LOGS_INDEX, sk: `${this.life}/${log}`, at: wallNowMs() },
                 },
               },
             ],
@@ -293,7 +302,7 @@ export class DynamoLogs implements Logs {
       return head;
     } catch (error) {
       if (!conditionFailed(error)) throw error;
-      const head = await this.head(log);
+      const head = await this.headAfterRefusal(log);
       checkLogShape(head);
       throw new LogRefusal(
         'grant',
@@ -318,7 +327,7 @@ export class DynamoLogs implements Logs {
       pk: this.pk(log),
       sk: positionKey(seq),
       type,
-      at: Date.now(),
+      at: wallNowMs(),
       ...(ref === undefined ? { body: text } : { ref }),
     };
     for (let round = 1; ; round += 1) {
@@ -379,6 +388,19 @@ export class DynamoLogs implements Logs {
    * writer owns the log or moved it; a conflict with the head where the
    * write expects it is answered in the store's own words, its outcome
    * unknown. Always throws. */
+  // A failed conditional write with no head can be either an unissued
+  // grant or a deleted life. Only the authoritative life record decides.
+  private async headAfterRefusal(log: string): Promise<LogHead | undefined> {
+    const head = await this.head(log);
+    if (head !== undefined) return head;
+    const { value } = await new DynamoRecords(this.table).read(lifeKey(this.service));
+    const life = lifeOfRecord(value);
+    if (value === null || (isLifeId(life) && life !== this.life))
+      throw new LifeEnded(this.service, this.life);
+    if (life === undefined) throw new Error('unreadable life record for ' + this.service);
+    return undefined;
+  }
+
   private async refused(
     log: string,
     attempt: string,
@@ -400,7 +422,7 @@ export class DynamoLogs implements Logs {
       );
       if ((standing.Item as RowItem | undefined)?.ref !== ref) this.table.deleteObjectLater(ref);
     }
-    const head = await this.head(log);
+    const head = await this.headAfterRefusal(log);
     if (head === undefined || head.owner !== attempt)
       throw new LogRefusal(
         'owner',
@@ -456,21 +478,20 @@ export class DynamoLogs implements Logs {
     return keys;
   }
 
-  private async rowOf(item: RowItem): Promise<LogRow> {
-    const text = item.body ?? (item.ref === undefined ? '{}' : await this.spilledText(item));
-    if (!isLogType(item.type)) throw new Error(`the row ${item.sk} of ${item.pk} carries no type`);
-    return { seq: positionOf(item.sk), type: item.type, text };
-  }
-
   async scan(
     log: string,
     from: number,
     visit: (row: LogRow) => void,
+    include?: (type: LogType) => boolean,
   ): Promise<LogHead | undefined> {
     const head = await this.head(log);
     if (head === undefined) return undefined;
     for await (const item of this.itemsFrom(log, Math.max(from, head.floor))) {
-      visit(await this.rowOf(item));
+      if (!isLogType(item.type))
+        throw new Error(`the row ${item.sk} of ${item.pk} carries no type`);
+      if (include !== undefined && !include(item.type)) continue;
+      const text = item.body ?? (item.ref === undefined ? '{}' : await this.spilledText(item));
+      visit({ seq: positionOf(item.sk), type: item.type, text });
     }
     return head;
   }
@@ -495,7 +516,7 @@ export class DynamoLogs implements Logs {
       );
     } catch (error) {
       if (!conditionFailed(error)) throw error;
-      const head = await this.head(log);
+      const head = await this.headAfterRefusal(log);
       if (head === undefined || head.owner !== attempt)
         throw new LogRefusal(
           'owner',

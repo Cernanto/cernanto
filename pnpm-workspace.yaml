@@ -8,9 +8,9 @@ packages:
 # the linter's parser asks for minimatch 10, every release of which is
 # below the patched one.
 overrides:
-  '@hey-api/json-schema-ref-parser>js-yaml': 4.3.2
+  '@hey-api/json-schema-ref-parser>js-yaml': 4.3.3
   '@hey-api/shared>cross-spawn': 7.1.2
-  '@typescript-eslint/typescript-estree>minimatch': ^11.0.10
+  '@typescript-eslint/typescript-estree>minimatch': ^11.0.25
   '@babel/core>semver': ^6.3.2
   '@babel/helper-compilation-targets>semver': ^6.3.2
   '@hey-api/shared>semver': ^7.8.6

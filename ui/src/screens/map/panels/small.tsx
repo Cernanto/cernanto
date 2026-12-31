@@ -66,15 +66,14 @@ export function TestsPanel({
         <div className="flex items-start gap-2 text-[13px] text-ink">
           {agent.type === 'loop' ? (
             <span className="text-ink-muted">
-              A loop agent: a coding assistant does the work at each call, and its tests are not
-              run.
+              A coding assistant handles each call to a loop agent. Loop agents skip tests.
             </span>
           ) : agent.unborn ? (
-            <span className="text-ink-muted">Not deployed: its first deploy runs its tests.</span>
+            <span className="text-ink-muted">Tests run when you first deploy this agent.</span>
           ) : verified === undefined ? (
             <>
               <span className="mt-1.5 size-2 shrink-0 rounded-full bg-accent" />
-              <span>Not verified: the deployed package has not passed its tests.</span>
+              <span>The deployed package has no record of passing its tests.</span>
             </>
           ) : (
             <>
@@ -89,7 +88,7 @@ export function TestsPanel({
                 <Moment at={verified}>{factMoment(verified, clock)}</Moment>
                 {agent.draft && (
                   <span className="block text-xs text-ink-muted">
-                    This draft has not run its tests: a deploy runs them.
+                    Deploy this draft to run its tests.
                   </span>
                 )}
               </span>
@@ -129,7 +128,7 @@ export function TestsPanel({
           onDiscardNew={onDiscardNew}
         />
       ) : (
-        <Quiet>The source of this agent could not be read.</Quiet>
+        <Quiet>Couldn't read this agent's source.</Quiet>
       )}
     </div>
   );
@@ -274,16 +273,16 @@ function Legend(): ReactNode {
   return (
     <div className="flex w-full flex-col gap-0.5 pb-2">
       <LegendHead word="Blocks" />
-      <LegendRow words="An agent: a service, a task or a job">
+      <LegendRow words="A service, task or job">
         <span className={`${box} rounded-[5px] bg-surface`} />
       </LegendRow>
-      <LegendRow words="A worker: it runs by itself">
+      <LegendRow words="A worker runs on its own">
         <span className={`${box} rounded-full bg-surface`} />
       </LegendRow>
-      <LegendRow words="An interface: other agents implement it">
+      <LegendRow words="An interface that other agents implement">
         <span className={`${box} rounded-[5px] border-dashed bg-ground`} />
       </LegendRow>
-      <LegendRow words="A module: a part of the agents that use it">
+      <LegendRow words="A module runs inside the agents that use it">
         <span className={`${box} relative rounded-[5px] bg-surface`}>
           <span className="absolute inset-y-0 left-[3px] w-px bg-line-strong" />
           <span className="absolute inset-y-0 right-[3px] w-px bg-line-strong" />
@@ -292,20 +291,20 @@ function Legend(): ReactNode {
       <LegendRow words="An MCP server, an API, a package or a file">
         <span className="inline-flex size-5 rounded-full border border-line-strong bg-surface" />
       </LegendRow>
-      <LegendRow words="An agent's tests, beside it">
+      <LegendRow words="Tests for the adjacent agent">
         <span className="inline-flex h-5 items-center gap-1 rounded-[4px] border border-line-strong bg-surface px-1.5 text-[10px] text-ink">
           <FlaskConical size={10} strokeWidth={1.75} />
           Tests
         </span>
       </LegendRow>
-      <LegendRow words="An agent a source names that the plane does not have">
+      <LegendRow words="A dependency missing from the platform">
         <span className={`${box} rounded-[5px] border-dashed bg-ground opacity-60`} />
       </LegendRow>
       <LegendHead word="Lines" />
       <LegendRow words="uses">
         <LineSample />
       </LegendRow>
-      <LegendRow words="uses, led back up around its loop">
+      <LegendRow words="Dependency drawn upward to complete a loop">
         <svg width={72} height={18} viewBox="0 0 72 18" aria-hidden="true">
           <path
             d="M 52 3 L 52 14 Q 52 16 50 16 L 12 16 Q 10 16 10 14 L 10 6 Q 10 4 12 4 L 22 4 Q 24 4 24 6 L 24 8"
@@ -324,19 +323,19 @@ function Legend(): ReactNode {
           <path d="M 20.5 8 L 27.5 8 L 24 14 Z" fill="var(--border-strong)" />
         </svg>
       </LegendRow>
-      <LegendRow words="the default, by the interface's setting">
+      <LegendRow words="Default implementor from the interface settings">
         <LineSample leaves="diamond" filled arrow={false} />
       </LegendRow>
-      <LegendRow words="another agent that implements it">
+      <LegendRow words="Another implementor of the interface">
         <LineSample leaves="diamond" arrow={false} dashes="5 4" />
       </LegendRow>
-      <LegendRow words="uses, of what is no agent">
+      <LegendRow words="Dependency on a file, package, API or server">
         <LineSample arrow={false} dashes="4 4" />
       </LegendRow>
-      <LegendRow words="an agent's tests use an agent">
+      <LegendRow words="Dependency used by tests">
         <LineSample dashes="0.1 5" round width={1.9} />
       </LegendRow>
-      <LegendRow words="uses an agent its tests replace with a mock">
+      <LegendRow words="Dependency replaced by a mock in tests">
         <span className="relative inline-flex">
           <LineSample />
           <span className="absolute -top-1.5 left-5 rounded-sm bg-ground px-1 text-[9px] leading-[12px] font-medium text-ink-muted">
@@ -344,33 +343,33 @@ function Legend(): ReactNode {
           </span>
         </span>
       </LegendRow>
-      <LegendRow words="added in a draft: not on the plane yet">
+      <LegendRow words="Added in a draft and awaiting deployment">
         <LineSample stroke="var(--accent)" dashes="6 4" />
       </LegendRow>
-      <LegendRow words="removed in a draft: the plane still has it">
+      <LegendRow words="Removed in a draft but still deployed">
         <LineSample stroke="var(--ink-muted)" dashes="2 5" />
       </LegendRow>
       <LegendHead word="Calls" />
-      <LegendRow words="no call among the calls read">
+      <LegendRow words="No calls in this sample">
         <LineSample />
       </LegendRow>
-      <LegendRow words="called in the minute before the reading">
+      <LegendRow words="Called in the minute before the last update">
         <LineSample stroke="var(--ink-muted)" />
       </LegendRow>
-      <LegendRow words="a call ran on it at the last reading">
+      <LegendRow words="Active at the last update">
         <LineSample stroke={FLOW} band width={1} />
       </LegendRow>
-      <LegendRow words="a call runs on it now, followed live">
+      <LegendRow words="Live call in progress">
         <LineSample stroke={FLOW} stream width={1} />
       </LegendRow>
-      <LegendRow words="the newest call on it failed">
+      <LegendRow words="Most recent call failed">
         <LineSample stroke="var(--ui-red)" />
       </LegendRow>
       <LegendHead word="Marks" />
-      <LegendRow words="the calls an agent holds now">
+      <LegendRow words="Active calls">
         <Count value={2} />
       </LegendRow>
-      <LegendRow words="the deployed package's tests: passed, or not verified">
+      <LegendRow words="Tests for the deployed package passed or are unverified">
         <span className="inline-flex items-center gap-1.5">
           <span className="inline-flex size-4 items-center justify-center rounded-full border border-line-strong bg-surface text-ink-muted">
             <FlaskConical size={10} strokeWidth={2} />
@@ -391,7 +390,7 @@ function Legend(): ReactNode {
           <KindMark kind="openapi" size={11} />
         </span>
       </LegendRow>
-      <LegendRow words="changed here, and not deployed">
+      <LegendRow words="Changes awaiting deployment">
         <Tag>Draft</Tag>
       </LegendRow>
     </div>

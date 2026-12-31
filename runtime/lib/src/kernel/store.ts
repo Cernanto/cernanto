@@ -18,7 +18,6 @@
 
 import { RECORDING_SHAPE } from './facts.js';
 import { CernantoError } from '../language/errors.js';
-import { serviceNameOf } from '../language/naming.js';
 
 // The logs: a copy's journal is a write-ahead log as a database keeps
 // one. One table, four columns, the primary key on the first two:
@@ -149,8 +148,14 @@ export interface Logs {
    * floor), in order; no head for a log never issued. */
   read(log: string, from: number): Promise<{ head: LogHead | undefined; rows: LogRow[] }>;
   /** Visit rows in sequence without buffering their wire text. The
-   * reader may fail partway through a scan. Publish only after it ends. */
-  scan(log: string, from: number, visit: (row: LogRow) => void): Promise<LogHead | undefined>;
+   * reader may fail partway through a scan. Publish only after it ends.
+   * Check include before retrieving a payload spilled to object storage. */
+  scan(
+    log: string,
+    from: number,
+    visit: (row: LogRow) => void,
+    include?: (type: LogType) => boolean,
+  ): Promise<LogHead | undefined>;
   /** Moves the head's floor to `below` and drops the rows beneath it,
    * for the owner alone; a floor already past it moves nothing. */
   truncate(log: string, attempt: string, below: number): Promise<void>;
@@ -344,15 +349,6 @@ export type StoreName = 'files-sqlite' | 'dynamodb-s3';
 
 // The keys the kernel spells on the records, in one place.
 
-/** The directory entry of an agent: it is served, or was, under a life
- * its name still names; the end of the name's last life takes the
- * entry with it. The entry is keyed by the agent's service name, which
- * its id spells one way and a caller that names the service alone (a
- * proof's road, the gateway's handle) spells the same. */
-export function agentKey(agentId: string): string {
-  return `agents/${serviceNameOf(agentId)}`;
-}
-
 /** The record of a copy of a version, its slot:
  * `copies/<version's port>/<n>`. A task or a job rolls with overlap,
  * both versions serving with a copy 0 each, so the key names the
@@ -364,25 +360,24 @@ export function copyKey(version: number, copy: number): string {
 /** The records of every copy on the plane. */
 export const COPIES_PREFIX = 'copies/';
 
-/** THE RECORDS THE KERNEL ITSELF WRITES ON A PLANE, each family by its
- * prefix: the directory of the agents, their lives and the copies'
- * slots. The first write a plane ever takes is one of these (a host's
- * start names its life and places its copy before anything serves), so
- * a store that holds none of them holds no plane. Whoever adds a family
- * the kernel writes names it here. */
+// An unstamped store with life or slot records is an older plane.
+// Keep the former directory prefix for detection only.
 export const KERNEL_RECORD_PREFIXES: readonly string[] = ['agents/', 'lives/', COPIES_PREFIX];
 
 /** The shape of what the plane keeps: the records' keys, the logs'
  * names and what each log holds, the traces' tables and the lives they
  * are kept under, and the names of the files a store of files keeps
  * them in, the bound of a name made from an agent's id among it. A
- * plane of another format is not opened: it is started afresh. Format
- * 8 permits document receipts and segment-local WAL payloads. Format 9
+ * plane of another format is not opened: it is started afresh. Format 12 keeps a call id
+ * across placements and retains proof of a clean departure.
+ * Format 11 drops taker pointers, duplicate
+ * caller addresses and diagnostic stacks from recorded requests and answers.
+ * Format 8 permits document receipts and segment-local WAL payloads. Format 9
  * keeps the agents record in parts, an agent's entry and versions in a
  * record of its own. Format 10 keeps the list of a version's copies on
  * its order, a copy's closed mark and its leaving on its record, and a
  * log that is read by its own copy alone. */
-export const PLANE_FORMAT = 10;
+export const PLANE_FORMAT = 12;
 export const PLANE_FORMAT_KEY = 'plane/format';
 
 /** A known incompatibility cannot clear while a host waits for the store. */

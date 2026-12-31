@@ -1,9 +1,9 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
 import type { LifeOf, TotalsDelta, TraceRecord, TraceSink } from './trace.js';
-import { callOfStory, compareRuns, requestOfStory } from './story.js';
+import { compareRuns, requestOfStory } from './story.js';
 
-import { wallElapsedMs } from '../kernel/clock.js';
+import { wallElapsedMs, wallNowMs } from '../kernel/clock.js';
 import { encodeJson } from '../kernel/json.js';
 import { sleepMs } from '../kernel/lifetime.js';
 import type {
@@ -43,7 +43,7 @@ export const RECORD_BYTES_CAP = 262_144;
 export const BATCH_BYTES_CAP = 1_048_576;
 /** The close's retry budget for a tail the store cannot take yet. */
 const CLOSE_RETRY_MS = 10_000;
-const HEAVY_FIELDS = ['input', 'output', 'args', 'result', 'payload'] as const;
+const HEAVY_FIELDS = ['input', 'output', 'args', 'result'] as const;
 /** A leaf lighter than this stays unless its whole field goes: a record
  * over the cap for its many small strings loses a whole field instead. */
 const LEAF_BYTES_MIN = 4096;
@@ -70,7 +70,6 @@ const IDENTITY_FIELDS: ReadonlySet<string> = new Set([
   'kind',
   'parentCallId',
   'callerAgentId',
-  'callerModuleId',
 ]);
 
 /** The serialized weight of a value, bytes as the wire spells them; a
@@ -180,10 +179,9 @@ function omitLeaves(
     return (value as unknown[]).map((item, index) => omitLeaves(item, [...path, index], notes));
   }
   if (typeof value === 'object' && value !== null && !(value instanceof Uint8Array)) {
-    const copy: Record<string, unknown> = {};
-    for (const [key, item] of Object.entries(value))
-      copy[key] = omitLeaves(item, [...path, key], notes);
-    return copy;
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [key, omitLeaves(item, [...path, key], notes)]),
+    );
   }
   return value;
 }
@@ -201,8 +199,7 @@ function keyOf(path: readonly (string | number)[]): string {
  * enough, then whatever still weighs. A record that fits is answered
  * as it is, and no record is answered over the cap. An omission names
  * the bytes it stands for. */
-export function boundedRecord(record: TraceRecord): TraceRecord {
-  const encoded = encodeJson(record);
+export function boundedRecord(record: TraceRecord, encoded = encodeJson(record)): TraceRecord {
   const mayContainNotice = encoded.includes('bytes omitted]') || encoded.includes('"omitted":');
   if (Buffer.byteLength(encoded) <= RECORD_BYTES_CAP) {
     // Most records need no extra bytes. Mark intact lookalikes explicitly
@@ -211,7 +208,10 @@ export function boundedRecord(record: TraceRecord): TraceRecord {
     const whole = { ...record, omittedPaths: [] };
     if (weightOf(whole) <= RECORD_BYTES_CAP) return whole;
   }
-  let copy: Bounded = { ...record, omittedPaths: [] };
+  // Traverse exactly what the store will receive. In particular a Date is
+  // a string on the wire, even beside a leaf that has to be omitted.
+  const wire = JSON.parse(encoded) as TraceRecord;
+  let copy: Bounded = { ...wire, omittedPaths: [...(wire.omittedPaths ?? [])] };
   for (const [field, value] of Object.entries(copy)) {
     if (typeof value !== 'string' || IDENTITY_FIELDS.has(field)) continue;
     const text = cutText(value);
@@ -244,13 +244,11 @@ export function boundedRecord(record: TraceRecord): TraceRecord {
   if (notes.size > 0) {
     copy = omitLeaves(copy, [], notes) as Bounded;
     if (weightOf(copy) <= RECORD_BYTES_CAP) return copy as unknown as TraceRecord;
-    // Thousands of paths can outweigh the remaining data. When every
-    // notice came from this pass, the notices alone identify every cut.
-    if (!mayContainNotice) {
-      const compact: Record<string, unknown> = { ...copy };
-      delete compact.omittedPaths;
-      if (weightOf(compact) <= RECORD_BYTES_CAP) return compact as TraceRecord;
-    }
+    // If the individual paths cost more than the remaining space,
+    // mark their containing fields incomplete and keep the row structure.
+    const incomplete = new Set(copy.omittedPaths.map((path) => path[0]));
+    copy.omittedPaths = Array.from(incomplete, (field) => (field === undefined ? [] : [field]));
+    if (weightOf(copy) <= RECORD_BYTES_CAP) return copy as unknown as TraceRecord;
   }
   const heavy = HEAVY_FIELDS.filter((field) => copy[field] !== undefined)
     .map((field) => ({ field, bytes: weightOf(copy[field]) }))
@@ -259,10 +257,12 @@ export function boundedRecord(record: TraceRecord): TraceRecord {
     replaceField(copy, field, { omitted: `${String(bytes)} bytes` });
     if (weightOf(copy) <= RECORD_BYTES_CAP) break;
   }
-  return capped(copy, record) as unknown as TraceRecord;
+  return capped(copy, wire) as unknown as TraceRecord;
 }
 
 export interface TraceSinkOptions {
+  /** The first overflow only. The warning must bypass the queue. */
+  onOverflow?: () => void;
   /** The store's write of one life's part: the save first, the rest
    * behind it, answered `taken`, `ended` or `unknown`. */
   write: (part: LifePart) => Promise<SaveAnswer>;
@@ -320,19 +320,12 @@ const DELTA_FIELDS = [
  * when it was taken. */
 interface Item {
   key: string;
-  under: LifeOf | undefined;
   story: string;
   bytes: number;
   text: string;
   record?: TraceRow;
   fact?: FactRow;
   pointer?: PointerRow;
-}
-
-/** What a life counted and has not formed into a save. */
-interface Pending {
-  under: LifeOf | undefined;
-  delta: TotalsDelta;
 }
 
 /** A stream that follows what this process makes. */
@@ -386,14 +379,22 @@ export function traceSink(options: TraceSinkOptions): TraceSinkHandle {
   /** What waits to be stored, oldest first; the bound is on it. An item
    * stays here while its part is on its way, and leaves when the store
    * took it. */
-  const queue: Item[] = [];
+  // Set preserves insertion order and makes each acknowledged item
+  // removable by identity, including when a save races overflow.
+  const queue = new Set<Item>();
+  const firstQueued = (matches: (item: Item) => boolean): Item | undefined => {
+    for (const item of queue) if (matches(item)) return item;
+    return undefined;
+  };
   /** What is counted and not yet formed into a save, by life. */
-  const pending = new Map<string, Pending>();
+  const pending = new Map<string, TotalsDelta>();
   /** The save formed for a life and not yet taken: sent again, the same
    * number and the same amounts, until the store takes it. */
   const formed = new Map<string, SaveStep>();
   /** The lives the store said ended: nothing more is kept for them. */
-  const ended = new Set<string>();
+  // Both stores refuse writes to an ended life. Remember recent
+  // refusals to avoid redundant writes without retaining every caller.
+  const ended = new Map<string, true>();
   /** The lives whose last part the store did not answer. */
   const waiting = new Set<string>();
   /** The streams that follow what this process makes. */
@@ -404,79 +405,91 @@ export function traceSink(options: TraceSinkOptions): TraceSinkHandle {
    * with that run's `ended` fact once it ended: the word that the call is
    * over. A later run's record or fact takes an earlier run's end off. */
   const ends = new Map<string, { run: string; ended?: string }>();
-  /** The begin fact of each run whose request is not over, by its life's
-   * key, its story, its attempt and its run: every part that carries the
-   * run's records writes it again, so its expiry moves with the request
-   * and a request listed is one that still records. */
-  const begun = new Map<string, FactRow>();
-  const begunKey = (key: string, story: string, attempt: string, run: string): string =>
-    [key, story, attempt, run].join('\u0000');
-  /** The latest begin fact of each request's attempt, whatever its run: a
-   * body that goes on under a later run of its own (a restored life owns
-   * the log by a newer grant) states no begin of its own, so the first
-   * part carrying that run's records states it from this one, the run
-   * named anew. */
-  const requestBegun = new Map<string, FactRow>();
-  const requestKey = (key: string, story: string, attempt: string): string =>
-    [key, story, attempt].join('\u0000');
-  const keepBounded = (map: Map<string, unknown>): void => {
-    while (map.size > BEGUN_KEPT) {
-      const oldest = map.keys().next().value;
-      if (oldest === undefined) break;
-      map.delete(oldest);
-    }
-  };
-  /** The lives each request's begin fact was stated under, by its story
-   * and attempt: a linked module's call states it under its host's life,
-   * which keeps the call's records, and under its own, for its listing. */
-  const begunUnder = new Map<string, Set<string>>();
-  const underKey = (story: string, attempt: string): string => [story, attempt].join('\u0000');
-  /** The begin facts due to be written again under a life that keeps none
-   * of their run's records, by that life's key, and when each was last
-   * written there. */
+  // A request can have several runs and linked stories under different
+  // lives. Finish only its own runs. A single bound covers all the maps.
+  interface Begin {
+    key: string;
+    fact: FactRow;
+    refreshed?: number;
+  }
+  const begun = new Map<string, Begin>();
+  const byRequest = new Map<string, Set<Begin>>();
+  const latest = new Map<string, Map<string, Begin>>();
   const refreshes = new Map<string, Map<string, FactRow>>();
-  const refreshedAt = new Map<string, number>();
   const refreshEvery = (): number =>
     options.refreshMs ?? Math.min(60_000, Math.max(1000, options.retentionMs() / 4));
-  /** The begin fact of a run, stated from its request's earlier run when
-   * the run states none of its own. */
-  const begunOf = (
-    key: string,
-    story: string,
-    attempt: string,
-    run: string,
-  ): FactRow | undefined => {
-    const at = begunKey(key, story, attempt, run);
-    const stated = begun.get(at);
-    if (stated !== undefined) return stated;
-    const earlier = requestBegun.get(requestKey(key, story, attempt));
-    if (earlier === undefined) return undefined;
-    const said = JSON.parse(earlier.text) as Record<string, unknown>;
-    const derived: FactRow = { ...earlier, run, text: encodeJson({ ...said, run }) };
-    begun.set(at, derived);
-    keepBounded(begun);
-    requestBegun.set(requestKey(key, story, attempt), derived);
-    return derived;
+  const begunKey = (key: string, story: string, attempt: string, run: string): string =>
+    [key, story, attempt, run].join('\u0000');
+  const underKey = (story: string, attempt: string): string => [story, attempt].join('\u0000');
+
+  const forget = (begin: Begin): void => {
+    const {
+      key,
+      fact: { story, attempt, run },
+    } = begin;
+    const id = begunKey(key, story, attempt, run);
+    begun.delete(id);
+    const root = requestOfStory(story);
+    const group = byRequest.get(root);
+    group?.delete(begin);
+    if (!group?.size) byRequest.delete(root);
+    const under = underKey(story, attempt);
+    const lives = latest.get(under);
+    if (lives?.get(key) === begin) lives.delete(key);
+    if (!lives?.size) latest.delete(under);
+    const due = refreshes.get(key);
+    due?.delete(id);
+    if (!due?.size) refreshes.delete(key);
   };
-  /** Asks, for a run whose records a life's part carries, that its begin
-   * fact be written again under each other life it was stated under, at
-   * most once a refresh, so those lives' listings keep it as long. */
+
+  const remember = (key: string, fact: FactRow, announced: boolean): Begin => {
+    const { story, attempt, run } = fact;
+    const id = begunKey(key, story, attempt, run);
+    const before = begun.get(id);
+    if (before) forget(before);
+    const begin: Begin = { key, fact };
+    if (announced) begin.refreshed = wallElapsedMs();
+    begun.set(id, begin);
+    const root = requestOfStory(story);
+    const group = byRequest.get(root) ?? new Set<Begin>();
+    group.add(begin);
+    byRequest.set(root, group);
+    const under = underKey(story, attempt);
+    const lives = latest.get(under) ?? new Map<string, Begin>();
+    lives.set(key, begin);
+    latest.set(under, lives);
+    if (begun.size > BEGUN_KEPT) {
+      const oldest = begun.values().next().value;
+      if (oldest) forget(oldest);
+    }
+    return begin;
+  };
+
+  // A restored run may inherit a beginning from the same request's
+  // earlier run. Reissue that row under the new run exactly once.
+  const begunOf = (key: string, story: string, attempt: string, run: string): Begin | undefined => {
+    const known = begun.get(begunKey(key, story, attempt, run));
+    if (known) return known;
+    const earlier = latest.get(underKey(story, attempt))?.get(key)?.fact;
+    if (!earlier) return undefined;
+    const original = JSON.parse(earlier.text) as Record<string, unknown>;
+    return remember(key, { ...earlier, run, text: encodeJson({ ...original, run }) }, false);
+  };
+
   const askRefreshes = (key: string, story: string, attempt: string, run: string): void => {
-    const keys = begunUnder.get(underKey(story, attempt));
-    if (keys === undefined) return;
-    for (const other of keys) {
+    const lives = latest.get(underKey(story, attempt));
+    if (!lives) return;
+    for (const other of lives.keys()) {
       if (other === key) continue;
-      const at = begunKey(other, story, attempt, run);
-      // The time since the fact was last written there is time that
-      // passed, from a mark on the monotonic clock.
-      const last = refreshedAt.get(at);
-      if (last !== undefined && wallElapsedMs() - last < refreshEvery()) continue;
-      const fact = begunOf(other, story, attempt, run);
-      if (fact === undefined) continue;
-      refreshedAt.set(at, wallElapsedMs());
-      keepBounded(refreshedAt);
+      const begin = begunOf(other, story, attempt, run);
+      if (
+        !begin ||
+        (begin.refreshed !== undefined && wallElapsedMs() - begin.refreshed < refreshEvery())
+      )
+        continue;
+      begin.refreshed = wallElapsedMs();
       const due = refreshes.get(other) ?? new Map<string, FactRow>();
-      due.set(at, fact);
+      due.set(begunKey(other, story, attempt, run), begin.fact);
       refreshes.set(other, due);
     }
   };
@@ -485,9 +498,6 @@ export function traceSink(options: TraceSinkOptions): TraceSinkHandle {
   let droppedCount = 0;
   let inflight: Promise<void> | undefined;
   let closed = false;
-
-  /** The life each key names, the process's own aside. */
-  const unders = new Map<string, LifeOf>();
 
   /** The key of a life: the process's own, or the one named. A life is
    * one key however it is named, so its saves form one numbered
@@ -498,22 +508,23 @@ export function traceSink(options: TraceSinkOptions): TraceSinkHandle {
     if (under === undefined) return OWN;
     const own = options.own();
     if (own !== undefined && own.service === under.service && own.life === under.life) return OWN;
-    const key = `${under.service}\u0000${under.life}`;
-    unders.set(key, under);
-    return key;
+    return `${under.service}\u0000${under.life}`;
   };
 
   /** The life a key names now; nothing while the process's own life is
    * not known yet. */
-  const lifeOfKey = (key: string): LifeOf | undefined =>
-    key === OWN ? options.own() : unders.get(key);
+  const lifeOfKey = (key: string): LifeOf | undefined => {
+    if (key === OWN) return options.own();
+    const split = key.lastIndexOf('\u0000');
+    return { service: key.slice(0, split), life: key.slice(split + 1) };
+  };
 
   /** Lets go each follow whose story is over and of which nothing waits
    * to be stored: what it was not handed, the store holds. */
   const settleFollowers = (): void => {
     for (const follower of followers) {
       if (!follower.over || follower.done === undefined) continue;
-      if (queue.some((item) => follower.matches(item))) continue;
+      if (firstQueued((item) => follower.matches(item))) continue;
       followers.delete(follower);
       follower.done();
     }
@@ -555,11 +566,18 @@ export function traceSink(options: TraceSinkOptions): TraceSinkHandle {
    * away, then the oldest of all. */
   const holdBound = (): void => {
     let dropped = false;
-    while (queue.length > maxQueued) {
-      let index = queue.findIndex((item) => waiting.has(item.key));
-      if (index === -1) index = 0;
-      queue.splice(index, 1);
+    while (queue.size > maxQueued) {
+      const oldest = firstQueued((item) => waiting.has(item.key)) ?? queue.values().next().value;
+      if (!oldest) break;
+      queue.delete(oldest);
       droppedCount += 1;
+      if (droppedCount === 1) {
+        try {
+          options.onOverflow?.();
+        } catch {
+          /* Reporting a dropped trace must not stop the call. */
+        }
+      }
       dropped = true;
     }
     if (dropped) settleFollowers();
@@ -571,7 +589,7 @@ export function traceSink(options: TraceSinkOptions): TraceSinkHandle {
   const formSave = (key: string): SaveStep => {
     const standing = formed.get(key);
     if (standing !== undefined) return standing;
-    const delta = pending.get(key)?.delta ?? {};
+    const delta = pending.get(key) ?? {};
     pending.delete(key);
     const writer = options.writer();
     saves += 1;
@@ -585,7 +603,7 @@ export function traceSink(options: TraceSinkOptions): TraceSinkHandle {
       tokensOut: delta.tokensOut ?? 0,
       costUsd: delta.costUsd ?? 0,
       unpriced: delta.unpriced ?? 0,
-      at: Date.now(),
+      at: wallNowMs(),
     };
     formed.set(key, save);
     return save;
@@ -593,9 +611,7 @@ export function traceSink(options: TraceSinkOptions): TraceSinkHandle {
 
   /** Forgets everything held for a life the store said ended. */
   const forgetLife = (key: string): void => {
-    for (let index = queue.length - 1; index >= 0; index -= 1) {
-      if (queue[index]?.key === key) queue.splice(index, 1);
-    }
+    for (const item of queue) if (item.key === key) queue.delete(item);
     pending.delete(key);
     formed.delete(key);
     waiting.delete(key);
@@ -645,7 +661,7 @@ export function traceSink(options: TraceSinkOptions): TraceSinkHandle {
         askRefreshes(key, story, attempt, run);
         const at = begunKey(key, story, attempt, run);
         if (carried.has(`${at}began`)) continue;
-        const fact = begunOf(key, story, attempt, run);
+        const fact = begunOf(key, story, attempt, run)?.fact;
         if (fact === undefined) continue;
         carried.add(`${at}began`);
         facts.push(fact);
@@ -665,7 +681,7 @@ export function traceSink(options: TraceSinkOptions): TraceSinkHandle {
         records: items.flatMap((item) => (item.record === undefined ? [] : [item.record])),
         facts,
         pointers: items.flatMap((item) => (item.pointer === undefined ? [] : [item.pointer])),
-        expires: Date.now() + options.retentionMs(),
+        expires: wallNowMs() + options.retentionMs(),
       };
       let answer: SaveAnswer;
       try {
@@ -679,20 +695,18 @@ export function traceSink(options: TraceSinkOptions): TraceSinkHandle {
       }
       waiting.delete(key);
       if (answer === 'ended') {
-        ended.add(`${life.service}\u0000${life.life}`);
+        ended.set(`${life.service}\u0000${life.life}`, true);
+        bounded(ended);
         forgetLife(key);
         return;
       }
       // Taken: the save is in the totals, once, and the items stored.
       formed.delete(key);
-      for (const item of items) {
-        const index = queue.indexOf(item);
-        if (index !== -1) queue.splice(index, 1);
-      }
+      for (const item of items) queue.delete(item);
       for (const [at] of asked) due?.delete(at);
       if (due?.size === 0) refreshes.delete(key);
       settleFollowers();
-      if (!queue.some((item) => item.key === key) && !pending.has(key) && !refreshes.has(key))
+      if (!firstQueued((item) => item.key === key) && !pending.has(key) && !refreshes.has(key))
         return;
     }
     // The rest waits for the next drain, after the other lives' turns.
@@ -701,10 +715,9 @@ export function traceSink(options: TraceSinkOptions): TraceSinkHandle {
   /** One drain: every life with something to store, each by itself, in
    * the order its oldest item came. */
   const drainOnce = async (): Promise<void> => {
-    const keys: string[] = [];
-    for (const item of queue) if (!keys.includes(item.key)) keys.push(item.key);
-    for (const key of [...pending.keys(), ...formed.keys(), ...refreshes.keys()])
-      if (!keys.includes(key)) keys.push(key);
+    const keys = new Set<string>();
+    for (const item of queue) keys.add(item.key);
+    for (const group of [pending, formed, refreshes]) for (const key of group.keys()) keys.add(key);
     for (const key of keys) await deliverLife(key);
     // The begin facts those parts asked again under other lives go in
     // the same drain.
@@ -726,7 +739,7 @@ export function traceSink(options: TraceSinkOptions): TraceSinkHandle {
   // behind (a store away, a part to send again) arms the next one.
   let timer: NodeJS.Timeout | undefined;
   const holding = (): boolean =>
-    queue.length > 0 || pending.size > 0 || formed.size > 0 || refreshes.size > 0;
+    queue.size > 0 || pending.size > 0 || formed.size > 0 || refreshes.size > 0;
   const arm = (): void => {
     if (timer !== undefined || closed) return;
     timer = setTimeout(() => {
@@ -740,7 +753,7 @@ export function traceSink(options: TraceSinkOptions): TraceSinkHandle {
 
   /** Queues an item and tells the followers it matches. */
   const take = (item: Item): void => {
-    queue.push(item);
+    queue.add(item);
     keepOver(item);
     holdBound();
     for (const follower of followers) if (follower.matches(item)) follower.send(item);
@@ -751,17 +764,18 @@ export function traceSink(options: TraceSinkOptions): TraceSinkHandle {
     record(record) {
       if (closed) return;
       place += 1;
-      const bounded = { ...boundedRecord(record), place };
-      const text = encodeJson(bounded);
+      const original = { ...record, place };
+      const encoded = encodeJson(original);
+      const bounded = boundedRecord(original, encoded);
+      const text = bounded === original ? encoded : encodeJson(bounded);
       take({
         key: OWN,
-        under: undefined,
         story: bounded.callId,
         bytes: Buffer.byteLength(text),
         text,
         record: {
           story: bounded.callId,
-          call: callOfStory(bounded.callId),
+          call: bounded.callId,
           attempt: bounded.attemptId ?? '',
           seq: bounded.seq,
           kind: bounded.kind,
@@ -795,7 +809,7 @@ export function traceSink(options: TraceSinkOptions): TraceSinkHandle {
       const key = keyOf(under);
       const row: FactRow = {
         story: fact.story,
-        call: callOfStory(fact.story),
+        call: fact.story,
         attempt: fact.attempt,
         run: fact.run,
         fact: fact.fact,
@@ -803,50 +817,16 @@ export function traceSink(options: TraceSinkOptions): TraceSinkHandle {
         began: fact.began,
         text,
       };
-      if (fact.fact === 'began') {
-        const at = begunKey(key, fact.story, fact.attempt, fact.run);
-        begun.set(at, row);
-        keepBounded(begun);
-        requestBegun.set(requestKey(key, fact.story, fact.attempt), row);
-        keepBounded(requestBegun);
-        // Written now under this life: its next writing here is a
-        // refresh's away.
-        refreshedAt.set(at, wallElapsedMs());
-        keepBounded(refreshedAt);
-        const under = underKey(fact.story, fact.attempt);
-        begunUnder.set(under, (begunUnder.get(under) ?? new Set<string>()).add(key));
-        keepBounded(begunUnder);
-      } else if (fact.fact === 'ended') {
-        const at = begunKey(key, fact.story, fact.attempt, fact.run);
-        begun.delete(at);
-        refreshedAt.delete(at);
-        const due = refreshes.get(key);
-        due?.delete(at);
-        if (due?.size === 0) refreshes.delete(key);
-        const request = requestKey(key, fact.story, fact.attempt);
-        if (requestBegun.get(request)?.run === fact.run) requestBegun.delete(request);
-        // The run ended under this life: its begin is refreshed here no
-        // more, and an ended call keeps nothing, so the bound keeps the
-        // calls that still run (a long request's linked calls end long
-        // before the request is over).
-        const under = underKey(fact.story, fact.attempt);
-        const lives = begunUnder.get(under);
-        lives?.delete(key);
-        if (lives?.size === 0) begunUnder.delete(under);
+      if (fact.fact === 'began') remember(key, row, true);
+      else if (fact.fact === 'ended') {
+        const found = begun.get(begunKey(key, fact.story, fact.attempt, fact.run));
+        if (found) forget(found);
       } else {
-        // The request and the calls linked inside it are over, under
-        // every life their begin facts were kept under.
-        const own = `\u0000${fact.story}\u0000`;
-        const linked = `\u0000${fact.story}~`;
-        const named = (at: string): boolean => at.includes(own) || at.includes(linked);
-        for (const map of [begun, requestBegun, refreshedAt, ...refreshes.values()])
-          for (const at of [...map.keys()]) if (named(at)) map.delete(at);
-        for (const at of [...begunUnder.keys()]) if (named(`\u0000${at}`)) begunUnder.delete(at);
-        for (const [life, due] of [...refreshes]) if (due.size === 0) refreshes.delete(life);
+        const group = byRequest.get(fact.story);
+        if (group) for (const begin of group) forget(begin);
       }
       take({
         key,
-        under,
         story: fact.story,
         bytes: Buffer.byteLength(text),
         text,
@@ -866,7 +846,6 @@ export function traceSink(options: TraceSinkOptions): TraceSinkHandle {
       const text = encodeJson(row);
       take({
         key: OWN,
-        under: undefined,
         story: pointer.parent,
         bytes: Buffer.byteLength(text),
         text,
@@ -876,11 +855,10 @@ export function traceSink(options: TraceSinkOptions): TraceSinkHandle {
     count(delta, under) {
       if (closed) return;
       const key = keyOf(under);
-      const held = pending.get(key) ?? { under, delta: {} };
+      const held = pending.get(key) ?? {};
       for (const field of DELTA_FIELDS) {
         const amount = delta[field];
-        if (amount !== undefined && amount !== 0)
-          held.delta[field] = (held.delta[field] ?? 0) + amount;
+        if (amount !== undefined && amount !== 0) held[field] = (held[field] ?? 0) + amount;
       }
       pending.set(key, held);
       arm();
@@ -949,7 +927,7 @@ export function traceSink(options: TraceSinkOptions): TraceSinkHandle {
       // What the store has not taken yet comes first, the part on its
       // way included, its runs learned whole before anything is told;
       // then everything as it is made.
-      const held = queue.filter((item) => follower.matches(item));
+      const held = [...queue].filter((item) => follower.matches(item));
       for (const item of held) learn(item);
       for (const item of held) forward(item);
       // A story the store took whole before the follow came is told

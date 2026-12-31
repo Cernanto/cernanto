@@ -9,7 +9,7 @@ import { useAgents } from '../../../api/queries.js';
 import { PartyName, PartyPicture, partyKind, partyWord } from '../../../components/party.js';
 import { cx, Moment, Tip } from '../../../components/ui.js';
 import { PLANE, answerWords, callMark, sideOf } from '../../../model/conversation.js';
-import type { CallState, Message, Stand } from '../../../model/conversation.js';
+import type { CallState, Message } from '../../../model/conversation.js';
 import { spoken } from '../../../model/agent.js';
 import { humanMs, runningClock } from '../../../model/figures.js';
 import { usePackage } from '../../../model/package.js';
@@ -64,7 +64,7 @@ export function CallStatus({ call }: { call: CallState }): ReactNode {
 
 /** Under a message the reader sent, its state in a word: what the tab
  * saw of the call, never what is likely. */
-export function OwnState({ call }: { call: CallState }): ReactNode {
+function OwnState({ call }: { call: CallState }): ReactNode {
   if (call.status === 'running') {
     return (
       <span>
@@ -292,7 +292,7 @@ function QuoteBlock({
     <>
       {from !== undefined && (
         <span className="mb-0.5 inline-flex max-w-full items-center gap-1.5">
-          <PartyPicture id={from} size={20} ground="var(--ground)" />
+          <PartyPicture id={from} own={own} size={20} ground="var(--ground)" />
           <span className="min-w-0 truncate">
             <PartyName id={from} own={own} />
           </span>
@@ -337,9 +337,8 @@ export interface MessageActions {
  * speaker's picture and one small line, ON THE SIDE OF WHO SPEAKS: the
  * agent whose screen this is on the right, on its own tone with a thin
  * edge of the ink, and whoever talks with it on the left, an operator,
- * an agent that calls it and an agent that answers it. An operator is
- * drawn one way wherever the call was sent from, and is named "You"
- * where this browser sent it.
+ * an agent that calls it and an agent that answers it. Requests from this
+ * browser show "You" and the notebook icon.
  */
 export function MessageRow({
   message,
@@ -349,19 +348,16 @@ export function MessageRow({
   call,
   open,
   own,
-  ownAnswer,
   depth,
   detail,
   whole,
   dimmed,
   lit,
   found = false,
-  stand = 'agent',
   actions,
   onWhole,
   onChoose,
   onJump,
-  footer,
 }: {
   message: Message;
   head: boolean;
@@ -373,8 +369,6 @@ export function MessageRow({
   open: string;
   /** The reader sent this call from this browser. */
   own: boolean;
-  /** The message answers a call the reader sent. */
-  ownAnswer: boolean;
   depth: Depth;
   /** The view's detailed reading of the same record, once it was read. */
   detail: Message | undefined;
@@ -383,18 +377,15 @@ export function MessageRow({
   lit: boolean;
   /** The search stands on this message, of all that hold its text. */
   found?: boolean;
-  /** Whose side the reader stands on: the agent's, on its own screen, or its caller's, where the reader asked. */
-  stand?: Stand;
   actions: MessageActions;
   onWhole: (whole: boolean) => void;
   onChoose: () => void;
   onJump: (key: string) => void;
-  footer?: ReactNode;
 }): ReactNode {
   if (message.kind === 'step' || message.kind === 'sleep' || message.kind === 'log') {
     return <ThinLine message={message} dimmed={dimmed} found={found} />;
   }
-  const right = sideOf(message.kind, stand) === 'right';
+  const right = sideOf(message.kind) === 'right';
   const shown = depth === 'details' && detail !== undefined ? detail : message;
   const failed = message.error !== undefined;
 
@@ -412,7 +403,7 @@ export function MessageRow({
       onClick={onChoose}
     >
       {/* What is said, and its moment small in the bubble's own corner, as a chat sets it. */}
-      <div className="flex items-end gap-3">
+      <div className="trace-content flex items-end gap-3">
         <div className="min-w-0 flex-1">
           {message.kind === 'ask' && message.to !== undefined && message.to !== '' && (
             <div className="mb-1.5 flex max-w-full">
@@ -424,7 +415,7 @@ export function MessageRow({
               message={shown}
               onJump={onJump}
               {...(message.kind === 'answer' && message.to !== undefined
-                ? { from: message.to, own: ownAnswer }
+                ? { from: message.to, own }
                 : {})}
             />
           )}
@@ -444,7 +435,13 @@ export function MessageRow({
               ))}
             </div>
           )}
-          <Body lines={shown.body} whole={whole || depth === 'details'} onWhole={onWhole} />
+          <Body
+            lines={shown.body}
+            files={shown.files}
+            owner={message.key}
+            whole={whole || depth === 'details'}
+            onWhole={onWhole}
+          />
           {depth === 'details' && failed && 'stack' in message.record && (
             <Stack stack={message.record.stack} />
           )}
@@ -518,11 +515,12 @@ export function MessageRow({
   // The agent whose screen this is carries no picture and no name on its
   // own messages: the screen's head says whose talk it is, as a chat
   // puts neither on the messages of the one whose chat it is.
-  const named = message.author !== open;
+  const ownRequest = own && message.kind === 'arrival';
+  const named = ownRequest || message.author !== open;
   // Another agent's picture and name lead to its own screen.
-  const leads = named && partyKind(message.author) === 'agent';
-  const picture = <PartyPicture id={message.author} ground="var(--ground)" />;
-  const name = <PartyName id={message.author} own={own && message.kind === 'arrival'} />;
+  const leads = named && !ownRequest && partyKind(message.author) === 'agent';
+  const picture = <PartyPicture id={message.author} own={ownRequest} ground="var(--ground)" />;
+  const name = <PartyName id={message.author} own={ownRequest} />;
   // The small line over a message holds what the message itself does
   // not: who speaks, at the head of a run of theirs; that it is an
   // answer, with how long it took; and its call's name where it follows
@@ -535,7 +533,7 @@ export function MessageRow({
   return (
     <div
       className={cx(
-        'flex gap-3 transition-opacity',
+        'trace-row flex gap-3 transition-opacity',
         right ? 'flex-row-reverse pl-16' : 'pr-16',
         head ? 'pt-2.5' : 'pt-1',
         dimmed && 'opacity-40',
@@ -588,7 +586,11 @@ export function MessageRow({
           </div>
         )}
         {bubble}
-        {footer !== undefined && <div className="mt-0.5 text-xs text-ink-muted">{footer}</div>}
+        {ownRequest && call !== undefined && (
+          <div className="mt-0.5 text-xs text-ink-muted">
+            <OwnState call={call} />
+          </div>
+        )}
       </div>
     </div>
   );

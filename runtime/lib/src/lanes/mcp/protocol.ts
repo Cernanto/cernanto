@@ -4,7 +4,15 @@ import { CernantoError } from '../../language/errors.js';
 import { mcpSignInDemand } from './schema.js';
 import type { McpCallResult, McpToolBinding } from './schema.js';
 import type { OutsideOutcome } from '../../language/outside.js';
-import { retryAfterMsOf, statusMayPass } from '../trouble.js';
+import {
+  DeclinedAttempt,
+  fetchWrite,
+  redirectFailure,
+  declined,
+  neverConnected,
+  retryAfterMsOf,
+  statusMayPass,
+} from '../trouble.js';
 
 // The MCP wire, spoken with fetch alone: JSON-RPC over the streamable
 // HTTP transport, one fresh session per operation (initialize, the
@@ -79,26 +87,28 @@ function resourceMetadataUrlOf(wwwAuthenticate: string | undefined): string | un
  * not have, arguments it refused, a method it does not serve. */
 export class McpRpcError extends Error {
   readonly code: number;
+  readonly reason: string;
   readonly data: unknown;
 
   constructor(method: string, code: number, message: string, data: unknown) {
     super(`${method} was refused (${String(code)}): ${message}`);
     this.name = 'McpRpcError';
     this.code = code;
+    this.reason = message;
     this.data = data;
   }
 }
 
-const AUTH_WORDS = ['401', 'unauthorized', 'invalid_token', 'invalid access token'];
-
-/** Whether a failure is the server refusing for want of
- * authentication: the transport's status says 401 or 403, or the
- * words say so (some servers answer only `invalid_token` and never
- * name a status). */
+/** A real challenge or the protocol's token refusal. A message may contain
+ * any order number, including the digits of a status code. */
 function isMcpAuthRefusal(error: unknown): boolean {
-  if (error instanceof McpHttpError && (error.status === 401 || error.status === 403)) return true;
-  const words = (error instanceof Error ? error.message : String(error)).toLowerCase();
-  return AUTH_WORDS.some((word) => words.includes(word));
+  if (error instanceof McpHttpError) return error.status === 401 || error.status === 403;
+  return (
+    error instanceof McpRpcError &&
+    ['unauthorized', 'invalid_token', 'invalid access token'].includes(
+      error.reason.trim().toLowerCase(),
+    )
+  );
 }
 
 /** How a failed operation classifies: a sign-in the server wants
@@ -260,13 +270,6 @@ export interface McpWire {
   notify(method: string): Promise<void>;
 }
 
-/** What the handshake settled: the version the server answered and its
- * own usage instructions, when it publishes them. */
-interface McpHandshake {
-  protocolVersion: string;
-  instructions: string | undefined;
-}
-
 /**
  * The handshake every session opens with, over any wire: initialize
  * with the version this client proposes and no capabilities, the
@@ -277,23 +280,18 @@ interface McpHandshake {
 export async function handshakeOver(
   wire: McpWire,
   settle?: (protocolVersion: string) => void,
-): Promise<McpHandshake> {
+): Promise<void> {
   const initialized = (await wire.request('initialize', {
     protocolVersion: MCP_PROTOCOL_VERSION,
     capabilities: {},
     clientInfo: CLIENT_INFO,
-  })) as { protocolVersion?: unknown; instructions?: unknown } | null;
+  })) as { protocolVersion?: unknown } | null;
   const protocolVersion =
     typeof initialized?.protocolVersion === 'string'
       ? initialized.protocolVersion
       : MCP_PROTOCOL_VERSION;
   settle?.(protocolVersion);
-  const instructions =
-    typeof initialized?.instructions === 'string' && initialized.instructions.trim() !== ''
-      ? initialized.instructions
-      : undefined;
   await wire.notify('notifications/initialized');
-  return { protocolVersion, instructions };
 }
 
 /** The server's tools as it lists them, every page read in order: the
@@ -342,10 +340,6 @@ export function toolCallResultOf(answer: unknown): McpCallResult {
 /** One open session: the initialize handshake done, ready for the
  * requests of one operation. */
 interface McpSession {
-  /** The version the server settled on. */
-  readonly protocolVersion: string;
-  /** The server's own usage instructions, when it publishes them. */
-  readonly instructions: string | undefined;
   /** One JSON-RPC request; the result, or a thrown McpRpcError. */
   request(method: string, params?: Record<string, unknown>): Promise<unknown>;
   /** Ends the session on the server when it minted one; a failure to
@@ -379,13 +373,20 @@ async function openMcpSession(url: string, options: McpClientOptions = {}): Prom
       : { 'mcp-protocol-version': settled.protocolVersion }),
   });
 
-  const post = async (message: Record<string, unknown>): Promise<Response> => {
-    const response = await fetchFn(url, {
+  const post = async (
+    message: Record<string, unknown>,
+  ): Promise<{ response: Response; followed: boolean }> => {
+    const init = {
       method: 'POST',
       headers: headersOf(),
       body: JSON.stringify({ jsonrpc: '2.0', ...message }),
       signal: AbortSignal.timeout(timeoutMs),
-    });
+    };
+    const result =
+      message['method'] === 'tools/call'
+        ? await fetchWrite(fetchFn, url, init)
+        : { response: await fetchFn(url, init), followed: false };
+    const { response } = result;
     if (!response.ok) {
       const text = await response.text().catch(() => '');
       throw new McpHttpError(
@@ -396,13 +397,17 @@ async function openMcpSession(url: string, options: McpClientOptions = {}): Prom
         response.headers.get('www-authenticate') ?? undefined,
       );
     }
-    return response;
+    return result;
   };
 
   const request = async (method: string, params?: Record<string, unknown>): Promise<unknown> => {
     const id = nextId;
     nextId += 1;
-    const response = await post({ id, method, ...(params === undefined ? {} : { params }) });
+    const { response, followed } = await post({
+      id,
+      method,
+      ...(params === undefined ? {} : { params }),
+    });
     const minted = response.headers.get('mcp-session-id');
     if (minted !== null && minted !== '') settled.sessionId = minted;
     const type = response.headers.get('content-type') ?? '';
@@ -410,13 +415,14 @@ async function openMcpSession(url: string, options: McpClientOptions = {}): Prom
       ? await readSseResponse(url, response.body, id)
       : await readJsonResponse(url, response, id);
     if (answer.error !== undefined) {
+      if (followed) throw redirectFailure();
       throw new McpRpcError(method, answer.error.code, answer.error.message, answer.error.data);
     }
     return answer.result;
   };
 
   const notify = async (method: string): Promise<void> => {
-    const response = await post({ method });
+    const { response } = await post({ method });
     // A notification's answer carries nothing; the body, if any, is
     // let go so the connection can close.
     await response.text().catch(() => '');
@@ -424,13 +430,11 @@ async function openMcpSession(url: string, options: McpClientOptions = {}): Prom
 
   // The settled version rides every request after the initialize, the
   // initialized notification among them.
-  const { protocolVersion, instructions } = await handshakeOver({ request, notify }, (version) => {
+  await handshakeOver({ request, notify }, (version) => {
     settled.protocolVersion = version;
   });
 
   return {
-    protocolVersion,
-    instructions,
     request,
     close: async (): Promise<void> => {
       if (settled.sessionId === undefined) return;
@@ -449,40 +453,8 @@ async function openMcpSession(url: string, options: McpClientOptions = {}): Prom
   };
 }
 
-/** Opens a session, runs one operation in it, and closes it whether
- * the operation succeeded or failed. */
-async function withMcpSession<T>(
-  url: string,
-  options: McpClientOptions,
-  operation: (session: McpSession) => Promise<T>,
-): Promise<T> {
-  const session = await openMcpSession(url, options);
-  try {
-    return await operation(session);
-  } finally {
-    await session.close();
-  }
-}
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-/**
- * Calls one tool and answers the result as the server framed it:
- * `structuredContent` when the server returned any, `textContent` as
- * every text item's text joined by newlines when there was any, and
- * `isError` true exactly when the server flagged the result.
- */
-function callMcpToolOnServer(
-  url: string,
-  tool: string,
-  args: Record<string, unknown>,
-  options: McpClientOptions = {},
-): Promise<McpCallResult> {
-  return withMcpSession(url, options, async (session) =>
-    toolCallResultOf(await session.request('tools/call', { name: tool, arguments: args })),
-  );
 }
 
 /**
@@ -501,12 +473,14 @@ export async function attemptMcpCall(
   bearer: string | undefined,
   fetchFn: typeof fetch = fetch,
 ): Promise<OutsideOutcome<McpCallResult>> {
+  let session: McpSession | undefined;
   try {
-    const result = await callMcpToolOnServer(binding.url, binding.tool, args, {
+    session = await openMcpSession(binding.url, {
       fetch: fetchFn,
       ...(bearer === undefined ? {} : { bearer }),
     });
-    return { ok: result };
+    const result = await session.request('tools/call', { name: binding.tool, arguments: args });
+    return { ok: toolCallResultOf(result) };
   } catch (error) {
     const failure = classifyMcpFailure(binding.url, error);
     if (failure.kind === 'auth') {
@@ -529,10 +503,18 @@ export async function attemptMcpCall(
         },
       };
     }
+    if (
+      !session ||
+      neverConnected(error) ||
+      (error instanceof McpHttpError && declined(error.status, failure.retryAfterMs))
+    )
+      throw new DeclinedAttempt(failure.message, failure.retryAfterMs);
     throw new CernantoError({
       kind: 'retryable',
       message: failure.message,
       ...(failure.retryAfterMs === undefined ? {} : { retryAfterMs: failure.retryAfterMs }),
     });
+  } finally {
+    await session?.close();
   }
 }

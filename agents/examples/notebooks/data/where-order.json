@@ -1,0 +1,11 @@
+{
+  "address": "office@acmeledgers.example",
+  "mail": {
+    "from": {
+      "address": "lena.fischer@example.com",
+      "name": "Lena Fischer"
+    },
+    "subject": "Where is my order?",
+    "text": "Hi, could you tell me where order A-1003 is? Thanks, Lena"
+  }
+}

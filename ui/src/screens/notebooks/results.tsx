@@ -3,10 +3,11 @@
 import type { NotebookCell } from '@cernanto/package-format/browser';
 import { storyMismatch } from '@cernanto/package-format/browser';
 import { ChevronDown, ChevronRight } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { TESTS_FOLDER } from '../../app/search.js';
+import { embedded } from '../../api/connection.js';
 import { wordsOf } from '../../api/plane.js';
 import { usePackageFile } from '../../api/queries.js';
 import { AgentLink } from '../../components/agent-links.js';
@@ -16,12 +17,17 @@ import { usePlaneAgents } from '../../model/plane-agents.js';
 import { functionCards } from '../../model/contract.js';
 import { cloneLeft } from '../../model/git.js';
 import type { Attempt } from '../../model/notebook.js';
-import { CONTRACT, filesUnder, SOURCE, usePackage } from '../../model/package.js';
+import { filesUnder, SOURCE, usePackage } from '../../model/package.js';
 import { goToNamespace, NAMESPACE } from '../../state/namespace.js';
 import type { CellView, CloneShown, DeployShown, ReadShown } from '../../state/notebook-run.js';
 import { FunctionReading } from '../agent/contract/tab.js';
+import { CompileArea } from '../agent/source/compile.js';
 import { SourceParts } from '../agent/source/parts.js';
+import { CopyButton } from '../agent/trace/body.js';
 import { CallStory } from './story.js';
+
+const NotebookListing = lazy(() => import('./listing.js'));
+const NotebookMap = lazy(() => import('./map.js'));
 
 // WHAT A CELL SHOWS UNDER ITS COMMAND, IN TWO VERSIONS. The drawn one is
 // the view the UI has for that thing on the agent's own screen, the
@@ -52,6 +58,7 @@ function rawOf(value: unknown): string {
  */
 export function Raw({ text }: { text: () => string }): ReactNode {
   const [open, setOpen] = useState(false);
+  if (embedded) return null;
   return (
     <div>
       <button
@@ -67,9 +74,16 @@ export function Raw({ text }: { text: () => string }): ReactNode {
         Raw
       </button>
       {open && (
-        <pre className="mono mt-1 overflow-x-auto rounded-[2px] border border-line bg-sunken px-3 py-2 text-xs leading-[17px] break-words whitespace-pre-wrap text-ink">
-          {text()}
-        </pre>
+        <div className="relative">
+          <pre className="mono mt-1 overflow-x-auto rounded-[2px] border border-line bg-sunken py-2 pl-3 pr-9 text-xs leading-[17px] break-words whitespace-pre-wrap text-ink">
+            {text()}
+          </pre>
+          <CopyButton
+            text={text}
+            label="Copy raw output"
+            className="absolute top-1 right-1 bg-sunken"
+          />
+        </div>
       )}
     </div>
   );
@@ -116,8 +130,8 @@ function CloneResult({ clone, ended }: { clone: CloneShown; ended: boolean }): R
     <div className="flex flex-col gap-1 text-[13px] text-ink-secondary">
       <span>
         {clone.made
-          ? `Made the namespace ${clone.namespace}.`
-          : `The namespace ${clone.namespace} was there already.`}
+          ? `Created namespace ${clone.namespace}.`
+          : `Namespace ${clone.namespace} already existed.`}
       </span>
       {clone.lines.map((line, index) => (
         <span key={`${String(index)} ${line}`} className="mono text-xs text-ink">
@@ -128,8 +142,8 @@ function CloneResult({ clone, ended }: { clone: CloneShown; ended: boolean }): R
         <span className="mt-1 flex flex-wrap items-center gap-2">
           <span>
             {left === 0
-              ? `The repository is in ${where}, with its agents and its notebooks.`
-              : `The repository is in ${where}. ${String(left)} of what it holds ${left === 1 ? 'was' : 'were'} left, as the lines above say, and its Git screen lists ${left === 1 ? 'it' : 'them'}.`}
+              ? `Cloned the repository into ${where}, including its agents and notebooks.`
+              : `Cloned the repository into ${where}. Skipped ${String(left)} ${left === 1 ? 'entry' : 'entries'}. See the details above or open Git in that namespace.`}
           </span>
           {elsewhere && (
             <Button
@@ -202,7 +216,7 @@ function PackageFiles({ digest, files }: { digest: string; files: string[] }): R
   const [chosen, setChosen] = useState<string | undefined>(undefined);
   const name = chosen !== undefined && files.includes(chosen) ? chosen : files[0];
   const file = usePackageFile(digest, name);
-  if (name === undefined) return <Quiet>The package holds no such file.</Quiet>;
+  if (name === undefined) return <Quiet>This file isn't in the package.</Quiet>;
   return (
     <div className="flex flex-col gap-1.5">
       {files.length > 1 && (
@@ -230,7 +244,12 @@ function PackageFiles({ digest, files }: { digest: string; files: string[] }): R
       {file.isPending && <Quiet>Reading {name}…</Quiet>}
       {file.isError && <Quiet>{wordsOf(file.error)}</Quiet>}
       {file.data !== undefined && (
-        <div className="nb-code overflow-hidden rounded-[2px] border">
+        <div className="nb-code relative overflow-hidden rounded-[2px] border">
+          <CopyButton
+            text={file.data}
+            label="Copy file"
+            className="absolute right-1 top-1 z-10 bg-surface"
+          />
           <Code
             key={`${digest} ${name}`}
             text={file.data}
@@ -244,23 +263,17 @@ function PackageFiles({ digest, files }: { digest: string; files: string[] }): R
 }
 
 /** What a cell that shows an agent's package draws: its source, its contract, its code or its tests. */
-function ReadResult({
+export function ReadResult({
   kind,
   read,
 }: {
-  kind: 'source' | 'contract' | 'compiled' | 'tests';
+  kind: 'source' | 'compiled' | 'tests';
   read: ReadShown;
 }): ReactNode {
   const digest = read.entry.digest;
   const planeAgents = usePlaneAgents();
   const pack = usePackage(digest);
   const source = usePackageFile(digest, kind === 'source' ? SOURCE : undefined);
-  const contract = usePackageFile(digest, kind === 'contract' ? CONTRACT : undefined);
-  const cards = useMemo(
-    () =>
-      contract.data === undefined ? [] : functionCards(contract.data, pack.manifest?.functions),
-    [contract.data, pack.manifest],
-  );
   if (kind === 'source') {
     if (source.isPending) return <Quiet>Reading the source…</Quiet>;
     if (source.isError) return <Quiet>{wordsOf(source.error)}</Quiet>;
@@ -278,29 +291,13 @@ function ReadResult({
       </div>
     );
   }
-  if (kind === 'contract') {
-    if (contract.isPending) return <Quiet>Reading the contract…</Quiet>;
-    if (contract.isError) return <Quiet>{wordsOf(contract.error)}</Quiet>;
-    if (cards.length === 0) return <Quiet>The contract declares no function.</Quiet>;
-    const declared = contract.data;
-    return (
-      <div className="flex flex-col gap-2">
-        <Boxed>
-          {cards.map((card) => (
-            <FunctionReading key={card.name} card={card} agentId={read.agent} />
-          ))}
-        </Boxed>
-        <Raw text={() => declared} />
-      </div>
-    );
-  }
   if (pack.loading) return <Quiet>Reading the package…</Quiet>;
   const folder = kind === 'tests' ? TESTS_FOLDER : CODE_FOLDER;
   const files = filesUnder(pack.manifest, folder);
   if (files.length === 0) {
     return (
       <Quiet>
-        {kind === 'tests' ? 'The package carries no tests.' : 'The package carries no code.'}
+        {kind === 'tests' ? 'This package contains no tests.' : 'This package contains no code.'}
       </Quiet>
     );
   }
@@ -342,14 +339,52 @@ function ShouldShow({ shown, result }: { shown: string; result: unknown }): Reac
  */
 export function CellRest({
   cell,
+  planeAgents,
+  addCall,
   attempt,
   view,
 }: {
   cell: NotebookCell | undefined;
+  planeAgents: ReturnType<typeof usePlaneAgents>;
+  addCall?: ((agent: string, fn: string) => void) | undefined;
   attempt: Attempt | undefined;
   view: CellView | undefined;
 }): ReactNode {
   const parts: ReactNode[] = [];
+  if (view?.contract) {
+    const { agentId, functions, contract, type } = view.contract;
+    const cards = contract
+      ? functionCards(contract, type === 'interface' ? undefined : functions)
+      : [];
+    parts.push(
+      <div key="contract" className="flex flex-col gap-2">
+        {cards.length ? (
+          <Boxed>
+            {cards.map((card) => (
+              <FunctionReading key={card.name} card={card} agentId={agentId} />
+            ))}
+          </Boxed>
+        ) : (
+          <Quiet>This contract declares no functions.</Quiet>
+        )}
+        {contract !== undefined && <Raw text={() => contract} />}
+      </div>,
+    );
+  }
+  if (view?.ls)
+    parts.push(
+      <Suspense key={attempt?.id} fallback={<Quiet>Reading agents…</Quiet>}>
+        <NotebookListing selection={view.ls} planeAgents={planeAgents} />
+      </Suspense>,
+    );
+  if (view?.map)
+    parts.push(
+      <Suspense key={attempt?.id} fallback={<Quiet>Opening the Map…</Quiet>}>
+        <NotebookMap selection={view.map} addCall={addCall} />
+      </Suspense>,
+    );
+  if (view?.compile)
+    parts.push(<CompileArea key={view.compile.compileId} run={view.compile} embedded />);
   const call = view?.call;
   if (call !== undefined) {
     // The call as the Trace tab draws one: who asked what, what it asked of others, and what it answered.
@@ -402,10 +437,7 @@ export function CellRest({
   }
   if (
     view?.read !== undefined &&
-    (attempt?.kind === 'source' ||
-      attempt?.kind === 'contract' ||
-      attempt?.kind === 'compiled' ||
-      attempt?.kind === 'tests')
+    (attempt?.kind === 'source' || attempt?.kind === 'compiled' || attempt?.kind === 'tests')
   ) {
     parts.push(<ReadResult key="read" kind={attempt.kind} read={view.read} />);
   }

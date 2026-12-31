@@ -45,7 +45,10 @@ A mismatch gets a one-paragraph explanation of what differs and, when
 the order exists, a judgment on whether the invoice's lines describe
 the same goods as the order's, both at the same time. It goes to the
 approver the approver table names for the amount, on chat, with the
-explanation. Wait for the approver's answer,
+explanation. In the question, show the invoice number, vendor and total.
+Give the euro equivalent only for an invoice in another currency.
+Keep the explanation to two short sentences stating the mismatch and
+the difference when known. Wait for the approver's answer,
 their next message in that conversation whether under the question or
 beside it, within the approval window: the minutes given with the
 request, else the minutes the configuration names under

@@ -8,14 +8,13 @@
 // call's handle, a process's own inbox) is minted here, so the naming
 // lives in one place.
 
+import { wallNowMs } from './clock.js';
 import { freshUUID } from './entropy.js';
 import { fileURLToPath } from 'node:url';
 
 import { CernantoError, isRoadAnswer, kindCarried, retriesAttempt } from '../language/errors.js';
 import { declaredAnswerOf } from '../language/declared-answer.js';
-import { serviceNameOf } from '../language/naming.js';
 import { processFacts } from './facts.js';
-import { subjectToken } from './subjects.js';
 import {
   KERNEL_RECORD_PREFIXES,
   PLANE_FORMAT,
@@ -25,33 +24,14 @@ import {
 import type { Store, StoreName } from './store.js';
 import { openFilesStore } from './store/files/index.js';
 
-export { subjectToken };
-
-/** The id a call is known by outside its called agent: the called agent's service
- * and the call id, one string, with the version that ran the call
- * once one has. A call's records are filed under it. */
-export function callHandle(service: string, callId: string, version?: string): string {
-  return `${service}:${version ?? ''}:${callId}`;
-}
-
-/** The parts of a handle; undefined for a string that is none. The
- * shape `<service>:<version>:<callId>` (the version empty when
- * unknown) keeps a handle safe in a url path, a header and an id
- * pattern: a service name, a version and a call id never carry a
- * colon themselves. */
-export function parseHandle(
-  handle: string,
-): { service: string; callId: string; version?: string } | undefined {
-  const first = handle.indexOf(':');
-  if (first <= 0) return undefined;
-  const second = handle.indexOf(':', first + 1);
-  if (second === -1 || second === handle.length - 1) return undefined;
-  const version = handle.slice(first + 1, second);
-  return {
-    service: handle.slice(0, first),
-    callId: handle.slice(second + 1),
-    ...(version === '' ? {} : { version }),
-  };
+// Only a worker's self-run is scoped to a version. A call can span
+// versions when a service hands off a wait.
+export function parseHandle(handle: string): { service: string; callId: string } | undefined {
+  const [service, token, run, extra] = handle.split(':');
+  if (!service || !token || extra !== undefined) return undefined;
+  if (run === undefined ? !/^c-.+/.test(token) : !/^\d+$/.test(token) || !/^w-\d+$/.test(run))
+    return undefined;
+  return { service, callId: handle };
 }
 
 /** The inbox of this process: the name its answers and its words are
@@ -64,14 +44,12 @@ export function parseHandle(
  * the facts are set after this module loads. */
 let ownInboxValue: string | undefined;
 export function ownInbox(): string {
-  // A copy's own inbox follows its facts whenever they name it:
-  // `cernanto-agent` asks the plane before a copy's facts are set (the tar it
-  // boots from), under a random inbox of the process's, and the copy
-  // then serves under its own; the random one is kept for a process
-  // whose facts never name a copy.
+  // Before the copy's identity is known, `cernanto-agent` needs a temporary inbox to fetch the
+  // package. Switch to the copy's own inbox once it has one. Other processes keep the temporary
+  // inbox.
   const { copy, versionPort, agentId } = processFacts();
   if (copy !== undefined && versionPort !== undefined && agentId !== undefined)
-    return `${serviceNameOf(agentId)}/${String(versionPort)}/${String(copy)}`;
+    return `${agentId}/${String(versionPort)}/${String(copy)}`;
   ownInboxValue ??= `~${freshUUID().replaceAll('-', '')}`;
   return ownInboxValue;
 }
@@ -82,12 +60,11 @@ export function stableInbox(name: string): boolean {
   return !name.startsWith('~');
 }
 
-/** The store implementor the facts name, and the root the files
- * one works under; nothing when the process was handed no store.
- * The plane's place, a `file:` url, names the folder the plane's files
- * live under when `cernanto-agent` hands one: several host jobs on one
- * machine (a proof's tier) share one plane there while each keeps the
- * agents' folders under a root of its own. */
+/**
+ * Resolve the configured store and its location. A `file:` URL from `cernanto-agent` takes precedence over the
+ * process root so multiple host jobs on the same machine can share a plane while keeping
+ * separate agent directories. Return undefined when the process has no store.
+ */
 export function storeNamed():
   { name: StoreName; root: string | undefined; cloud?: CloudPlace | undefined } | undefined {
   const facts = processFacts();
@@ -121,7 +98,7 @@ export function cloudPlaceOf(url: string | undefined): CloudPlace | undefined {
   if (region === '' || table === '' || bucket === '') {
     throw new CernantoError({
       kind: 'terminal',
-      message: `the plane's place ${url} names no region, table or bucket: dynamodb://<region>/<table>?bucket=<bucket>`,
+      message: `Invalid store URL ${url}. Specify the region, table and bucket as dynamodb://<region>/<table>?bucket=<bucket>.`,
     });
   }
   return { region, table, bucket };
@@ -140,12 +117,11 @@ export function storeConfigured(): boolean {
   return storeNamed() !== undefined;
 }
 
-/** The store's own trouble, as an implementor reports it: the
- * database locked past its patience, a file the system could not
- * write, the network away or slow (a request that timed out, a
- * connection reset, a name not resolved) and a cloud store's transient
- * answers. Such a failure says nothing of
- * what was asked: the write may stand, and an ask again finds out. */
+/**
+ * A lock timeout, transient I/O failure, network outage or temporary cloud error can leave the
+ * outcome unknown. A write may already have succeeded. Retry the individual store operation to
+ * find out.
+ */
 export function storeTrouble(error: unknown): boolean {
   let current = error;
   for (let depth = 0; current instanceof Error && depth < 4; depth += 1) {
@@ -238,9 +214,8 @@ export function planeStore(): Promise<Store> {
   if (closed) {
     return Promise.reject(new CernantoError({ kind: 'terminal', message: 'the store is closed' }));
   }
-  // A suspended process (paused by whoever runs it) holds every reach
-  // until it resumes: nothing of it fails, nothing of it leaves while
-  // the store is let go.
+  // While the process is paused, queue store access until it resumes. No request should fail or
+  // reach the store while its handles are released.
   if (suspended !== undefined) return suspended.then(() => planeStore());
   return openOnce();
 }
@@ -253,8 +228,7 @@ function openOnce(): Promise<Store> {
       return handles;
     })
     .catch((error: unknown) => {
-      // An opening that failed is nobody's store: the next ask
-      // opens anew.
+      // A failed open must not prevent the next caller from trying again.
       opening = undefined;
       opened = undefined;
       throw error;
@@ -314,12 +288,9 @@ export async function assertPlaneFormat(handles: Store): Promise<void> {
       if (found !== PLANE_FORMAT) refuse(found);
       return;
     }
-    // A STORE IS FRESH WHEN IT HOLDS NONE OF THE KERNEL'S OWN RECORDS,
-    // whichever family: a start that was stopped before it served left a
-    // life and a copy's place and no agent yet. Another process may
-    // have stamped a fresh plane and written on it since the read
-    // above, so what stands is held against the shape once more before
-    // it is called an earlier release's.
+    // Check every family of kernel records. An interrupted start can leave a life and a copy
+    // slot before it creates an agent. Another process may also have initialized the store
+    // during this read, so check the format again before rejecting it as an older release.
     let stands = false;
     for (const prefix of KERNEL_RECORD_PREFIXES) {
       if ((await handles.records.list(prefix)).entries.length > 0) {
@@ -335,7 +306,7 @@ export async function assertPlaneFormat(handles: Store): Promise<void> {
     }
     const written = await handles.records.write(
       PLANE_FORMAT_KEY,
-      JSON.stringify({ format: PLANE_FORMAT, since: Date.now() }),
+      JSON.stringify({ format: PLANE_FORMAT, since: wallNowMs() }),
       null,
     );
     if (written.ok) return;
@@ -361,7 +332,7 @@ function openNamed(): Promise<Store> {
       new CernantoError({
         kind: 'terminal',
         message:
-          'this process has no store: nobody handed it the implementor and the root of the plane it journals on',
+          'This process has no store. Check the storage implementation and plane root supplied at launch.',
       }),
     );
   }
@@ -371,14 +342,12 @@ function openNamed(): Promise<Store> {
         new CernantoError({
           kind: 'terminal',
           message:
-            'the cloud store needs the region, the table and the bucket of the plane, and the facts name none',
+            "The cloud store requires a region, table and bucket. Check the plane's storage settings.",
         }),
       );
     }
-    // THE CLOUD STORE'S MODULE IS LOADED HERE, where the plane's place
-    // is the cloud's, and by no import at the top of this module: it
-    // brings the cloud's client with it, which a process on a plane of
-    // files never opens and would hold for as long as it runs.
+    // Load the cloud client only for cloud storage. A top-level import would keep the SDK in
+    // memory for the lifetime of every file-backed process.
     const { cloud } = named;
     return import('./store/dynamodb/index.js').then(({ openDynamoStore }) =>
       openDynamoStore(cloud),
@@ -388,20 +357,22 @@ function openNamed(): Promise<Store> {
     return Promise.reject(
       new CernantoError({
         kind: 'terminal',
-        message: 'the files store needs the root of the plane, and the facts name none',
+        message:
+          "The file store requires the plane's root directory. The launch information doesn't specify one.",
       }),
     );
   }
   return Promise.resolve(openFilesStore({ root: named.root }));
 }
 
-/** Resolves once the process resumes; undefined while it runs. */
+/** Return a promise that resolves on resume, or undefined if the process is running. */
 let suspended: Promise<void> | undefined;
 let resumeNow: () => void = () => undefined;
 
-/** Lets go of the store for a pause of the process, and holds every
- * reach until `releaseStore`: a paused process holds nothing open,
- * and what it asks of the store meanwhile waits rather than fails. */
+/**
+ * Release the store handles while the process is paused. Block new requests until
+ * `releaseStore` lets them proceed.
+ */
 export async function suspendStore(): Promise<void> {
   if (closed || suspended !== undefined) return;
   suspended = new Promise<void>((resolve) => {

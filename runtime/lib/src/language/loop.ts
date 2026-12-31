@@ -17,7 +17,6 @@
 import { join } from 'node:path';
 
 import { currentExecution, runWithExecution } from '../kernel/execution.js';
-import { processFacts } from '../kernel/facts.js';
 import { encodeJson } from '../kernel/json.js';
 import { LOOP_SETTINGS, SEAM } from '../kernel/seam.js';
 import type {
@@ -43,41 +42,16 @@ export interface LoopModule {
   close(): Promise<unknown>;
 }
 
-/** A function of an agent, an interface or a module as its contract
- * declares it: its parameters' names in order, whether the last is a
- * rest parameter, and where the dates and the bytes lie in each. */
-export interface LoopToolForm {
-  parameters: readonly string[];
-  rest?: boolean;
-  shapes?: readonly (WireShape | null | undefined)[];
-}
-
-/** What the agent holds for one entry of its `Uses:` line: the stub of
- * an agent or the link of a module, with the form of each function; the
- * bind of an interface, the same; or the module of a granted server,
- * each tool by the name of the function that asks it. */
-export type LoopHeld =
-  | {
-      kind: 'agent' | 'module';
-      functions: Readonly<Record<string, unknown>>;
-      tools: Readonly<Record<string, LoopToolForm>>;
-    }
-  | {
-      kind: 'interface';
-      bind: () => Promise<Readonly<Record<string, unknown>>>;
-      tools: Readonly<Record<string, LoopToolForm>>;
-    }
-  | {
-      kind: 'server';
-      functions: Readonly<Record<string, unknown>>;
-      tools: Readonly<Record<string, string>>;
-    };
+// The generated adapters speak the same language for every grant.
+export type LoopHeld = Readonly<
+  Record<string, (args: Readonly<Record<string, unknown>>) => unknown>
+>;
 
 /** A function of the loop agent's own contract, as the body serves it:
  * its parameters, where the dates and the bytes lie in its answer,
  * whether its answer admits `null` at its top, and whether it is an
  * operation of a document the agent implements. */
-export interface LoopFunctionForm {
+interface LoopFunctionForm {
   parameters: readonly string[];
   rest?: boolean;
   result?: WireShape | null;
@@ -157,76 +131,15 @@ export function namedArguments(form: LoopFunctionForm, wire: unknown): Record<st
   return named;
 }
 
-/** A tool's arguments in the order its function declares them, each
- * with its dates and bytes turned back from the wire's text by the
- * parameter's own shape: whatever road the ask takes, a stub's wire, a
- * bind's implementor linked in process or a module's link, the
- * function is handed the values its contract declares. */
-function positional(form: LoopToolForm, args: Readonly<Record<string, unknown>>): unknown[] {
-  const values: unknown[] = [];
-  const last = form.parameters.length - 1;
-  form.parameters.forEach((name, index) => {
-    const value = reviveWire(args[name], form.shapes?.[index] ?? undefined);
-    if (form.rest === true && index === last) {
-      if (Array.isArray(value)) values.push(...(value as unknown[]));
-      return;
-    }
-    values.push(value);
-  });
-  return values;
-}
-
-/** A move that names what this version of the agent does not hold. The
- * module lists the tools of the version it was laid from, so such a
- * move is one the journal kept from another version, answered at a
- * replay: it ends the call, in words, and is no failure of a tool for
- * the model to read and go on from. */
+/**
+ * A replay can reference a tool from an earlier version. If the current version lacks it, end
+ * the call. Only errors from an available tool go back to the model for another turn.
+ */
 function notHeld(entry: string, tool: string): CernantoError {
-  return terminal(
-    `the loop asked for ${tool} of ${entry}, which this version of the agent does not hold`,
-  );
+  return terminal(`This version of the agent can't use ${tool} from ${entry}.`);
 }
 
-/** The one call a move asks for, found in what the agent holds for its
- * entry before anything is asked: an entry or a tool that is not there
- * ends the call. What it answers makes the call, and whatever that
- * throws is the tool's own failure. */
-function toolOf(
-  held: LoopHeld | undefined,
-  entry: string,
-  tool: string,
-): (args: Readonly<Record<string, unknown>>) => Promise<unknown> {
-  if (held === undefined) throw notHeld(entry, tool);
-  if (held.kind === 'server') {
-    const name = held.tools[tool];
-    const fn = name === undefined ? undefined : held.functions[name];
-    if (typeof fn !== 'function') throw notHeld(entry, tool);
-    // A tool that throws as it is asked fails as one that rejects does.
-    return (args) => Promise.resolve().then(() => (fn as (input: unknown) => unknown)(args));
-  }
-  const form = held.tools[tool];
-  if (form === undefined) throw notHeld(entry, tool);
-  if (held.kind === 'interface') {
-    return async (args) => {
-      // The implementor is the plane's to bind, at the ask: one that is
-      // not bound, or that does not answer, is a failure the model is told.
-      const functions = await held.bind();
-      const fn = functions[tool];
-      if (typeof fn !== 'function') throw new Error(`${entry} has no function ${tool}`);
-      return (fn as (...values: unknown[]) => unknown).call(functions, ...positional(form, args));
-    };
-  }
-  const functions = held.functions;
-  const fn = functions[tool];
-  if (typeof fn !== 'function') throw notHeld(entry, tool);
-  return (args) =>
-    Promise.resolve().then(() =>
-      (fn as (...values: unknown[]) => unknown).call(functions, ...positional(form, args)),
-    );
-}
-
-/** A tool's failure as the model is told it: its words, and its kind
- * and its status where it carries them. */
+/** Give the model the tool error message, plus the error kind and status when available. */
 function failureOf(error: unknown): NonNullable<LoopAnswer['failed']> {
   const kind = errorKindOf(error);
   const status = (error as { status?: unknown } | null)?.status;
@@ -237,9 +150,10 @@ function failureOf(error: unknown): NonNullable<LoopAnswer['failed']> {
   };
 }
 
-/** A tool's answer as the next move is handed it: the value as JSON
- * carries it, a date as its text and bytes as base64, and nothing for
- * a function that answered nothing. */
+/**
+ * Serialize the tool result for the next turn. Dates become strings and bytes become base64. A
+ * function that returns nothing produces an empty response.
+ */
 function answerOf(value: unknown): LoopAnswer {
   const text = value === undefined ? undefined : encodeJson(value);
   return text === undefined ? {} : { value: JSON.parse(text) as unknown };
@@ -267,7 +181,7 @@ async function ownSettings(): Promise<Record<string, unknown>> {
  * otherwise, since a reply has one word for the two. */
 function replied(form: LoopFunctionForm, reply: LoopReply): unknown {
   if (reply.outcome === 'failed') {
-    const failed = reply.failed ?? { message: 'the loop failed and gave no words for it' };
+    const failed = reply.failed ?? { message: 'The loop failed without an error message.' };
     throw Object.assign(new Error(failed.message), {
       ...(failed.status === undefined ? {} : { status: failed.status }),
       ...(failed.kind === undefined ? {} : { kind: failed.kind }),
@@ -296,9 +210,7 @@ export function loopBody(
   input: LoopBodyInput,
 ): Record<string, (wire: unknown) => Promise<unknown>> {
   const { module, held } = input;
-  // The folder of this copy's turns: the copies of one version share
-  // the version's folder, and the runtime alone knows a copy's number.
-  const folder = join(process.cwd(), 'loop', 'turns', String(processFacts().copy ?? 0));
+  const folder = join(process.cwd(), 'loop', 'turns');
   // A version that cannot be laid fails its calls in words: a copy that
   // did not start would say them to nobody.
   let unlaid: string | undefined;
@@ -312,12 +224,10 @@ export function loopBody(
     // asked outside one would begin a turn with no journal.
     const execution = currentExecution();
     if (execution === undefined) {
-      throw terminal(
-        `${name} is a loop agent's function and runs in a call: it was asked outside one`,
-      );
+      throw terminal(`${name} belongs to a loop agent and can only run inside a call.`);
     }
     if (unlaid !== undefined) {
-      throw terminal(`this loop agent's version could not be laid: ${unlaid}`);
+      throw terminal(`Could not prepare this version of the loop agent: ${unlaid}`);
     }
     const args = namedArguments(form, wire);
     const settings = await ownSettings();
@@ -332,11 +242,13 @@ export function loopBody(
         if (move.reply !== undefined || move.end !== undefined) break;
         const asking = move.call;
         if (asking === undefined) {
-          throw terminal('the loop answered a move that is no call, no reply and no end');
+          throw terminal('The loop returned an invalid step. Expected a call, a reply or an end.');
         }
         // Found first: a move that names what this version does not
         // hold ends the call, and only the tool's own failure is told.
-        const ask = toolOf(held[asking.entry], asking.entry, asking.tool);
+        const tools = Object.hasOwn(held, asking.entry) ? held[asking.entry] : undefined;
+        const ask = tools && Object.hasOwn(tools, asking.tool) ? tools[asking.tool] : undefined;
+        if (!ask) throw notHeld(asking.entry, asking.tool);
         try {
           answer = answerOf(await ask(asking.arguments));
         } catch (error) {

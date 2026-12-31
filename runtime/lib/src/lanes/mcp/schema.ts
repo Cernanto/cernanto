@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import { createHash } from 'node:crypto';
+import type { SavedTokens } from '../credentials.js';
+import type { OauthServer } from '../oauth.js';
 
 /** A remote mcp server url: https only, with one exception, http on
  * the machine itself (the loopback), so local mock servers and tests
@@ -99,7 +101,8 @@ export function mcpSchemaHashOf(tools: readonly McpTool[]): string {
  * the listing the package carries, which the server's own listing is
  * held to at its start. */
 export interface LocalMcpLane {
-  command: string;
+  readOnlyTools?: Readonly<Record<string, true>>;
+  command: import('./command.js').McpCommand & { key: string };
   module: string;
   listingHash?: string;
 }
@@ -155,24 +158,18 @@ export function mcpSignInDemand(url: string): string {
  * payload the exchange answered, refreshed in place, with the client
  * the plane registered and the server it found beside it, so a refresh
  * needs no second discovery. */
-interface McpOauthTokens {
-  access_token: string;
+interface McpOauthTokens extends SavedTokens {
   token_type?: string;
   expires_in?: number;
-  refresh_token?: string;
   scope?: string;
   client?: { client_id: string; client_secret?: string };
-  server?: {
-    authorizationServerUrl: string;
-    metadata?: Record<string, unknown>;
-    resource?: string;
-    scope?: string;
-  };
+  server?: OauthServer;
 }
 
 /** The oauth token payload of a stored `oauth-mcp` credential, or
  * undefined when the stored value is not one. */
 export function mcpOauthTokensOf(secret: string): McpOauthTokens | undefined {
+  if (!secret.trimStart().startsWith('{')) return undefined;
   try {
     const parsed: unknown = JSON.parse(secret);
     if (typeof parsed !== 'object' || parsed === null) return undefined;
@@ -188,6 +185,6 @@ export function mcpOauthTokensOf(secret: string): McpOauthTokens | undefined {
 /** The bearer a stored value yields: an oauth payload's access token,
  * anything else the stored value itself (a pasted token is its own
  * bearer). */
-export function mcpBearerOf(secret: string): string {
-  return mcpOauthTokensOf(secret)?.access_token ?? secret;
+export function mcpBearerOf(secret: string, tokens = mcpOauthTokensOf(secret)): string {
+  return tokens?.access_token ?? secret;
 }

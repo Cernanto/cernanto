@@ -121,7 +121,8 @@ export function Timeline({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [conversation, version, callId],
   );
-  if (bars.length === 0) return <Quiet>Nothing of this call is recorded to draw.</Quiet>;
+  if (bars.length === 0)
+    return <Quiet>No records are available to draw a timeline for this call.</Quiet>;
   const marks = [0, 0.25, 0.5, 0.75, 1];
   return (
     <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
@@ -203,8 +204,8 @@ export function Timeline({
           })}
         </ul>
         <p className="mt-4 text-xs text-ink-muted">
-          Drawn from this call's own records. A wait, a sleep or a call with no reply yet, is drawn
-          hollow.
+          The timeline uses this call's records. Hollow bars show waits, sleeps or calls still
+          awaiting a reply.
         </p>
       </div>
     </div>

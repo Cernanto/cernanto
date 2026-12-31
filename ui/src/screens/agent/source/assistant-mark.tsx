@@ -40,8 +40,8 @@ function VersionDiff({
     <Sheet
       open={open}
       onOpenChange={onOpenChange}
-      title="Your draft against the coding assistant's version"
-      description="What taking its version would change, line by line."
+      title="Compare your draft with the coding assistant's version"
+      description="Review the changes before replacing your draft."
       width={860}
     >
       <pre className="mono overflow-x-auto rounded-md bg-sunken py-2 text-[12.5px] leading-[1.55]">
@@ -95,7 +95,7 @@ export function AssistantMark({
     versionOf(mark, agentId)
       .then((version) => {
         if (version === undefined) {
-          setFailure("The plane no longer keeps the coding assistant's version.");
+          setFailure("The coding assistant's version is no longer available on the platform.");
           return;
         }
         setTheirs(version.text);
@@ -113,7 +113,7 @@ export function AssistantMark({
       {mark?.beside === true && (
         <div className={row}>
           <span className="min-w-0 flex-1 leading-snug">
-            The coding assistant changed this agent too. Its version stands beside your draft.
+            The coding assistant also edited this agent. Compare both versions before choosing one.
           </span>
           <Button small look="quiet" disabled={busy} onClick={showDiff}>
             Diff
@@ -137,11 +137,13 @@ export function AssistantMark({
               takeVersion(mark, agentId)
                 .then((taken) => {
                   if (taken === 'gone') {
-                    setFailure("The plane no longer keeps the coding assistant's version.");
+                    setFailure(
+                      "The coding assistant's version is no longer available on the platform.",
+                    );
                   } else if (taken === 'changed') {
                     setTheirs(undefined);
                     setFailure(
-                      'The draft changed while its version was read, and nothing was taken: look at the Diff again.',
+                      'Your draft changed during the comparison. No changes were applied. Review the diff again.',
                     );
                   }
                 })
@@ -153,15 +155,15 @@ export function AssistantMark({
                 });
             }}
           >
-            Take its version
+            Use assistant's version
           </Button>
         </div>
       )}
       {mark?.emptied !== undefined && mark.emptied.length > 0 && (
         <div className={row}>
           <span className="min-w-0 flex-1 leading-snug">
-            The coding assistant left {mark.emptied.join(', ')} with no file. The files the package
-            carries there stand until you choose others.
+            The coding assistant left {mark.emptied.join(', ')} empty. The package will keep its
+            existing files there until you replace them.
           </span>
           <Button
             small
@@ -177,8 +179,7 @@ export function AssistantMark({
       {alone && (
         <div className={row}>
           <span className="min-w-0 flex-1 leading-snug">
-            This browser did not keep what the coding assistant wrote into this draft: this window
-            holds it until it closes.
+            The browser couldn't save the assistant's edits. Copy them before closing this window.
           </span>
         </div>
       )}

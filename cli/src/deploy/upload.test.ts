@@ -268,7 +268,7 @@ test("planeCompile ships the tree's packages by digest, names them in the reques
       onLine: (line) => secondLines.push(line),
       onPackageWritten: (entry) => secondWritten.push(entry.agentId),
     }),
-    /the plane answered other bytes than the digest the compile named for ops\/other \(sha256:[0-9a-f]+ is not sha256:0000\); the tree keeps what it had\. The compile itself ended ok on the plane, and its document stays there as compile compile-q: run the command again/,
+    /The downloaded package data did not match the expected digest for ops\/other \(sha256:[0-9a-f]+ is not sha256:0000\)\. The local files for these agents are unchanged\. The compile ended with status ok on the plane\. The plane still has the record for compile compile-q\. Run the command again\./,
   );
   // The failure is raised with the compile's document still on the plane:
   // it was read, never taken.
@@ -762,7 +762,7 @@ test('an agent left waiting whose package the plane let go before the watch took
   assert.deepEqual(
     lines.filter((line) => /kept no package/.test(line)),
     [
-      'ops/greeter: the plane kept no package of it, since its tests never ran; the next deploy compiles it again\n',
+      'ops/greeter: the tests never ran, so the plane kept no package. The next deploy will compile this agent again.\n',
     ],
   );
   assert.ok(!existsSync(join(root, 'ops', '.cern', 'greeter.cern')));

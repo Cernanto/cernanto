@@ -17,7 +17,15 @@ import {
 } from './schema.js';
 import type { OpenApiCallArgs, OpenApiOperationBinding } from './schema.js';
 import type { OutsideOutcome } from '../../language/outside.js';
-import { retryAfterMsOf, statusMayPass } from '../trouble.js';
+import {
+  DeclinedAttempt,
+  fetchWrite,
+  redirectFailure,
+  declined,
+  neverConnected,
+  retryAfterMsOf,
+  statusMayPass,
+} from '../trouble.js';
 
 // The openapi lane's wire, pure on purpose: placing a credential and
 // building a request from a binding are deterministic, and the one
@@ -63,10 +71,9 @@ export function openApiAuthOf(
   const security = binding.security;
   if (security === undefined) return {};
   if (secret === undefined || secret === '') {
-    throw new CernantoError({
-      kind: 'retryable',
-      message: `the ${binding.module} api authenticates with ${security.scheme} and no credential arrived; connect the "${binding.module}" account`,
-    });
+    throw new DeclinedAttempt(
+      `the ${binding.module} api authenticates with ${security.scheme} and no credential arrived; connect the "${binding.module}" account`,
+    );
   }
   if (security.scheme === 'bearer') {
     return { header: { name: 'authorization', value: `Bearer ${bearerOf(secret)}` } };
@@ -150,6 +157,20 @@ function jsonSnapshot(
   return copy;
 }
 
+// The materializer validates constant bindings once. The compiler's
+// generated TypeScript and direct library users supply raw bindings.
+export function prepareOpenApiBinding(raw: unknown) {
+  const binding = openApiOperationBindingSchema.parse(raw);
+  const mode: 'read' | 'write' = ['get', 'head', 'options'].includes(binding.method)
+    ? 'read'
+    : 'write';
+  return { ...binding, prepared: { accept: acceptFor(binding), mode } };
+}
+
+export function bindingOf(grant: OpenApiOperationBinding) {
+  return 'prepared' in grant ? grant : prepareOpenApiBinding(grant);
+}
+
 function acceptFor(binding: OpenApiOperationBinding): string {
   const text = [...new Set(Object.values(binding.textMedia ?? {}).flat())];
   const media = new Set(Object.values(binding.binaryMedia ?? {}).flat());
@@ -229,9 +250,7 @@ export function openApiRequestOf(
   rawArgs: OpenApiCallArgs,
   auth: RequestAuth,
 ): OpenApiHttpRequest {
-  // The literals a generated module carries are validated here, once,
-  // so a malformed binding is refused before any execution.
-  const binding = openApiOperationBindingSchema.parse(rawBinding);
+  const binding = bindingOf(rawBinding);
   const args = openApiCallArgsSchema.parse(rawArgs);
   let path = binding.path;
   for (const parameter of binding.parameters) {
@@ -283,7 +302,7 @@ export function openApiRequestOf(
   }
   if (auth.query !== undefined) query.push(pair(auth.query.name, auth.query.value));
 
-  const headers: Record<string, string> = { accept: acceptFor(binding) };
+  const headers: Record<string, string> = { accept: binding.prepared.accept };
   for (const parameter of binding.parameters) {
     if (parameter.in !== 'header') continue;
     // `headers` is the plural alias the generated operation types use.
@@ -357,16 +376,22 @@ export async function attemptOpenApiRequest(
   // The answer is the status line and the body both: a connection that
   // fails while the body arrives never answered, as one that fails
   // before the headers did not.
-  let response: Response;
+  let response: Response | undefined;
   let text: string;
   let jsonRequired = false;
+  let followed = false;
   try {
-    response = await fetchFn(request.url, {
+    const init = {
       method: request.method,
       headers: request.headers,
       ...(request.body === undefined ? {} : { body: request.body }),
       signal: AbortSignal.timeout(requestTimeoutMs()),
-    });
+    };
+    if (['GET', 'HEAD', 'OPTIONS'].includes(request.method)) {
+      response = await fetchFn(request.url, init);
+    } else {
+      ({ response, followed } = await fetchWrite(fetchFn, request.url, init));
+    }
     if (response.ok) {
       if (request.method === 'HEAD' || response.status === 204 || response.status === 205) {
         await response.body?.cancel().catch(() => undefined);
@@ -382,6 +407,7 @@ export async function attemptOpenApiRequest(
       // default Content-Type on the response. A zero-byte file is still a file.
       if (format === 'empty') {
         if (!(await hasPayload(response.body))) return { ok: undefined };
+        if (followed) throw redirectFailure();
         return {
           failed: {
             kind: 'terminal',
@@ -398,6 +424,7 @@ export async function attemptOpenApiRequest(
       // Retrying an unsupported response could repeat a completed write.
       if (format === 'unsupported') {
         await response.body?.cancel().catch(() => undefined);
+        if (followed) throw redirectFailure();
         return {
           failed: {
             kind: 'terminal',
@@ -412,10 +439,9 @@ export async function attemptOpenApiRequest(
     }
     text = await response.text();
   } catch (error) {
-    throw new CernantoError({
-      kind: 'retryable',
-      message: `${request.describe} failed: ${error instanceof Error ? error.message : String(error)}`,
-    });
+    const message = `${request.describe} failed: ${error instanceof Error ? error.message : String(error)}`;
+    if (!response && neverConnected(error)) throw new DeclinedAttempt(message);
+    throw new CernantoError({ kind: 'retryable', message });
   }
   let body: unknown;
   if (jsonRequired || text.length > 0) {
@@ -423,6 +449,7 @@ export async function attemptOpenApiRequest(
       body = JSON.parse(text);
     } catch {
       if (jsonRequired) {
+        if (followed) throw redirectFailure();
         return {
           failed: {
             kind: 'terminal',
@@ -440,9 +467,12 @@ export async function attemptOpenApiRequest(
   const snippet = text.slice(0, 300);
   if (statusMayPass(response.status)) {
     const retryAfterMs = retryAfterMsOf(response);
+    const message = `${request.describe} answered ${String(response.status)}: ${snippet}`;
+    if (!response.redirected && declined(response.status, retryAfterMs))
+      throw new DeclinedAttempt(message, retryAfterMs);
     throw new CernantoError({
       kind: 'retryable',
-      message: `${request.describe} answered ${String(response.status)}: ${snippet}`,
+      message,
       ...(retryAfterMs === undefined ? {} : { retryAfterMs }),
     });
   }

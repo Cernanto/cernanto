@@ -1,0 +1,1 @@
+let e,t;function n(){e=void 0,clearTimeout(t)}globalThis.addEventListener(`connect`,r=>{let i=r.ports[0];i&&(i.onmessage=r=>{let{origin:i,token:a,forget:o}=r.data;if(o){n();return}!e&&a&&(e={origin:i,token:a});let s=e?.origin===i?e:void 0;clearTimeout(t),t=setTimeout(n,18e5);let c=r.ports[0];c?.postMessage(s?.token),c?.close()})});

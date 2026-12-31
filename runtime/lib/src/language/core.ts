@@ -3,14 +3,13 @@
 import { durableBackend } from '../kernel/durable-backend.js';
 import { CernantoError, failureForRecord, markSecretFailure } from './errors.js';
 import { storeConfigured } from '../kernel/connection.js';
-import { agentDeployed } from '../kernel/transport.js';
+import { agentDeployed, type AcceptedCall as Accepted } from '../kernel/transport.js';
 import { countTotals, emitPointer, emitTrace } from '../traces/trace.js';
 import { linkedStoryOf } from '../traces/story.js';
 import { chargeField, chargedIn, lifeOfAgent, outgoingCharge } from '../kernel/trace-facts.js';
 import { holdLinkedCall } from '../kernel/active-calls.js';
 import {
   currentExecution,
-  sameShapeOrEnd,
   getCallContext,
   nextTraceSequence,
   peekTraceSequence,
@@ -19,12 +18,12 @@ import {
   runUnrecorded,
   traceCounter,
 } from '../kernel/execution.js';
-import type { AgentStub, InterfaceBinding } from './function-types.js';
+import type { AgentStub, InterfaceBinding, ServedFunction } from './function-types.js';
 import type { PreparedCall } from '../kernel/log.js';
 import { agentOfWholeId, wholeIdOf } from './naming.js';
 import type { CallContext, TraceCounter } from '../kernel/execution.js';
 
-import { RECORDED_OPERATIONS_SHAPE, processFacts } from '../kernel/facts.js';
+import { processFacts, type PlatformMachine } from '../kernel/facts.js';
 import { planeBinding } from '../kernel/fit.js';
 import { SEAM } from '../kernel/seam.js';
 import type { ReadsOf, SendsOf } from '../kernel/seam.js';
@@ -32,16 +31,12 @@ import { regionCallNamed, regionWireCall, runAsLinkedModule, servingIdentity } f
 import { wallElapsedMs, wallNowIso } from '../kernel/clock.js';
 import { openFunctionRecords, recordedInput, runUnderExecution } from '../kernel/function-run.js';
 
-/** A defined agent: its kind and its functions, ready to serve or to run
- * under a proof's own plane. The agent id comes from the source path at
- * registration. */
-export interface Definition {
-  kind: 'service' | 'task' | 'job' | 'worker' | 'module';
-  /** The exported functions, each typed as the coding assistant wrote it: the
-   * entry the compiler emits and the glue the runtime writes name
-   * them as they are, and the runtime hands each one the call's json
-   * (`AgentFunction`) at serve time. */
-  functions: Record<string, AgentFunction>;
+// A compiler entry checks the exported functions before placement.
+export interface Definition<Functions = Exports> {
+  readonly kind: 'service' | 'task' | 'job' | 'worker' | 'module';
+  /** Compiler entries name the declared functions. A running model holds
+   * their callable adapters and recording policy. */
+  functions: Functions;
 }
 
 /**
@@ -89,8 +84,8 @@ export async function call<TArgs, TResult>(
       throw new CernantoError({
         kind: 'terminal',
         message:
-          `${stub.agentId}.${stub.function} was called outside any call in a process the plane does not ` +
-          'run (no store): a call made at module scope is served on the plane alone',
+          `${stub.agentId}.${stub.function} ran outside an agent call in a process with no store. ` +
+          'Module-level calls require a process running on the plane.',
       });
     }
     // A process that belongs to a run (a tester's suite child) speaks
@@ -139,9 +134,6 @@ export async function call<TArgs, TResult>(
 interface CallOptions {
   /** The contract the caller read, and the package that supplied it. */
   prepared?: PreparedCall;
-  /** Names the call: the same key is the same call while it runs and
-   * until its answer is delivered. */
-  idempotencyKey?: string;
   /** `false` starts the call and answers once the called agent has accepted
    * it, durably: nobody is sent the call's answer. */
   wait?: boolean;
@@ -150,29 +142,16 @@ interface CallOptions {
    * agent's shared lane (a job's copies do), for an act that is one
    * server's own; absent, whichever copy takes the call serves it. */
   host?: string;
-  /** Called once per accepted request, including a new request after a
-   * replacement. A follower should switch to the latest request and copy. */
+  /** The runtime has assigned a name, but no copy need have taken it. */
+  assigned?: (callId: string) => void;
+  /** An actual copy accepted the call. */
   accepted?: (call: Accepted) => void;
 }
 
-/** A call as `call` tells it at its acceptance. */
-export interface Accepted {
-  callId: string;
-  requestId: string;
-  copy: { key: string; epoch?: number; address: { host: string; port: number } };
-}
-
-/** A call as `call` answers it to a caller that asked for the call
- * itself: its id, which `cancel` takes, and its result when the caller
- * waited. The id of a call that was waited for names the version that
- * ran it, and is the id its records are filed under; the id of a call
- * nobody waited for names no version yet. */
+// A single id, chosen by the runtime, is used for delivery, tracing
+// and cancellation. A publish returns it once acceptance is durable.
 export interface CallAnswer {
   callId: string;
-  /** The id of the request the call's records are kept under: the
-   * call's id with its request in it; absent for a call nobody
-   * waited for. */
-  requestId?: string;
   result?: unknown;
 }
 
@@ -213,7 +192,6 @@ export async function callNamed(
   if (options === undefined) return call(stub<unknown, unknown>(agentId, functionName), args);
   const prepared = options.prepared;
   const asked = {
-    idempotencyKey: options.idempotencyKey,
     prepared:
       prepared?.interface === undefined
         ? prepared
@@ -223,6 +201,7 @@ export async function callNamed(
           },
     wait: options.wait !== false,
     ...(options.host === undefined ? {} : { host: options.host }),
+    ...(options.assigned === undefined ? {} : { assigned: options.assigned }),
     ...(options.accepted === undefined ? {} : { accepted: options.accepted }),
   };
   // The caller's record of a call nobody waits for holds the call's id
@@ -291,9 +270,8 @@ export async function callOperation(
  * started and refuses every durable operation its body asks for
  * afterwards. A body waiting on the agent's own memory is let go where
  * it stands: it runs on in memory when what it waits for wakes it, and
- * what it answers then goes nowhere. A call that still waits in the
- * stream, taken by no process and waited for by nobody, is removed and
- * never starts. Answers whether the call was reached; a call that
+ * what it answers then goes nowhere. An unaccepted call may still
+ * start. Answers whether the call was reached; a call that
  * already ended, or that nobody runs, answers false. Inside a durable
  * function the ask is journaled (a replay answers what the first attempt
  * saw).
@@ -322,19 +300,18 @@ function requirePlaneIngress(subject: string): void {
     throw new CernantoError({
       kind: 'terminal',
       message:
-        `${subject} was reached outside any call in a process the plane does not ` +
-        'run (no store): module-scope calls serve only on the plane',
+        `${subject} ran outside an agent call in a process with no store. ` +
+        'Module-level calls require a process running on the plane.',
     });
   }
 }
 
-/** Who called this function, as the transport stamped it: the calling
- * agent's id and its call id, absent for plain and
- * root calls, and, when the caller is a verification form, the
- * agent it stands for (`target`): a caller whose id is the target is
- * the agent's test form, any other caller with a target is its tester.
- * Platform agents key attribution on it (per-agent defaults, seat
- * labels, a place per agent), which keeps identity out of the payload. */
+/**
+ * Identify the caller from the transport metadata, keeping the caller's ID out of the payload.
+ * Plain and root calls have no caller. During verification, `target` identifies the agent under
+ * test. A matching caller ID denotes its test version. A different caller with that target is
+ * its tester. Platform agents use this distinction for attribution and per-agent defaults.
+ */
 export function caller(): { agentId?: string; callId?: string; target?: string } {
   const context = getCallContext();
   return {
@@ -387,6 +364,13 @@ export function digest(): string {
  */
 export function composition(): Record<string, string> {
   return { ...(processFacts().composition ?? {}) };
+}
+
+/** The current installation as exposed by the platform's os module. */
+export function machine(): PlatformMachine {
+  const here = processFacts().machine;
+  if (!here) throw new Error('machine() requires a running platform agent');
+  return structuredClone(here);
 }
 
 /**
@@ -460,49 +444,6 @@ export function callId(): string {
   return context.handle ?? context.callId;
 }
 
-/** The local body's attempt identity, for scratch and observation only. */
-export function attemptId(): string {
-  const owner = requireExecution().owner;
-  if (owner === undefined)
-    throw new CernantoError({
-      kind: 'terminal',
-      message: 'this execution has no call lifetime',
-    });
-  return owner.id;
-}
-
-/** The current body's lifetime, for code written against this library
- * itself (the kernel's own roads, a hand-written process). An agent's
- * generated code has its os module, which carries no signal, and its
- * cancellation needs none: the runtime ends a cancelled call with
- * every command it started. The signal ends when the body returns,
- * when its attempt ends, and when the call is cancelled by its handle,
- * whose words it then carries as its reason. A linked module shares
- * the host's signal. An end is an ask, as with every AbortSignal: a
- * wait or an operation that takes the signal ends with it, and code
- * waiting on anything else is let go where it stands and runs on when
- * that wakes it, inside a call whose durable operations are refused.
- * @returns The signal of the body that asks.
- * @example await once(arrivals, 'posted', { signal: callSignal() });
- */
-export function callSignal(): AbortSignal {
-  const owner = requireExecution().owner;
-  if (owner === undefined)
-    throw new CernantoError({
-      kind: 'terminal',
-      message: 'this execution has no call lifetime',
-    });
-  return owner.signal;
-}
-
-/**
- * Records one in-process call the way a wire call is recorded on the
- * caller's side: an `agent-call` record marked linked, with the
- * arguments and the answer, under the caller's own identity. The
- * function runs as the caller: this is the shape for the openapi lane,
- * where the generated operation is the caller's own step against a
- * document.
- */
 /**
  * The one boundary of a call as its caller records it: the begin
  * record when the call goes out and the end record with its duration
@@ -626,7 +567,6 @@ export async function linkedCall<TArgs, TResult>(
     parentStoryId: hostStory,
     ...(context.runOf === undefined ? {} : { runOf: context.runOf }),
     ...chargeField(outgoingCharge(context)),
-    ...(context.shape === undefined ? {} : { shape: context.shape }),
   };
   const moduleTrace = traceCounter();
   // The link in flight is a call the process holds: a call in of the
@@ -743,24 +683,24 @@ export function stub<TArgs, TResult>(
   };
 }
 
-const SECRET_FUNCTION = Symbol.for('cernanto.secret-function');
+// Secrecy belongs to the declared entry. One JS function can be exported
+// under more than one name or frozen by the package that defines it.
+type Entry = { run: AgentFunction; secret: boolean };
+export type Exports = Record<string, AgentFunction | Entry>;
+export type FunctionTable = Record<string, { run: ServedFunction; secret: boolean }>;
 
-/**
- * Marks a served function whose arguments or answer are secrets (the
- * contract's `Secret<T>` mark): its call runs unrecorded, the
- * flag forwarded to every call it makes, so the value stays out of
- * every trace.
- */
-export function secretFunction<T extends (...args: never[]) => unknown>(fn: T): T {
-  Object.defineProperty(fn, SECRET_FUNCTION, { value: true, enumerable: false });
-  return fn;
+// Never accept inherited names such as constructor as entry points.
+export function functionTable(exports: Exports): FunctionTable {
+  const table = Object.create(null) as FunctionTable;
+  for (const [name, value] of Object.entries(exports)) {
+    const entry = typeof value === 'function' ? { run: value, secret: false } : value;
+    if (typeof entry.run === 'function') table[name] = entry as FunctionTable[string];
+  }
+  return table;
 }
 
-/** Whether a served function carries the secret mark. */
-export function isSecretFunction(fn: unknown): boolean {
-  return (
-    typeof fn === 'function' && (fn as unknown as Record<symbol, unknown>)[SECRET_FUNCTION] === true
-  );
+export function secretFunction(run: AgentFunction): Entry {
+  return { run, secret: true };
 }
 
 /**
@@ -855,8 +795,6 @@ export async function boundInterface(binding: {
   // says nothing about whether this particular bind succeeded.
   if (!storeConfigured()) return;
   const check = async (): Promise<boolean> => agentDeployed(binding.agent);
-  if (execution.backend.journaled)
-    sameShapeOrEnd('a named interface binding', RECORDED_OPERATIONS_SHAPE);
   const deployed = execution.backend.journaled
     ? await execution.backend.lane(
         `bind ${JSON.stringify([binding.interface, binding.sha, binding.agent])}`,

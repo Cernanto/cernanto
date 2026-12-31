@@ -165,11 +165,14 @@ export async function getCalls(
 export function registerCalls(program: Command): void {
   program
     .command('calls')
-    .argument('[agent-id]', "an agent's calls; none for the namespace's")
+    .argument(
+      '[agent-id]',
+      'limit the list to this agent. Omit it to see calls across the namespace',
+    )
     .option('--limit <n>', 'how many calls to list', '20')
     .option('-o, --output <format>', 'table or json')
     .option('--no-headers', 'omit the header row')
-    .description("the recent calls, newest first: a namespace's, or one agent's")
+    .description('list recent calls for a namespace or agent, newest first')
     .action(
       async (
         agentId: string | undefined,

@@ -37,17 +37,11 @@ import type { ShipEntryWire } from '../gateway/types.gen.js';
 
 import { grantedFilesMoved } from './granted-files.js';
 
-// The tree road of a deploy: the workspace is the nearest folder above
-// the command that holds a `cernanto.json` marker, else the directory
-// the command runs from, which a person's home folder, a folder that
-// holds it and the root of a file system never are; a source file is an
-// agent wherever it sits, its id its path from the root minus the source
-// suffix, and the compiled package lives beside it under `.cern/`. The
-// cli judges each package current for its source or not (the source's hash,
-// the granted files, the pins on the dependencies the tree holds) and
-// lands the current ones through the plane's landing, a package before
-// the packages that need it; the rest is the compiler's. The plane
-// composes every entry.
+// Find the nearest `cernanto.json` above or in the current folder. Without a marker, use the
+// current folder unless it's a filesystem root, the home folder or one of its parents. A
+// source's relative path without the suffix is its agent ID. Its package lives next to it under
+// `.cern/`. Check the source hash, granted files and dependency pins before deploying packages
+// in dependency order. Send stale sources to the compiler. The plane composes the entries.
 
 /** The workspace marker: a folder holding one is a workspace, and the
  * ids are the paths from it. `{"version": 1}` marks a folder of sources;
@@ -186,12 +180,10 @@ function onDisk(path: string): string {
   }
 }
 
-/** What a folder with no marker is when it can be no workspace, in the
- * words a refusal says: a person's home folder, a folder that holds
- * it, or the root of a file system; nothing for any other folder. A
- * workspace is a folder that holds agents alone, and a command reads
- * all of it, which none of the three is whatever it holds. A folder
- * its author marked is a workspace by that word. */
+/**
+ * Without an explicit workspace marker, never scan the home folder, one of its parents or a
+ * filesystem root. Return a description of the unsafe location for the error message.
+ */
 export function unfitWorkspace(agentsRoot: string, home: string = homedir()): string | undefined {
   if (existsSync(join(agentsRoot, WORKSPACE_MARKER))) return undefined;
   const root = onDisk(agentsRoot);
@@ -202,30 +194,27 @@ export function unfitWorkspace(agentsRoot: string, home: string = homedir()): st
   return undefined;
 }
 
-/** Refuses, in words, a folder that can be no workspace, before a
- * command reads or writes anything in it. */
+/** Check the workspace boundary before reading or writing any files. */
 export function assertWorkspace(agentsRoot: string, home: string = homedir()): void {
   const what = unfitWorkspace(agentsRoot, home);
   if (what === undefined) return;
   throw new CernantoError({
     kind: 'terminal',
-    message: `${agentsRoot} is ${what}, which is no workspace: a workspace is a folder that holds agents alone, and a command reads all of it; make a folder for your agents and run the command from there`,
+    message: `${agentsRoot} is ${what}. Cernanto reads the entire workspace, so it cannot use this folder without a workspace marker. Create a folder for your agents and run the command there.`,
   });
 }
 
-/** How the workspace's root was taken, and what to do where the folder
- * holds more than agents: the last words of a refusal that met
- * something in it no workspace holds. */
+/** Explain how the CLI chose the workspace and how to limit the folders it scans. */
 export function rootTaken(agentsRoot: string): string {
   return existsSync(join(agentsRoot, WORKSPACE_MARKER))
-    ? `where the folder holds other things too, its ${WORKSPACE_MARKER} lists the folders that hold its agents, under "folders"`
-    : `no ${WORKSPACE_MARKER} stands at or above the folder the command ran from, so that folder was taken for the workspace; run the command from the folder of your agents`;
+    ? `If the workspace contains other files, list the agent directories under "folders" in ${WORKSPACE_MARKER}.`
+    : `No ${WORKSPACE_MARKER} was found in this folder or its parents, so the CLI used the current folder. Run the command from your agents folder.`;
 }
 
-/** An entry of the workspace that does not read, in words: its path
- * from the root, the system's reason, and how the root was taken. A
- * workspace is read whole, so an entry that does not read is never
- * passed over. */
+/**
+ * Report the path relative to the workspace and the system error. Skipping unreadable entries
+ * would leave the workspace incomplete.
+ */
 export function unreadable(agentsRoot: string, path: string, error: unknown): CernantoError {
   const reason =
     error !== null && typeof error === 'object' && 'code' in error && typeof error.code === 'string'
@@ -236,12 +225,11 @@ export function unreadable(agentsRoot: string, path: string, error: unknown): Ce
   const shown = relative(agentsRoot, path).split(sep).join('/');
   return new CernantoError({
     kind: 'terminal',
-    message: `the workspace under ${agentsRoot} holds ${shown === '' ? 'a folder' : shown}, which cannot be read (${reason}); a workspace is a folder that holds agents alone, and a command reads all of it: ${rootTaken(agentsRoot)}`,
+    message: `Cannot read ${shown === '' ? 'a folder' : shown} in ${agentsRoot} (${reason}). Cernanto needs to read the entire workspace. ${rootTaken(agentsRoot)}`,
   });
 }
 
-/** What one read of the workspace answers; a read the system refuses
- * is said in words. */
+/** Include the workspace path when a read fails. */
 export function readOf<T>(agentsRoot: string, path: string, read: () => T): T {
   try {
     return read();
@@ -851,6 +839,8 @@ export interface LandedPackage {
 
 export interface LandPackagesOptions {
   agentsRoot?: string;
+  /** Packages confirmed present, including packages the plane already held. */
+  onPrepared?: (completed: number, total: number) => void;
   /** A line per package landed, resolved or handed to the compile. */
   onLine?: (line: string) => void;
   /** The packages as they are: a source or a granted file that moved
@@ -951,6 +941,30 @@ const LANDINGS_AT_ONCE = 8;
 /** How many packages go up to the plane at once. */
 const UPLOADS_AT_ONCE = 8;
 
+/** The plane takes the bytes in any order. Count a package only when the
+ * existence check or the upload has succeeded, including during dev setup. */
+async function preparePackages(
+  client: LandingPlane,
+  packages: readonly { digest: string; path: string }[],
+  onPrepared?: LandPackagesOptions['onPrepared'],
+): Promise<void> {
+  let next = 0;
+  let completed = 0;
+  onPrepared?.(0, packages.length);
+  const upload = async (): Promise<void> => {
+    for (;;) {
+      const one = packages[next];
+      if (one === undefined) return;
+      next += 1;
+      if (!(await client.packageExists(one.digest)))
+        await client.packagePut(one.digest, readFileSync(one.path));
+      completed += 1;
+      onPrepared?.(completed, packages.length);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(UPLOADS_AT_ONCE, packages.length) }, upload));
+}
+
 /** A stale package and why the compiler is its road. */
 export interface StalePackage {
   agentId: string;
@@ -1045,16 +1059,10 @@ export function treeReading(
       .filter(
         (id) => tree.packages[id] !== undefined && workspaceSourceOf(agentsRoot, id) !== undefined,
       );
-  // Every stale package in an agent's closure is the compile's own
-  // target, the agent itself included when it is stale: the compiler
-  // compiles what is given and reads the rest from the tree, so a stale
-  // dependency handed in under its consumer's name would be read as it
-  // is and never compiled. A recompiled dependency whose contract moves takes
-  // its deployed consumers with it through the compiler's cascade; one
-  // whose contract holds leaves them as they are. The closure is what
-  // the agent is pinned to: what it uses and the interfaces it
-  // implements, so an implementor is never compiled, or called current,
-  // beside an interface whose source moved.
+  // Target stale dependencies explicitly, including any implemented interfaces. The compiler
+  // reads dependencies outside the target set from the tree and would otherwise miss their
+  // source changes. A contract change can trigger recompilation of deployed consumers. An
+  // unchanged contract leaves them alone.
   const stale = (agentId: string, trail: Set<string>): StalePackage[] => {
     if (trail.has(agentId)) return [];
     trail.add(agentId);
@@ -1080,15 +1088,13 @@ export function treeReading(
   return { judge, workspaceUses, implementorsOf, stale };
 }
 
-/** THE PLANE'S DEFAULT of each interface a landing reaches, by interface
- * id: the implementor the plane gives a consumer that names none, its
- * setting `<interface id>/default`, where one stands. It decides which
- * implementor of the workspace comes with an interface: the one it
- * names, and every one only where the plane names none. It is asked
- * for the interfaces the targets reach over what they use and
- * implement, and only where it decides something: an interface every
- * one of whose implementors is named itself is not asked about. A plane
- * that answers no settings names none. */
+/**
+ * Resolve the default implementor for each interface reached through the targets'
+ * dependencies and implementations. The plane stores it at `<interface id>/default`. Include
+ * that implementor from the workspace, or all available implementors when there is no default
+ * or the plane exposes no settings. Skip the lookup when every implementor is already a
+ * target.
+ */
 async function boundImplementors(
   client: LandingPlane,
   tree: ReturnType<typeof treePackages>,
@@ -1325,18 +1331,7 @@ export async function landPackages(
       digests.set(agentId, state.digest);
       uploads.push({ digest: state.digest, path: state.path });
     }
-    // The plane takes the bytes in any order, so several go up at once.
-    let next = 0;
-    const upload = async (): Promise<void> => {
-      for (;;) {
-        const one = uploads[next];
-        if (one === undefined) return;
-        next += 1;
-        if (!(await client.packageExists(one.digest)))
-          await client.packagePut(one.digest, readFileSync(one.path));
-      }
-    };
-    await Promise.all(Array.from({ length: Math.min(UPLOADS_AT_ONCE, uploads.length) }, upload));
+    await preparePackages(client, uploads, options.onPrepared);
     const body = {
       targets: [...digests.values()],
       ...(options.noDeps === true ? { noDeps: true } : {}),
@@ -1614,19 +1609,10 @@ function dependenciesFirst(packages: PlatformFolder['packages']): PlatformFolder
 export async function landPlatformFolder(
   client: LandingPlane,
   platform: PlatformFolder,
+  onPrepared?: LandPackagesOptions['onPrepared'],
 ): Promise<LandingAnswer> {
   const ordered = dependenciesFirst(platform.packages);
-  let next = 0;
-  const upload = async (): Promise<void> => {
-    for (;;) {
-      const one = ordered[next];
-      if (one === undefined) return;
-      next += 1;
-      if (!(await client.packageExists(one.digest)))
-        await client.packagePut(one.digest, readFileSync(one.path));
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(UPLOADS_AT_ONCE, ordered.length) }, upload));
+  await preparePackages(client, ordered, onPrepared);
   const digests = ordered.map((one) => one.digest);
   const body = { targets: digests, installed: true };
   try {

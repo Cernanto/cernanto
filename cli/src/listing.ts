@@ -1,49 +1,6 @@
 // Copyright (c) 2026 Cernanto.
 // SPDX-License-Identifier: Apache-2.0
 
-// What several verbs read off the plane's listing: which agents are a
-// verify's testers, which agents compose a module, and the age word
-// of a table.
-
-/** Whether an entry is a verify's tester, `<target>-tester-<compile>-r<round>`:
- * machinery, not the operator's agents. */
-export function isTesterAgent(agentId: string): boolean {
-  return /-tester-[^/]+-r\d+$/.test(agentId);
-}
-
-/** The agents whose newest version composes each module, off the
- * plane's versions: the carriers the plane itself names, by
- * module, each list sorted. */
-export function carriersByComposition(
-  versions: { agentId?: string; version: number; composition?: Record<string, string> }[],
-): Map<string, string[]> {
-  const newest = new Map<string, (typeof versions)[number]>();
-  for (const version of versions) {
-    if (version.agentId === undefined) continue;
-    const known = newest.get(version.agentId);
-    if (known === undefined || version.version > known.version) {
-      newest.set(version.agentId, version);
-    }
-  }
-  const carriers = new Map<string, string[]>();
-  for (const [agentId, version] of newest) {
-    for (const moduleId of Object.keys(version.composition ?? {})) {
-      carriers.set(moduleId, [...(carriers.get(moduleId) ?? []), agentId]);
-    }
-  }
-  for (const list of carriers.values()) list.sort();
-  return carriers;
-}
-
-/** The deployed agents whose newest version composes a module: what
- * the card names as "composed into" for a module's entry. */
-export function composedIntoOf(
-  versions: { agentId?: string; version: number; composition?: Record<string, string> }[],
-  moduleId: string,
-): string[] {
-  return carriersByComposition(versions).get(moduleId) ?? [];
-}
-
 /** The age word of a table: the largest single unit, `-` when
  * it never happened. Tables show age; `-o json` keeps the iso. */
 export function age(iso: string | undefined, now: Date): string {

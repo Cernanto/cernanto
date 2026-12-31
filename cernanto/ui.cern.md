@@ -16,7 +16,9 @@ the files of its folder `js` and the stylesheets the files of its
 folder `css`, each a file of its folder itself. Each file is answered
 as its bytes, read at the request.
 
-`uiDocument` answers the document. It judges the request's
+`uiDocument` answers the same document for every `ns`, `all` and
+`live` query. Only the browser uses these values. The `live` value
+identifies a page in a tab and grants no access. The agent judges the request's
 `sec-fetch-dest` before it reads anything: `iframe`, `frame`, `embed`
 and `object` are refused 403, kind terminal, `the UI is not answered
 into a frame`. A bundle with no `index.html` is refused 404, kind
@@ -31,7 +33,8 @@ request; every other name is refused 404, kind terminal, `no script
 ## Tests
 
 `uiDocument` answers bytes whose text begins with `<!doctype html>`,
-in any case of its letters, and refuses a `sec-fetch-dest` of `iframe`
+in any case of its letters. With `live` alone or together with `ns`
+or `all`, it answers the same bytes. It refuses a `sec-fetch-dest` of `iframe`
 403 in its words. The document names the files it loads: the name
 after `/ui/js/` in the address of a script it loads is answered by
 `uiScript` with one byte or more, and the name after `/ui/css/` in the

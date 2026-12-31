@@ -48,26 +48,13 @@ export interface Holding {
 /** What the copy holds now, read off the kernel's own books. */
 export function holdingOf(unit: ServedUnit): Holding {
   const { inFlight, holds } = admissionState();
-  let logged = 0;
-  let unconfirmed = 0;
-  let sent = 0;
-  for (const journal of unit.openJournals()) {
-    const held = journal.holding();
-    logged += held.taken;
-    unconfirmed += held.unconfirmed;
-    sent += held.sent;
-    // A worker's own run that was cut stands in the log taken and
-    // never answered: nobody called it and nobody waits for it, so it
-    // is no request the copy holds.
-    const run = unit.runRequest;
-    if (
-      run !== undefined &&
-      !unit.bodies.has(run) &&
-      journal.takenOf(run) !== undefined &&
-      journal.takenOf(run)?.response === undefined
-    )
-      logged -= 1;
-  }
+  const journal = unit.journal;
+  const held = journal?.holding();
+  // A worker interrupted during its own run owes nobody an answer.
+  const run = unit.run?.request;
+  const takenRun = run === undefined || unit.bodies.has(run) ? undefined : journal?.takenOf(run);
+  const logged =
+    (held?.taken ?? 0) - (takenRun !== undefined && takenRun.response === undefined ? 1 : 0);
   // A request is counted where it stands: a take on its way, a call a
   // service queued, a request a log acked and has not answered, a body
   // in flight, a body that answered and has not let its hold go. One
@@ -82,8 +69,8 @@ export function holdingOf(unit: ServedUnit): Holding {
   return {
     arriving: arrivingCalls(),
     taken,
-    unconfirmed,
-    sent,
+    unconfirmed: held?.unconfirmed ?? 0,
+    sent: held?.sent ?? 0,
     connections: fixedPortConnections(),
     snapshot: snapshotUnderWay(),
   };

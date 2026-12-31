@@ -17,6 +17,9 @@ import { compileProgram } from './program.js';
  * arguments (`?` optional, `...` variadic) and its long flags. */
 type Row = [path: string, args: string, flags: string];
 
+const SOURCE_FLAGS =
+  '--instructions --title --type --uses --implements --tests --test-uses --mocks --copyright --license --source';
+
 const VERBS: Row[] = [
   // The plane and this machine
   ['dev', 'verb?', '--assistant --purge --data-dir --release-dir --port --registry'],
@@ -24,7 +27,7 @@ const VERBS: Row[] = [
   ['ui', '', ''],
   ['login', 'url', '--token --name'],
   ['context', 'name?', '--namespace'],
-  ['completion', 'shell', ''],
+  ['completion', 'target', '--namespace'],
   ['config', 'agent? ...settings?', '--namespace --all-namespaces'],
   ['traces', 'agent-id? setting?', '--output --no-headers --namespace --all-namespaces'],
   ['token create', 'name', ''],
@@ -43,14 +46,15 @@ const VERBS: Row[] = [
   [
     'compile',
     '...agent-ids?',
-    '--recompile --contract --contracts --new-contract --no-ask --quiet --utc --output --namespace',
+    `--recompile --contract --contracts --new-contract --no-ask --quiet --utc --output ${SOURCE_FLAGS} --save-package --namespace`,
   ],
   [
     'deploy',
     '...targets?',
-    '--no-verify --follow --quiet --utc --recompile --fail-fast --no-ask --contract --contracts --new-contract --no-deps --output --namespace',
+    `--no-verify --follow --quiet --utc --recompile --fail-fast --no-ask --contract --contracts --new-contract --no-deps --output ${SOURCE_FLAGS} --namespace`,
   ],
   ['contract', 'agent-id-or-package', '--output --namespace'],
+  ['map', '...targets?', '--output --namespace'],
   ['mcp', 'agent-id?', '--client --namespace'],
   ['compiled', 'agent-id-or-package', '--output --namespace'],
   ['tests', 'agent-id-or-package', '--output --namespace'],
@@ -58,7 +62,7 @@ const VERBS: Row[] = [
   ['skill', '', '--global'],
   ['search', '...text', '--output --no-headers --namespace'],
   // Operating
-  ['ls', 'agent-id?', '--output --no-headers --watch --namespace --all-namespaces'],
+  ['ls', '...targets?', '--output --no-headers --watch --namespace --all-namespaces'],
   ['calls', 'agent-id?', '--limit --output --no-headers --namespace --all-namespaces'],
   [
     'call',

@@ -24,7 +24,7 @@ export function PlaneMark(): ReactNode {
   return (
     <span
       className={MARK}
-      title={`This plane is ${plane.kind}. Its kind is chosen at the top left, beside the logo.`}
+      title={`Platform kind: ${plane.kind}. Change it next to the logo at the top left.`}
     >
       {plane.kind}
     </span>
@@ -38,14 +38,30 @@ export function PlaneMark(): ReactNode {
 export function PlaneKinds(): ReactNode {
   const [plane, say] = usePlane();
   return (
+    <KindChoices
+      selected={plane.kind}
+      choose={(kind) => {
+        say({ kind });
+      }}
+    />
+  );
+}
+export function KindChoices({
+  selected,
+  choose,
+}: {
+  selected: PlaneKind;
+  choose: (kind: PlaneKind) => void;
+}): ReactNode {
+  return (
     <RadioGroup.Root
-      value={plane.kind}
+      value={selected}
       orientation="horizontal"
-      aria-label="The plane's kind"
+      aria-label="The platform's kind"
       className="flex flex-wrap gap-1.5"
       onValueChange={(next) => {
         const kind = PLANE_KINDS.find((option) => option === next);
-        if (kind !== undefined) say({ kind });
+        if (kind !== undefined) choose(kind);
       }}
     >
       {PLANE_KINDS.map((option: PlaneKind) => (
@@ -53,11 +69,11 @@ export function PlaneKinds(): ReactNode {
           key={option}
           value={option}
           onClick={() => {
-            say({ kind: option });
+            choose(option);
           }}
           className={cx(
             'h-7 rounded-md border px-2 text-[11px] font-semibold tracking-wider',
-            plane.kind === option
+            selected === option
               ? 'border-ink bg-ink text-ground'
               : 'border-line-strong text-ink-secondary hover:bg-hover',
           )}
@@ -69,8 +85,7 @@ export function PlaneKinds(): ReactNode {
   );
 }
 
-/** What the kinds decide, in two lines, the chosen kind's own line
- * drawn forward. The second shows a button as it carries the kind. */
+/** Highlight the selected plane kind and show how it affects calls and deletions. */
 export function WhatAKindDecides(): ReactNode {
   const [plane] = usePlane();
   const playground = isPlayground(plane);
@@ -84,14 +99,14 @@ export function WhatAKindDecides(): ReactNode {
       <div className={line(playground)}>
         <dt className="text-[10px] font-semibold tracking-wider">LOCAL · TEST</dt>
         <dd className="mt-0.5">
-          A plane to play on. Enter sends a call, and a delete takes one press.
+          Press Enter to send a call. You can delete an agent with one click.
         </dd>
       </div>
       <div className={line(!playground)}>
         <dt className="text-[10px] font-semibold tracking-wider">STAGING · PRODUCTION</dt>
         <dd className="mt-0.5">
-          A plane to handle with care. A call takes its button, a delete asks for the agent's id,
-          and every button that acts carries the kind:{' '}
+          Use the Call button to send a call. To delete an agent, type its ID to confirm. Action
+          buttons show the platform kind, like this{' '}
           <span
             aria-hidden
             className="ml-0.5 inline-flex h-5 items-center gap-1 rounded-sm bg-accent px-1.5 align-middle text-[11px] font-semibold text-on-accent"
@@ -105,8 +120,7 @@ export function WhatAKindDecides(): ReactNode {
   );
 }
 
-/** The reader's own name for the plane, kept as it is typed. An empty
- * field forgets the name, and the address stands in its place. */
+/** Show the plane's address when the user clears the custom name. */
 export function PlaneNameField({ className }: { className?: string }): ReactNode {
   const [plane, say] = usePlane();
   const [typed, setTyped] = useState(plane.name);
@@ -116,7 +130,7 @@ export function PlaneNameField({ className }: { className?: string }): ReactNode
     <Field
       value={shown}
       placeholder="Such as my-laptop"
-      aria-label="Your name for this plane"
+      aria-label="Your name for this platform"
       maxLength={40}
       {...(className === undefined ? {} : { className })}
       onChange={(event) => {

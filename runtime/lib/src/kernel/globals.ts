@@ -5,6 +5,7 @@
 // Direct embedders use the transparent globals below. Libraries and the
 // inside of recorded operations use machine time and fresh entropy.
 
+import { createHook } from 'node:async_hooks';
 import { createHash } from 'node:crypto';
 import { realpathSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -22,7 +23,7 @@ import {
   runLive,
   runWithExecution,
 } from './execution.js';
-import { RECORDING_SHAPE, RECORD_BYTES_CAP, SITES_BY_PLACE_SHAPE } from './facts.js';
+import { RECORD_BYTES_CAP } from './facts.js';
 import { LONGEST_TIMER_MS } from './lifetime.js';
 import { noteIdleChange } from './idle-signal.js';
 import { emitTrace } from '../traces/trace.js';
@@ -52,10 +53,7 @@ const debug = debuglog('cernanto-globals');
  * a client's backoff and the runtime's own bookkeeping keep real time
  * and real randomness; the agent's waits and draws are journaled.
  */
-function askedByTheAgent(
-  skip: (...args: never[]) => unknown,
-  shape: number = RECORDING_SHAPE,
-): string | undefined {
+function askedByTheAgent(skip: (...args: never[]) => unknown): string | undefined {
   const first = firstCallSite(skip);
   if (first === undefined) return undefined;
   const { site, file, path } = first;
@@ -66,9 +64,8 @@ function askedByTheAgent(
   // file by its place in the agent's own folder, so the same code laid
   // in another version's folder, or under another plane's root,
   // names them the same, and a version that takes a log over finds
-  // the records its code asks for. A body taken under an earlier shape
-  // wrote the file's whole path, and is read as it was written.
-  const named = shape >= SITES_BY_PLACE_SHAPE ? placeOf(path) : path;
+  // the records its code asks for.
+  const named = placeOf(path);
   return createHash('sha256')
     .update(`${named}:${String(site.getLineNumber() ?? 0)}:${String(site.getColumnNumber() ?? 0)}`)
     .digest('hex')
@@ -172,7 +169,7 @@ type InputSite = string | ((...args: never[]) => unknown);
 function journaling(skip: InputSite): Asked | undefined {
   const execution = currentExecution();
   if (execution === undefined || liveActive()) return undefined;
-  const site = typeof skip === 'string' ? skip : askedByTheAgent(skip, execution.context.shape);
+  const site = typeof skip === 'string' ? skip : askedByTheAgent(skip);
   return site === undefined ? undefined : { execution, site };
 }
 
@@ -200,7 +197,7 @@ function elapsedAt(site: InputSite): number {
 // Select the agent clock when the reference is read. A promise can call
 // Date or Date.now without a user frame. All aliases share one identity.
 function agentNow(): number {
-  return moment(askedByTheAgent(agentNow, currentExecution()?.context.shape) ?? 'Date.now');
+  return moment(askedByTheAgent(agentNow) ?? 'Date.now');
 }
 
 const agentDate = new Proxy(RealDate, {
@@ -229,9 +226,7 @@ function exposeInput(target: object, key: string, machine: unknown, agent: unkno
 }
 
 function agentElapsed(): number {
-  return elapsedAt(
-    askedByTheAgent(agentElapsed, currentExecution()?.context.shape) ?? 'performance.now',
-  );
+  return elapsedAt(askedByTheAgent(agentElapsed) ?? 'performance.now');
 }
 
 function installClock(): void {
@@ -250,15 +245,47 @@ const realImmediate = globalThis.setImmediate.bind(globalThis);
 const realClearImmediate = globalThis.clearImmediate.bind(globalThis);
 const realTimeoutSignal = AbortSignal.timeout.bind(AbortSignal);
 
-/** The library timers in flight, each with its due moment: the idle
- * report reads them, since a library's timer due within the hold is
- * waited for and one due beyond it is promised nothing across a park. */
-const libraryTimers = new Map<object, number>();
+// Native cancellation includes dispose(), numeric ids and functions
+// imported from node:timers. Node reports the end of the resource in
+// every case. Keep only deadlines, never a strong reference to a handle.
+const timerIds = new WeakMap<object, number>();
+const libraryTimers = new Map<number, number>();
+const timerEvents = createHook({
+  init(id, type, _trigger, resource) {
+    if (type === 'Timeout') timerIds.set(resource, id);
+  },
+  destroy(id) {
+    if (libraryTimers.delete(id)) {
+      if (!libraryTimers.size) timerEvents.disable();
+      // Run listeners outside the async hook.
+      realImmediate(noteIdleChange);
+    }
+  },
+});
 
-/** When each library timer in flight is due, on the monotonic clock:
- * a count of this process's own, which no record keeps. */
 export function libraryTimersDue(): number[] {
   return [...libraryTimers.values()];
+}
+
+function trackTimeout(
+  schedule: () => NodeJS.Timeout,
+  ms: number,
+  previous?: number,
+): NodeJS.Timeout {
+  if (!libraryTimers.size) timerEvents.enable();
+  try {
+    const timer = schedule();
+    const id = timerIds.get(timer);
+    // Refreshing after firing creates a new resource. A cancelled
+    // handle retains its old id and does not start a new timer.
+    if (id !== undefined && (id !== previous || libraryTimers.has(id))) {
+      libraryTimers.set(id, wallElapsedMs() + ms);
+      noteIdleChange();
+    }
+    return timer;
+  } finally {
+    if (!libraryTimers.size) timerEvents.disable();
+  }
 }
 
 /** A timer handle shaped enough for library code that calls unref and
@@ -348,21 +375,9 @@ function patchedSetTimeout(
   // work is what runs inside its calls.
   if (currentExecution() === undefined || askedByTheRuntime(patchedSetTimeout))
     return realSetTimeout(callback, ms, ...args);
-  // A library's timer set inside a call (an SDK's backoff under a
-  // function): noted with its due moment for the idle report, forgotten
-  // when it fires or is cleared; the report is told, so the idle file
-  // says what the books say now and not at the last call.
-  const timer: object = realSetTimeout(
-    (...fired: unknown[]) => {
-      libraryTimers.delete(timer);
-      noteIdleChange();
-      callback(...fired);
-    },
-    ms,
-    ...args,
-  );
-  libraryTimers.set(timer, wallElapsedMs() + delayMs);
-  noteIdleChange();
+  const timer = trackTimeout(() => realSetTimeout(callback, ms, ...args), delayMs);
+  const refresh = timer.refresh.bind(timer);
+  timer.refresh = () => trackTimeout(refresh, delayMs, timerIds.get(timer));
   return timer;
 }
 
@@ -377,7 +392,7 @@ function agentTimeout(
 }
 
 function journalFor(fn: (...args: never[]) => unknown, fallback: string): Asked | undefined {
-  return journaling(askedByTheAgent(fn, currentExecution()?.context.shape) ?? fallback);
+  return journaling(askedByTheAgent(fn) ?? fallback);
 }
 
 function timeout(asked: Asked, duration: number, fire: () => unknown): TimerHandle {
@@ -549,9 +564,13 @@ function patchedClearTimeout(handle: unknown): void {
     handle.clear();
     return;
   }
-  if (typeof handle === 'object' && handle !== null && libraryTimers.delete(handle))
-    noteIdleChange();
   realClearTimeout(handle as Parameters<typeof realClearTimeout>[0]);
+  // A direct clear can release the hold immediately, before the next turn.
+  const id = typeof handle === 'object' && handle !== null ? timerIds.get(handle) : undefined;
+  if (id !== undefined && libraryTimers.delete(id)) {
+    if (!libraryTimers.size) timerEvents.disable();
+    noteIdleChange();
+  }
 }
 
 // Install only the global APIs used by agent code. Imported Node timers
@@ -660,10 +679,7 @@ function patchedMathRandom(): number {
 }
 
 function agentRandom(): number {
-  return draw(
-    askedByTheAgent(agentRandom, currentExecution()?.context.shape) ?? 'Math.random',
-    libraryRandom,
-  );
+  return draw(askedByTheAgent(agentRandom) ?? 'Math.random', libraryRandom);
 }
 
 function patchedRandomUUID(): string {
@@ -682,17 +698,11 @@ function fill<T extends ArrayBufferView | null>(site: InputSite, array: T): T {
 }
 
 function agentUUID(): string {
-  return draw(
-    askedByTheAgent(agentUUID, currentExecution()?.context.shape) ?? 'crypto.randomUUID',
-    freshUUID,
-  );
+  return draw(askedByTheAgent(agentUUID) ?? 'crypto.randomUUID', freshUUID);
 }
 
 function agentValues<T extends ArrayBufferView | null>(array: T): T {
-  return fill(
-    askedByTheAgent(agentValues, currentExecution()?.context.shape) ?? 'crypto.getRandomValues',
-    array,
-  );
+  return fill(askedByTheAgent(agentValues) ?? 'crypto.getRandomValues', array);
 }
 
 function installRandomness(): void {
@@ -750,20 +760,20 @@ export function installTransparentGlobals(): void {
  * The other properties of the native objects keep their native receivers.
  */
 const captured = new Map<string, unknown>();
-export function agentInput(name: string, position: string): unknown {
-  if (position !== '') return inputAt(name, position);
+export function agentInput(name: string, site: string): unknown {
+  if (site !== '') return inputAt(name, site);
   // Capturing a built-in must not allocate a fresh object at each use.
   if (name === 'Date') return agentDate;
   if (name === 'Math') return Math;
   if (name === 'setTimeout') return agentTimeout;
   if (name === 'setInterval') return patchedInterval;
   if (name === 'setImmediate') return patchedImmediate;
-  if (!captured.has(name)) captured.set(name, inputAt(name, name));
+  if (!captured.has(name))
+    captured.set(name, inputAt(name, createHash('sha256').update(name).digest('hex').slice(0, 16)));
   return captured.get(name);
 }
 
-function inputAt(name: string, position: string): unknown {
-  const site = createHash('sha256').update(position).digest('hex').slice(0, 16);
+function inputAt(name: string, site: string): unknown {
   switch (name) {
     case 'Date': {
       const now = (): number => moment(site);

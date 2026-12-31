@@ -8,23 +8,27 @@ import type { RefObject } from 'react';
 const AHEAD = '240px';
 
 /**
- * Whether a thing on the screen has come into sight, or near it, once.
+ * Whether a thing on the screen has come into sight, or near it. By default it stays seen after the first visit.
  * A list of many lines reads what a line costs to read only for the
  * lines a reader reaches, and keeps what it read.
  */
-export function useSeen<T extends Element>(): [RefObject<T | null>, boolean] {
+export function useSeen<T extends Element>(
+  mode: 'once' | 'while-visible' = 'once',
+): [RefObject<T | null>, boolean] {
   const ref = useRef<T | null>(null);
   const [seen, setSeen] = useState(false);
+  const done = mode === 'once' && seen;
   useEffect(() => {
     const element = ref.current;
-    if (seen || element === null) return;
+    if (done || element === null) return;
     if (typeof IntersectionObserver === 'undefined') {
       setSeen(true);
       return;
     }
     const watch = new IntersectionObserver(
       (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) setSeen(true);
+        const visible = entries.some((entry) => entry.isIntersecting);
+        if (visible || mode === 'while-visible') setSeen(visible);
       },
       { rootMargin: AHEAD },
     );
@@ -32,6 +36,6 @@ export function useSeen<T extends Element>(): [RefObject<T | null>, boolean] {
     return () => {
       watch.disconnect();
     };
-  }, [seen]);
+  }, [done, mode]);
   return [ref, seen];
 }

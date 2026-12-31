@@ -6,14 +6,14 @@ import {
   notebookDescription,
 } from '@cernanto/package-format/browser';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { House } from 'lucide-react';
+import { House, PanelLeftClose, Search, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { wordsOf } from '../../api/plane.js';
 import { AddFileMenu } from '../../components/import-files.js';
 import { NotebookImport } from './import.js';
-import { Button, cx, Field, Quiet, Sheet, Tag } from '../../components/ui.js';
+import { Button, cx, Field, IconButton, Quiet, Sheet, Tag } from '../../components/ui.js';
 import { indexFirst, NOTEBOOK_INDEX, notebookPlace } from '../../model/notebook.js';
 import type { ListedNotebook, Origin } from '../../model/notebook.js';
 import { keepNotebookDraft, useNotebookDrafts, useNotebooks } from '../../state/notebooks.js';
@@ -47,12 +47,15 @@ interface Entry {
 /** The list of the notebooks. */
 export function NotebookList({
   chosen,
+  onHide,
 }: {
+  onHide: () => void;
   chosen: { origin: Origin; name: string } | undefined;
 }): ReactNode {
   const navigate = useNavigate();
   const listed = useNotebooks();
   const drafts = useNotebookDrafts();
+  const [query, search] = useState<string>();
   const [importing, setImporting] = useState(false);
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState('');
@@ -91,13 +94,63 @@ export function NotebookList({
     void navigate({ to: notebookPlace(draft.origin, draft.name) });
   };
 
+  const term = query?.trim().toLowerCase();
+  const matches = term
+    ? entries.filter((entry) =>
+        [entry.name, entry.title, entry.description].join(' ').toLowerCase().includes(term),
+      )
+    : entries;
   const refusedName = naming ? notebookNameTrouble(name) : undefined;
   const taken = entries.some((one) => one.origin === 'namespace' && one.name === name);
 
   return (
     <div className="flex h-full flex-col">
       <div className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
-        <h2 className="min-w-0 flex-1 truncate text-[15px] font-semibold text-ink">Notebooks</h2>
+        {query === undefined ? (
+          <>
+            <h2 className="min-w-0 flex-1 truncate text-[15px] font-semibold text-ink">
+              Notebooks
+            </h2>
+            <IconButton
+              label="Search notebooks"
+              onClick={() => {
+                search('');
+              }}
+            >
+              <Search size={15} />
+            </IconButton>
+          </>
+        ) : (
+          <>
+            <input
+              autoFocus
+              type="search"
+              className="h-8 min-w-0 flex-1 rounded-md border bg-surface px-2 text-[13px]"
+              aria-label="Search notebooks"
+              placeholder="Search notebooks"
+              value={query}
+              onChange={(e) => {
+                search(e.target.value);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') search(undefined);
+              }}
+            />
+            <IconButton
+              label="Close search"
+              onClick={() => {
+                search(undefined);
+              }}
+            >
+              <X size={15} />
+            </IconButton>
+          </>
+        )}
+        {chosen && (
+          <IconButton label="Hide notebook list" onClick={onHide}>
+            <PanelLeftClose size={16} />
+          </IconButton>
+        )}
         <AddFileMenu
           target="notebook"
           onNew={() => {
@@ -121,11 +174,12 @@ export function NotebookList({
         {listed.isError && <Quiet>{wordsOf(listed.error)}</Quiet>}
         {!listed.isPending && entries.length === 0 && (
           <Quiet>
-            Use the plus above to write a notebook or import Markdown from a file or URL.
+            Use the plus button above to create a notebook or import Markdown from a file or URL.
           </Quiet>
         )}
+        {term && matches.length === 0 && <Quiet>No notebooks match.</Quiet>}
         <ul>
-          {entries.map((entry, position) => {
+          {matches.map((entry, position) => {
             const here = chosen?.origin === entry.origin && chosen.name === entry.name;
             const index = position === 0 && entry.name === NOTEBOOK_INDEX;
             return (
@@ -154,8 +208,8 @@ export function NotebookList({
                       <Tag
                         title={
                           entry.unsaved
-                            ? 'Kept in this browser, not saved'
-                            : 'An edit kept in this browser, not saved'
+                            ? 'Unsaved draft in this browser'
+                            : 'Changes saved only in this browser'
                         }
                       >
                         Draft
@@ -180,8 +234,8 @@ export function NotebookList({
         onOpenChange={(open) => {
           if (!open) setNaming(false);
         }}
-        title="A new notebook"
-        description={`It is kept in this browser, for the namespace ${NAMESPACE}, until you save it. Saved, the namespace holds it for everyone.`}
+        title="New notebook"
+        description={`This draft stays in your browser until you save it. Once saved, everyone in ${NAMESPACE} can open it.`}
         width={440}
       >
         <div className="flex flex-col gap-3">
@@ -200,7 +254,7 @@ export function NotebookList({
           )}
           {taken && (
             <p className="text-xs text-ink-secondary">
-              The namespace holds a notebook of that name.
+              A notebook with this name already exists in the namespace.
             </p>
           )}
           <div className="flex justify-end gap-2">

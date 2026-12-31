@@ -121,8 +121,10 @@ export function skillWords(root: string, outcomes: SkillOutcome[], global: boole
 export function registerSkill(program: Command): void {
   program
     .command('skill')
-    .option('--global', 'into your home folder, for every workspace on this machine')
-    .description("install the author's skill for your coding assistant into this workspace")
+    .option('--global', 'install in your home folder for use across workspaces on this machine')
+    .description(
+      'install the Cernanto agent writing skill for your coding assistant in this workspace',
+    )
     .action((options: { global?: boolean }) => {
       try {
         const global = options.global === true;

@@ -39,13 +39,13 @@ import { CopyButton } from '../agent/trace/body.js';
 function StandingTag({ standing }: { standing: Standing }): ReactNode {
   if (standing.state === 'absent') return null;
   if (standing.state === 'own')
-    return <Tag title="Deployed here from its source">On this plane</Tag>;
+    return <Tag title="Deployed here from its source">On this platform</Tag>;
   return (
     <Tag
       title={
         standing.newer
-          ? 'The registry holds a newer version'
-          : 'Installed on this plane from the registry'
+          ? 'A newer version is available'
+          : 'Installed on this platform from the registry'
       }
     >
       {standing.version === undefined ? 'Installed' : `Installed ${standing.version}`}
@@ -164,12 +164,13 @@ function Chosen({
       {index.isError && !unread && <ErrorLine>{index.error.message}</ErrorLine>}
       {unread && installs && (
         <p className="text-[13px] text-ink-secondary">
-          Install takes this name as it is typed: the plane asks the registry for it by itself.
+          Enter the full package name. When you select Install, the platform will look it up
+          directly.
         </p>
       )}
       {index.data !== undefined && newest === undefined && (
         <ErrorLine>
-          The registry holds no version of {id}{' '}
+          The registry has no version of {id}{' '}
           {range === 'latest' || range === '*' ? 'to install' : `that fits ${range}`}.
         </ErrorLine>
       )}
@@ -199,7 +200,7 @@ function Chosen({
           )}
           {comes.length > 0 && (
             <p className="mt-1.5 text-xs text-ink-muted">
-              Not on this plane, and installed with it:{' '}
+              The platform will also install these dependencies:{' '}
               <span className="mono break-all text-ink-secondary">{comes.join(', ')}</span>.
             </p>
           )}
@@ -217,7 +218,7 @@ function Chosen({
           </p>
           {landed.resolved.length > 0 && (
             <p className="mt-1 text-ink-secondary">
-              With it: {landed.resolved.map((entry) => entry.agentId).join(', ')}.
+              Also installed: {landed.resolved.map((entry) => entry.agentId).join(', ')}.
             </p>
           )}
           <ul className="mt-1.5 flex flex-col gap-0.5 text-ink-secondary">
@@ -241,19 +242,21 @@ function Chosen({
         <div className="flex flex-col gap-2">
           {standing.state === 'own' && (
             <p className="text-[13px] text-ink-secondary">
-              An agent under this id was deployed here from its source. It is its author's own, and
-              an install does not land over it.
+              An agent with this ID was deployed from source. Installing a registry package would
+              overwrite it, so installation is blocked.
             </p>
           )}
           {standing.state === 'installed' && (
             <p className="text-[13px] text-ink-secondary">
-              On this plane{standing.version === undefined ? '' : `, at ${standing.version}`}.
-              {standing.newer && newest !== undefined && ` The registry holds ${newest.version}.`}
+              On this platform{standing.version === undefined ? '' : `, at ${standing.version}`}.
+              {standing.newer &&
+                newest !== undefined &&
+                ` Version ${newest.version} is available in the registry.`}
             </p>
           )}
           {installs && (
             <p className="text-xs text-ink-muted">
-              Nothing is compiled: the package runs as its publisher's tests proved it.
+              The platform runs the published package directly, without recompiling it.
             </p>
           )}
           <div className="flex flex-wrap items-center gap-2">
@@ -352,7 +355,7 @@ export function RegistrySheet({
       open={open}
       onOpenChange={onOpenChange}
       title="From the registry"
-      description={`The agents published at ${REGISTRY_HOST}. One is installed on this plane as it is, with what it needs.`}
+      description={`Browse agents published at ${REGISTRY_HOST}. Installing an agent also installs the dependencies it needs.`}
       width={920}
     >
       <div className="flex flex-wrap items-center gap-2">
@@ -363,7 +366,7 @@ export function RegistrySheet({
             value={text}
             spellCheck={false}
             aria-label="Search the registry"
-            placeholder="Search the registry, or type a name"
+            placeholder="Search or enter a package name"
             className="min-w-0 flex-1 bg-transparent text-[13px] text-ink outline-none placeholder:text-ink-muted"
             onChange={(event) => {
               setText(event.target.value);
@@ -380,29 +383,29 @@ export function RegistrySheet({
               setPicked(undefined);
             }}
           >
-            The platform's own
+            Platform packages
           </Chip>
         )}
       </div>
 
       <div className="mt-3 grid grid-cols-1 gap-x-5 gap-y-4 md:h-[min(58vh,520px)] md:grid-cols-[minmax(0,1fr)_300px]">
         <div className="flex min-h-0 min-w-0 flex-col">
-          {registry.isPending && <Quiet>Reading the registry…</Quiet>}
+          {registry.isPending && <Quiet>Loading packages…</Quiet>}
           {registry.isError && (
             <div className="rounded-md border px-3 py-2.5">
               <ErrorLine>{registry.error.message}</ErrorLine>
               <p className="mt-1 text-xs text-ink-muted">
-                A package is installed by its name all the same: type it whole above, such as
+                You can still install a package by entering its full name, such as
                 examples/basics/counter.
               </p>
             </div>
           )}
           {registry.data !== undefined && entries.length === 0 && asTyped === undefined && (
             <Quiet>
-              {typed === '' ? 'The registry lists no package.' : 'No package matches.'}
+              {typed === '' ? 'The registry has no packages.' : 'No package matches.'}
               {!platform && own.length > 0 && typed !== '' && (
                 <span className="mt-1 block text-xs">
-                  The platform's own {String(own.length)} packages are left out.
+                  Platform packages hidden from these results: {String(own.length)}
                 </span>
               )}
             </Quiet>
@@ -465,7 +468,7 @@ export function RegistrySheet({
         <div className="min-h-0 min-w-0 overflow-y-auto border-t pt-4 md:border-t-0 md:border-l md:pt-0 md:pl-5">
           {chosen === undefined ? (
             <p className="text-[13px] text-ink-muted">
-              Choose a package to read what it is and what comes with it.
+              Choose a package to see its details and dependencies.
             </p>
           ) : (
             <Chosen

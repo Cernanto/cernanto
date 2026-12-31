@@ -37,6 +37,11 @@ unknown outcomes by the original allocation without posting twice.
 Record the ledger allocation reference itself as the unique credit
 evidence on the owning case. Use it unchanged on replay and keep
 amounts and case status separate from that identity.
+On first posting and replay, the principal is the full invoice value
+of the credited units at their original billed unit prices. A promotional
+credit may be much smaller. Use the recorded allocation quantities
+and invoice evidence on replay. Never report the discount itself as
+the principal or post again if price evidence is unavailable.
 Report the recorded credit, dispute, uncertainty and next owner.
 
 ## Tests
@@ -55,7 +60,9 @@ Uses:
 
 For W-1 the memo claims $12,000 without naming a season. Use its
 three P010 invoices from weeks 14 and 15. Compare a forced summer reading with the original.
-Inspect both allowance balances and the credit allocation on replay.
+Inspect both allowance balances and the entire credit on replay.
+For SPRING-TEST the principal must stay 2000000 cents while the credit
+stays 500000 cents, on both the first and every repeated response.
 The prior $3,000 usage belongs to other shipments. For the memo
 with no season require exactly 500000 cents credited and 700000
 contested, with a single SPRING application. With a conflicting

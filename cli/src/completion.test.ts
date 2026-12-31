@@ -29,9 +29,13 @@ test('the completion scripts follow the command tree', () => {
   assert.match(zsh, /^#compdef cernanto\n/);
   assert.match(zsh, /_cernanto_auth_login\(\)/);
   assert.match(zsh, /'--watch'/);
+  assert.match(zsh, /--implements/);
+  assert.match(zsh, /cernanto completion interfaces/);
   const bash = completionScript(program(), 'bash');
   assert.match(bash, /"cernanto auth"\) words="login list" ;;/);
   assert.match(bash, /"cernanto ls"\) words="--watch -w" ;;/);
   assert.match(bash, /complete -F _cernanto cernanto/);
+  assert.match(bash, /--implements/);
+  assert.match(bash, /cernanto completion interfaces/);
   assert.throws(() => completionScript(program(), 'fish'), /zsh or bash/);
 });

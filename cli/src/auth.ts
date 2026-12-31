@@ -15,14 +15,11 @@ import { everyNamespace, namespaceHeader, namespaceQuery, pasted } from './names
 import { fail, interactive, outputOf, render } from './output.js';
 import { pipeIo, terminalIo } from './terminal.js';
 
-// `cernanto auth list|login|logout`: the agents' accounts. An account
-// belongs to the agent whose code asked for it and has a name (the
-// one its source gave it, else the provider's word); the agent is the
-// only one that starts a login, and these verbs show what is waiting
-// and answer it. `cernanto login` is the operator's own sign-in to the
-// plane; this group is the agents' sign-in to their providers.
+// Agents request logins to their providers. `cernanto auth list|login|logout` manages those
+// accounts. The agent owns each account and can name it explicitly. The provider name is the
+// default. The operator signs in to the plane separately with `cernanto login`.
 
-/** The accounts and the asks, as the plane answers them. */
+/** Fetch saved accounts and pending login requests from the plane. */
 export async function authListCommand(
   plane: Plane,
   agent?: string,
@@ -40,8 +37,10 @@ export async function authListCommand(
   );
 }
 
-/** The listing's rows: the waiting asks first, then what is logged in;
- * under every namespace at once, each row under its own. */
+/**
+ * Show pending requests before signed-in accounts. Include the namespace in each row when
+ * listing all namespaces.
+ */
 export function authRows(
   listing: { accounts: AgentAccount[]; asks: AgentAsk[] },
   all = false,
@@ -65,11 +64,11 @@ export function authRows(
   return [...waiting, ...loggedIn];
 }
 
-/** Forgets an agent's account whole; the next call that needs it asks
- * again. An account that is not logged in has nothing to forget, and
- * the listing shows one that is still asked for in the same table as
- * the ones logged in: the refusal says which of the two it is, and for
- * an account an agent waits for, the login that answers it. */
+/**
+ * Remove the saved login. On failure, check whether the agent is still waiting for this account
+ * and show the sign-in command if it is. Keep the original error if the account is still
+ * present or the lookup fails.
+ */
 export async function authLogoutCommand(plane: Plane, agent: string, name: string): Promise<void> {
   try {
     unwrap(
@@ -84,30 +83,29 @@ export async function authLogoutCommand(plane: Plane, agent: string, name: strin
     const held = (account: { agent: string; name: string }): boolean =>
       account.agent === agent && account.name === name;
     if (listing === undefined || listing.accounts.some(held)) throw error;
-    const nothing = `${agent} has no account "${name}" logged in, so there is nothing to log out`;
+    const nothing = `${agent} has no saved login for "${name}".`;
     throw new CernantoError({
       kind: 'terminal',
       message: listing.asks.some(held)
-        ? `${nothing}: it is waiting for that login, and nothing is stored for it. Log it in with ${pasted('auth login', `${agent} ${name}`, agent)}`
-        : `${nothing}; ${pasted('auth list', agent, agent)} shows its accounts`,
+        ? `${nothing} The agent is waiting for you to sign in. Run ${pasted('auth login', `${agent} ${name}`, agent)}`
+        : `${nothing} To list its accounts, run ${pasted('auth list', agent, agent)}`,
     });
   }
 }
 
-/** A fields ask's answers from a json file (`-` for stdin): an object
- * of the fields by name. */
+/** Read a JSON object of credential fields from a file or standard input (`-`). */
 export function answersFromFile(path: string): Record<string, string> {
   const text = path === '-' ? readFileSync(0, 'utf8') : readFileSync(path, 'utf8');
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
   } catch {
-    throw new CernantoError({ kind: 'terminal', message: `${path} is not json` });
+    throw new CernantoError({ kind: 'terminal', message: `${path} contains invalid JSON` });
   }
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
     throw new CernantoError({
       kind: 'terminal',
-      message: `${path} must hold one json object: the fields by name`,
+      message: `${path} must contain one JSON object with a key for each credential field`,
     });
   }
   const answers: Record<string, string> = {};
@@ -123,13 +121,13 @@ export function answersFromFile(path: string): Record<string, string> {
 export function registerAuth(program: Command): void {
   const auth = program
     .command('auth')
-    .description("the agents' accounts: who is waiting to log in, log in, log out");
+    .description('manage agent logins and see which accounts need attention');
   auth
     .command('list')
-    .argument('[agent]', "one agent's accounts and asks")
+    .argument('[agent]', "show only this agent's accounts and pending requests")
     .option('-o, --output <format>', 'table or json')
     .option('--no-headers', 'omit the header row')
-    .description('the accounts the agents hold and the asks they are waiting on, never a value')
+    .description('list signed-in accounts and pending login requests without showing credentials')
     .action(async (agent: string | undefined, options: { output?: string; headers?: boolean }) => {
       try {
         const all = everyNamespace();
@@ -150,16 +148,14 @@ export function registerAuth(program: Command): void {
     });
   auth
     .command('login')
-    .argument('[agent]', 'the agent whose ask to answer; alone, the one ask waiting')
-    .argument('[name]', "the account's name, for one of several the agent is waiting on")
-    .option('--all', 'walk every waiting ask, one after another')
+    .argument('[agent]', 'the agent waiting for a login. Omit it to answer a pending request')
+    .argument('[name]', 'the account to use when the agent has several pending requests')
+    .option('--all', 'handle all pending login requests in order')
     .option(
       '--from <file>',
-      "a fields ask's answers as a json object of the fields by name; - for stdin",
+      'read credential fields from a JSON object keyed by field name. Use - for standard input',
     )
-    .description(
-      "log an agent's account in: answer the ask it is waiting on, in this terminal or from a file",
-    )
+    .description('sign in to an account an agent requested, in this terminal or from a file')
     .action(
       async (
         agent: string | undefined,
@@ -191,13 +187,15 @@ export function registerAuth(program: Command): void {
     .command('logout')
     .argument('<agent>', 'the agent that owns the account')
     .argument('<name>', "the account's name")
-    .description("forget an agent's account whole; the next call that needs it asks again")
+    .description(
+      'remove the saved login from the plane. The next call that needs it will ask you to sign in again',
+    )
     .action(async (agent: string, name: string) => {
       try {
         await authLogoutCommand(currentPlane(), agent, name);
         process.stdout.write(namespaceHeader());
         process.stdout.write(
-          `${askWords({ agent, name })} logged out on the plane (nothing is revoked at the provider)\n`,
+          `Logged out ${askWords({ agent, name })} on the plane. Nothing was revoked at the provider.\n`,
         );
       } catch (error) {
         fail(error);

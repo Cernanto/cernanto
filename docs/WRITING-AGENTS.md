@@ -1,20 +1,18 @@
 # Writing Cernanto agents
 
-A Cernanto agent is one markdown file in your workspace, the folder you
-run `cernanto` from, named `<id>.cern.md`: the file's path from there
-is the agent's id, so `payments/recovery.cern.md` is
-`payments/recovery`. The `# Title` is a heading for the
-reader, and the prose is the source: a deploy compiles it into
-verified, durable TypeScript, derives tests from the prose itself, and
-ships it. Open the prose with one sentence that says what the agent
-does: it is also the agent's description, the line the web UI, a
-search and the registry show beside its id. You describe behavior in
-plain English, and the source
-declares its premises with a handful of labels: the kind of agent
-when it is not a task (`Type:`), what it works with (`Uses:`), what
-it implements (`Implements:`), and, under a `## Tests` heading, the
-sentences about testing with what the tests use and mock. You never
-write code.
+Write each agent in a Markdown file named `<id>.cern.md`. Its path from
+the workspace root gives its ID, so `payments/recovery.cern.md` defines
+`payments/recovery`. Use the `# Title` heading for readers. Start the
+prose with one sentence describing what the agent does. That sentence
+also appears beside its ID in the UI, search results and registry.
+
+The default agent is a task. A deploy compiles its English into TypeScript
+and normally runs tests before shipping it. [Other types](#how-the-agent-lives)
+have different execution and testing rules. Use `Type:` for an agent other than a task.
+List its dependencies under `Uses:` and what it implements under
+`Implements:`. Under `## Tests`, describe the cases to check and
+which dependencies the tests should use or mock. You can do all of
+this without writing code.
 
 ```md
 # Payment Recovery
@@ -62,7 +60,7 @@ the branches it cares about and can run long; what it never
 carries is two jobs, which is two agents, one using the other.
 
 Grant what the agent works with, and never say how to work with it. The
-coding assistant that compiles your source, Claude Code, Codex, Antigravity or Grok Build, reads
+[coding assistant](RUNTIME-AND-GUARANTEES.md#coding-assistants-model-access-and-local-services) that compiles your source reads
 the dependency's contract, the
 tools of an MCP server, the operations of an OpenAPI document and the
 API of an npm package, and looks up a library's official docs on the
@@ -73,15 +71,15 @@ and its thresholds, the order of the steps, what each branch answers
 or refuses, the business identity a write must not double under, a
 language, a time zone, a cadence.
 
-The test of a sentence: if a test could check it from outside, keep
-it; if only a reading of the code could confirm it, delete it. Every
-sentence is a promise the compile keeps: the tests prove it, a change
-to it edits the code, and a failure is judged against it. Forcing an
-implementation is legitimate only when two correct implementations
-would differ in a way someone outside can see (polling instead of a
-webhook, one reminder and never two), and most such choices are made
-by what you grant: a source that grants no webhook polls, and one that
-grants the provider's npm package and not its MCP server uses the SDK.
+Keep a sentence if a test can check it from outside the agent. If the only
+way to check it is to read the code, delete it. Each sentence is a promise.
+The tests check it, the compiler updates the code when it changes, and a
+failure is judged against it.
+
+Specify an implementation only when the choice makes a visible difference.
+For example, a caller can tell whether it gets one reminder or two. The grants
+often settle how the agent works. Without a webhook grant, it polls. If you
+grant the provider’s npm package but omit its MCP server, it uses the SDK.
 
 The same agent twice. The first tells the coding assistant how to use
 a library it already reads; the second says what the agent does:
@@ -170,23 +168,25 @@ acme-payments/
       .cern/notify.cern
 ```
 
-**The compiled agent is source.** A deploy writes each agent it compiled
-back as one `.cern` file in a `.cern/` folder beside its `.cern.md`, and you
-commit the two together. A recompile costs minutes and money and never
-answers the same code twice, so the package is the record of what was
-verified: the code the model wrote, the tests that passed with it, its
-contract, and the pins of the world at compile time (every npm version and
-the lock of its closure, the hash of every agent contract it was
-compiled against, the documents behind the APIs it names). The next
-deploy starts from it: an unchanged source lands from the package, with
-no compiler in the road, and an edited source has its code edited.
-Never edit a package and never ignore the folder; mark it binary for
-git (`*.cern binary` in `.gitattributes`). A package is held to its
-source, and to the files the source names, by their bytes, so keep git
-from changing line endings where your agents live: `* -text` in the
-same file, or `agents/** -text` for one folder of a larger repository.
-Git for Windows changes them at a checkout unless told so, and every
-agent would then read as changed there and compile again.
+**The compiled agent is source.** When a deploy compiles an agent, it writes
+one `.cern` file in a `.cern/` folder beside the `.cern.md` file. Commit both
+files together. A recompile costs minutes and money and never answers the same
+code twice, so the package is the record of what was verified.
+
+The package holds the code the model wrote, the tests that passed, the
+contract and the exact dependencies used at compile time. These include each
+npm version and its dependency lock, the hash of each agent contract and the
+documents behind the APIs the agent names. The package also holds a copy of
+the source as `agent.cern.md`. If the verified package is current, Cernanto
+can deploy it without compiling. When you [edit the source](#changing-a-deployed-agent),
+the compiler compares it with that copy.
+
+Never edit a package or ignore its folder. Mark packages as binary in Git
+with `*.cern binary` in `.gitattributes`. The compiler compares the exact
+bytes of the source and the files it names. If Git changes line endings on
+checkout, as Git for Windows can do, every affected agent looks changed and
+compiles again. To prevent that, add `* -text` to the same file, or use
+`agents/** -text` to cover just one folder in a larger repository.
 
 - **An agent's own files live in the folder named for it,** beside its
   source: the prompts and data it names, the OpenAPI document it
@@ -322,28 +322,31 @@ What each kind means on the plane, for when you want the detail:
   providers exist. A source that grants `email/client` reaches email
   clients; one that names it on its `Implements:` line is one of
   them.
-- **loop**: an agent with no code. Its source is compiled to a
-  contract alone, and at each call a coding assistant is handed the
-  source's sentences as its instructions and what the `Uses:` line
-  grants as its tools, and chooses its own steps. It fits open-ended
-  work, where the steps cannot be written down in advance. On the
-  plane it is a task: each call its own world, scaling out and to
-  zero. [A loop agent](#a-loop-agent) below has the whole of it.
+- **loop**. The compiler produces a contract without generating code. On
+  each call, a coding assistant takes the source as its instructions and
+  the grants on the `Uses:` line as its tools. It chooses the steps as it
+  works. Use a loop for open-ended work where you can’t specify the steps
+  in advance. The plane runs it as a task. Each call is independent, and
+  the loop can scale out or down to zero. See [A loop agent](#a-loop-agent).
 
-The compile holds you to the kind it read: a task that keeps memory
-between calls is refused by name, a worker cannot be used by another
-agent, an interface cannot carry a body, a loop grants no package and
-no API document, and services and workers run no commands; they call
-a task or a job that does.
+The compiler enforces these rules for each agent type.
 
-An agent owns one responsibility and reaches for other agents for the
-rest. A how-to several agents share becomes a module; a step that
-stands on its own, should scale, or is worth calling and testing by
-itself becomes a task; memory and waits go to a service; a capability
-several providers will offer goes behind an interface. The compile
-rewards the split: each part is verified by its own tests, a change
-recompiles only the part whose sentence moved, and deploying the top
-agent compiles or lands everything beneath it.
+- A task can’t keep memory between calls. If it does, the compiler names
+  the task in the error.
+- Other agents can’t use a worker as a dependency.
+- An interface can’t have a body.
+- A loop can’t grant a package or an API document.
+- Services and workers can’t run commands. If they need to run one, they
+  call a task or job that can.
+
+Give each agent one responsibility. If several agents share a procedure,
+put it in a module. Use a task for a step that needs to scale independently
+or that you want to call and test on its own. Use a service for memory and
+waits. If several providers offer the same capability, define an interface.
+
+Each part has its own tests. When you change one part’s instructions, only
+that part needs to recompile. Deploy the top agent to compile or deploy all
+its dependencies.
 
 ## What an agent works with
 
@@ -363,15 +366,13 @@ the coding assistant reaches each grant where the work needs it:
   worker is never granted, and an agent never grants itself.
 - **An MCP server**, by its url: `mcp:https://mcp.stripe.com`; its
   tools become typed functions.
-- **A local MCP server**, by the command that runs it, the
-  environment it needs in front as `NAME=value` words:
-  `mcp:TG_API_HASH=abcd npx -y @chaindead/telegram-mcp`. A command
-  runs to the end of its line, so it is the last entry after the colon
-  or a bullet of its own. The agent runs the server as a child of its
-  own process and its tools become typed functions, as a remote
-  server's do. The values ride in the source as you write them, and the
-  server runs where the agent runs, so its program must be on every
-  machine of the plane.
+- **A local MCP server** starts with the command named on the grant, for
+  example `mcp:LOG_LEVEL=info my-mcp-server`. Replace `my-mcp-server`
+  with a program installed on each machine that can run the agent.
+  The command takes the rest of the line. Put it last or on a separate
+  bullet. The server runs as a child process and exposes typed tools.
+  **Keep secrets out of the command.** Every `NAME=value` here is plain
+  text in the source and package, including any published copy.
 - **An OpenAPI document**, by its url:
   `openapi:https://developer.godaddy.com/swagger.json`; its operations
   become typed functions, and a document that authenticates asks the
@@ -459,35 +460,39 @@ Every plane starts with these under `cernanto/`; they are agents like
 yours, named, listed, traced and replaced the same way. An agent reaches
 them by granting them on its `Uses:` line, by their path:
 
-- **decision** (`cernanto/decision`): a decision over your data, answered
-  with a value the code branches on. Write it in prose, one shape per
-  sentence: "decide whether the customer is entitled to a refund" (an
-  if), "classify the message as billing, shipping or technical" (one of
-  these), "rate the incident cosmetic, inconvenient, blocking or data
-  loss" (a level, the words from least to most), "keep the articles
-  that answer the question" (the ones that pass), "order the candidates
-  by how well they fit" (best first). A decision the case does not
-  settle fails the call rather than guessing, so say what happens then
-  when it matters ("when the handbook does not answer it, say so").
-  Which engine decides, the language model or a decision model, is the
-  plane's binding, which the operator sets; a source grants
-  `cernanto/decision`, never names an engine and reads no setting for
-  one.
+- **decision** (`cernanto/decision`) returns a value that the code uses to
+  choose a branch. Describe one decision per sentence. For a yes or no
+  answer, write "decide whether the customer is entitled to a refund".
+  For one of several options, write "classify the message as billing, shipping or technical".
+  For a level, list the choices from least to most, as in
+  "rate the incident cosmetic, inconvenient, blocking or data
+  loss".
+
+  A filter keeps only the matches, as in "keep the articles
+  that answer the question". A ranking puts the best match first, as in "order the candidates
+  by how well they fit".
+
+  If the evidence doesn’t settle the question, the call fails. When that
+  matters, describe how to handle it
+  ("when the handbook does not answer it, say so"). The operator chooses
+  a language model or a decision model for the plane. Grant
+  `cernanto/decision` in the source. Leave the engine choice to the
+  operator. Don’t name the engine or read a setting to select it.
+
 - **llm** (`cernanto/llm`): what only a language model does: a value
   read out of content ("read the total off the receipt", "the date the
   mail names"), a list written ("list the claims the text makes"), text
-  written ("write the reminder as a friendly message"). A picture or a
-  document is data too: an attachment or a file read as bytes rides the
-  judgment as it is. A judgment, this agent's or a decision's, answers
-  from what the code hands it and nothing else: the model reads
-  language and never supplies a fact from its own memory, so a fact
-  the answer rests on (what a provider's code number means, a
-  threshold, the day a message was sent) comes from your source, a
-  file it names, a setting or a search, and a judgment that lacks it
-  fails rather than guessing.
+  written ("write the reminder as a friendly message"). Pictures and
+  documents count as data too. An attachment or a file read as bytes
+  reaches the judgment unchanged. Both the language model and the decision
+  agent use only the facts the code supplies. The model reads the language and
+  never fills in facts from memory. If a judgment needs a threshold, a
+  provider’s code definition or the date of a message, supply it in the
+  source, a file it names, a setting or a search. Without a required
+  fact, the judgment fails.
 - **search** (`cernanto/search`): web-consulted answers, for
   questions needing current outside information.
-- **auth** (`cernanto/auth`): credentials are never in sources. Grant
+- **auth** (`cernanto/auth`): keep credentials out of source. Grant
   it, name the account in prose ("through Stripe", "on Telegram"), and
   the agent asks the operator for it on first use; the call parks until the operator
   answers. One account per provider needs no name; a second one is
@@ -517,6 +522,17 @@ in one recorded operation or call a live job. For a POST, check for a
 previous success before asking again after an uncertain response. An exception from an
 agent function ends that call. Only an explicit new call asks the
 function to try again.
+
+Generated OpenAPI operations retry transient failures of GET, HEAD and
+OPTIONS. The runtime also retries reads declared by an MCP tool’s
+`readOnlyHint` in the granted listing. Verify that declaration when
+choosing a server. A write can retry a failed connection setup, a
+failed tool startup, HTTP 408, 425 or 429, or a 503 carrying a valid
+`Retry-After` delay. These policies assume the provider declined the
+request. Use a stable business reference where the provider supports
+one. If the connection breaks after dispatch or a server error leaves
+the result uncertain, check the provider for a receipt before asking
+for the write again.
 
 For a module that does its own I/O, name one external operation per
 function in the source. Say whether it is a repeatable read, a write
@@ -598,17 +614,19 @@ inside the call.
   runs alone, so nothing one call does can wake another. A job
   subscribes to no other agent's events: a durable agent owns a wait on
   a caller's behalf and calls the job.
-- Webhook deliveries are pulled: an agent that works with
-  `cernanto/webhook` asks it for the url providers post to, waits for
-  the next event with its wait function, and acknowledges it with the
-  reply the provider should see. A delivery reaches you through your
-  open wait, or through your next wait when it arrived within the last
-  thirty seconds while none was open, its provider waiting for your
-  answer meanwhile; after those thirty seconds it is the provider's to
-  post again, so an agent that takes every delivery keeps a wait open
-  and opens the next before slow work; one can reach you twice, so an
-  action that must not repeat remembers the provider's own event id:
-  "never fulfil the same order twice" is your sentence to write.
+- An agent that uses `cernanto/webhook` asks for the URL where providers
+  post events. It calls the wait function to receive the next event, then
+  acknowledges it with the reply the provider should see.
+
+  If no wait is open, the provider waits up to thirty seconds for your
+  agent to open one and receive the event. After that, the provider must
+  post again. To receive every delivery, keep a wait open. Open the next
+  wait before you start slow work.
+
+  The same event can arrive twice. For an action that must happen only once,
+  remember the provider’s event ID. In your source, write the rule the agent
+  must follow, such as "never fulfil the same order twice".
+
 - Waiting on the agent's memory is cheap and durable: "if no reply
   arrives, send one reminder". A wait for time ("wait 5 minutes",
   "within 3 days") is a plain `setTimeout`, durable across a crash:
@@ -726,21 +744,23 @@ first.
 | You need a particular refusal, empty result, or partial failure that the real dependency will not reliably produce | Use a mock to supply that outcome.                                                                           |
 | A dependency is unavailable or too expensive to exercise                                                           | Consider a mock, provided its contract defines enough behaviour to write a meaningful replacement.           |
 
-Keep the judgment running and replace the action that needs
-protection: if `acme/review-order` calls the AI and then
-`acme/erp-post`, mock the ERP, not the reviewer. A mock replaces
-the whole named dependency, so one that both reads important data and
-writes may be better served by a test account; a mock needs a
-meaningful contract, so a dependency whose answers would need its
-private prompt or an undocumented format stays live; the platform's
-agents are never mocked, with one exception, a mock of
-`cernanto/config` answering a test's own fixtures (a loopback endpoint,
-a model name), since its answers are the fixtures and nothing of the
-platform's behaviour hides behind them; and mocking an AI-backed agent
-tests its consumer, not the agent. A mock stands for an agent your source
-already uses, so a testing choice never widens what the production
-code may call, and the deploy says which mode proved the agent:
-verified live, or verified with mocks for the agents named.
+Keep the judgment running and replace the action you need to protect.
+If `acme/review-order` calls the AI and then `acme/erp-post`, mock the ERP
+and let the reviewer run. If you mock an AI-backed agent, the test covers
+its caller. The AI-backed agent itself never runs in that test.
+
+A mock replaces the entire dependency. If a dependency both reads important
+data and writes changes, a test account may be a better choice. Use a mock
+only when the contract tells you enough to reproduce the answers. If you’d
+need a private prompt or an undocumented format, keep the dependency live.
+
+Platform agents stay live with one exception. A mock of `cernanto/config`
+can supply the test’s own fixtures, such as a loopback endpoint or model name.
+Those values come from the test, so the mock hides no platform behavior.
+
+You can mock only an agent the source already uses. A mock can’t give the
+production code access to another agent. The deploy reports whether it
+verified the agent live or with mocks and names the agents it mocked.
 
 ## A module and its user
 
@@ -893,10 +913,9 @@ process; every other implementor is reached over the wire.
 - What an interface's Tests section says is the family's: it is applied
   at every implementor's compile beside what the implementor says of its
   own tests, stated once instead of per provider.
-- One implementor is a reason to wait with the interface: every
-  implementor and consumer recompiles when it changes, so keep
-  interfaces small and write one when the second provider is truly
-  coming.
+- If you have only one provider, wait until you plan to add a second
+  before writing an interface. Keep the interface small. When its
+  contract changes, every implementor and consumer recompiles.
 
 Two interfaces are published for every author: `interfaces/email` and
 `interfaces/chat`, the mail and the chat a process reaches people
@@ -945,16 +964,15 @@ declares; your source says which case gets which. Who may ask is the
 plane's rule, the same for every agent: a request carries one of the
 plane's tokens (`cernanto token create <name>`) as a bearer, or is made
 on the plane's own machine, and the token stays with the plane, so the
-agent never sees it. A login of the agent's own is not part of this
-release. TLS is the front's you put before the plane, as for the
-plane's own API. A served request is a call of the agent, listed and
-traced like any other. An agent that implements a document always
-keeps a copy up, so it never parks to zero, and is otherwise scaled as
-its kind is: a task gets more copies while it's busy. A task is the
-usual kind for an API;
-a service serves the operations beside its other calls. The document
-may also be named by a url, so an agent can implement an API someone
-else published.
+agent never sees the operator token. The plane provides operator authentication
+for these routes. Terminate TLS at your front end. Each served request is
+a call and follows the agent's trace setting.
+
+An OpenAPI task can park at zero copies. With the default minimum, the
+router wakes a copy on the first HTTP request. The controller adjusts
+capacity using sustained CPU use. A service implementing a document
+keeps a resident copy even when other services may park. You can also
+name a document by URL to implement an API someone else published.
 
 An agent with no document has an API as well, made from its contract:
 each function is a `POST` at `/api/<namespace>/<the agent's id>/<the
@@ -1042,15 +1060,14 @@ Open the call under **Calls** or use `cernanto trace <call-id>` to read
 the saved updates alongside the tools it used. When a task calls a loop,
 open the loop's own call to see its investigation.
 
-**A loop is durable the way its compiled twin is.** The model's every
-move is recorded. A call that was cut is run again by the plane: the
-recorded moves are answered from the journal, no answered call of an
-agent is made again, and a new session of the coding assistant goes on
-with what was done. A granted MCP server's tool that was cut after its
-work and before its record is asked again, as for a compiled agent, so
-an act that must happen once needs the server's own guard. What the
-model did with its own tools, a file it wrote or a page it read, is
-not recorded and is done again where it is needed.
+**Recovery reuses completed moves.** A loop uses the task lifecycle.
+After interruption a fresh session can continue from the recorded history
+and choose a different next step. An MCP tool marked read-only in the
+granted listing can retry. For a write, if the journal holds the intent
+and no conclusive outcome, recovery reports an unknown outcome without
+repeating the write. A model can submit a new request. Check receipts
+and protect writes with a stable business key. The assistant's scratch
+files and shell actions have no replay guarantee.
 
 **Switch between a task and a loop.** For a source with grants both
 support, change `Type: loop` to `Type: task` and deploy. The compiler
@@ -1084,15 +1101,18 @@ What to know before choosing it:
   these turns so they can start with private settings. Use the
   provider's API key for company work.
 
-A loop agent takes each call on its own and remembers nothing; a
-conversation is one call that waits for its messages. A loop's own
-settings, each set as any setting is (`cernanto config <the agent>
-model=...`): `assistant`, the coding assistant that runs it, by its id
-(the plane's default when unset); `model` and `effort`; `turn-minutes`,
-how long one session may run, sixty when unset; and `wait-seconds`,
-how long the coding assistant is kept open while a tool's answer is
-awaited, a hundred and twenty when unset, after which the call simply
-waits and a new session goes on when the answer comes.
+A loop remembers nothing between calls. A conversation stays within one call
+that waits for messages. Set the loop’s options as you would any agent setting
+with `cernanto config <the agent>
+model=...`.
+
+- `assistant` selects the coding assistant by ID. If you leave it unset, the
+  loop uses the plane’s default.
+- `model` and `effort` select the model and its reasoning effort.
+- `turn-minutes` limits how long one session can run. The default is sixty minutes.
+- `wait-seconds` controls how long the coding assistant stays open while a tool
+  answers. The default is a hundred and twenty seconds. After that, the call
+  keeps waiting. When the answer arrives, a new session continues the call.
 
 ## What the compile warns about
 
@@ -1120,38 +1140,41 @@ ops/mailer.cern.md:3: error: "uses:" is not a label; did you mean "Uses:"
 
 ## Changing a deployed agent
 
-A compile of an agent that already runs starts from the code that
-exists, never from scratch, and does the least the change needs:
+Edit the `.cern.md` file and run `cernanto deploy <id>` again. You use the
+same command for the first deploy, a one-word edit or a change to the
+whole procedure. Leave the `.cern` package beside the source so the
+compiler can reuse the code and tests that passed.
 
-- Nothing moved (a redeploy, a reflowed paragraph): the deployed
-  agent is kept, in seconds.
-- The words moved but the meaning did not: one judgment reads the
-  change, finds no code to change, and the package is refreshed with
-  the new source.
-- The prose moved, or a dependency was granted: one judgment reads both
-  sources, the diff and the code, and answers a plan of what the change
-  forces and where; the coding assistant modifies the previous code along that
-  plan, and the tests are updated where the plan says they must.
-- A dependency's contract, an API document, a tool listing or a
-  package version moved: the previous code is re-checked against the
-  new surface, and only a call site that broke gets a session.
+Suppose you change the wait in `payments/recovery.cern.md` from 5 minutes
+to 10 minutes. The rule against charging twice still applies. Cernanto
+compares your file with the source in `payments/.cern/recovery.cern`.
+The compiler uses the diff and the previous TypeScript to plan the edit.
+It gives the coding assistant that plan, the diff and a working copy of
+the TypeScript. The instructions ask the assistant to change the wait
+and leave unrelated code alone.
 
-When the code misread a sentence, rewording the sentence may not be
-enough. If the deploy says `no change in meaning`, the judgment read
-the new words as meaning what the old ones did, and the code stays as
-it was. Then put into the sentence what the code must carry, in words
-it can be held to (the exact text, the number, the case), add the case
-under `## Tests` so a test proves it, or recompile the agent.
+This is [incremental compilation](inside/INSIDE-A-COMPILE.md#incremental-compilation).
+If the edit affects the tests, a separate session updates them. By
+default, Cernanto runs the full suite against the revised code. If a test
+fails, [triage](inside/INSIDE-A-COMPILE.md#when-a-test-fails-the-triage)
+compares the code and the test with your instructions. The compiler
+sends the problem to the session that can fix it and runs the tests again.
 
-The plan can be asked for alone, the cheapest question to ask of an
-unclear edit. A recompile writes the agents you name from their sources
-instead, as the first deploy did; where a source did not change since
-the agent's last compile, the agent keeps its contract, and the tests
-that passed before run against the new code. The plane says how many
-edits separate the running code from its last full compile, which
-is when a recompile is worth it. A compile does the same work and stops
-before the ship, for a package you want in the tree before anything
-runs.
+If the deploy reports `no change in meaning`, the compiler updates the
+saved source and keeps the existing code. If you meant to correct a
+mistake, state the exact number, text or condition in the source.
+Add the case under `## Tests` so the next deploy tests it.
+
+Even a large change can use the existing code. If the compiler cannot
+plan an edit that fits, it writes new code from the source. To request
+that yourself, use `cernanto deploy <id> --recompile`. With unchanged
+source, the compiler keeps the contract and runs the previous tests
+against the new code. If the package records how many times the assistant
+modified the code since the last full compile, the [Compiled tab](UI.md#an-agents-tabs)
+shows that count.
+
+To save a package without deploying it or running live tests, use
+`cernanto compile <id>`.
 
 An agent runs from its deploy and is removed by its delete; nothing
 is started or stopped by hand. The one thing you can ask of a program
@@ -1209,13 +1232,10 @@ The call totals and the active calls of `cernanto ls` are counted
 under all three. Off keeps no value private: an agent that calls one
 whose traces are off still stores what it sent it and what it
 answered, and at every setting the journal of a task, a service or a
-worker keeps the arguments and answers a replay needs. The platform's agents, the ones a release installs, stand
-at off unless you set them, so a trace ends at the call your agent
-made of them; turn one on (`cernanto traces cernanto/api on`) to
-read what it did from then on. A few of them start at on, since the
-plane reads their records back: the compiler (`cernanto/compile`), the
-language-model agent (`cernanto/llm`) and the decision agents (under
-`cernanto/decision/`).
+worker keeps the arguments and answers a replay needs. Most platform
+agents start with traces off. The compiler, language-model agent, decision
+implementations and coding assistant modules start with traces on. See
+[trace defaults and exceptions](run/TRACES.md#on-debug-or-off).
 
 ## License and copyright
 

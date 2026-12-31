@@ -3,6 +3,7 @@
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router';
 import { createContext, useContext, useMemo } from 'react';
 import type { MouseEventHandler, ReactNode } from 'react';
+import { embedded } from '../api/connection.js';
 
 import { chosenOnMap, onMap, openOnMap, patchedOnMap } from './map-place.js';
 import { agentSearch, mapSearch, patched } from './search.js';
@@ -213,6 +214,9 @@ export function PlaceLink({
   'aria-label'?: string;
 }): ReactNode {
   const place = usePlace();
+  // An embedded notebook can have its own workspace. The full console has no trace
+  // or deployed agent corresponding to these links.
+  if (embedded) return <span>{children}</span>;
   const rest = {
     ...(className === undefined ? {} : { className }),
     ...(title === undefined ? {} : { title }),

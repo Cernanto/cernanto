@@ -6,6 +6,7 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 import { execute, npmCommand } from './programs.js';
+import type { DevProgress } from './dev-progress.js';
 
 import {
   installPlatform,
@@ -17,8 +18,8 @@ import {
 import type { RegistryClient } from './registry.js';
 
 // The release the cli runs. A release is a directory in the tree's
-// layout: `cernanto-agent`, the process package's tools and the packer each
-// join a release root and one constant path (the process package's
+// layout: `cernanto-agent`, the materializer package's tools and the packer each
+// join a release root and one constant path (the materializer package's
 // release-layout). Compiled in the tree, the cli sits at cli/dist and
 // the tree is the release. Installed from npm, the cli is the thin
 // client, the package `cernanto`, and the release is its own install,
@@ -29,7 +30,7 @@ import type { RegistryClient } from './registry.js';
 // platform folder beside it (platform.ts), then lays the release view,
 // ~/.cernanto/release, one link per part in the tree's layout,
 // relinked at every start, so every reader joins the view as it joins
-// the tree (a server lays the same view with the process package's
+// the tree (a server lays the same view with the materializer package's
 // own release-view tool). Dev alone installs: any other verb that
 // finds no plane and no release says so in words.
 
@@ -52,7 +53,7 @@ function ownPackage(): { dir: string; version: string } {
 /** The tree, when the cli runs from its compile there. */
 export function treeRelease(): string | undefined {
   const tree = resolve(ownPackage().dir, '..');
-  return existsSync(join(tree, 'runtime', 'process', 'package.json')) &&
+  return existsSync(join(tree, 'runtime', 'materialize', 'package.json')) &&
     existsSync(join(tree, 'cernanto.json'))
     ? tree
     : undefined;
@@ -93,12 +94,11 @@ export function installedRelease(home: string = homedir()): string | undefined {
   return installedPlatform(prefix, platform) === undefined ? undefined : prefix;
 }
 
-/** The packages of its platform this machine leaves out, asked of the
- * runtime installed at a prefix by that runtime's own program
- * (`platform-fit.js`, which the install carries): the implementors of
- * another store than the one a plane run from the release folder
- * named stands on. The rule is the
- * runtime's, where the bind reads it too; the cli holds none. */
+/**
+ * Ask the installed runtime's `platform-fit.js` which store implementations to omit for this
+ * release folder. That keeps installation and interface binding on the same rule, even if the
+ * CLI and runtime versions differ.
+ */
 export function leftOutAt(prefix: string, release: string): string[] {
   const tool = join(runtimePackageOf(prefix), 'dist', 'platform-fit.js');
   if (!existsSync(tool))
@@ -150,6 +150,7 @@ export async function installPlatformAt(
   registry: RegistryClient,
   say: (line: string) => void,
   release: string,
+  progress?: DevProgress,
 ): Promise<void> {
   const platform = platformOfRuntime(runtimePackageOf(prefix));
   if (platform === undefined) {
@@ -159,7 +160,11 @@ export async function installPlatformAt(
   }
   const leftOut = leftOutAt(prefix, release);
   if (platformLaidFor(prefix, platform, leftOut) === undefined) {
-    await installPlatform(prefix, platform, registry, say, leftOut);
+    await installPlatform(prefix, platform, registry, say, leftOut, (completed, total) => {
+      if (completed === 0) progress?.begin('download', total);
+      else progress?.update('download', completed, total);
+    });
+    progress?.end();
   }
 }
 
@@ -176,9 +181,15 @@ export async function installRelease(
   say: (line: string) => void,
   registry: RegistryClient,
   home: string = homedir(),
+  progress?: DevProgress,
 ): Promise<string> {
-  const prefix = installedRuntime(home) ?? (await installRuntime(say, home));
-  await installPlatformAt(prefix, registry, say, viewOf(home));
+  let prefix = installedRuntime(home);
+  if (!prefix) {
+    progress?.begin('runtime');
+    prefix = await installRuntime(say, home);
+    progress?.end();
+  }
+  await installPlatformAt(prefix, registry, say, viewOf(home), progress);
   return prefix;
 }
 

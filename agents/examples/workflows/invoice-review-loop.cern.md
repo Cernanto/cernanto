@@ -17,13 +17,20 @@ a quantity above the quantity received, different goods or a different
 unit price. Give each flagged line once, in invoice order. Also list the lines where the goods or pack sizes differ.
 
 Identical descriptions match. For each different pair, judge whether
-the goods and pack size are the same from just the two descriptions.
+the goods and pack size are the same from the descriptions. In this
+catalogue “espresso beans” and “roasted espresso coffee” name the
+same product, and 1000 g equals 1 kg. Include those facts in the
+judgment. If the comparison is inconclusive, flag the line for a
+person without claiming the goods differ. Always check the price.
 The price difference in cents is the sum, for ordered lines, of the
 invoiced quantity times the invoiced unit price less the same quantity
 at the order price. Answer matched when no line is flagged. Otherwise
 answer review and draft a single sentence for the buyer from only the
 invoice number, the flagged line numbers and the price difference.
-Give the difference in euros in that sentence. An unknown invoice
+Give the difference in euros in that sentence. If a comparison was
+inconclusive, include which lines need a person to confirm the goods.
+If the note cannot be drafted, still give those facts in plain text.
+An unknown invoice
 fails in the words of the records.
 
 ## Tests

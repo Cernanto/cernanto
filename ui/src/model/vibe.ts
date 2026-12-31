@@ -220,7 +220,16 @@ const READ_PROGRAMS = new Set([
 ]);
 
 /** The cli's verbs that read the plane and change nothing. */
-const CLI_READS = new Set(['ls', 'calls', 'trace', 'contract', 'compiled', 'tests', 'search']);
+const CLI_READS = new Set([
+  'ls',
+  'calls',
+  'trace',
+  'contract',
+  'map',
+  'compiled',
+  'tests',
+  'search',
+]);
 
 /** What git only reads with. */
 const GIT_READS = new Set(['status', 'log', 'diff', 'show', 'branch', 'remote', 'rev-parse']);

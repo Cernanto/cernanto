@@ -95,16 +95,12 @@ an id is a key of the mapping, and never a word the mapping carries of
 its own.
 
 THE STARTER'S SETTINGS. A plane started with a machine file of its own
-may name settings before any agent serves, and `cernanto-agent` lays them in
-every copy's mark. AN ASK IS REFUSED BEFORE THE DOCUMENTS ARE OPENED: its
+may supply settings before any agent serves. AN ASK IS REFUSED BEFORE THE DOCUMENTS ARE OPENED: its
 namespace, its key and the whole id of the agent its key or interface
 names are held first, so a refused ask reads and writes no record, the
-starter's settings below among them. Before every other ask is answered, read the mark, the
-file `materialized.json` in this copy's working folder, with the file
-system's own read, and take the `settings` entry of its `machine`
-object (`machine.settings`), a mapping from a key to its value. A mark
-that cannot be read, or that names no settings (every plane an operator
-runs), is the end of it: nothing more is read. An entry's key is the
+starter's settings below among them. Before every other ask is answered, take
+`machine().settings` from `./os.js` synchronously, a mapping from
+a key to its value, empty on every plane an operator runs. An entry's key is the
 text after `config/setting/` in the name of the record it is for, the
 record's own spelling: write each entry into that record, and leave an
 entry whose value already stands equal (compared as JSON text) as it

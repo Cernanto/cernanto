@@ -202,7 +202,7 @@ export function SourceParts({
               </Row>
             )}
             {tests.trim() !== '' && (
-              <MarkdownBox text={tests} label={`What the tests of ${agentId} cannot know`} />
+              <MarkdownBox text={tests} label={`Test instructions for ${agentId}`} />
             )}
           </>
         )}

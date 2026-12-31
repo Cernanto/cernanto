@@ -11,12 +11,10 @@ plane's bucket beside it.
 
 ## The place and the identity
 
-The place is `machine.store` in the mark, the file `materialized.json`
-that `cernanto-agent` wrote into this copy's working folder, read with
-the file system's own read once and kept for the life of the process,
+The place is the synchronous `storeUrl()` from `./os.js`,
 when it is a
 `dynamodb:` url, `dynamodb://<region>/<table>?bucket=<bucket>`; when
-the mark names another kind of place (a laptop's `file:` url), the
+the url names another kind of place (a laptop's `file:` url), the
 configuration's setting `place` names it, read
 through cernanto/config. A process with neither refuses every call with
 exactly `no DynamoDB place is named`. The identity is the SDK's

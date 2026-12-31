@@ -25,10 +25,8 @@ export function restartedWords(agentId: string, started: { run?: number | undefi
 export function registerRestart(program: Command): void {
   program
     .command('restart')
-    .argument('<agent-id>', 'the service, the worker or the job to run again')
-    .description(
-      "run a service's, a worker's or a job's program again from the top, with an empty memory",
-    )
+    .argument('<agent-id>', 'the service, worker or job to restart')
+    .description('restart a service, worker or job with empty memory')
     .action(async (agentId: string) => {
       try {
         agentId = resolveAgentSelector(agentId);

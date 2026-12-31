@@ -67,7 +67,7 @@ export function CallStoryCells({ call }: { call: CallSummary }): ReactNode {
       {read !== undefined && read.made > 0 && (
         <span
           className="figures shrink-0 text-right text-xs text-ink-muted"
-          title={`This call made ${String(read.made)} ${read.made === 1 ? 'call' : 'calls'} of its own`}
+          title={`This call started ${String(read.made)} ${read.made === 1 ? 'other call' : 'other calls'}`}
         >
           {read.made} {read.made === 1 ? 'call' : 'calls'} out
         </span>

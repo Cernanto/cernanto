@@ -220,11 +220,11 @@ test('the fields then authorization flow runs the login screen end to end', asyn
   const handled = await loginCommand(plane, { agent: 'ops/gmail' }, io, { quietPolls: 2 });
   assert.equal(handled, 2);
   const text = output.join('');
-  assert.match(text, /ops\/gmail needs its account "billing" \(google\.com\)/);
+  assert.match(text, /ops\/gmail needs access to "billing" \(google\.com\)/);
   assert.match(text, /Create an OAuth client/);
   assert.match(text, /help: https:\/\/console\.example\/credentials/);
-  assert.match(text, /sent; ops\/gmail is resuming/);
-  assert.match(text, /your browser opens the sign-in page/);
+  assert.match(text, /Credentials sent\. ops\/gmail is resuming/);
+  assert.match(text, /If the sign-in page didn't open in your browser, use this link/);
   assert.match(text, /accounts\.example\/auth\?state=s-1/);
   assert.deepEqual(asked, [
     { label: 'Client ID', secret: false },
@@ -251,7 +251,10 @@ test("a refused credential comes back as the same prompt with the provider's wor
   const handled = await loginCommand(plane, { agent: 'acme/orders-db' }, io, { quietPolls: 2 });
   assert.equal(handled, 2);
   const text = output.join('');
-  assert.match(text, /the provider refused the last one: password authentication failed/);
+  assert.match(
+    text,
+    /The provider rejected the previous credentials\. password authentication failed/,
+  );
   assert.equal(state.answers.length, 2);
   assert.deepEqual(state.answers[1]?.fields, { host: 'db.internal', password: 'right' });
 });
@@ -277,7 +280,7 @@ test('an empty answer to a field is asked for once more, and the second answer s
   );
   assert.match(
     typed.output.join(''),
-    /Signing secret is empty: type it, or press Enter again to leave it empty\n/,
+    /Signing secret is empty\. Enter a value or press Enter again to leave it blank\.\n/,
   );
   assert.deepEqual(state.answers[0]?.fields, { token: 'xoxb-1', secret: 's-1' });
   // Left empty twice, it is the person's answer: a provider may take it.
@@ -306,7 +309,8 @@ test('several waiting: a terminal picks one, a pipe is told to name one, --all w
   await assert.rejects(
     loginCommand(plane, {}, piped.io, { quietPolls: 1 }),
     (error: unknown) =>
-      isCernantoError(error) && error.message === 'name one: cernanto auth login acme/a stripe.com',
+      isCernantoError(error) &&
+      error.message === 'Choose an account, for example cernanto auth login acme/a stripe.com',
   );
   assert.match(
     piped.output.join(''),
@@ -325,7 +329,7 @@ test('several waiting: a terminal picks one, a pipe is told to name one, --all w
     ['ask-b', 'ask-a'],
   );
   assert.equal(await loginCommand(plane, {}, all.io, { quietPolls: 1 }), 0);
-  assert.match(all.output.join(''), /nothing is waiting to log in/);
+  assert.match(all.output.join(''), /No pending login requests/);
 });
 
 test('a file answers a fields ask by name, and names the fields when one is missing', async () => {
@@ -334,13 +338,13 @@ test('a file answers a fields ask by name, and names the fields when one is miss
   writeFileSync(file, JSON.stringify({ clientId: 'c-9', clientSecret: 'cs-9' }));
   assert.deepEqual(answersFromFile(file), { clientId: 'c-9', clientSecret: 'cs-9' });
   writeFileSync(file, '[1]');
-  assert.throws(() => answersFromFile(file), /must hold one json object/);
+  assert.throws(() => answersFromFile(file), /must contain one JSON object/);
   state.asks = [fieldsAsk('acme/c', 'google.com', 'google.com', 'ask-c')];
   state.answers = [];
   const { io } = scriptedIo([]);
   await assert.rejects(
     loginCommand(plane, { agent: 'acme/c' }, io, { quietPolls: 1, given: { clientId: 'c-9' } }),
-    /the file answers no "clientSecret" for acme\/c google\.com; its fields are: clientId, clientSecret/,
+    /The file is missing "clientSecret" for acme\/c google\.com\. Expected fields: clientId, clientSecret/,
   );
   assert.equal(
     await loginCommand(plane, { agent: 'acme/c' }, io, {
@@ -378,7 +382,7 @@ test('the listing shows the waiting asks first and the logged-in accounts, never
       isCernantoError(error) &&
       error.kind === 'terminal' &&
       error.message ===
-        'acme/c has no account "google.com" logged in, so there is nothing to log out; cernanto auth list acme/c shows its accounts',
+        'acme/c has no saved login for "google.com". To list its accounts, run cernanto auth list acme/c',
   );
   // An account an agent still waits for stands in the same listing and
   // is no account either: nothing is stored for it, and the refusal
@@ -388,7 +392,7 @@ test('the listing shows the waiting asks first and the logged-in accounts, never
     (error: unknown) =>
       isCernantoError(error) &&
       error.message ===
-        'acme/d has no account "postgres" logged in, so there is nothing to log out: it is waiting for that login, and nothing is stored for it. Log it in with cernanto auth login acme/d postgres',
+        'acme/d has no saved login for "postgres". The agent is waiting for you to sign in. Run cernanto auth login acme/d postgres',
   );
   assert.equal(askWords({ agent: 'acme/c', name: 'google.com' }), 'acme/c google.com');
   assert.deepEqual(accountOfWords('acme/c google.com'), { agent: 'acme/c', name: 'google.com' });

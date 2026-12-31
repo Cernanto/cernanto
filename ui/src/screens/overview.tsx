@@ -14,18 +14,18 @@ import type { PlaneAgents } from '../model/plane-agents.js';
 import { factMoment } from '../model/time.js';
 import { ALL_NAMESPACES } from '../state/namespace.js';
 import { useClock } from '../state/prefs.js';
-import { AgentsTable } from './agents/table.js';
+import { OverviewTable } from './agents/table.js';
 
 /** One thing on the plane that needs a person: whose it is, what it
  * is, and the way to it. */
 interface Need {
   key: string;
-  /** The agent it is of; none where it is the plane's own. */
+  /** Omitted for a plane-wide issue. */
   agentId: string | undefined;
   words: ReactNode;
-  /** Something failed, where a login that waits has not. */
+  /** Flag a failure separately from a pending login. */
   bad: boolean;
-  /** The agent the line leads to; `auth` leads to where its logins are answered. */
+  /** Open the affected agent. The `auth` link opens its pending logins. */
   open?: { agentId: string; auth?: boolean };
   action?: string;
 }
@@ -76,7 +76,7 @@ function useNeeds(planeAgents: PlaneAgents): Need[] {
       out.push({
         key: 'platform',
         agentId: undefined,
-        words: `Of the platform's own ${String(platform.length)} agents, ${String(unready.length)} ${unready.length === 1 ? 'is' : 'are'} not ready: ${unready.map((agent) => `${agent.id} (${agent.ls.status})`).join(', ')}.`,
+        words: `${String(unready.length)} of ${String(platform.length)} platform agents ${unready.length === 1 ? 'is' : 'are'} not ready: ${unready.map((agent) => `${agent.id} (${agent.ls.status})`).join(', ')}.`,
         bad: true,
       });
     }
@@ -97,7 +97,7 @@ function useNeeds(planeAgents: PlaneAgents): Need[] {
   }, [auth.data, planeAgents, shipped.data]);
 }
 
-/** One line of what needs a person, a way to its agent where it has one. */
+/** Link each issue to the agent that needs attention, when one is available. */
 function NeedLine({ need, planeAgents }: { need: Need; planeAgents: PlaneAgents }): ReactNode {
   const agent = need.agentId === undefined ? undefined : planeAgents.byId.get(need.agentId);
   const row = (
@@ -107,7 +107,7 @@ function NeedLine({ need, planeAgents }: { need: Need; planeAgents: PlaneAgents 
         className={cx('size-1.5 shrink-0 rounded-full', need.bad ? 'bg-bad' : 'bg-accent')}
       />
       {need.agentId === undefined ? (
-        <span className="shrink-0 text-ink-secondary">The plane</span>
+        <span className="shrink-0 text-ink-secondary">The platform</span>
       ) : (
         <>
           <Avatar
@@ -156,7 +156,10 @@ export function Overview(): ReactNode {
   const needs = useNeeds(planeAgents);
 
   const own = planeAgents.agents.filter((agent) => !agent.platform && !agent.pair);
-  const activeNow = own.reduce((sum, agent) => sum + (agent.ls.incomingActive ?? 0), 0);
+  // An interface repeats its implementors' calls.
+  const activeNow = own
+    .filter((agent) => agent.ls.type !== 'interface')
+    .reduce((sum, agent) => sum + (agent.ls.incomingActive ?? 0), 0);
   // The cost of the page's own agents: the platform's, read beside a
   // namespace's, is counted on the platform's page.
   const priced = pricedOnPage(planeAgents.agents, ALL_NAMESPACES);
@@ -167,7 +170,7 @@ export function Overview(): ReactNode {
       <div className="shrink-0 border-b bg-surface px-5 py-2.5">
         {planeAgents.error !== null && planeAgents.error !== undefined && (
           <ErrorLine className="mb-2">
-            The plane does not answer: {wordsOf(planeAgents.error)}
+            Could not reach the platform: {wordsOf(planeAgents.error)}
           </ErrorLine>
         )}
         <dl className="flex flex-wrap items-baseline gap-x-8 gap-y-1 text-[13px]">
@@ -200,7 +203,7 @@ export function Overview(): ReactNode {
           </ul>
         )}
       </div>
-      <AgentsTable planeAgents={planeAgents} />
+      <OverviewTable planeAgents={planeAgents} />
     </div>
   );
 }

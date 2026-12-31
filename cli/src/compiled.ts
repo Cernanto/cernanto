@@ -35,10 +35,10 @@ export function registerCompiled(program: Command): void {
     .command('compiled')
     .argument(
       '<agent-id-or-package>',
-      'an agent by id, a .cern package file, or a registry package by name or name@version',
+      'a deployed agent ID, a .cern file or a registry package (name or name@version)',
     )
-    .option('-o, --output <format>', 'text or json (each file by its path)')
-    .description('the code the compile wrote for an agent, every file under its name')
+    .option('-o, --output <format>', 'text or json, with each file identified by path')
+    .description('show the generated code for an agent, grouped by file')
     .action(async (target: string, options: { output?: string }) => {
       try {
         process.stdout.write(await compiledOf(target, outputOf(options), readSeams()));

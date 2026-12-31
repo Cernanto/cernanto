@@ -7,10 +7,8 @@
 // other reason.
 
 import { emitFact } from '../traces/trace.js';
-import { isSecretFunction } from '../language/core.js';
 import { processFacts } from './facts.js';
 import { forwardedOperation } from './seam.js';
-import { storyOfLog } from './log.js';
 import type { Outcome, RequestAck } from './log.js';
 import type { RunStory } from './function-run.js';
 import type { ServedUnit } from './units.js';
@@ -43,18 +41,19 @@ export function storyOfRun(
 
 /** The enclosing call and its result have the same recording rule. */
 export function secretRequest(unit: ServedUnit, ack: RequestAck): boolean {
-  if (isSecretFunction(unit.functions[ack.function])) return true;
+  if (unit.functions[ack.function]?.secret) return true;
   const operation = forwardedOperation(unit.agentId, ack.function, ack.args);
-  return operation !== undefined && isSecretFunction(unit.functions[operation]);
+  return operation !== undefined && unit.functions[operation]?.secret === true;
 }
 
 /** States that a request is over, once its answer is recorded: the
  * request's own end, never an attempt's. A call kept out of the records
  * (a secret's) states nothing. */
-export function stateOver(unit: ServedUnit, log: string, ack: RequestAck, outcome: Outcome): void {
-  if (secretRequest(unit, ack)) return;
+export function stateOver(unit: ServedUnit, ack: RequestAck, outcome: Outcome): void {
+  // The successor continues this same call and owns its final trace.
+  if (secretRequest(unit, ack) || ('error' in outcome && outcome.error.replaced)) return;
   emitFact({
-    story: storyOfLog(log, ack.request),
+    story: ack.request,
     attempt: '',
     run: '',
     fact: 'over',

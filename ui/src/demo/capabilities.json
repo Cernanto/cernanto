@@ -1,0 +1,7 @@
+{
+  "notebookEmbed": true,
+  "invoiceNotebook": true,
+  "helpdeskMap": true,
+  "invoiceDesk": true,
+  "lateFeeNotebook": true
+}

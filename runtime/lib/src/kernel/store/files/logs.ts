@@ -152,8 +152,23 @@ export class SqliteLogs implements Logs {
     });
   }
 
-  scan(log: string, from: number, visit: (row: LogRow) => void): Promise<LogHead | undefined> {
-    return settled(() => this.existingFile()?.walScan(log, from, visit));
+  scan(
+    log: string,
+    from: number,
+    visit: (row: LogRow) => void,
+    include?: (type: LogType) => boolean,
+  ): Promise<LogHead | undefined> {
+    return settled(() =>
+      this.existingFile()?.walScan(
+        log,
+        from,
+        include === undefined
+          ? visit
+          : (row) => {
+              if (include(row.type)) visit(row);
+            },
+      ),
+    );
   }
 
   async read(log: string, from: number): Promise<{ head: LogHead | undefined; rows: LogRow[] }> {

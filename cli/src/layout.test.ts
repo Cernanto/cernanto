@@ -16,6 +16,7 @@ import { registerCompiled } from './compiled.js';
 import { registerCompletion } from './completion.js';
 import { registerConfig } from './config.js';
 import { registerContext } from './context.js';
+import { registerMap } from './map.js';
 import { registerContract } from './contract.js';
 import { registerCompile } from './deploy/compile.js';
 import { registerBareFileForm, registerDeploy } from './deploy/deploy.js';
@@ -134,6 +135,7 @@ const LAYOUT: Module[] = [
       registerContract(p);
     },
   },
+  { file: 'map.ts', verbs: ['map'], register: registerMap },
   { file: 'mcp.ts', verbs: ['mcp'], register: registerMcp },
   {
     file: 'compiled.ts',

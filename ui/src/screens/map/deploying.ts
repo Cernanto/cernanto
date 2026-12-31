@@ -137,8 +137,8 @@ export function useBatch(input: {
         filesWait:
           read === undefined
             ? asked?.isError === true
-              ? 'The files this source names could not be read: Deploy waits.'
-              : 'The files this source names are being read: Deploy waits.'
+              ? "Can't deploy yet. Some files listed in the source couldn't be read."
+              : 'Reading the files needed for deployment…'
             : read.wait,
         says: reading?.saysWhatItDoes(draft.text),
         unread,

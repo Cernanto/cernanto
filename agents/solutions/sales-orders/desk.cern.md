@@ -25,7 +25,9 @@ a numbered line from its current quantity to a new total applies
 to the exact recorded buyer line and part, even after earlier
 lines disappear. A new total must cover everything already shipped.
 Keep the current version on a repeat. Never act on a negated change.
-A shipment record awaiting delivery is evidence of dispatch.
+For a new order with no shipments, report zero delivered units without
+asking the delivery system about an order it has not seen. A shipment
+record awaiting delivery is evidence of dispatch.
 It cannot count as delivered or as missing shipment evidence.
 
 Commit once against the current order and shipment count. Confirm

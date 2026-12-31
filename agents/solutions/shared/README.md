@@ -1,6 +1,6 @@
 # Simulated company services
 
-Run a walkthrough from the [solutions index](../README.md). These agents use invented
+Run a walkthrough from the [solutions index](../notebooks/index.md). These agents use invented
 customers and in-memory records. Keep them in disposable namespaces with no business
 accounts. Two copies of the same packages have independent histories.
 
@@ -30,40 +30,8 @@ accounts. Two copies of the same packages have independent histories.
 | [solutions/shared/settlement-evidence](settlement-evidence.cern.md) | interface | Accounts payable evidence                   | Inspect payment applications without moving funds.                           |
 | [solutions/shared/statement](statement.cern.md)                     | module    | Statement evidence                          | Read synthetic statements and preserve the original bank reference.          |
 
-## Attach a file to a staff conversation
+## Inspect a delivery
 
-Prepare the invoice company with `node solutions/play.mjs 02 --prepare`.
-Use the printed namespace below. In the UI, add an attachment to
-`send`, enter the name and type, then drop a file on `bytes`. The
-CLI can supply all three fields together.
+Use the [invoice desk](../notebooks/supplier-invoices.md) for PDFs or [the loan desk](../notebooks/loan-notices.md) for a correction. For file fields and limits see [mail and chat](../../interfaces/README.md#attach-a-file).
 
-```sh
-cernanto call -n NAMESPACE solutions/shared/chat send chat='#billing' text='Check both amounts.' \
-  --file attachments.0=solutions/supplier-invoices/samples/A.pdf \
-  --file attachments.1=solutions/supplier-invoices/samples/H.pdf
-```
-
-Copy the returned message ID into `POST_ID`. Simulate a reply from
-Lior, then read only messages with attachments in this thread.
-
-```sh
-cernanto call -n NAMESPACE solutions/shared/chat stageReply chat='#billing' from=lior thread=POST_ID reference=review-1 text='See the partial bill.' \
-  --file files.0=solutions/supplier-invoices/samples/H.pdf
-cernanto call -n NAMESPACE solutions/shared/chat waitForMessage chat='#billing' \
-  'position:={"after":"POST_ID"}' 'filter:={"thread":"POST_ID","hasAttachment":true}' timeoutMs=5000
-```
-
-Check the sender and the original reference as well as the file.
-The simulated reply demonstrates delivery. A file alone grants no
-approval. For a received invoice, try the [billing mailbox](../supplier-invoices/README.md#try-your-own-document).
-
-## Wait for an inspection
-
-The [two-terminal inspection exercise](../returns-and-warranty/README.md#wait-for-an-inspection)
-now runs with solution 06's own orders, controls and inspection history.
-
-## Reset
-
-Create a new namespace for each independent trial. Keep the original while investigating
-a delayed result. Replacing just one service discards that service's working state and
-can leave related records inconsistent.
+Use another fresh Solutions namespace to restore the original records. Clearing results keeps the records.

@@ -42,7 +42,7 @@ import { NODE_SOURCE_DEFAULT, layReleaseNode } from './release-node.js';
 
 /** The runner of a release, whose presence says a release folder
  * stands. */
-const RUNNER = join('runtime', 'process', 'dist', 'agent', 'bin.js');
+const RUNNER = join('runtime', 'materialize', 'dist', 'agent', 'bin.js');
 
 const USAGE = 'install-release <npm prefix> <release folder> [packages host] [node source]';
 

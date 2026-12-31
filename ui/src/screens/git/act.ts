@@ -129,7 +129,7 @@ export function useGitAct(): GitAct {
             ? outcome.error.message
             : outcome.state === 'refused'
               ? outcome.error.message
-              : `${wordsOf(outcome.error)} The act may still go on in the plane.`;
+              : `${wordsOf(outcome.error)} The operation may still be running on the platform.`;
         setState({ lines, trouble });
         return undefined;
       } finally {

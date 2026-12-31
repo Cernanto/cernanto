@@ -24,8 +24,10 @@ export function registerAgent(program: Command): void {
   program
     .command('delete')
     .argument('<agent-id>', 'the agent to delete')
-    .option('--force', 'remove it even while deployed agents depend on it')
-    .description('delete an agent from the plane; what depends on it blocks it unless forced')
+    .option('--force', 'delete the agent even if other deployed agents depend on it')
+    .description(
+      'delete an agent from the plane. Use --force if other deployed agents depend on it',
+    )
     .allowExcessArguments()
     .action(async (agentId: string, options: { force?: boolean }, command: Command) => {
       try {

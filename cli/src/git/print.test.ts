@@ -71,10 +71,10 @@ test('an interval is typed in seconds, minutes or hours, and said back the same 
   assert.equal(intervalSeconds('3m'), 180);
   assert.equal(intervalSeconds('1h'), 3600);
   assert.equal(intervalSeconds('0'), 0);
-  assert.throws(() => intervalSeconds('soon'), /"soon" is no interval/);
-  assert.equal(intervalWords(180), 'a look every 3m');
-  assert.equal(intervalWords(90), 'a look every 90s');
-  assert.equal(intervalWords(3600), 'a look every 1h');
+  assert.throws(() => intervalSeconds('soon'), /"soon" is not a valid interval/);
+  assert.equal(intervalWords(180), 'check every 3m');
+  assert.equal(intervalWords(90), 'check every 90s');
+  assert.equal(intervalWords(3600), 'check every 1h');
   assert.equal(intervalWords(0), 'no timer');
 });
 
@@ -126,7 +126,7 @@ test('a status says a sync, a merge that waits, an undecided commit and a deploy
     {},
     true,
   );
-  assert.match(text, /\nsync policy {3}automated, a look every 3m\n/);
+  assert.match(text, /\nsync policy {3}automated, check every 3m\n/);
   assert.match(
     text,
     /\nsync status {3}OutOfSync from main \(9c41ab7\) {3}as of 14:02:00\n {14}refused: 1 left, /,
@@ -188,7 +188,7 @@ test('a connection prints its repository, what its commits carry, its login and 
   assert.match(text, /^repository {3}github\.com\/acme\/desk\n/);
   assert.match(
     text,
-    /\ncommits {6}carry no name and email yet: cernanto git remote set -n dana --name NAME --email EMAIL\n/,
+    /\ncommits {6}author not set\. Run cernanto git remote set -n dana --name NAME --email EMAIL\n/,
   );
   assert.match(text, /\nlogin {8}a token, taken by github\.com\n/);
   assert.match(text, /\nsync policy {2}none\n/);
@@ -205,7 +205,7 @@ test('a connection prints its repository, what its commits carry, its login and 
     {},
   );
   assert.match(synced, /\ncommits {6}Dana <dana@acme\.com>\n/);
-  assert.match(synced, /\nsync policy {2}automated, a look every 1m, may remove the last agent\n/);
+  assert.match(synced, /\nsync policy {2}automated, check every 1m, may remove the last agent\n/);
   assert.match(
     synced,
     /\nwebhook {6}https:\/\/hooks\.cernanto\.com\/c\/4f1c\/cernanto--git--sync\?hook=0123456789abcdef\n/,
@@ -395,7 +395,7 @@ test('the branches are listed with the one the namespace is on marked, and the t
   assert.equal(text[2], '   v1.4  57f7c69  tag');
   assert.equal(
     branchesText({ branches: [], tags: [] }, {}),
-    'the repository holds no branch yet\n',
+    'The repository has no branches yet.\n',
   );
 });
 
@@ -415,11 +415,11 @@ test("a repository's branches before a clone are listed with the repository's ow
   assert.equal(text[1], '   next  57f7c69');
   assert.equal(
     lsRemoteText({ place: 'github.com/acme/desk', branches: [] }, {}),
-    'the repository holds no branch yet\n',
+    'The repository has no branches yet.\n',
   );
   assert.equal(
     lsRemoteText({ place: 'github.com/acme/desk', asksLogin: true, branches: [] }, {}),
-    'github.com/acme/desk asks for a login: say the command at a terminal, or hand the login with --from\n',
+    'github.com/acme/desk asks for a login: run this command in a terminal or provide credentials with --from\n',
   );
 });
 

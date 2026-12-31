@@ -1,0 +1,11 @@
+{
+  "address": "office@acmeledgers.example",
+  "mail": {
+    "from": {
+      "address": "henrik.aas@fjordlogistics.example",
+      "name": "Henrik Aas"
+    },
+    "subject": "Re: Renewal quote for contract C-2025-003",
+    "text": "Hello, for the coming year we can offer 27500 EUR. Regards, Henrik"
+  }
+}

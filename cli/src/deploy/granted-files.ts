@@ -12,7 +12,7 @@ import {
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 import { excludedFromUpload, parseSourceLabels } from '@cernanto/package-format';
-import type { CernPackage, PackageManifest } from '@cernanto/package-format';
+import type { CernPackage, InlineSource, PackageManifest } from '@cernanto/package-format';
 
 // The files a source grants, as the tree holds them: what a package compiled
 // from the source now would carry under `files/` and `tests/assets/`. The
@@ -48,6 +48,30 @@ function fileGrantsOf(uses: readonly string[]): string[] {
  * `openapi:` entry of its `Implements:`, a path in the tree or a url. */
 function implementedDocumentOf(implemented: readonly string[]): string | undefined {
   return implemented.find((entry) => entry.startsWith('openapi:'))?.slice('openapi:'.length);
+}
+
+/** Explicit file grants in command-line source, relative to the workspace root.
+ * A remote URL never gets this access to the operator's files. */
+export function inlineGrants(agentsRoot: string, source: InlineSource): string[] {
+  const labels = parseSourceLabels(source.text);
+  const paths = fileGrantsOf([...labels.head.uses, ...(labels.tests?.uses ?? [])]);
+  const document = implementedDocumentOf(labels.head.implements);
+  if (document && isFileGrantPath(document)) paths.push(document);
+  const folder = dirname(join(agentsRoot, source.agentId));
+  return paths.map((written) => {
+    const path = written.startsWith('/') ? join(agentsRoot, written) : resolve(folder, written);
+    const place = relative(agentsRoot, path).split(sep).join('/');
+    if (
+      !place ||
+      place === '..' ||
+      place.startsWith('../') ||
+      isAbsolute(place) ||
+      excludedFromUpload(place)
+    ) {
+      throw new Error(`The path ${written} must name a file or folder in the workspace.`);
+    }
+    return place;
+  });
 }
 
 /** A file the tree holds for a grant: its path inside the package's
@@ -200,24 +224,19 @@ export interface GrantedPlace {
 }
 
 /**
- * Where the files a package carries for its source's grants lie in a
- * tree: the rule above read backwards, off the source's own grant lines.
- * A grant is read from the source's folder, or from the workspace root
- * when it opens with a slash; the package's file of the grant's own
- * name goes to that path, and the files under a folder of that name go
- * under it, each at its path inside the folder. The files the code is
- * granted and a document implemented from the tree are read from
- * `files/`, the files the tests are granted from `tests/assets/`. A
- * grant that lies outside the workspace, a file the package carries
- * that no grant line names, and two files of the package that would
- * land on one path with different bytes are each answered in words,
- * with no place at all: a package laid this way is one the judgement
- * above calls current.
+ * Reconstruct workspace paths from the source's grants. Resolve relative paths from the
+ * source directory and paths starting with a slash from the workspace root. Read agent files
+ * and local API documents from `files/`, and test files from `tests/assets/`. Preserve each
+ * folder's relative paths.
+ *
+ * Reject the whole mapping if a path escapes the workspace, a packaged file has no grant or
+ * two files claim the same path with different contents. This keeps the extracted files
+ * consistent with the package checks above.
  *
  * @param agentsRoot - The workspace root.
- * @param sourcePath - Where the package's source lies, or will lie.
- * @param pkg - The package, read.
- * @returns The places of its granted files, or why they have none.
+ * @param sourcePath - Current or planned path of the source file.
+ * @param pkg - The parsed package.
+ * @returns Workspace paths for the granted files, or the error that prevented mapping.
  * @example
  * const answer = grantedFilePlaces(root, join(root, 'ops/greeter.cern.md'), pkg);
  */
@@ -316,7 +335,7 @@ export interface LaidFile extends GrantedPlace {
  *
  * @param agentsRoot - The root the files are laid under.
  * @param sourceFileName - The source's file name from the root, by the agent's id.
- * @param pkg - The package, read.
+ * @param pkg - The parsed package.
  * @returns The source first and the granted files after it, or why they have no place.
  * @example
  * const answer = sourceFilesOf(root, 'ops/greeter.cern.md', pkg);

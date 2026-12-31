@@ -9,6 +9,7 @@
     "gateway": "node scripts/gateway-client.mjs",
     "dev": "node scripts/gateway-client.mjs && vite",
     "build": "node scripts/gateway-client.mjs && vite build",
+    "build:demo": "node scripts/gateway-client.mjs && node src/demo/build.mjs",
     "land": "node scripts/gateway-client.mjs && vite build --outDir ../cernanto/ui/bundle --emptyOutDir",
     "typecheck": "node scripts/gateway-client.mjs && tsc -p tsconfig.json --noEmit",
     "lint": "node scripts/gateway-client.mjs && eslint src"
@@ -34,7 +35,8 @@
     "radix-ui": "^1.8.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-virtuoso": "^4.18.24"
+    "react-virtuoso": "^4.18.24",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
@@ -43,6 +45,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
     "tailwindcss": "^4.3.5",
-    "vite": "^8.3.8"
+    "vite": "^8.3.8",
+    "yaml": "2.9.0"
   }
 }

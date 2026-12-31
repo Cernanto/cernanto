@@ -6,8 +6,11 @@ import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { PLATFORM_NAMESPACE } from '@cernanto/package-format/browser';
 
+import { currentServer, browserPlatform } from '../api/connection.js';
+import { apiDocument } from '../api/transport.js';
 import { PLANE_ADDRESS, PLANE_API, PLANE_ORIGIN, plane, unwrap, wordsOf } from '../api/plane.js';
 import { settingsPart } from '../app/search.js';
+import { PlatformMark } from '../app/platform-chooser.js';
 import type { SettingsPart } from '../app/search.js';
 import { useStanding } from '../app/standing.js';
 import { keys, readPackageFile, useAgents, useAuth, useTokens } from '../api/queries.js';
@@ -30,7 +33,7 @@ import { packageOf, SOURCE } from '../model/package.js';
 import { isPlayground, ownMachine, planeLabel, planeWhere } from '../model/plane.js';
 import { factMoment, tableMoment } from '../model/time.js';
 import { ACTS_IN, ALL_NAMESPACES } from '../state/namespace.js';
-import { usePlane } from '../state/plane.js';
+import { useOtherPlanes, usePlane } from '../state/plane.js';
 import { useClock, usePref } from '../state/prefs.js';
 import { saveFile } from '../state/save.js';
 import { useLook } from '../state/theme.js';
@@ -44,7 +47,7 @@ import { Line, Part } from './settings/part.js';
 // cli's verbs and an agent's Settings tab give those things, Config and
 // Auth; what each lists is still a setting and an account.
 const PARTS = [
-  ['plane', 'This plane'],
+  ['plane', 'This platform'],
   ['you', 'You'],
   ['assistant', 'Coding assistant'],
   ['decisions', 'Decisions'],
@@ -53,7 +56,7 @@ const PARTS = [
   ['accounts', 'All auth'],
   ['repository', 'Repository'],
   ['export', 'Export'],
-  ['planes', 'Other planes'],
+  ['planes', 'Other platforms'],
   ['about', 'About'],
 ] as const;
 type PartName = (typeof PARTS)[number][0];
@@ -91,21 +94,28 @@ function ThisPlane(): ReactNode {
   const shipped = useAgents();
   return (
     <Part
-      title="This plane"
-      words="Its kind and its name stand at the top of every screen, so a call or a delete is never made on the wrong plane. They are kept in this browser, under this address."
+      title="This platform"
+      words={
+        browserPlatform?.description ??
+        'Check the platform name and kind in the top bar before calling or deleting an agent. This browser remembers your choices for this address.'
+      }
     >
-      <Line name="Address">
+      <Line name={browserPlatform?.addressLabel ?? 'Address'}>
         <span className="mono text-xs">{PLANE_ADDRESS}</span>
       </Line>
       <Line name="Kind" tall>
         <div className="flex flex-col gap-3 py-1">
           <PlaneKinds />
-          {!standing.chosen && (
-            <p className="text-xs text-ink-secondary">
-              {ownMachine(PLANE_ADDRESS)
-                ? "It was reached at this machine's own address, so it starts as LOCAL."
-                : 'It was reached at another address, so it is handled as PRODUCTION until you choose.'}
-            </p>
+          {browserPlatform ? (
+            <p className="text-xs text-ink-secondary">{browserPlatform.kindHint}</p>
+          ) : (
+            !standing.chosen && (
+              <p className="text-xs text-ink-secondary">
+                {ownMachine(PLANE_ADDRESS)
+                  ? 'This address is on your machine, so the default is LOCAL.'
+                  : 'This is a remote address. Until you choose a kind, the UI treats it as PRODUCTION.'}
+              </p>
+            )
           )}
           <WhatAKindDecides />
         </div>
@@ -114,11 +124,12 @@ function ThisPlane(): ReactNode {
         <div className="flex flex-col gap-1.5 py-1">
           <PlaneNameField className="max-w-72" />
           <span className="text-xs text-ink-muted">
-            Optional. A word of your own, shown at the top in place of the address.
+            {browserPlatform?.nameHint ??
+              'Optional. Show this name in the top bar instead of the address.'}
           </span>
         </div>
       </Line>
-      <h3 className="mt-8 mb-1 text-[13px] font-semibold text-ink">The plane's health</h3>
+      <h3 className="mt-8 mb-1 text-[13px] font-semibold text-ink">Platform health</h3>
       {shipped.isError && <ErrorLine>{wordsOf(shipped.error)}</ErrorLine>}
       {(shipped.data?.conditions ?? []).map((condition) => (
         <Line key={condition.type} name={condition.type.replace(/([a-z])([A-Z])/g, '$1 $2')}>
@@ -142,10 +153,24 @@ function You(): ReactNode {
   return (
     <Part
       title="You"
-      words="On the machine itself the plane asks for no token: you are its operator."
+      words={
+        browserPlatform
+          ? browserPlatform.accessHint
+          : currentServer
+            ? 'Your operator token grants access to the selected platform.'
+            : 'When you use the platform on this machine, you have operator access without a token.'
+      }
     >
-      <Line name="Signed in as">
-        The operator of this machine, <span className="mono text-xs">local</span>
+      <Line name={browserPlatform || currentServer ? 'Access' : 'Signed in as'}>
+        {browserPlatform ? (
+          browserPlatform.access
+        ) : currentServer ? (
+          'Operator token'
+        ) : (
+          <>
+            The operator of this machine, <span className="mono text-xs">local</span>
+          </>
+        )}
       </Line>
       <Line name="Clock">
         <span className="flex gap-1.5">
@@ -192,11 +217,11 @@ function Tokens(): ReactNode {
   return (
     <Part
       title="Operator tokens"
-      words="From another machine every request carries an operator's token. Mint one for each person and each browser, under a name of its own, so it can be revoked alone."
+      words="Requests from other machines need an operator token. Give each person and browser a separate named token so you can revoke one without affecting the others."
     >
       {tokens.isError && <ErrorLine>{wordsOf(tokens.error)}</ErrorLine>}
       {tokens.data !== undefined && tokens.data.length === 0 && (
-        <p className="text-[13px] text-ink-muted">No token was minted on this plane.</p>
+        <p className="text-[13px] text-ink-muted">This platform has no operator tokens.</p>
       )}
       {(tokens.data ?? []).map((token) => (
         <div
@@ -246,7 +271,7 @@ function Tokens(): ReactNode {
       >
         <Field
           value={name}
-          placeholder="A name, such as dana-laptop"
+          placeholder="Token name, e.g. dana-laptop"
           aria-label="The new token's name"
           className="mono max-w-72"
           onChange={(event) => {
@@ -265,8 +290,8 @@ function Tokens(): ReactNode {
         onOpenChange={() => {
           setMinted(undefined);
         }}
-        title={`The token ${minted?.name ?? ''}`}
-        description="It is shown once: the plane keeps only its hash. Copy it now."
+        title={`Operator token ${minted?.name ?? ''}`}
+        description="Copy this token now. The platform stores only its hash, so you won't see the token again."
         width={520}
       >
         <div className="flex items-center gap-2 rounded-md bg-sunken p-3">
@@ -274,7 +299,7 @@ function Tokens(): ReactNode {
           <CopyButton text={minted?.token ?? ''} label="Copy the token" />
         </div>
         <p className="mt-3 text-[13px] text-ink-muted">
-          The cli takes it with{' '}
+          To sign in with the CLI, run{' '}
           <code className="mono text-xs">
             cernanto login {PLANE_ORIGIN} --token &lt;the token&gt;
           </code>
@@ -286,14 +311,14 @@ function Tokens(): ReactNode {
         onOpenChange={() => {
           setRevoking(undefined);
         }}
-        title={`Revoke the token ${revoking ?? ''}?`}
-        description={`On ${planeWhere(standing, PLANE_ADDRESS)}. It admits nothing new from that moment, and it cannot be undone.`}
+        title={`Revoke ${revoking ?? ''}?`}
+        description={`${planeWhere(standing, PLANE_ADDRESS)} will reject new requests using this token immediately. You can't undo this.`}
         width={460}
       >
         <div className="flex flex-col gap-3">
           {careful && (
             <label className="flex flex-col gap-1 text-[13px] text-ink-secondary">
-              Type the token's name to confirm
+              Type the token name to confirm
               <Field
                 autoFocus
                 value={typed}
@@ -338,7 +363,7 @@ function Tokens(): ReactNode {
                   });
               }}
             >
-              Revoke the token
+              Revoke token
             </Button>
           </div>
         </div>
@@ -368,11 +393,11 @@ function AllSettings(): ReactNode {
   return (
     <Part
       title="All config"
-      words="Config lives under the agent that reads it. Its values are read and written in that agent's Settings tab."
+      words="Select an agent to view or change its configuration in Settings."
     >
       {places.isError && <ErrorLine>{wordsOf(places.error)}</ErrorLine>}
       {places.data !== undefined && places.data.length === 0 && (
-        <p className="text-[13px] text-ink-muted">Nothing is set on this plane.</p>
+        <p className="text-[13px] text-ink-muted">No settings configured on this platform.</p>
       )}
       {(places.data ?? []).map(({ place, names }) => {
         const agentId = planeAgents.byId.has(place) ? place : place.replace(/\/tests$/, '');
@@ -416,11 +441,11 @@ function AllAccounts(): ReactNode {
   return (
     <Part
       title="All auth"
-      words="An agent keeps its own accounts alone. One is forgotten in its agent's Settings tab."
+      words="Each agent has its own accounts. To remove a login, open that agent's Settings tab."
     >
       {auth.isError && <ErrorLine>{wordsOf(auth.error)}</ErrorLine>}
       {auth.data !== undefined && auth.data.accounts.length === 0 && (
-        <p className="text-[13px] text-ink-muted">No agent is logged in to an account.</p>
+        <p className="text-[13px] text-ink-muted">No agents are signed in.</p>
       )}
       {(auth.data?.accounts ?? []).map((account) => (
         <Link
@@ -459,7 +484,7 @@ function ExportAll(): ReactNode {
   return (
     <Part
       title="Export"
-      words="Saves one archive of every source of your agents, each at the path its id names, with the workspace's marker: a folder ready for git init. The platform's own agents are left out."
+      words="Download a workspace archive with your agents' source files and the workspace marker. Each file uses its agent ID as the path. Extract the archive to run git init. Platform agents are excluded."
     >
       <div className="flex items-center gap-3">
         <Button
@@ -484,7 +509,7 @@ function ExportAll(): ReactNode {
               const unnamed = packages.filter((entry) => entry.digest === undefined);
               if (unnamed.length > 0) {
                 throw new Error(
-                  `The plane names no package for ${unnamed.map((entry) => entry.id).join(', ')}: nothing was saved.`,
+                  `Nothing was saved. The platform didn't provide a package for ${unnamed.map((entry) => entry.id).join(', ')}.`,
                 );
               }
               const entries: { name: string; text: string }[] = [
@@ -522,33 +547,26 @@ function ExportAll(): ReactNode {
         )}
       </div>
       <p className="mt-3 text-xs text-ink-muted">
-        A source that names files of its own (a prompt, a table, a document it implements) is not
-        whole without them: its package carries them, and the agent's menu exports the package.
+        If your agent uses other files, such as prompts, tables or API documents, export its package
+        from the agent menu to include them.
       </p>
     </Part>
   );
 }
 
-interface OtherPlane {
-  name: string;
-  address: string;
-}
-const NO_PLANES: OtherPlane[] = [];
-
-/** Links to the other planes this reader named, kept in this browser.
- * Each plane serves its own UI at its own address. */
+/** Links to the other platforms this reader named, kept in this browser. */
 function OtherPlanes(): ReactNode {
-  const [planes, setPlanes] = usePref<OtherPlane[]>('planes', NO_PLANES);
+  const [planes, setPlanes] = useOtherPlanes();
   const [name, setName] = useState('');
   const [address, setAddress] = useState('');
   const valid = name.trim() !== '' && /^https?:\/\/\S+$/i.test(address.trim());
   return (
     <Part
-      title="Other planes"
-      words="A laptop's, staging, production: each plane serves its own UI at its own address. These are links, kept in this browser."
+      title="Other platforms"
+      words="Save platform names and addresses in this browser. Selecting a link opens that address in a new tab."
     >
       {planes.length === 0 && (
-        <p className="text-[13px] text-ink-muted">No other plane is named.</p>
+        <p className="text-[13px] text-ink-muted">No other platforms saved.</p>
       )}
       {planes.map((entry) => (
         <div key={entry.address} className="flex h-10 items-center gap-3 border-b text-[13px]">
@@ -590,7 +608,7 @@ function OtherPlanes(): ReactNode {
         <Field
           value={name}
           placeholder="Its name"
-          aria-label="The other plane's name"
+          aria-label="Platform name"
           className="max-w-44"
           onChange={(event) => {
             setName(event.target.value);
@@ -598,8 +616,8 @@ function OtherPlanes(): ReactNode {
         />
         <Field
           value={address}
-          placeholder="https://plane.example.com"
-          aria-label="The other plane's address"
+          placeholder="https://platform.example.com"
+          aria-label="Platform address"
           className="mono max-w-80"
           onChange={(event) => {
             setAddress(event.target.value);
@@ -620,13 +638,13 @@ function About(): ReactNode {
   const guides: [string, string][] = [
     ['Writing agents', 'https://cernanto.com/docs/writing-agents'],
     ['How it works', 'https://cernanto.com/docs/how-it-works'],
-    ['Running a plane', 'https://cernanto.com/docs/running-a-plane'],
+    ['Running a platform', 'https://cernanto.com/docs/running-a-plane'],
   ];
   return (
-    <Part title="About" words="A console for the plane, served by the plane's own gateway.">
+    <Part title="About" words="This console uses the Cernanto platform API.">
       <Line name="Agents">
-        {planeAgents.agents.filter((agent) => !agent.platform).length} of yours,{' '}
-        {planeAgents.agents.filter((agent) => agent.platform).length} of the platform's own
+        {planeAgents.agents.filter((agent) => !agent.platform).length} user agents,{' '}
+        {planeAgents.agents.filter((agent) => agent.platform).length} platform agents
       </Line>
       {planeAgents.usageSince !== undefined && (
         <Line name="Counting since">
@@ -635,12 +653,12 @@ function About(): ReactNode {
       )}
       <Line name="The API">
         <a
-          href={PLANE_API}
+          href={apiDocument(PLANE_API)}
           target="_blank"
           rel="noreferrer noopener"
           className="text-accent-text underline underline-offset-2"
         >
-          This plane's OpenAPI document
+          This platform's OpenAPI document
         </a>
       </Line>
       <Line name="Guides">
@@ -666,9 +684,9 @@ function About(): ReactNode {
         </span>
       </Line>
       <p className="mt-6 text-xs text-ink-muted">
-        The web UI carries React, TanStack Query and Router, Radix, Tailwind CSS, CodeMirror, Lucide
-        and react-virtuoso, each under its own open license, and JetBrains Mono under the SIL Open
-        Font License 1.1. The marks of npm, OpenAPI and MCP belong to their projects.
+        This UI uses React, TanStack Query and Router, Radix, Tailwind CSS, CodeMirror, Lucide and
+        react-virtuoso under their respective open licenses. JetBrains Mono uses the SIL Open Font
+        License 1.1. The npm, OpenAPI and MCP marks belong to their respective projects.
       </p>
     </Part>
   );
@@ -726,8 +744,12 @@ export function Settings(): ReactNode {
         ))}
         <span className="flex-1" />
         <div className="px-2 pt-3 text-xs text-ink-muted max-md:hidden">
-          {planeLabel(standing, PLANE_ADDRESS)}{' '}
-          <Tag filled={standing.kind === 'PRODUCTION'}>{standing.kind}</Tag>
+          {planeLabel(standing, browserPlatform?.name ?? PLANE_ADDRESS)}{' '}
+          {browserPlatform ? (
+            <PlatformMark />
+          ) : (
+            <Tag filled={standing.kind === 'PRODUCTION'}>{standing.kind}</Tag>
+          )}
         </div>
       </nav>
       <div className="min-h-0 min-w-0 flex-1 overflow-y-auto px-8 py-7">

@@ -26,21 +26,19 @@ export function planeUrlOf(address: string): string {
   const trimmed = address.trim();
   if (/^https?:\/\//i.test(trimmed)) {
     if (!URL.canParse(trimmed)) {
-      throw new Error(`"${trimmed}" does not read as a url; give the plane's address`);
+      throw new Error(`"${trimmed}" is not a valid URL. Enter the address of the plane.`);
     }
     return trimmed.replace(/\/$/, '');
   }
   if (trimmed.includes(',')) {
-    throw new Error('login takes one url; a plane has one address');
+    throw new Error('login accepts one plane URL at a time');
   }
   const bare = isIP(trimmed) === 6 ? `[${trimmed}]` : trimmed;
   let parsed: URL;
   try {
     parsed = new URL(`http://${bare}`);
   } catch {
-    throw new Error(
-      `"${trimmed}" does not read as a plane's address; give a host, host:port or a url`,
-    );
+    throw new Error(`Invalid plane address "${trimmed}". Enter a host, host:port or URL.`);
   }
   if (
     parsed.hostname === '' ||
@@ -48,9 +46,7 @@ export function planeUrlOf(address: string): string {
     parsed.search !== '' ||
     parsed.username !== ''
   ) {
-    throw new Error(
-      `"${trimmed}" does not read as a plane's address; give a host, host:port or a url`,
-    );
+    throw new Error(`Invalid plane address "${trimmed}". Enter a host, host:port or URL.`);
   }
   // The port as written: the url parser drops one that is its scheme's
   // own default.
@@ -108,21 +104,21 @@ export async function loginTargetOf(
   if (answer.ok) return { url };
   if (target.protocol === 'https:') {
     throw new Error(
-      `the plane at ${target.host} did not answer over https (${answer.reason}); check the address, that the plane is up, and that its certificate is one this machine trusts`,
+      `the plane at ${target.host} did not answer over HTTPS (${answer.reason}). Check the address, confirm the plane is running and make sure this machine trusts its certificate.`,
     );
   }
   throw new Error(
-    `the plane at ${target.host} did not answer (${answer.reason}); check the address and the port, and that the plane is up; a plane behind TLS is written with its https url`,
+    `the plane at ${target.host} did not answer (${answer.reason}). Check the address and port and confirm the plane is running. If the plane uses TLS, enter its HTTPS URL.`,
   );
 }
 
 export function registerLogin(program: Command): void {
   program
     .command('login')
-    .argument('<url>', "the plane's url (a bare host or ip means its usual port)")
-    .requiredOption('--token <token>', 'the operator token, from: cernanto token create')
-    .option('--name <name>', "the context's name (the plane's host unless given)")
-    .description('a plane you did not start: save it and make it current')
+    .argument('<url>', "the plane's URL. A hostname or IP address alone uses the default port")
+    .requiredOption('--token <token>', 'operator token from cernanto token create')
+    .option('--name <name>', "name for this context (defaults to the plane's host)")
+    .description('save a connection to an existing plane and make it the current context')
     .action(async (address: string, options: { token: string; name?: string }) => {
       try {
         const { url } = await loginTargetOf(address);

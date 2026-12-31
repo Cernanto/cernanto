@@ -1,12 +1,13 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
+import { useQuery } from '@tanstack/react-query';
 import { Terminal } from 'lucide-react';
 import { useMemo } from 'react';
 import type { ReactNode } from 'react';
 
 import { usePlace } from '../../../app/place.js';
 import { wordsOf } from '../../../api/plane.js';
-import { usePackageFile } from '../../../api/queries.js';
+import { contractQuery, usePackageFile } from '../../../api/queries.js';
 import { Code } from '../../../components/code.js';
 import { cx, IconButton, Quiet } from '../../../components/ui.js';
 import { useFileView, ViewSwitch } from '../../../components/view-switch.js';
@@ -139,7 +140,14 @@ export function ContractTab({ agent }: { agent: PlaneAgent }): ReactNode {
   const gone = useVersionGone(agent.id, search.version);
   const digest = packageOf(agent, versions, search.version);
   const pack = usePackage(digest);
-  const contract = usePackageFile(digest, CONTRACT);
+  const active = search.version === undefined;
+  const current = useQuery({
+    ...contractQuery(agent.id),
+    enabled: active,
+    select: (answer) => answer.contract ?? '',
+  });
+  const archived = usePackageFile(active ? undefined : digest, CONTRACT);
+  const contract = active ? current : archived;
   const cards = useMemo(
     () =>
       contract.data === undefined ? [] : functionCards(contract.data, pack.manifest?.functions),
@@ -160,11 +168,12 @@ export function ContractTab({ agent }: { agent: PlaneAgent }): ReactNode {
       />
     );
   }
-  if (digest === undefined) return <Quiet>The plane names no package for this agent.</Quiet>;
+  if (digest === undefined)
+    return <Quiet>The platform didn't report a package for this agent.</Quiet>;
   if (pack.error !== null && pack.error !== undefined && pack.manifest === undefined) {
     return (
       <Quiet>
-        This package is no longer kept on the plane.
+        This package is no longer available on the platform.
         <span className="mt-1 block text-xs">{wordsOf(pack.error)}</span>
       </Quiet>
     );
@@ -174,10 +183,9 @@ export function ContractTab({ agent }: { agent: PlaneAgent }): ReactNode {
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex min-h-11 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b px-5 py-2 text-xs text-ink-muted">
         {/* How a file is shown stands first in a tab's strip, the source's as the contract's: found in one place. */}
-        <ViewSwitch view={view} onChoose={setView} label="How the contract is shown" />
+        <ViewSwitch view={view} onChoose={setView} label="Contract view" />
         <span className="min-w-0">
-          What this agent offers to whoever calls it: its functions, what each takes and what it
-          answers.
+          See which functions you can call, the arguments they take and what they return.
         </span>
         <span className="flex-1" />
         {/* The cli's button stays beside the version, never on a line by itself. */}
@@ -185,13 +193,13 @@ export function ContractTab({ agent }: { agent: PlaneAgent }): ReactNode {
           <VersionChoice
             versions={versions}
             chosen={version?.version}
-            label="The version whose contract is shown"
+            label="Choose which version's contract to view"
             onChoose={(version) => {
               place.patch({ version }, { replace: true });
             }}
           />
           <IconButton
-            label={`Copy the cli's line: ${cliCommand('contract', agent.id, agent.id)}`}
+            label={`Copy CLI command: ${cliCommand('contract', agent.id, agent.id)}`}
             onClick={() => {
               void copyText(cliCommand('contract', agent.id, agent.id));
             }}
@@ -206,7 +214,7 @@ export function ContractTab({ agent }: { agent: PlaneAgent }): ReactNode {
             {contract.isPending && <Quiet>Reading the contract…</Quiet>}
             {contract.isError && <Quiet>{wordsOf(contract.error)}</Quiet>}
             {contract.data !== undefined && cards.length === 0 && (
-              <Quiet>The contract declares no function.</Quiet>
+              <Quiet>This contract declares no functions.</Quiet>
             )}
             {cards.map((card) => (
               <FunctionReading key={card.name} card={card} agentId={agent.id} />

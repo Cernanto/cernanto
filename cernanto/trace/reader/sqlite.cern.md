@@ -11,12 +11,7 @@ processes write, one file per agent's life, with Node's own
 ## The files
 
 The files are in the folder `traces` under the plane's folder:
-`machine.plane` in the mark, the file `materialized.json` that
-`cernanto-agent` wrote into this copy's working folder, read with the
-file system's own read once and kept for the life of the process, else
-its `machine.root`; a mark
-naming neither refuses the call with exactly `cernanto-agent's mark names
-no root`. A life's file is `<service>.<life>.sqlite`, the service
+the synchronous `machine().plane` from `./os.js`. A life's file is `<service>.<life>.sqlite`, the service
 spelled with every character outside `A-Za-z0-9_-` written as `%` and
 the two lowercase hex digits of each of its UTF-8 bytes. A FILE'S NAME
 IS BOUNDED AND AN AGENT'S ID IS NOT: where that spelling is longer
@@ -49,7 +44,8 @@ then by the count, each as a number.
 
 ## Tests
 
-The tests write a life's file of their own into the plane's `traces`
+The tests use `machine().plane` from `./os.js` for the plane folder.
+They write a life's file of their own into the plane's `traces`
 folder, under the service `test_` and a random suffix and a random life
 id, with the runtime's four tables and the rows they choose (two runs
 of one request, a record past its expiry, two calls' facts, a child,

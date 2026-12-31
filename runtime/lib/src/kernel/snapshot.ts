@@ -19,11 +19,10 @@
 // mark but acks and responses, all in the mark's open state); a worker
 // and a service keep their log.
 
-import { isDraining } from './admission.js';
+import { admissionState, isDraining } from './admission.js';
 import { wallElapsedMs } from './clock.js';
 import { ownEntryKey } from './copy-entry.js';
 import { copyRecordAt, snapshotNamedOf } from './copy-record.js';
-import { copyKey } from './store.js';
 import { freshUUID } from './entropy.js';
 import {
   JOURNAL_SNAPSHOT_AFTER_ENTRIES,
@@ -32,17 +31,13 @@ import {
 } from './facts.js';
 import { fence } from './fence.js';
 import { noteIdleChange, onIdleChange } from './idle-signal.js';
-import { idleReport, largestJournalSince, noteMarkTaken } from './idle.js';
+import { noteMarkTaken } from './journal.js';
+import { libraryTimersDue } from './globals.js';
 import { SEAM } from './seam.js';
-import type { ReadsOf, SendsOf } from './seam.js';
+import type { SnapshotNamed, SendsOf } from './seam.js';
 import { wireRequest } from './transport.js';
 import type { ServedUnit } from './units.js';
 import { kernelSay } from '../traces/observe.js';
-
-/** What a record says of a copy's snapshot, and what the host job's snapshot
- * answers: the archive's name and the position each of the copy's logs
- * stood at when it was taken, the mark's. */
-type SnapshotWord = ReadsOf<typeof SEAM.host.snapshot>;
 
 /** How long after a change of the books the bound is read. */
 const SETTLE_MS = 100;
@@ -85,6 +80,13 @@ function askLater(): void {
   lookAgain?.(ASK_AGAIN_MS);
 }
 
+// A library timer due within five seconds still needs the process.
+export function quietForSnapshot(unit: ServedUnit): boolean {
+  if (admissionState().inFlight !== 0 || unit.journal?.hasActiveOperation()) return false;
+  const limit = wallElapsedMs() + 5000;
+  return !libraryTimersDue().some((due) => due <= limit);
+}
+
 /** Installs the bound on a copy's log: at every change of the books
  * the records since the last mark are read, and at the bound the copy
  * asks its host job for its snapshot, or takes a logical mark where no snapshot
@@ -101,17 +103,15 @@ export function installSnapshotBound(unit: ServedUnit): () => void {
     if (journal === undefined) return;
     const since = journal.sinceMark();
     if (since < JOURNAL_SNAPSHOT_AFTER_ENTRIES) return;
-    const report = idleReport(unit);
-    const atRest = report.inFlight === 0 && report.pendingWork === 0;
-    if (!atRest && largestJournalSince(unit) < JOURNAL_SNAPSHOT_FORCED_AT_ENTRIES) return;
-    const kind = unit.definition.kind;
+    if (since < JOURNAL_SNAPSHOT_FORCED_AT_ENTRIES && !quietForSnapshot(unit)) return;
+    const mark = unit.definition.mark;
     const host = processFacts().holder?.host;
     const own = freshUUID();
     asking = own;
     const ask =
       refused === undefined &&
       placed &&
-      kind !== 'job' &&
+      mark !== 'always' &&
       host !== undefined &&
       port !== undefined &&
       copy !== undefined
@@ -157,19 +157,19 @@ export function installSnapshotBound(unit: ServedUnit): () => void {
 async function logicalMark(unit: ServedUnit): Promise<void> {
   const journal = unit.journal;
   if (journal === undefined) return;
-  const kind = unit.definition.kind;
-  if (kind === 'worker' || kind === 'service') return;
-  if (kind === 'task' && journal.bodiesActive() > 0) return;
+  const mark = unit.definition.mark;
+  if (mark === 'snapshot') return;
+  if (mark === 'empty' && journal.bodiesActive() > 0) return;
   try {
     // A task's mark is declined in the chain's own turn when a take
     // landed since the look above.
-    const seq = await journal.mark({ unlessBodiesActive: kind === 'task' });
+    const seq = await journal.mark({ unlessBodiesActive: mark === 'empty' });
     await journal.done(seq, undefined);
     noteMarkTaken();
   } catch (error) {
     askLater();
     kernelSay(
-      `the mark of ${unit.service} was not taken: ${error instanceof Error ? error.message : String(error)}; again later\n`,
+      `the mark of ${unit.agentId} was not taken: ${error instanceof Error ? error.message : String(error)}; again later\n`,
     );
   }
 }
@@ -206,28 +206,40 @@ async function askSnapshot(
     // can, and asks again in a while.
     askLater();
     kernelSay(
-      `the snapshot of ${unit.service} was not taken on ${host}: ${error instanceof Error ? error.message : String(error)}; asked again later\n`,
+      `the snapshot of ${unit.agentId} was not taken on ${host}: ${error instanceof Error ? error.message : String(error)}; asked again later\n`,
     );
     await logicalMark(unit);
     return;
   }
   if (signal.aborted) return;
   if ('error' in reply) {
-    const { kind, message } = reply.error;
-    if (kind === 'contract-violation' || message.includes('cannot take a snapshot')) {
-      refused = message;
-      kernelSay(`the snapshot of ${unit.service} is refused for this life: ${message}\n`);
-      await logicalMark(unit);
-      return;
-    }
     askLater();
-    kernelSay(`the snapshot of ${unit.service} was not taken: ${message}; asked again later\n`);
+    kernelSay(
+      'the snapshot of ' +
+        unit.agentId +
+        ' was not taken: ' +
+        reply.error.message +
+        '; asked again later\n',
+    );
+    return;
+  }
+  const result = reply.result;
+  if (
+    result !== null &&
+    typeof result === 'object' &&
+    'unavailable' in result &&
+    typeof result.unavailable === 'string'
+  ) {
+    refused = result.unavailable;
+    kernelSay('the snapshot of ' + unit.agentId + ' is refused for this life: ' + refused + '\n');
+    await logicalMark(unit);
     return;
   }
   const word = snapshotNamedOf(reply.result);
   if (word === undefined) {
+    askLater();
     kernelSay(
-      `the host job answered no snapshot of ${unit.service}: ${JSON.stringify(reply.result)}\n`,
+      `the host job answered no snapshot of ${unit.agentId}: ${JSON.stringify(reply.result)}\n`,
     );
     return;
   }
@@ -239,7 +251,7 @@ async function askSnapshot(
  * holds it at. A done already written is written no second time, and a
  * mark that is not the newest (an orphan of a snapshot that failed) is let
  * be: the next mark's truncation takes it. */
-async function cutBehind(unit: ServedUnit, word: SnapshotWord): Promise<void> {
+async function cutBehind(unit: ServedUnit, word: SnapshotNamed): Promise<void> {
   const journal = unit.journal;
   if (journal === undefined) return;
   for (const { subject, position } of word.journals) {
@@ -256,21 +268,8 @@ async function cutBehind(unit: ServedUnit, word: SnapshotWord): Promise<void> {
   noteIdleChange();
 }
 
-/** Whether a copy's slot record stands, is not stopped and names a
- * snapshot: the host job owes the copy a restore wherever its process is gone
- * (a crash, a move, a wake), and its log is taken over by nobody
- * meanwhile, since a takeover would answer in words what the snapshot
- * continues and fence the restore. A stopped record is a copy that
- * left cleanly, brought back by nothing. */
-export async function restoreOwed(version: string, copy: number): Promise<boolean> {
-  const port = Number(version);
-  if (!Number.isInteger(port) || !Number.isInteger(copy)) return false;
-  const record = await copyRecordAt(copyKey(port, copy));
-  return record !== undefined && record.state !== 'stopped' && record.snapshot !== undefined;
-}
-
 /** The snapshot the copy's own record names, when it names one. */
-export async function recordedSnapshot(): Promise<SnapshotWord | undefined> {
+export async function recordedSnapshot(): Promise<SnapshotNamed | undefined> {
   const key = ownEntryKey();
   return key === undefined ? undefined : (await copyRecordAt(key))?.snapshot;
 }
@@ -286,7 +285,7 @@ export async function cutFromRecord(unit: ServedUnit): Promise<void> {
  * started afresh over the log truncated behind it: a process booting
  * over such a record fences itself, in words. */
 export async function refuseStartOverSnapshot(): Promise<void> {
-  let word: SnapshotWord | undefined;
+  let word: SnapshotNamed | undefined;
   try {
     word = await recordedSnapshot();
   } catch {

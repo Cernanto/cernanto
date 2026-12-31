@@ -103,9 +103,7 @@ export function sampleOf(lists: readonly (readonly CallSummary[])[]): CallSummar
   );
 }
 
-/** The port of the version that held a call, read off the call's id: a
- * call's id begins with the whole id of the agent that held it, then
- * the port of the version that did. */
+/** Only a version-scoped handle, such as a worker run, carries a port. */
 export function portOfCall(callId: string | undefined): number | undefined {
   if (callId === undefined) return undefined;
   const [, port] = callId.split(':');
@@ -121,11 +119,10 @@ export function portOfCall(callId: string | undefined): number | undefined {
  */
 function packageAt(
   agentId: string,
-  heldBy: string | undefined,
+  port: number | undefined,
   at: string,
   running: Running,
 ): string | undefined {
-  const port = portOfCall(heldBy);
   const version =
     port === undefined ? undefined : running.versions.find((one) => one.port === port);
   if (version !== undefined) {
@@ -196,8 +193,13 @@ export function lineOfCall(
   // packages that run today: the grants are a package's.
   const caller = deployed.get(call.callerAgentId);
   const answerer = deployed.get(call.agentId);
-  const ranAnswerer = packageAt(call.agentId, call.callId, call.at, running);
-  const ranCaller = packageAt(call.callerAgentId, call.parentCallId, call.at, running);
+  const ranAnswerer = packageAt(
+    call.agentId,
+    call.copy?.version ?? portOfCall(call.callId),
+    call.at,
+    running,
+  );
+  const ranCaller = packageAt(call.callerAgentId, portOfCall(call.parentCallId), call.at, running);
   if (
     answerer?.digest === undefined ||
     caller?.digest === undefined ||

@@ -19,6 +19,7 @@ import { registerGit } from './git/git.js';
 import { registerCall } from './call.js';
 import { registerLogin } from './login.js';
 import { registerMcp } from './mcp.js';
+import { registerMap } from './map.js';
 import { inNamespace } from './namespace.js';
 import { registerNamespace } from './namespaces.js';
 import { registerNotebook } from './notebook.js';
@@ -38,35 +39,35 @@ import { registerTraces } from './traces.js';
 import { registerUi } from './ui.js';
 import { CLI_VERSION } from './version.js';
 
-// The command tree: every verb lives in its own module and registers
-// itself here, one line per module, in the order the help lists them.
-// What belongs to the process (the context override, the plane that
-// starts when needed and the exit codes) is main.ts's, so the verb-set
-// and layout proofs compile the tree on its own.
+// Each module registers a command here. Keep the tree independent of process setup so tests can
+// inspect it without starting a plane. main.ts handles the context override, startup and exit
+// codes.
 
-/** What a newcomer's reflex from another tool maps onto here: the
- * unknown-verb line names the verb they meant. Every job has one name. */
+/**
+ * Suggest the Cernanto command for a familiar name from another tool. These hints do not
+ * register aliases.
+ */
 const SYNONYMS: [RegExp, string][] = [
   [/^(top|list|ps)$/, 'cernanto ls lists your agents'],
   [/^invoke$/, 'cernanto call <agent> <function> calls one of its functions'],
-  [/^logs?$/, "an agent's live stream is: cernanto trace <agent> -f"],
+  [/^logs?$/, "follow an agent's calls with cernanto trace <agent> -f"],
   [/^(health|status)$/, 'cernanto doctor checks the local setup. cernanto ls lists your agents'],
-  [/^(install|apply|up)$/, 'cernanto deploy <x> lands an agent, a file or a registry package'],
+  [/^(install|apply|up)$/, 'cernanto deploy <x> deploys an agent, a file or a registry package'],
   [/^build$/, 'cernanto compile writes the package without deploying'],
   [/^(rm|remove|uninstall|undeploy)$/, 'cernanto delete <x> undeploys an agent'],
-  [/^init$/, 'nothing needs scaffolding: write a source file and deploy it with cernanto deploy'],
-  [/^runs$/, 'cernanto calls lists the recent calls'],
-  [/^skills$/, "cernanto skill installs the author's skill for your coding assistant"],
+  [/^init$/, 'write a .cern.md file and run cernanto deploy <file>'],
+  [/^runs$/, 'cernanto calls lists recent calls'],
+  [/^skills$/, 'cernanto skill installs the agent writing guide for your coding assistant'],
   [
     /^describe$/,
-    'cernanto contract <agent> prints its functions, cernanto compiled <agent> its code, cernanto tests <agent> its tests and cernanto source <agent> its source',
+    'use cernanto contract <agent> for functions, cernanto compiled <agent> for code, cernanto tests <agent> for tests or cernanto source <agent> for the source',
   ],
-  [/^code$/, 'cernanto compiled <agent> prints the code the compile wrote'],
+  [/^code$/, 'cernanto compiled <agent> prints the generated code'],
   [/^(spec|page)$/, 'cernanto source <agent> prints the source an agent was compiled from'],
-  [/^(deps|tree)$/, 'cernanto contract <agent> says what it uses and who uses it'],
+  [/^(deps|tree)$/, 'cernanto map <agent> shows dependencies and the agents that use it'],
   [
     /^(publish|info|yank|deprecate|star|unstar|report)$/,
-    'the registry verbs live under it: cernanto registry publish <x>, yank, deprecate',
+    'use cernanto registry publish <x>, cernanto registry yank or cernanto registry deprecate',
   ],
   [
     /^(find|lookup|discover)$/,
@@ -74,15 +75,15 @@ const SYNONYMS: [RegExp, string][] = [
   ],
   [
     /^(get|fetch|pull|clone|download)$/,
-    'cernanto registry get <name or folder/> brings a registry package into this folder as source',
+    'cernanto registry get <name or folder/> downloads packages and their source into this workspace',
   ],
   [
     /^(start|run|up)$/,
-    "cernanto deploy <x> runs an agent, and cernanto call <module> <function> starts a module by itself; cernanto restart <x> runs a service's, a worker's or a job's program again",
+    'run an agent with cernanto deploy <x>. To start a module on its own, use cernanto call <module> <function>. To restart a service, worker or job, use cernanto restart <x>',
   ],
   [
     /^(stop|pause|resume|down)$/,
-    'cernanto delete <x> stops and removes an agent, a module by itself as <module>-standalone; cernanto restart <x> runs a program again from the top',
+    'cernanto delete <x> stops and removes an agent. For a standalone module, use <module>-standalone. Use cernanto restart <x> to start the program over',
   ],
   [
     /^kill$/,
@@ -94,28 +95,26 @@ const SYNONYMS: [RegExp, string][] = [
     "cernanto ui opens the plane's UI in your browser",
   ],
   [/^(watch|tail|follow)$/, 'cernanto trace <agent> -f follows an agent live'],
-  [
-    /^(events|history)$/,
-    'cernanto calls lists the recent calls; cernanto contract <agent> says when it was deployed',
-  ],
+  [/^(events|history)$/, 'cernanto calls lists recent calls'],
 ];
 
-/** THE VERBS THAT ACT IN A NAMESPACE, each by its words, with whether
- * it lists and so takes every namespace at once: each is given `-n`,
- * and a listing `-A` beside it, after the verb.
- * Every other verb is the plane's own or the machine's (`dev`, `ui`,
- * `login`, `context`, `token`, `registry`, `cluster`, `skill`,
- * `completion`), or names a call, whose id is one on the whole plane
- * (`cancel`). The options are the verbs' and never the program's: the
- * registry's token has a `--namespace` of its own. */
+/**
+ * Each command below accepts `-n` and `--namespace`. A true flag also enables `-A` and
+ * `--all-namespaces` for listings. Register these options on the individual commands because
+ * the registry's token command has its own `--namespace`. The commands `dev`, `ui`, `login`,
+ * `context`, `token`, `registry`, `cluster` and `skill` operate independently of
+ * this selection. `cancel` uses a call ID that is unique across the plane.
+ */
 const IN_A_NAMESPACE: [string[], boolean][] = [
   [['deploy'], false],
   [['file'], false],
   [['compile'], false],
+  [['completion'], false],
   [['call'], false],
   [['trace'], false],
   [['ls'], true],
   [['contract'], false],
+  [['map'], false],
   [['mcp'], false],
   [['compiled'], false],
   [['tests'], false],
@@ -136,7 +135,7 @@ const IN_A_NAMESPACE: [string[], boolean][] = [
   [['notebook', 'rm'], false],
 ];
 
-/** The verb a path of words names under a command. */
+/** Find a command by following its path through the command tree. */
 function verbOf(program: Command, words: string[]): Command {
   let found = program;
   for (const word of words) {
@@ -155,17 +154,15 @@ function unknownVerb(word: string): never {
   process.exit(2);
 }
 
-/** The whole program, its verbs registered module by module. */
+/** Register the commands in the order they appear in help. */
 export function compileProgram(): Command {
   const program = new Command('cernanto')
-    .description('plain-English sources compiled into verified agents, run on a plane')
+    .description('compile, test and run agents written in plain English')
     .usage('<command> [options]\n       cernanto <agent.cern.md | package.cern>     deploys it')
     .addHelpText(
       'after',
-      // The first steps are ones a new machine can take: the plane, then
-      // a precompiled example from the repository, which lands with
-      // Node alone, and only then an agent of one's own, which a compile
-      // needs a coding assistant for.
+      // Start with a precompiled example that only needs Node. Compiling your own agent also
+      // needs a coding assistant.
       [
         '',
         'Start here:',
@@ -173,29 +170,26 @@ export function compileProgram(): Command {
         '  cernanto doctor                              check your local setup',
         "  cernanto ui                                  open the plane's UI in your browser",
         '  git clone https://github.com/cernanto/cernanto && cd cernanto/agents',
-        '  cernanto deploy examples/basics/counter      land a precompiled example',
-        '  cernanto call examples/basics/counter next   call it: 1, then 2',
-        '  cernanto trace examples/basics/counter       read the call',
+        '  cernanto deploy examples/basics/counter      deploy a precompiled example',
+        '  cernanto call examples/basics/counter next   get 1 on the first call, 2 on the next',
+        '  cernanto trace examples/basics/counter       inspect the call',
         '',
-        'An agent of your own is one source file of plain English, <id>.cern.md:',
-        '  cernanto ops/reminder.cern.md                compile it, prove it live and run it',
+        'To write your own agent, save its instructions in <id>.cern.md and run',
+        '  cernanto ops/reminder.cern.md                compile, test and run the agent',
         '',
       ].join('\n'),
     )
-    .version(CLI_VERSION, '--version', "the cli's version");
-  program.option('--context <name>', 'the plane context for this run (the current one otherwise)');
+    .version(CLI_VERSION, '--version', 'show the CLI version');
+  program.option('--context <name>', 'use this plane context for this command only');
 
-  // The help lists the verbs in this order: the agents' every day
-  // first (deploy, call, trace, ls, contract, mcp, compiled, tests, source,
-  // calls, delete, restart and crash), then what a writer
-  // of sources reaches for (the skill, the search of what a source can
-  // use), then their accounts and settings (what is set for an agent,
-  // and what its traces stand at), then the plane, then the rest.
+  // Keep everyday commands first in the help output, followed by authoring tools, accounts,
+  // settings and plane management.
   registerDeploy(program);
   registerCall(program);
   registerTrace(program);
   registerLs(program);
   registerContract(program);
+  registerMap(program);
   registerMcp(program);
   registerCompiled(program);
   registerTests(program);

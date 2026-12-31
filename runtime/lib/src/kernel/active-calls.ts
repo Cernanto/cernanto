@@ -1,18 +1,14 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
 
-// The calls a process holds in memory alone, by the agent whose code
-// holds them: a linked call in flight, which is a call in of the module
-// that runs and a call out of the code that called it, and a call a
-// body without a journal (a job's) waits on. No log holds either to be
-// counted from; the calls a log holds are counted from its state
-// (workload.ts). A call counts under the agent whose code made it, as
-// the totals count it.
+// Count active calls that have no journal entry, including linked calls and outgoing calls a
+// job is waiting for. Attribute each call to the agent whose code made it, just as the totals
+// do. workload.ts counts the remaining calls from journal state.
 
 const incoming = new Map<string, number>();
 const outgoing = new Map<string, number>();
 
-/** Counts one more for an agent; answers what takes it off again, once. */
+/** Increment the count and return a function that decrements it at most once. */
 function hold(counts: Map<string, number>, agentId: string): () => void {
   counts.set(agentId, (counts.get(agentId) ?? 0) + 1);
   let held = true;
@@ -25,15 +21,15 @@ function hold(counts: Map<string, number>, agentId: string): () => void {
   };
 }
 
-/** Holds one call a body without a journal waits on, as a call out of
- * the agent whose code made it; answers what lets it go. */
+/** Track an outgoing call while an agent without a journal waits for it. */
 export function holdCallOut(agentId: string): () => void {
   return hold(outgoing, agentId);
 }
 
-/** Holds one linked call in flight: a call in of the module that runs,
- * a call out of the agent whose code called it; answers what lets it
- * go. */
+/**
+ * A linked call counts as outgoing for the caller and incoming for the module. Release both
+ * counts when it finishes.
+ */
 export function holdLinkedCall(moduleId: string, callerId: string): () => void {
   const into = hold(incoming, moduleId);
   const outOf = hold(outgoing, callerId);
@@ -43,7 +39,7 @@ export function holdLinkedCall(moduleId: string, callerId: string): () => void {
   };
 }
 
-/** The calls held in memory now, by agent. */
+/** Current in-memory call counts by agent. */
 export function heldCalls(): {
   incoming: ReadonlyMap<string, number>;
   outgoing: ReadonlyMap<string, number>;

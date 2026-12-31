@@ -4,13 +4,13 @@ Cernanto is licensed by folder.
   and the files at the repository         (the LICENSE file in each folder)
   root
 
-  cernanto/gateway/openapi.yaml           Apache License, Version 2.0
+  cernanto/api/openapi.yaml               Apache License, Version 2.0
                                           (stated in the file's own
                                           SPDX-License-Identifier line)
 
   README.md, docs/                        Apache License, Version 2.0
 
-  runtime/lib, runtime/process, ui/,      Business Source License 1.1
+  runtime/lib, runtime/materialize, ui/,      Business Source License 1.1
   cernanto/                               (the LICENSE file in each folder,
                                           with the Additional Use Grant, the
                                           Cernanto Output Exception and the

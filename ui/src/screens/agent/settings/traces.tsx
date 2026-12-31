@@ -102,21 +102,18 @@ export function TracesPart({ agent }: { agent: PlaneAgent }): ReactNode {
   );
 }
 
-/**
- * The line an empty Trace or Calls tab says of an agent whose traces
- * are off, with the way to where they are set.
- */
+/** Explain why the Trace or Calls tab is empty and link to the setting that enables tracing. */
 export function TracesOffLine({ agentId }: { agentId: string }): ReactNode {
   return (
     <>
-      Its traces are off, so nothing of its calls is stored.{' '}
+      Tracing is off for this agent. The platform isn't saving its calls.{' '}
       <PlaceLink
         agent={agentId}
         open={{ tab: 'settings' }}
         mark="traces"
         className="text-accent-text underline underline-offset-2"
       >
-        Turn them on in Settings
+        Turn on tracing in Settings
       </PlaceLink>
       .
     </>

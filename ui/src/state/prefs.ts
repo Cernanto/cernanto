@@ -2,14 +2,16 @@
 // SPDX-License-Identifier: BUSL-1.1
 import { useCallback, useSyncExternalStore } from 'react';
 
+import { storagePrefix as PREFIX } from '../api/connection.js';
 import { keptIn } from './namespace.js';
 
 // What this browser keeps for the reader: the clock, the plane's name
 // and kind, the favorites, what is folded. Each plane is its own
-// address, so each keeps its own. Nothing here is a secret, and
+// address. The hosted UI scopes the same keys to the selected server.
+// Nothing here is a secret, and
 // nothing here is the plane's.
 
-const PREFIX = 'cernanto.';
+const SERVER_LIST = 'cernanto.planes';
 
 // WHAT IS A NAMESPACE'S IS KEPT BY THE NAMESPACE. Two namespaces hold
 // agents of the same ids, so what the browser keeps of an agent, or of
@@ -48,6 +50,7 @@ const OF_ANOTHER_NAMESPACE = /^ns\.[a-z0-9]+(?:-[a-z0-9]+)*\./;
 
 /** The name the browser keeps a key under. */
 function stored(key: string): string {
+  if (key === 'planes') return SERVER_LIST;
   const own = OF_THE_NAMESPACE.some((word) =>
     word.endsWith('.') ? key.startsWith(word) : key === word || key.startsWith(`${word}.`),
   );
@@ -57,6 +60,7 @@ function stored(key: string): string {
 /** The key the page names a kept name by, when the name is one this
  * page reads: none for a thing of another namespace. */
 function keyOf(name: string): string | undefined {
+  if (name === SERVER_LIST) return 'planes';
   if (!name.startsWith(PREFIX)) return undefined;
   const rest = name.slice(PREFIX.length);
   const here = keptIn('');

@@ -97,3 +97,31 @@ export function wiredFunction<T extends (...args: never[]) => unknown>(fn: T, sh
   const wrapped = (input: unknown): unknown => run(reviveWire(input, shape));
   return wrapped as unknown as T;
 }
+
+// Materialization selects this wrapper only for multiple or rest
+// parameters. Both named arguments and positional arrays are accepted.
+export function spreadFunction(
+  fn: (...args: unknown[]) => unknown,
+  keys: string[],
+  rest: boolean,
+  shapes?: (WireShape | null)[],
+): (wire: unknown) => unknown {
+  const last = keys.length - 1;
+  const tail = shapes?.[last];
+  const item = tail && typeof tail === 'object' && 'items' in tail ? tail.items : undefined;
+  const lift = (value: unknown, i: number) => reviveWire(value, shapes?.[i] ?? undefined);
+  return (wire) => {
+    if (Array.isArray(wire)) {
+      if (!rest) return fn(...wire.map(lift));
+      return fn(
+        ...wire.slice(0, last).map(lift),
+        ...wire.slice(last).map((value: unknown) => reviveWire(value, item)),
+      );
+    }
+    const named = wire as Record<string, unknown> | undefined;
+    const values = keys.map((key, i) => lift(named?.[key], i));
+    if (!rest) return fn(...values);
+    const more = (values.pop() ?? []) as unknown[];
+    return fn(...values, ...more);
+  };
+}

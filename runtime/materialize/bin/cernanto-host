@@ -1,0 +1,44 @@
+#!/bin/sh
+# Copyright (c) 2026 Cernanto. All rights reserved.
+# SPDX-License-Identifier: BUSL-1.1
+#
+# Start or stop the host job using the release selected by cernanto-release.
+# The service unit uses these forms for ExecStart and ExecStop.
+#
+#   cernanto-host                        run cernanto/host
+#   cernanto-host --stop [--grace <ms>]  stop the host and its copies
+#   cernanto-host --help                 show usage
+set -eu
+USAGE='cernanto-host [--stop [--grace <ms>]]'
+case "${1:-}" in
+  -h | --help)
+    cat <<'HELP'
+cernanto-host: the host of a plane on this server
+
+  cernanto-host                        Start the host job (ExecStart).
+  cernanto-host --stop [--grace <ms>]  Stop the host job and its copies (ExecStop).
+
+Run cernanto-release to see which release the host uses.
+The host looks for installed releases in /opt/cernanto/releases by default.
+HELP
+    exit 0
+    ;;
+  '' | --stop) ;;
+  *)
+    echo "usage: $USAGE" >&2
+    exit 2
+    ;;
+esac
+RELEASE="$("$(dirname "$0")/cernanto-release")"
+# Prefer the Node executable bundled with the release.
+NODE="$RELEASE/bin/node"
+[ -x "$NODE" ] || NODE="$(command -v node || true)"
+[ -n "$NODE" ] || { echo "cernanto-host: Node was not found in $RELEASE or on PATH" >&2; exit 1; }
+# Put this `node` first on PATH so copies, npm and package install scripts
+# all use the same executable as the host.
+PATH="$(dirname "$NODE")${PATH:+:$PATH}"
+export PATH
+case "${1:-}" in
+  --stop) exec "$NODE" "$RELEASE/runtime/materialize/dist/agent/bin.js" "$@" ;;
+  *) exec "$NODE" "$RELEASE/runtime/materialize/dist/agent/bin.js" cernanto/host ;;
+esac

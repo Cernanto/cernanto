@@ -308,7 +308,7 @@ yet`, since no flag of agy's hands servers to one run.
 
 THE MODEL: a session's model and its effort are each, when it opens,
 the one named, else this agent's setting (`model`, `effort`, read
-through cernanto/config), else `gemini-4-hydrogen` and `medium`, and
+through cernanto/config), else `gemini-helium` and `medium`, and
 its record keeps them for its resumes. A resume runs on a model or an
 effort it names for that turn alone, else on the record's; a resume
 with no record runs on them as an open does. A one-shot that names none

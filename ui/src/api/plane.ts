@@ -6,22 +6,19 @@ import {
   NAMESPACE_FORM,
 } from '@cernanto/package-format/browser';
 
+import { planeRequest } from './transport.js';
+import { currentServer, gatewayPath, localServer } from './connection.js';
 import { createClient, createConfig } from '../gateway/client/index.js';
 import type { Client } from '../gateway/client/index.js';
 import type { ErrorEnvelope } from '../gateway/types.gen.js';
 import { HERE } from '../state/namespace.js';
 import type { PageNamespace } from '../state/namespace.js';
 
-// The plane this page was served by: the UI speaks to the gateway at
-// its own origin and to nothing else, through the functions made from
-// the gateway's own document.
+// Bind the installed origin or the hosted connection once per document.
+// A switch constructs both clients and all streams together on reload.
 
-/** Where the page stands. Outside a browser there is no page, and the
- * address is a local plane's. */
-const here: { origin: string; host: string } =
-  typeof window === 'undefined'
-    ? { origin: 'http://127.0.0.1:7434', host: '127.0.0.1:7434' }
-    : window.location;
+/** In Demo the local address is illustrative. Requests never leave the browser. */
+const here = new URL(currentServer?.origin ?? localServer);
 
 /** The address the browser reached the plane at. */
 export const PLANE_ORIGIN: string = here.origin;
@@ -33,7 +30,7 @@ export const PLANE_ADDRESS: string = here.host;
  * is an agent of the plane like any other, reached through the plane's
  * router at the address of its namespace and its id. The paths of its
  * document follow. */
-export const GATEWAY_PATH = '/api/cernanto/api';
+export const GATEWAY_PATH = gatewayPath;
 
 /** The address every operation of the gateway's document is asked at. */
 export const PLANE_API = `${PLANE_ORIGIN}${GATEWAY_PATH}`;
@@ -81,7 +78,7 @@ export function onPlaneReach(listener: () => void): () => void {
 
 /** The words of a request the plane did not answer. */
 export function unansweredWords(cause: string): string {
-  return `The plane did not answer${cause === '' ? '' : ` (${cause})`}.`;
+  return `The platform did not answer${cause === '' ? '' : ` (${cause})`}.`;
 }
 
 // EVERY REQUEST IS MADE IN THE PAGE'S NAMESPACE. The page stands in one
@@ -97,7 +94,7 @@ export function unansweredWords(cause: string): string {
  * of a namespace's calls is one of them: it is followed in the
  * namespace the calls are read in. */
 const IN_A_NAMESPACE =
-  /^\/v1\/(?:(?:ls|agents|history|calls|calls\/stream|land|compile|deploy|config|notebooks|notebook)$|agents\/|auth\/(?:accounts$|asks\/)|config\/(?:get|set)$|assistant\/(?:fill|stop|changes)$|notebook\/(?:write|remove)$|workspace\/(?:files|file|file\/(?:write|remove))$|git\/)/;
+  /^\/v1\/(?:(?:ls|agents|map|history|calls|calls\/stream|land|compile|deploy|config|notebooks|notebook)$|agents\/|auth\/(?:accounts$|asks\/)|config\/(?:get|set)$|assistant\/(?:fill|stop|changes)$|notebook\/(?:write|remove)$|workspace\/(?:files|file|file\/(?:write|remove))$|git\/)/;
 
 /** The operations that list, which take every namespace at once. */
 const LISTS = /^\/v1\/(?:ls|agents|history|calls|auth\/accounts|config|git\/status)$/;
@@ -107,7 +104,7 @@ const LISTS = /^\/v1\/(?:ls|agents|history|calls|auth\/accounts|config|git\/stat
  * page's namespace on an operation that acts in one. A request that
  * names a namespace itself, or asks for every one, is left as it is,
  * and so is a request in `default`, which reads as it always did.
- * @param address - The address the page asked.
+ * @param address - The request URL.
  * @param method - The request's method.
  * @param page - The namespace the page stands in, and whether it shows every one.
  * @returns The address to ask.
@@ -145,13 +142,12 @@ export function addressInNamespace(
   return url.toString();
 }
 
-/** What a page of every namespace is refused with. */
-export const ACTS_IN_NONE =
-  'this page shows every namespace at once and acts in none: choose a namespace in the bar';
+/** Explain why the user must choose a namespace before making changes. */
+export const ACTS_IN_NONE = "You're viewing all namespaces. Choose one in the top bar to continue.";
 
-/** What a page whose address names no namespace's name is refused with. */
+/** Show the invalid name from the URL so the user can correct it. */
 export function namesNoNamespace(said: string): string {
-  return `"${said}" is no namespace's name: ${NAMESPACE_FORM}; choose a namespace in the bar`;
+  return `"${said}" is not a valid namespace name. Use ${NAMESPACE_FORM}. Choose a namespace in the top bar.`;
 }
 
 /** The agent an operation's path names, when it names one. */
@@ -166,21 +162,15 @@ function agentOfPath(pathname: string): string | undefined {
 }
 
 /**
- * What a request of the page is refused with BEFORE IT LEAVES, or
- * nothing. A PAGE THAT STANDS IN NO ONE NAMESPACE SENDS NOTHING THAT
- * ACTS IN ONE: with no namespace on it the plane would act in
- * `default`, which the reader of such a page never chose. So a request
- * that acts in a namespace and names none is refused here, in words,
- * from a page whose address names no namespace's name, whatever it
- * asks; and from the page of every namespace unless it is one of the
- * listings, which are asked for all of them, or names a platform
- * agent, which is the platform's from every namespace. A request that
- * names its own namespace passes: an agent's newest call is asked in
- * the agent's own.
- * @param address - The address the page asked.
+ * Reject an unscoped request locally if sending it could silently act in `default`. An
+ * invalid namespace in the page URL blocks all such requests. The all-namespaces view allows
+ * listings across namespaces and requests for platform agents. A request that explicitly
+ * supplies its own namespace is already scoped, as when fetching an agent's latest call.
+ *
+ * @param address - The request URL.
  * @param method - The request's method.
- * @param page - Where the page stands.
- * @returns The refusal's words, or nothing for a request that may leave.
+ * @param page - The page's namespace selection.
+ * @returns An error message if the page must block the request, otherwise undefined.
  */
 export function refusedOfPage(
   address: string,
@@ -316,7 +306,7 @@ async function sendToPlane(
 ): Promise<Response> {
   const input = await inNamespace(asked, init);
   try {
-    const response = await globalThis.fetch(input, init);
+    const response = await planeRequest(input, init);
     tellReach({ answered: true });
     return response;
   } catch (error) {
@@ -384,7 +374,7 @@ interface ErrorBody {
 export function refusalOf(status: number, body: unknown, what: string): PlaneError {
   const envelope = (typeof body === 'object' && body !== null ? body : {}) as ErrorBody;
   return new PlaneError(
-    envelope.error?.message ?? `The plane answered ${String(status)} for ${what}.`,
+    envelope.error?.message ?? `The platform returned HTTP ${String(status)} for ${what}.`,
     {
       status,
       ...(envelope.error?.kind === undefined ? {} : { kind: envelope.error.kind }),
@@ -406,7 +396,7 @@ export function unwrap<T>(result: GatewayResult<T>, what: string): T {
   }
   if (response.ok && result.error === undefined) return result.data as T;
   if (response.ok) {
-    throw new PlaneError(`The plane's answer for ${what} could not be read.`, {
+    throw new PlaneError(`Couldn't read the platform's response for ${what}.`, {
       status: response.status,
       kind: 'retryable',
     });

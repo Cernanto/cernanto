@@ -1,6 +1,6 @@
 # Returns interfaces
 
-The [desk](../README.md) grants these interfaces. Its sources stay the
+The [desk](../../notebooks/returns.md) grants these interfaces. Its sources stay the
 same when an operator selects another provider in a new namespace.
 Agent ids in this folder begin with `solutions/returns-and-warranty/interfaces/`.
 

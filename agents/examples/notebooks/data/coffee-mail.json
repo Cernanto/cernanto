@@ -1,0 +1,11 @@
+{
+  "address": "expenses@acmeledgers.example",
+  "mail": {
+    "from": {
+      "address": "ada@example.com",
+      "name": "Ada Lovelace"
+    },
+    "subject": "Expense claim: coffee with the client",
+    "text": "Please reimburse the attached receipt."
+  }
+}

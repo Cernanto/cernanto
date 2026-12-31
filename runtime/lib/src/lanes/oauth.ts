@@ -16,14 +16,8 @@ import type {
   OAuthTokens,
 } from '@modelcontextprotocol/sdk/shared/auth.js';
 
-// The oauth dance a lane runs on the plane, spoken through the MCP
-// SDK's client functions (the specification's discovery through the
-// resource metadata and the authorization server's metadata, the
-// resource indicator, dynamic registration, PKCE, the exchange, the
-// refresh): the emitted mcp and openapi modules compose these into
-// their ladders around the auth agent's `pin` and `authorize`, which pin the
-// state and hold for the callback at the plane's own url. Every token
-// answered is the caller's to hand to the auth agent.
+// Shared OAuth protocol operations. The account flow in credentials.ts
+// records the exchange and refresh, then each adapter saves its own state.
 
 /** An authorization server as a lane found it, kept beside the tokens
  * it minted so a refresh needs no second discovery. */

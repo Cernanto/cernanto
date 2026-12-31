@@ -2,27 +2,16 @@
 // SPDX-License-Identifier: BUSL-1.1
 import { fileNameOf, fileURL } from '@cernanto/package-format/browser';
 import { useQuery } from '@tanstack/react-query';
-import {
-  ChevronRight,
-  FileCode2,
-  FileImage,
-  FileJson,
-  FileSpreadsheet,
-  FileText,
-  Link2,
-  LoaderCircle,
-  Paperclip,
-  Upload,
-  X,
-} from 'lucide-react';
+import { ChevronRight, Link2, LoaderCircle, Paperclip, Upload, X } from 'lucide-react';
 import { Popover } from 'radix-ui';
 import { createContext, useContext, useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
+import { embedded } from '../../api/connection.js';
 import { wordsOf } from '../../api/plane.js';
 import { Button, cx, ErrorLine } from '../ui.js';
 import { DraftInputs, readDraftInput, readInputFile } from '../../state/notebooks.js';
-import { fileKind, FileView } from './values.js';
+import { FILE_ICONS, fileKind, FileView } from './values.js';
 
 /** A source is a file chosen by the user or a URL written into the command. */
 export function FilePicker({
@@ -175,17 +164,6 @@ export function FilePicker({
   );
 }
 
-const icons = {
-  pdf: FileText,
-  picture: FileImage,
-  csv: FileSpreadsheet,
-  json: FileJson,
-  markdown: FileText,
-  html: FileCode2,
-  code: FileCode2,
-  text: FileText,
-};
-
 // Importing someone else's Markdown must not make requests to third parties.
 export const ImportedNotebook = createContext(false);
 
@@ -269,7 +247,7 @@ export function InputChip({
   onRemove: () => void;
   bytes?: Uint8Array | undefined;
 }): ReactNode {
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(!embedded);
   const id = useId();
   let name: string;
   let trouble: string | undefined;
@@ -279,7 +257,7 @@ export function InputChip({
     name = path;
     trouble = wordsOf(e);
   }
-  const Icon = icons[fileKind(name)];
+  const Icon = FILE_ICONS[fileKind(name)];
   return (
     <div
       className={inRow ? 'contents' : 'flex w-full min-w-0 flex-col items-start gap-1'}

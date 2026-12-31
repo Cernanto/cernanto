@@ -102,7 +102,7 @@ export async function filesOfDraft(
         sha256 = await readers.hashOfChosen(file.from.waiting);
         if (sha256 === undefined) {
           wait ??=
-            'A file chosen for this draft is no longer kept by this browser: choose it again. Deploy waits.';
+            'The browser no longer has a file selected for this draft. Select it again before deploying.';
         }
       } else {
         sha256 = record?.[file.from.carried]?.sha256;
@@ -126,10 +126,10 @@ export async function filesOfDraft(
   return { wait, files };
 }
 
-/** A draft, as far as a deploy of several is checked. */
+/** Check whether drafts can be deployed together. */
 export interface WorkspaceDraft {
   id: string;
-  /** Why its own deploy waits, in words; nothing where it may be sent alone. */
+  /** Why this draft can't be deployed on its own, if anything. */
   waits: string | undefined;
   /** What a compile reads it as depending on: the agents it uses, the
    * interfaces it implements and the agents its tests use. */
@@ -162,27 +162,21 @@ export interface WorkspaceVerdict {
 }
 
 /**
- * Which drafts one deploy may send together.
+ * Evaluate drafts as a batch so their order doesn't affect the result. The compiler sees the
+ * selected drafts and the deployed versions of everything else. Ignore edits in blocked
+ * drafts, including any dependencies those edits add or remove.
  *
- * THE DRAFTS ARE JUDGED AS THE SET THAT WILL BE COMPILED, AND THE
- * JUDGEMENT IS THE SAME IN WHATEVER ORDER THEY STAND. A compile of the
- * drafts that go reads each of them as it is written, and every other
- * agent as the plane runs it: a draft that waits is no part of it, so
- * what its text says, a use it added or took away, binds nobody. Each
- * check names every draft it holds from the set as it stands when the
- * check is made, and all of them are held together: none is told of a
- * set that the same check is half through changing. The checks that say
- * whether a draft can go at all, the circles, the needs and the files,
- * are asked again and again until none holds a draft more. Only then
- * are the files weighed, of the drafts that are left: a draft that
- * could never go weighs on nobody. And what the weight holds is told
- * to the other checks again.
+ * Each check must examine the same set throughout a pass. Collect all the drafts it blocks,
+ * then remove them together. Repeat the cycle, dependency and file checks until the set is
+ * stable. Only then check the total size. If that excludes any drafts, repeat the earlier
+ * checks with the smaller set.
  *
- * @param drafts - Every draft the browser holds of the namespace.
- * @param unborn - Whether an id is a draft's that was never deployed.
- * @param needsOf - What a compile reads any agent of the Map as depending on, as its source stands now, a draft's as it is written.
- * @param name - The name an agent goes by where the words are shown.
- * @param ranNeeds - What a compile reads an agent as depending on as the plane runs it, nothing for one never deployed; where it is not handed, an agent is read as its source stands now.
+ * @param drafts - All drafts for this namespace in the browser.
+ * @param unborn - Whether the ID belongs to a draft that has never been deployed.
+ * @param needsOf - Dependencies of the current source, including draft changes.
+ * @param name - Agent name to show in messages.
+ * @param ranNeeds - Dependencies of the deployed version, or an empty list for a new agent.
+ *   Defaults to needsOf when the caller supplies no separate lookup.
  */
 export function workspaceOf(
   drafts: readonly WorkspaceDraft[],
@@ -195,10 +189,10 @@ export function workspaceOf(
   const waits = new Map<string, string>();
   for (const draft of drafts) if (draft.waits !== undefined) waits.set(draft.id, draft.waits);
   const going = (): WorkspaceDraft[] => drafts.filter((draft) => !waits.has(draft.id));
-  /** What a compile of the drafts that go reads an agent as depending on. */
+  /** Use draft dependencies only for agents included in this batch. */
   const needsNow = (id: string): readonly string[] =>
     ids.has(id) && !waits.has(id) ? needsOf(id) : ranNeeds(id);
-  /** Holds every draft a check named; answers whether one was held now. */
+  /** Block the reported drafts together and return whether any were newly blocked. */
   const hold = (held: ReadonlyMap<string, string>): boolean => {
     let moved = false;
     for (const [id, words] of held) {
@@ -228,7 +222,10 @@ export function workspaceOf(
     for (const draft of going()) {
       const need = draft.needs.find((id) => unborn(id) && waits.has(id));
       if (need === undefined) continue;
-      held.set(draft.id, `It needs ${name(need)}, which is not deployed and cannot go yet.`);
+      held.set(
+        draft.id,
+        `Deploy ${name(need)} first. It's missing from the platform and isn't ready to deploy with this draft.`,
+      );
     }
     return held;
   };
@@ -263,7 +260,7 @@ export function workspaceOf(
       0,
     );
     if (weight <= MAX_UPLOAD_BYTES) return held;
-    const words = `The files these drafts name weigh ${weightWord(weight)} together, and a deploy takes ${weightWord(MAX_UPLOAD_BYTES)}: deploy them apart.`;
+    const words = `These drafts use ${weightWord(weight)} of files in total. The limit per deployment is ${weightWord(MAX_UPLOAD_BYTES)}. Deploy the drafts separately.`;
     for (const draft of going()) if (draft.files.length > 0) held.set(draft.id, words);
     return held;
   };

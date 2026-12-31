@@ -1,10 +1,14 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
-import { QueryClient, useQuery, useQueryClient } from '@tanstack/react-query';
+import { QueryClient, queryOptions, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { useCallback, useSyncExternalStore } from 'react';
-import { deleteNamespace, PLATFORM_NAMESPACE } from '@cernanto/package-format/browser';
-import type { NamespaceDeletePlane } from '@cernanto/package-format/browser';
+import {
+  deleteNamespace,
+  selectionParameters,
+  PLATFORM_NAMESPACE,
+} from '@cernanto/package-format/browser';
+import type { AgentSelection, NamespaceDeletePlane } from '@cernanto/package-format/browser';
 
 import * as gateway from '../gateway/sdk.gen.js';
 import type {
@@ -40,6 +44,7 @@ import { readCallStory, tellsInput } from '../model/call-story.js';
 import { RecordedInput } from '../model/contract.js';
 import type { CallStoryRead, StoryPage } from '../model/call-story.js';
 import { ALL_NAMESPACES, HERE } from '../state/namespace.js';
+import { fileDatabase } from './connection.js';
 import { onPlaneReach, plane, planeReach, unwrap } from './plane.js';
 import type { PlaneReach } from './plane.js';
 import type { ViewOptions } from './streams.js';
@@ -121,9 +126,10 @@ const OF_THE_PLATFORM = { namespace: PLATFORM_NAMESPACE };
 /** The agents this page lays out, as `cernanto ls` lists them: its
  * namespace's, and on a page of a namespace the platform's beside
  * them, asked at the same moment. */
-export function useLs(): UseQueryResult<LsResult> {
+export function useLs(refreshOnMount = false): UseQueryResult<LsResult> {
   return useQuery({
     queryKey: keys.ls,
+    refetchOnMount: refreshOnMount ? 'always' : true,
     queryFn: async () => {
       const [own, platform] = await Promise.all([
         gateway.ls({ client: plane }),
@@ -132,29 +138,41 @@ export function useLs(): UseQueryResult<LsResult> {
       const listed = wholeLs(unwrap(own, 'the list of agents'), ALL_NAMESPACES);
       return platform === undefined
         ? listed
-        : lsBesidePlatform(listed, unwrap(platform, "the list of the platform's agents"));
+        : lsBesidePlatform(listed, unwrap(platform, 'the list of platform agents'));
     },
+  });
+}
+
+/* A command's exact sample stays separate from the shell's listing,
+ * which includes neighboring platform agents for navigation. */
+export function lsQuery(selection: AgentSelection) {
+  const query = selectionParameters(selection);
+  return queryOptions({
+    queryKey:
+      selection.agent === undefined
+        ? ([...keys.ls, 'selection', query] as const)
+        : keys.lsOf(selection.agent),
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await gateway.ls({ client: plane, query, signal }),
+        selection.agent ? `details for ${selection.agent}` : 'the list of agents',
+      ),
+    retry: false,
   });
 }
 
 /** One agent's line with its functions. */
 export function useLsOf(agentId: string): UseQueryResult<LsResult> {
-  return useQuery({
-    queryKey: keys.lsOf(agentId),
-    queryFn: async () =>
-      unwrap(
-        await gateway.ls({ client: plane, query: { agent: agentId } }),
-        `the line of ${agentId}`,
-      ),
-  });
+  return useQuery(lsQuery({ agent: agentId, prefixes: [] }));
 }
 
 /** The agents this page lays out as they were shipped, their versions
  * and the plane's judgments: its namespace's, and on a page of a
  * namespace the platform's beside them. */
-export function useAgents(): UseQueryResult<AgentsResult> {
+export function useAgents(refreshOnMount = false): UseQueryResult<AgentsResult> {
   return useQuery({
     queryKey: keys.agents,
+    refetchOnMount: refreshOnMount ? 'always' : true,
     queryFn: async () => {
       const [own, platform] = await Promise.all([
         gateway.agents({ client: plane }),
@@ -169,6 +187,32 @@ export function useAgents(): UseQueryResult<AgentsResult> {
   });
 }
 
+/** Map membership comes from the platform. The agent cache invalidates every
+ * selection together after deployments, deletes and namespace changes. */
+export function mapQuery(selection: AgentSelection) {
+  const query = selectionParameters(selection);
+  return queryOptions({
+    queryKey: [...keys.agents, 'map', query] as const,
+    queryFn: async ({ signal }) =>
+      unwrap(await gateway.agentMap({ client: plane, query, signal }), 'the agent map'),
+    staleTime: 15000,
+    retry: false,
+  });
+}
+
+export function contractQuery(agentId: string) {
+  return queryOptions({
+    queryKey: [...notebookKeys.contracts, agentId] as const,
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await gateway.agentContract({ client: plane, path: { agentId }, signal }),
+        `the contract of ${agentId}`,
+      ),
+    staleTime: 60000,
+    retry: false,
+  });
+}
+
 /** The agents a text of the page may name, by what it reads for each:
  * every agent of every namespace, read once for the ways a text leads
  * by. An agent of the page's own namespace is named by its id there, a
@@ -180,7 +224,7 @@ export function useEveryAgent(enabled = true): UseQueryResult<AgentsResult> {
     queryFn: async () =>
       unwrap(
         await gateway.agents({ client: plane, query: { allNamespaces: 'true' } }),
-        'the agents of every namespace',
+        'agents in all namespaces',
       ),
     staleTime: 30_000,
     enabled,
@@ -198,8 +242,9 @@ export function useAuth(): UseQueryResult<AuthListResult> {
 }
 
 /** Which package ran when, newest first: the plane's, or one agent's. */
-export function useHistory(agentId?: string): UseQueryResult<HistoryEntry[]> {
+export function useHistory(agentId?: string, enabled = true): UseQueryResult<HistoryEntry[]> {
   return useQuery({
+    enabled,
     queryKey: keys.history(agentId),
     queryFn: async () =>
       wholeHistory(
@@ -253,7 +298,7 @@ const STORIES_AT_ONCE = 4;
 let storiesBeingRead = 0;
 const storiesWaiting: (() => void)[] = [];
 
-/** Waits for a turn to read a story, and leaves the line when the asking is given up. */
+/** Queue requests when all read slots are busy. Remove cancelled requests from the queue. */
 function storyTurn(signal: AbortSignal): Promise<void> {
   if (storiesBeingRead < STORIES_AT_ONCE) {
     storiesBeingRead += 1;
@@ -263,7 +308,7 @@ function storyTurn(signal: AbortSignal): Promise<void> {
     const leave = (): void => {
       const at = storiesWaiting.indexOf(go);
       if (at >= 0) storiesWaiting.splice(at, 1);
-      reject(new DOMException('The asking was given up.', 'AbortError'));
+      reject(new DOMException('The request was cancelled.', 'AbortError'));
     };
     const go = (): void => {
       signal.removeEventListener('abort', leave);
@@ -404,6 +449,7 @@ export function useNamespaces(): UseQueryResult<NamespaceLine[]> {
 /** Makes a namespace on the plane. */
 export async function makeNamespace(name: string): Promise<void> {
   unwrap(await gateway.namespaceCreate({ client: plane, body: { name } }), 'the new namespace');
+  peers?.postMessage(null);
 }
 
 /** The plane a removal of a namespace speaks to: the gateway's own
@@ -481,6 +527,7 @@ function removalPlane(): NamespaceDeletePlane {
  */
 export async function removeNamespace(name: string, onLine: (line: string) => void): Promise<void> {
   await deleteNamespace(removalPlane(), name, onLine);
+  peers?.postMessage(null);
 }
 
 /** One file of a package the plane holds, as text. */
@@ -584,19 +631,41 @@ export function useAskAfterCall(): () => void {
   }, [client]);
 }
 
-/** Asks the plane again for what the screens show of the plane: after
- * an action of the reader's own, and at the reader's word. */
+// Tabs that share a workspace can tell each other to re-read the platform.
+// Never share results, credentials or a client cache across connections.
+let peers: BroadcastChannel | undefined;
+export function listenForRefresh() {
+  if (typeof BroadcastChannel === 'undefined') return;
+  try {
+    peers = new BroadcastChannel('cernanto.refresh.' + fileDatabase);
+    peers.onmessage = () => {
+      refreshPlatform(queryClient);
+    };
+  } catch {
+    // Storage restrictions can disable cross-tab notifications.
+  }
+}
+
+function refreshPlatform(client: QueryClient) {
+  for (const queryKey of [
+    ['namespaces'],
+    notebookKeys.contracts,
+    keys.ls,
+    keys.agents,
+    keys.auth,
+    ['history'],
+    ['calls'],
+    keys.git,
+  ])
+    void client.invalidateQueries({ queryKey });
+}
+
+/** Read fresh data here and in the other tabs after an action or a manual refresh. */
 export function useAskAgain(): () => void {
   const client = useQueryClient();
   return useCallback(() => {
-    void client.invalidateQueries({ queryKey: notebookKeys.contracts });
-    void client.invalidateQueries({ queryKey: keys.ls });
-    void client.invalidateQueries({ queryKey: keys.agents });
-    void client.invalidateQueries({ queryKey: keys.auth });
-    void client.invalidateQueries({ queryKey: ['history'] });
-    void client.invalidateQueries({ queryKey: ['calls'] });
-    // A deploy and a delete change what is not committed.
-    void client.invalidateQueries({ queryKey: keys.git });
+    refreshPlatform(client);
+    peers?.postMessage(null);
   }, [client]);
 }
 
@@ -680,7 +749,7 @@ export function useGitToPull(stamp: string, enabled = true): UseQueryResult<GitD
     queryFn: async () =>
       unwrap(
         await gateway.gitDiff({ client: plane, query: { toPull: 'true' } }),
-        'what waits to be pulled',
+        'incoming changes',
       ),
     enabled,
     staleTime: 10_000,
@@ -695,7 +764,7 @@ export function useGitCommitDiff(commit: string | undefined): UseQueryResult<Git
     queryFn: async () =>
       unwrap(
         await gateway.gitDiff({ client: plane, query: { commit: commit ?? '' } }),
-        'what the commit changed',
+        'changes in the commit',
       ),
     enabled: commit !== undefined,
     staleTime: Infinity,

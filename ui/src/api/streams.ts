@@ -62,9 +62,7 @@ async function readEvents(response: Response, onData: (data: unknown) => void): 
     }
     if (step === SILENT) {
       void reader.cancel().catch(() => undefined);
-      throw new PlaneError(
-        `The plane said nothing on this stream for ${String(SILENCE_MS / 1000)} seconds.`,
-      );
+      throw new PlaneError(`No data received for ${String(SILENCE_MS / 1000)} seconds.`);
     }
     const { done, value } = step;
     if (done) return;
@@ -117,7 +115,7 @@ async function openStream(address: string, stop: AbortSignal, what: string): Pro
   } catch (error) {
     if (opening.late && !stop.aborted) {
       throw new PlaneError(
-        `The plane did not open ${what} within ${String(OPENING_MS / 1000)} seconds.`,
+        `The platform did not open ${what} within ${String(OPENING_MS / 1000)} seconds.`,
       );
     }
     throw error;
@@ -444,16 +442,14 @@ export async function checkAssistant(assistant: string): Promise<void> {
   if (outcome.state === 'failed') throw new PlaneError(outcome.error.message);
   if (outcome.state !== 'completed') throw outcome.error;
   if (!answeredCheck(outcome.result))
-    throw new PlaneError('The model answered, and not with the one word it was asked for.');
+    throw new PlaneError("The model didn't return the expected one-word answer.");
 }
 
 /**
  * Makes one act of the git agent by its own operation, and follows it
  * as it runs, heard as a call sent with `sendCall` is: its call's id
  * once a copy took the act, each record as the copy makes it, and how
- * it ended, its answer the act's own. The act is made under a key drawn
- * for it here, once, so a request the browser makes again is the same
- * act. A disconnect is a delete, and names what it takes in its address.
+ * it ended, its answer the act's own. A disconnect is a delete, and names what it takes in its address.
  * AN ACT IS OF THE PAGE'S NAMESPACE unless it names another: a clone
  * that a notebook's cell makes may bring a repository into a namespace
  * the page does not stand in, and says so with `namespace`.
@@ -463,13 +459,12 @@ export async function sendGitAct<Result>(
   body: Record<string, unknown>,
   options: SendHearing & { method?: 'POST' | 'DELETE'; namespace?: string } = {},
 ): Promise<SendOutcome<Result>> {
-  const idempotencyKey = crypto.randomUUID();
   const named =
     options.namespace === undefined ? '' : `?namespace=${encodeURIComponent(options.namespace)}`;
   if (options.method === 'DELETE') {
     const query = new URLSearchParams();
     if (options.namespace !== undefined) query.set('namespace', options.namespace);
-    for (const [name, value] of Object.entries({ ...body, idempotencyKey })) {
+    for (const [name, value] of Object.entries(body)) {
       if (typeof value === 'string') query.set(name, value);
     }
     return postAndFollow(
@@ -482,7 +477,7 @@ export async function sendGitAct<Result>(
   }
   return postAndFollow(
     `${PLANE_API}/v1/git/${operation}${named}`,
-    { ...body, idempotencyKey },
+    body,
     `git ${operation}`,
     options,
   ) as Promise<SendOutcome<Result>>;
@@ -520,7 +515,7 @@ async function postAndFollow(
     return {
       state: 'lost',
       error: new PlaneError(
-        `What came back for ${what} is no answer of the plane's gateway (${String(response.status)}): the request may have been taken.`,
+        `Unexpected response for ${what} (HTTP ${String(response.status)}). The platform may have accepted the request.`,
         { status: response.status },
       ),
     };
@@ -529,7 +524,9 @@ async function postAndFollow(
   try {
     await readEvents(response, (data) => {
       const event = data as AgentCallStreamEvent;
-      if (event.accepted !== undefined) {
+      if (event.assigned !== undefined) {
+        callId = event.assigned.callId;
+      } else if (event.accepted !== undefined) {
         callId = event.accepted.callId;
         if (event.accepted.started !== undefined) options.onStarted?.(event.accepted.started);
         options.onAccepted?.(callId);
@@ -549,7 +546,7 @@ async function postAndFollow(
   return (
     outcome ?? {
       state: 'lost',
-      error: new PlaneError("The stream ended before the call's answer."),
+      error: new PlaneError('The stream closed before the call returned a result.'),
       ...withCall(),
     }
   );

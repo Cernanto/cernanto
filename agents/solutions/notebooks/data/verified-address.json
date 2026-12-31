@@ -1,0 +1,8 @@
+{
+  "reference": "SPRING-CLAIM",
+  "filing": {
+    "claimAddress": "claims@market-one.example",
+    "authorized": true,
+    "timeoutMs": 1000
+  }
+}

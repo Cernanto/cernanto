@@ -52,6 +52,7 @@ import type {
   LoginUnknown,
 } from './assistant-tools.js';
 import { checkAssistant, checkRuntime, checkSystem } from './dev-checks.js';
+import { DevProgress } from './dev-progress.js';
 import { currentContextName, saveContext } from './context.js';
 import {
   landPackages,
@@ -228,7 +229,7 @@ export interface NativeDevIo {
   say: (line: string) => void;
   /** Explicit dev starts report milestones instead of the installer's package log.
    * Warnings and remedies always go to say, including on subsequent starts. */
-  progress?: (line: string) => void;
+  progress?: DevProgress;
   afterUp?: (plane: Plane, version: string) => Promise<void>;
   releaseDir?: string;
   dataDir?: string;
@@ -257,8 +258,7 @@ async function releaseFor(io: NativeDevIo, detail: (line: string) => void): Prom
       indexUrl: (io.registry ?? REGISTRY_INDEX_DEFAULT).replace(/\/+$/, ''),
     });
     try {
-      io.progress?.('Installing the runtime and platform packages...');
-      prefix = await installRelease(detail, registry);
+      prefix = await installRelease(detail, registry, homedir(), io.progress);
     } catch (error) {
       throw new NativeDevFault(error instanceof Error ? error.message : String(error));
     }
@@ -482,9 +482,14 @@ function writeMachineFile(root: string, saved: DevRecord): string | undefined {
 /** The host's words: `cernanto-agent`'s error stream, appended across starts. */
 const HOST_LOG = join('logs', 'host.log');
 
-/** The program `cernanto-agent` in a release. */
+/** The program `cernanto-agent` in a release folder. A release up to
+ * 0.9.8 keeps it under `runtime/process`: once the cli alone is
+ * upgraded, a plane that still runs from such a folder is measured and
+ * stopped by that folder's own program. */
 function blockProgram(release: string): string {
-  return join(release, 'runtime/process/dist/agent/bin.js');
+  const program = join(release, 'runtime/materialize/dist/agent/bin.js');
+  const earlier = join(release, 'runtime/process/dist/agent/bin.js');
+  return existsSync(earlier) && !existsSync(program) ? earlier : program;
 }
 
 /** The id of the host job, the agent `cernanto-agent` runs as this machine's
@@ -663,7 +668,7 @@ export async function startNativeDev(io: NativeDevIo): Promise<void> {
   }
   let child: ChildProcess | undefined;
   let logStart = 0;
-  io.progress?.('✓ Runtime installed');
+  io.progress?.begin('gateway');
   detail('starting the local plane');
   let deadline = Date.now() + 300000;
   let nextNotice = Date.now() + 15000;
@@ -693,7 +698,7 @@ export async function startNativeDev(io: NativeDevIo): Promise<void> {
       throw new NativeDevFault(
         `the local plane did not become ready; its host's log: ${log}; cernanto dev starts it again`,
       );
-    if (Date.now() >= nextNotice) {
+    if (!io.progress && Date.now() >= nextNotice) {
       io.say(
         last === undefined ? 'Waiting for the local runtime...' : 'Waiting for the gateway...',
       );
@@ -722,13 +727,14 @@ export async function startNativeDev(io: NativeDevIo): Promise<void> {
     await pause(50);
   }
   saveContext('local', { server: plane.baseUrl, token });
+  io.progress?.begin('prepare');
   // The seed's first processes may still be taking their inboxes when
   // the landing reaches them: a "not deployed yet" refusal in this
   // window is waited out.
   const landingDeadline = Date.now() + 120000;
   for (;;) {
     try {
-      await landPlatform(saved.release, plane, io.say, detail);
+      await landPlatform(saved.release, plane, io.say, detail, io.progress);
       break;
     } catch (error) {
       const words = error instanceof Error ? error.message : String(error);
@@ -736,7 +742,9 @@ export async function startNativeDev(io: NativeDevIo): Promise<void> {
       await pause(250);
     }
   }
-  await awaitPlatform(plane, io.say, root);
+  io.progress?.begin('agents');
+  await awaitPlatform(plane, io.say, root, io.progress);
+  io.progress?.end();
   if (io.afterUp) await io.afterUp(plane, version);
   else for (const line of upWords(plane)) io.say(line);
 }
@@ -772,8 +780,13 @@ async function landPlatform(
   plane: Plane,
   say: (line: string) => void,
   detail: (line: string) => void,
+  progress?: DevProgress,
 ): Promise<void> {
   const agentsRoot = releaseWorkspace(release);
+  const onPrepared = (completed: number, total: number): void => {
+    progress?.update('prepare', completed, total);
+    if (completed === total) progress?.begin('register');
+  };
   // An installed release carries its platform as a platform folder,
   // which lands by its record: exactly the packages the record names,
   // as the installed packages of the platform's publisher. The tree
@@ -784,7 +797,7 @@ async function landPlatform(
     detail(
       `landing the platform release ${platform.body.version}: ${String(platform.packages.length)} packages`,
     );
-    const landing = await landPlatformFolder(platformClient(plane), platform);
+    const landing = await landPlatformFolder(platformClient(plane), platform, onPrepared);
     for (const warning of landing.warnings) say(`warning: ${warning}`);
     detail(`the platform release ${platform.body.version} is landed; the plane converges it`);
     return;
@@ -797,6 +810,7 @@ async function landPlatform(
   const landing = await landPackages(platformClient(plane), targets, {
     agentsRoot,
     asTheyAre: true,
+    onPrepared,
   });
   detail(
     `the release's ${String(landing.landed.length)} packages are landed; the plane converges them`,
@@ -818,6 +832,10 @@ async function landPlatform(
  * namespace the person's context keeps. A fresh plane has no other. */
 function platformClient(plane: Plane): ServerClient {
   return new ServerClient(plane, PLATFORM_NAMESPACE);
+}
+
+function runnable(entry: AgentsResult['agents'][number]): boolean {
+  return entry.type !== 'module' && entry.type !== 'interface';
 }
 
 /**
@@ -868,7 +886,7 @@ export function pendingPlatform(
     );
   };
   return view.agents
-    .filter((entry) => entry.type !== 'module' && entry.type !== 'interface' && !up(entry))
+    .filter((entry) => runnable(entry) && !up(entry))
     .map((entry) => entry.agentId)
     .sort();
 }
@@ -885,6 +903,7 @@ async function awaitPlatform(
   plane: Plane,
   say: (line: string) => void,
   root: string,
+  progress?: DevProgress,
 ): Promise<void> {
   // The platform's agents are asked for by their namespace: a listing
   // with none named is the namespace `default`'s, which a fresh plane
@@ -896,7 +915,18 @@ async function awaitPlatform(
   for (;;) {
     let pending: string[] = [];
     try {
-      pending = pendingPlatform(await client.agents());
+      const view = await client.agents();
+      pending = pendingPlatform(view);
+      const total = view.agents.filter(runnable).length;
+      progress?.update(
+        'agents',
+        total - pending.length,
+        total,
+        pending
+          .slice(0, 2)
+          .map((id) => id.replace(/^cernanto\//, ''))
+          .join(', '),
+      );
     } catch {
       pending = ["the plane's agents (not readable yet)"];
     }
@@ -905,7 +935,7 @@ async function awaitPlatform(
       throw new NativeDevFault(
         `the platform did not come up within five minutes; still waiting for ${pending.join(', ')}: inspect ${join(root, 'logs')} and cernanto ls -n ${PLATFORM_NAMESPACE}`,
       );
-    if (Date.now() >= nextNotice) {
+    if (!progress && Date.now() >= nextNotice) {
       say(
         `Waiting for platform agents: ${pending.slice(0, 4).join(', ')}${pending.length > 4 ? ` and ${String(pending.length - 4)} more` : ''}`,
       );
@@ -1005,10 +1035,17 @@ async function sayStop(root: string, saved: DevRecord, graceMs: number | undefin
     );
   } catch (error) {
     const words = blockWords(error);
+    // A process that could not be verified is most often one that ended
+    // long ago, whose number the system will not tell about while
+    // another program holds it. A restart of the computer frees it, and
+    // ends whatever of the plane still ran.
+    const next = words.includes('could not be verified')
+      ? '. Restart the computer, then run the command again'
+      : '';
     throw new NativeDevFault(
       words === ''
         ? 'the local plane could not be stopped; run cernanto dev down again'
-        : `the local plane did not stop: ${words}; its data is kept as it is`,
+        : `the local plane did not stop: ${words}; its data is kept as it is${next}`,
     );
   }
 }
@@ -1516,6 +1553,7 @@ export function readyWords(
   gatewayUrl: string,
   assistant: string,
   first: boolean,
+  elapsed?: string,
 ): string {
   if (!first) {
     return [
@@ -1526,7 +1564,7 @@ export function readyWords(
   }
   return [
     '',
-    'Cernanto is ready!',
+    'Cernanto is ready!' + (elapsed ? '  ' + elapsed + ' total' : ''),
     '',
     '  Compile an agent    cernanto compile <agent>',
     '  Deploy an agent     cernanto deploy <agent>',
@@ -1618,15 +1656,20 @@ export function registerDev(program: Command): void {
           // A reset creates a fresh runtime and removes the marker.
           const shown = join(rootOf(io), 'quickstart-shown');
           const first = verb === 'reset' || !existsSync(shown);
-          const progress = first ? io.say : silent;
-          progress(`Starting Cernanto ${CLI_VERSION}\n`);
-          checkLocalSystem(progress);
+          const progress = new DevProgress(first);
+          const say = (line: string): void => {
+            progress.line(line);
+          };
+          const milestone = first ? say : silent;
+          progress.welcome(CLI_VERSION);
+          checkLocalSystem(milestone);
           const afterUp = async (plane: Plane, version: string): Promise<void> => {
-            await checkRuntime(plane);
-            progress('✓ Platform ready');
+            await checkRuntime(plane, undefined, progress);
+            milestone(`✓ Platform ready  ${progress.elapsed()} elapsed`);
             let verified: string;
             try {
-              verified = await checkAssistant(plane, progress, {
+              verified = await checkAssistant(plane, milestone, {
+                progress,
                 ...(assistant === undefined ? {} : { assistant }),
                 ...(interactive() ? { io: terminalIo() } : {}),
               });
@@ -1638,7 +1681,7 @@ export function registerDev(program: Command): void {
                   plane.baseUrl,
               );
             }
-            io.say(readyWords(version, plane.baseUrl, verified, first));
+            say(readyWords(version, plane.baseUrl, verified, first, progress.elapsed()));
             if (first) {
               // A concurrent start can have shown the same guide. Failure to
               // record it just means the next run prints the commands again.
@@ -1649,11 +1692,18 @@ export function registerDev(program: Command): void {
               }
             }
           };
-          const startup = { ...io, progress, afterUp };
-          if (verb === 'reset') {
-            await resetNativeDev(startup, true, { purge: options.purge === true });
-          } else {
-            await startNativeDev(startup);
+          const startup = { ...io, say, progress, afterUp };
+          try {
+            if (verb === 'reset') {
+              await resetNativeDev(startup, true, { purge: options.purge === true });
+            } else {
+              await startNativeDev(startup);
+            }
+          } catch (error) {
+            progress.fail();
+            throw error;
+          } finally {
+            progress.pause();
           }
         } catch (error) {
           fail(error);

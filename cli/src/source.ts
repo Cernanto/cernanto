@@ -12,21 +12,13 @@ import { planLaying, sourceFilesOf, writeLaying } from './deploy/granted-files.j
 import { fail, outputOf } from './output.js';
 import type { OutputOptions } from './output.js';
 
-// `cernanto source <agent-id | file.cern | name[@version]> [--to <folder>]`:
-// the source an agent was compiled from, as its package holds it. What
-// its author wrote is the source file and the files it names on its
-// labels (the files its code is granted, the files its
-// tests are granted, a document it implements from the tree). The
-// argument is read as `contract` reads it: a deployed agent, a package
-// file, or a package in the registry.
+// `cernanto source <agent-id | file.cern | name[@version]> [--to <folder>]` reads the original
+// source from the package. Resolve the argument the same way as `contract`. The source may
+// refer to agent files, test files or a local document it implements.
 //
-// Without `--to` the verb prints the source file as its own bytes, with
-// no heading and nothing added, so a redirect writes the very file the
-// package was compiled from. With `--to <folder>` it writes the whole
-// of it under that folder, the source file at the path the agent's id
-// names and each file where its grant names it, so the folder reads
-// as a workspace does. It lays no package: a package of the registry is
-// taken with its package beside the source by `cernanto registry get`.
+// Without `--to`, print the exact source bytes so redirecting stdout reproduces the file. With
+// `--to <folder>`, preserve the agent's workspace path and include all referenced files. Use
+// `cernanto registry get` to download the compiled package as well.
 
 /** A package as the reading verbs hold one. */
 type Package = Awaited<ReturnType<typeof packageOfTarget>>;
@@ -115,15 +107,15 @@ export function registerSource(program: Command): void {
     .command('source')
     .argument(
       '<agent-id-or-package>',
-      'an agent by id, a .cern package file, or a registry package by name or name@version',
+      'a deployed agent ID, a .cern file or a registry package (name or name@version)',
     )
-    .option('-o, --output <format>', 'text or json (the source by its path)')
+    .option('-o, --output <format>', 'text or json, with the source identified by path')
     .option(
       '--to <folder>',
-      'write the source and every file it names under this folder, each at its place',
+      'save the source and the files it uses under this folder, preserving their paths',
     )
     .description(
-      'the source an agent was compiled from, as its package holds it, and with --to the files it names',
+      "show the original source from an agent's package. Use --to to save it with the files it uses",
     )
     .action(async (target: string, options: { output?: string; to?: string }) => {
       try {
@@ -139,7 +131,7 @@ export function registerSource(program: Command): void {
           const beside = filesBesideTheSource(pkg);
           if (beside > 0) {
             process.stderr.write(
-              `\n${String(beside)} file${beside === 1 ? '' : 's'} the source names ride${beside === 1 ? 's' : ''} in the package; write the source and ${beside === 1 ? 'it' : 'them'} with: cernanto source ${target} --to <folder>\n`,
+              `\nThis package includes ${String(beside)} additional file${beside === 1 ? '' : 's'}. To save everything with the source, run cernanto source ${target} --to <folder>\n`,
             );
           }
         }

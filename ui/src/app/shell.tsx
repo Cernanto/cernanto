@@ -31,6 +31,14 @@ import {
   PLATFORM_NAMESPACE,
 } from '@cernanto/package-format/browser';
 
+import {
+  browserPlatform,
+  defaultPlatform,
+  hosted,
+  currentServer,
+  workspaceNotice,
+  framed,
+} from '../api/connection.js';
 import { PLANE_ADDRESS, PLANE_ORIGIN, PlaneError, unansweredWords, wordsOf } from '../api/plane.js';
 import {
   makeNamespace,
@@ -91,14 +99,16 @@ import {
   useVibeOpenings,
   vibeWorking,
 } from '../state/vibe.js';
+import { PlatformMark, PlatformChooser } from './platform-chooser.js';
 import { chosenOf, mapPlace } from './map-place.js';
 import { PlaceProvider } from './place.js';
 import { mapSearch } from './search.js';
 import { SearchField } from './search-field.js';
 
-/** What the reader says of this plane, under the bar: its kind, one of
- * four with what they decide, and a name of their own for it. Each is
- * kept as it is chosen or typed, so the bar above shows it at once. */
+/**
+ * Save changes to the plane name and kind in this browser and show them in the top bar
+ * immediately.
+ */
 function ThisPlane({ asking, onDone }: { asking: boolean; onDone: () => void }): ReactNode {
   const [plane, say] = usePlane();
   return (
@@ -106,19 +116,18 @@ function ThisPlane({ asking, onDone }: { asking: boolean; onDone: () => void }):
       <div>
         <div className="flex items-baseline gap-2">
           <h2 className="shrink-0 text-[14px] font-semibold text-ink">
-            {asking ? 'What kind of plane is this?' : 'This plane'}
+            {asking ? 'What kind of platform is this?' : 'This platform'}
           </h2>
           <span className="mono min-w-0 truncate text-xs text-ink-muted">{PLANE_ADDRESS}</span>
         </div>
         <p className="mt-1 text-xs leading-snug text-ink-muted">
-          Its kind and its name stand at the top of every screen, so a call or a delete is never
-          made on the wrong plane.
+          Check the name and kind in the top bar before calling or deleting an agent.
         </p>
         {!plane.chosen && (
           <p className="mt-1.5 text-xs leading-snug text-ink-secondary">
             {ownMachine(PLANE_ADDRESS)
-              ? "It was reached at this machine's own address, so it starts as LOCAL."
-              : 'It was reached at another address, so it is handled as PRODUCTION until you choose.'}
+              ? 'This address is on your machine, so the default is LOCAL.'
+              : 'This is a remote address. Until you choose a kind, the UI treats it as PRODUCTION.'}
           </p>
         )}
       </div>
@@ -135,11 +144,11 @@ function ThisPlane({ asking, onDone }: { asking: boolean; onDone: () => void }):
         </span>
         <PlaneNameField />
         <span className="text-xs leading-snug text-ink-muted">
-          A word of your own, shown at the top in place of the address.
+          Show this name in the top bar instead of the address.
         </span>
       </label>
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs text-ink-muted">Kept in this browser.</span>
+        <span className="text-xs text-ink-muted">Saved in this browser.</span>
         <Button
           look="main"
           onClick={() => {
@@ -163,7 +172,8 @@ function WhereTheReaderIs(): ReactNode {
   const [asked, setAsked] = usePref<boolean>('plane.asked', false);
   const [open, setOpen] = useState(false);
   const [asking, setAsking] = useState(false);
-  const unasked = !plane.chosen && !asked && !ownMachine(PLANE_ADDRESS);
+  const unasked =
+    !hosted && !currentServer && !plane.chosen && !asked && !ownMachine(PLANE_ADDRESS);
   useEffect(() => {
     if (!unasked) return;
     setAsking(true);
@@ -171,7 +181,7 @@ function WhereTheReaderIs(): ReactNode {
   }, [unasked]);
   const close = (): void => {
     setOpen(false);
-    setAsked(true);
+    if (!hosted && !currentServer) setAsked(true);
   };
   return (
     <Popover.Root
@@ -186,25 +196,44 @@ function WhereTheReaderIs(): ReactNode {
       <Popover.Trigger asChild>
         <button
           type="button"
-          className="flex h-8 min-w-0 items-center gap-2 rounded-md px-2 text-left hover:bg-hover data-[state=open]:bg-hover"
-          aria-label={`This plane, ${planeLabel(plane, PLANE_ADDRESS)}, ${plane.kind}. Choose its kind or name it`}
-          title="This plane's kind and name"
+          className={cx(
+            'flex h-8 min-w-0 items-center gap-2 rounded-md px-2 text-left hover:bg-hover data-[state=open]:bg-hover',
+            browserPlatform && 'max-sm:shrink-0 max-sm:px-0',
+          )}
+          aria-label={`Current platform: ${browserPlatform ? browserPlatform.name + ' · ' + browserPlatform.badge : planeLabel(plane, PLANE_ADDRESS) + ' · ' + plane.kind}. Choose another`}
+          title={browserPlatform?.title ?? PLANE_ORIGIN}
         >
-          <span
-            className={cx(
-              'truncate text-[13px] text-ink',
-              plane.name === '' ? 'mono' : 'font-semibold',
-            )}
-          >
-            {planeLabel(plane, PLANE_ADDRESS)}
-          </span>
-          <Tag filled={plane.kind === 'PRODUCTION'}>{plane.kind}</Tag>
-          <ChevronDown size={13} className="shrink-0 text-ink-muted" />
+          {browserPlatform ? (
+            <>
+              <span className="hidden truncate text-[13px] font-semibold text-ink sm:block">
+                {browserPlatform.name}
+              </span>
+              <PlatformMark />
+            </>
+          ) : (
+            <>
+              <span
+                className={cx(
+                  'truncate text-[13px] text-ink',
+                  plane.name === '' ? 'mono' : 'font-semibold',
+                )}
+              >
+                {planeLabel(plane, PLANE_ADDRESS)}
+              </span>
+              <Tag filled={plane.kind === 'PRODUCTION'}>{plane.kind}</Tag>
+            </>
+          )}
+          <ChevronDown
+            size={13}
+            className={cx('shrink-0 text-ink-muted', browserPlatform && 'max-sm:hidden')}
+          />
         </button>
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content align="start" sideOffset={8} className="sheet z-[60]">
-          <ThisPlane asking={asking} onDone={close} />
+          <PlatformChooser close={close}>
+            <ThisPlane asking={asking} onDone={close} />
+          </PlatformChooser>
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>
@@ -367,16 +396,16 @@ function NamespaceChooser(): ReactNode {
       <Popover.Trigger asChild>
         <button
           type="button"
-          className="flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-left hover:bg-hover data-[state=open]:bg-hover"
+          className="flex h-8 min-w-0 items-center gap-1.5 rounded-md px-2 text-left hover:bg-hover max-sm:gap-0 max-sm:px-0 sm:shrink-0 data-[state=open]:bg-hover"
           aria-label={
             STANDS_IN !== undefined
-              ? `The namespace ${STANDS_IN}. Choose another`
+              ? `Current namespace: ${STANDS_IN}. Choose another`
               : ALL_NAMESPACES && HERE.refused === undefined
-                ? 'Every namespace of this plane. Choose a namespace'
-                : 'No namespace. Choose one'
+                ? 'All namespaces. Choose one'
+                : 'Choose a namespace'
           }
         >
-          <span className="flex max-w-[150px] flex-col justify-center leading-tight">
+          <span className="flex min-w-0 max-w-[150px] flex-col justify-center leading-tight">
             <span className="truncate text-[13px] text-ink">
               {STANDS_IN ??
                 (ALL_NAMESPACES && HERE.refused === undefined ? 'All namespaces' : 'No namespace')}
@@ -404,7 +433,7 @@ function NamespaceChooser(): ReactNode {
                 <Field
                   value={filter}
                   placeholder="Filter"
-                  aria-label="Filter the namespaces"
+                  aria-label="Filter namespaces"
                   spellCheck={false}
                   onChange={(event) => {
                     setFilter(event.target.value);
@@ -493,7 +522,7 @@ function NamespaceChooser(): ReactNode {
                 <Field
                   autoFocus
                   value={typed}
-                  aria-label="The new namespace's name"
+                  aria-label="New namespace name"
                   maxLength={63}
                   spellCheck={false}
                   autoCapitalize="off"
@@ -564,7 +593,7 @@ function Freshness(): ReactNode {
     const why = reach.answered ? wordsOf(ls.error) : unansweredWords(reach.cause ?? '');
     return (
       // The plane's own words may end with no stop of their own.
-      <Tip label={`${/[.!?]$/.test(why) ? why : `${why}.`} Press to ask again.`}>
+      <Tip label={`${/[.!?]$/.test(why) ? why : `${why}.`} Try again.`}>
         <button
           type="button"
           onClick={askAgain}
@@ -586,20 +615,22 @@ function Freshness(): ReactNode {
     );
   }
   return (
-    <Tip label="Ask the plane again">
+    <Tip label="Ask the platform again">
       <button
         type="button"
         onClick={askAgain}
         className="flex h-8 items-center gap-1.5 rounded-md px-2 text-xs text-ink-muted hover:bg-hover hover:text-ink"
       >
         <RefreshCw size={13} className={cx(ls.isFetching && 'animate-spin')} />
-        {ls.data === undefined ? (
-          'Loading'
-        ) : (
-          <span>
-            Updated <Moment at={ls.data.sampledAt} />
-          </span>
-        )}
+        <span className="max-sm:sr-only">
+          {ls.data === undefined ? (
+            'Loading'
+          ) : (
+            <>
+              Updated <Moment at={ls.data.sampledAt} />
+            </>
+          )}
+        </span>
       </button>
     </Tip>
   );
@@ -734,25 +765,33 @@ function useAgentShown(): boolean {
  * button stands in the bar for as long as the reader is on the Map;
  * nothing on every other screen.
  */
-function useMapColumn(): string | undefined {
+function useMapColumn() {
   const onTheMap = useRouterState({ select: (state) => state.location.pathname === '/map' });
   const said = useRouterState({ select: (state) => state.location.search });
   if (!onTheMap) return undefined;
   const chosen = chosenOf(mapSearch(said));
-  if (chosen === undefined) return 'Namespace';
-  return chosen.kind === 'agent'
-    ? 'Agent'
-    : chosen.kind === 'line'
-      ? 'Connection'
-      : chosen.kind === 'tests'
-        ? 'Tests'
-        : 'Call';
+  if (chosen === undefined) return { label: 'Namespace', selected: false };
+  const label =
+    chosen.kind === 'agent'
+      ? 'Agent'
+      : chosen.kind === 'line'
+        ? 'Connection'
+        : chosen.kind === 'tests'
+          ? 'Tests'
+          : 'Call';
+  return { label, selected: true };
 }
 
 /** The button of the column's first content: the open agent's info, and
  * on the Map what is chosen there. It is there while there is one. */
-function InfoButton({ label = 'Agent info' }: { label?: string }): ReactNode {
-  const [shown, show] = useAgentPanel();
+function InfoButton({
+  label = 'Agent info',
+  selected = false,
+}: {
+  label?: string;
+  selected?: boolean;
+}): ReactNode {
+  const [shown, show] = useAgentPanel(selected);
   return (
     <ColumnButton
       label={label}
@@ -816,6 +855,41 @@ function VibeButton(): ReactNode {
   );
 }
 
+function BrandLink({ agentOpen }: { agentOpen: boolean }): ReactNode {
+  const className = 'flex h-8 shrink-0 items-center gap-2 rounded-md px-1.5 hover:bg-hover';
+  const brand = (
+    <>
+      <Mark />
+      <span className="hidden text-[15px] font-semibold tracking-tight text-ink min-[1440px]:inline">
+        Cernanto
+      </span>
+    </>
+  );
+  if (framed) return <span className={className}>{brand}</span>;
+  if (hosted) {
+    const label = 'Back to Cernanto.com';
+    return (
+      <Tip label={label}>
+        <a href="/" className={className} aria-label={label} referrerPolicy="no-referrer">
+          {brand}
+        </a>
+      </Tip>
+    );
+  }
+  return (
+    <Tip label="Agents">
+      <Link
+        to="/agents"
+        className={className}
+        aria-label="Cernanto, open Agents"
+        {...(agentOpen ? STAY : {})}
+      >
+        {brand}
+      </Link>
+    </Tip>
+  );
+}
+
 /** The bar across the top. */
 function TopBar({ pane }: { pane: boolean }): ReactNode {
   const [plane] = usePlane();
@@ -833,27 +907,13 @@ function TopBar({ pane }: { pane: boolean }): ReactNode {
       )}
     >
       <div className="flex min-w-0 flex-1 items-center gap-1">
-        <Tip label="Agents">
-          <Link
-            to="/agents"
-            className="flex h-8 shrink-0 items-center gap-2 rounded-md px-1.5 hover:bg-hover"
-            aria-label="Cernanto, to the agents"
-            {...(agentOpen ? STAY : {})}
-          >
-            <Mark />
-            {/* The plane and the namespace say where the reader is, and take the
-                room first: the word beside the mark stands where a window has it. */}
-            <span className="hidden text-[15px] font-semibold tracking-tight text-ink min-[1440px]:inline">
-              Cernanto
-            </span>
-          </Link>
-        </Tip>
+        <BrandLink agentOpen={agentOpen} />
         <span className="mx-1 hidden h-5 w-px bg-line-strong sm:block" />
         <WhereTheReaderIs />
         <NamespaceChooser />
       </div>
       <SearchField open={searching} onOpenChange={setSearching} />
-      <div className="flex min-w-0 flex-1 items-center justify-end gap-1">
+      <div className="flex min-w-0 items-center justify-end gap-1 sm:flex-1">
         {/* Where the bar has no room for the field, this button lays it across the bar. */}
         <IconButton
           label="Go to an agent or a function"
@@ -867,11 +927,14 @@ function TopBar({ pane }: { pane: boolean }): ReactNode {
         {/* The buttons of the right column, side by side and alike; then
             what is the reader's own, at the bar's end. */}
         {agentShown && <InfoButton />}
-        {mapColumn !== undefined && <InfoButton label={mapColumn} />}
+        {mapColumn !== undefined && <InfoButton {...mapColumn} />}
         {/* A page with no pane to open has no button for one. */}
         {pane && <VibeButton />}
-        <span className="mx-1 h-5 w-px shrink-0 bg-line-strong" aria-hidden="true" />
-        {clock === 'utc' && <Tag title="Every time on the screen is in UTC">UTC</Tag>}
+        <span
+          className="mx-1 hidden h-5 w-px shrink-0 bg-line-strong sm:block"
+          aria-hidden="true"
+        />
+        {clock === 'utc' && <Tag title="All times are in UTC">UTC</Tag>}
         <Freshness />
         <ReaderMenu />
       </div>
@@ -1009,30 +1072,36 @@ function Rail(): ReactNode {
 }
 
 /**
- * What the window shows where the plane refuses a reader that carries
- * no token. The gateway takes such a request from its own machine
- * alone, and this UI asks for no token, so it serves that machine: from
- * another one it says so, with the two ways on.
+ * An authenticated session can reconnect in the platform chooser. The
+ * original installation retains its own gateway's access rules.
  */
 function Refused(): ReactNode {
+  if (currentServer)
+    return (
+      <div className="m-auto max-w-md p-6 text-[13px] text-ink-secondary">
+        Your session with <span className="mono">{PLANE_ADDRESS}</span> has expired or was refused.
+        Select this platform in the top bar to reconnect, or switch to{' '}
+        {defaultPlatform?.name ?? 'the platform serving this UI'}.
+      </div>
+    );
   const port = PLANE_ADDRESS.split(':').at(-1) ?? '';
   return (
     <div className="flex flex-1 items-center justify-center overflow-y-auto p-6">
       <div className="max-w-[540px] text-[13px] text-ink-secondary">
         <h1 className="text-lg font-semibold text-ink">
-          This screen serves the machine the plane runs on
+          Open the UI on the machine running the platform
         </h1>
         <p className="mt-3">
-          The plane at <span className="mono text-ink">{PLANE_ADDRESS}</span> answers a request that
-          carries no token from its own machine alone, and this browser reached it from another.
+          The platform at <span className="mono text-ink">{PLANE_ADDRESS}</span> accepts requests
+          without a token only from that machine. This browser is on a different machine.
         </p>
         <p className="mt-2">
-          On the plane's machine, open{' '}
+          On the machine running the platform, open{' '}
           <span className="mono text-ink">http://127.0.0.1:{port}/</span>.
         </p>
         <p className="mt-2">
-          From this machine the cli reaches the plane with an operator's token, made on the plane's
-          machine by <span className="mono text-ink">cernanto token create</span>:
+          To connect from this machine, use the CLI. On the machine running the platform, create an
+          operator token with <span className="mono text-ink">cernanto token create</span>:
         </p>
         <pre className="mono mt-2 overflow-x-auto rounded-md bg-sunken px-3 py-2 text-xs text-ink">
           cernanto login {PLANE_ORIGIN} --token &lt;token&gt;
@@ -1043,10 +1112,8 @@ function Refused(): ReactNode {
 }
 
 /**
- * What stands in the screen's place where the page stands in no
- * namespace: its address names one wrongly, or names one the plane does
- * not have. Nothing of a namespace is shown or sent from here, `default`
- * least of all; the chooser in the bar leads on, and makes a namespace.
+ * An invalid or missing namespace must never fall back to `default`. Show the chooser without
+ * loading or changing data in any namespace.
  */
 function NoNamespaceHere({ none }: { none: NoNamespace }): ReactNode {
   return (
@@ -1055,30 +1122,29 @@ function NoNamespaceHere({ none }: { none: NoNamespace }): ReactNode {
         <h1 className="text-lg font-semibold text-ink">
           {none.why === 'form' ? (
             <>
-              <span className="mono">{none.said}</span> is no namespace's name
+              <span className="mono">{none.said}</span> is not a valid namespace name
             </>
           ) : (
             <>
-              This plane has no namespace <span className="mono">{none.said}</span>
+              Namespace not found on this platform: <span className="mono">{none.said}</span>
             </>
           )}
         </h1>
         <p className="mt-3">
           {none.why === 'form'
-            ? `This page's address names a namespace by a text that is none: a namespace's name is ${NAMESPACE_FORM}.`
-            : `This page's address names the namespace ${none.said}, and the plane at ${PLANE_ADDRESS} lists none of that name: it was mistyped, or removed since the address was kept.`}
+            ? `Check the namespace in this URL. Use ${NAMESPACE_FORM}.`
+            : `The platform at ${PLANE_ADDRESS} has no namespace called ${none.said}. Check the spelling or choose another namespace if this one was deleted.`}
         </p>
         <p className="mt-2">
-          Nothing of a namespace is shown or sent from this page. Choose a namespace in the bar, or
-          make one there.
+          Choose or create a namespace in the top bar. This page has not sent or displayed any
+          namespace data.
         </p>
       </div>
     </div>
   );
 }
 
-/** The window: the bar across the top, the rail, the screen, and at
- * its right the coding assistant's pane while the reader has it open. */
+/** Arrange the top bar, navigation, current screen and optional coding assistant pane. */
 export function Shell(): ReactNode {
   const ls = useLs();
   const refused =
@@ -1120,6 +1186,14 @@ export function Shell(): ReactNode {
       <PlaceProvider>
         <div className="flex h-full flex-col">
           <TopBar pane={pane} />
+          {workspaceNotice && (
+            <div className="flex shrink-0 flex-wrap justify-center gap-x-3 border-b bg-surface px-3 py-1.5 text-[13px] text-ink-secondary">
+              {workspaceNotice}
+              <a className="text-ink underline" href="/ui">
+                Return to saved workspace
+              </a>
+            </div>
+          )}
           <div className="relative flex min-h-0 flex-1">
             <Rail />
             <main className="flex min-w-0 flex-1">

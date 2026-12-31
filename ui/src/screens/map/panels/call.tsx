@@ -175,8 +175,8 @@ export function CallPanel({
             <>
               No call found with this ID.
               <span className="mt-1 block">
-                A call that ended is kept for a day unless this plane is set otherwise, and a link
-                to it is good for that long.
+                By default, the platform keeps completed calls for one day. Links work for as long
+                as the platform keeps the call.
               </span>
               <span className="mono mt-3 block text-xs break-all">{callId}</span>
             </>
@@ -267,7 +267,7 @@ export function CallPanel({
           {agent?.ls !== undefined && callable(agent.ls.type) && (
             <div className="flex items-center gap-2">
               {/* The call menu's own action, by its own name. */}
-              <Button small onClick={load} title="Fills the box and sends nothing">
+              <Button small onClick={load} title="Load the arguments without sending the call">
                 Load in send box
               </Button>
               {trouble !== undefined && <ErrorLine>{trouble}</ErrorLine>}
@@ -296,20 +296,20 @@ export function CallPanel({
               ))}
               {onLine.length === 0 && (
                 <div className="text-[13px] text-ink-muted">
-                  It ran on no line of this Map: {noLineWords(ownWhy)}, and caused no call that a
-                  line shows.
+                  This call doesn't appear on the Map because {noLineWords(ownWhy)}. None of the
+                  calls it started appear here either.
                 </div>
               )}
               {read.cut && (
                 <div className="text-xs leading-snug text-ink-muted">
-                  The route holds more calls than are read here: its conversation tells the rest.
+                  This route contains more calls. Open the conversation to see the rest.
                 </div>
               )}
             </div>
           )}
           {offMap.length > 0 && (
             <>
-              <PartHead word="On no line of this Map" />
+              <PartHead word="Outside this Map" />
               <div className="flex flex-col gap-1">
                 {offMap.map((hop) => (
                   <HopLine
@@ -349,8 +349,8 @@ export function CallPanel({
               ) : (
                 <Quiet>
                   {call.status === 'running'
-                    ? 'This call runs, and nothing more of it is recorded yet.'
-                    : 'Nothing of this call is recorded: its function keeps no record, or its records are no longer kept.'}
+                    ? 'This call is still running. No further details have been recorded yet.'
+                    : 'This function may not record calls, or the records may have expired.'}
                 </Quiet>
               )
             }

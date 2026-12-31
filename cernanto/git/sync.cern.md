@@ -7,36 +7,32 @@ Uses:
 - cernanto/git
 - cernanto/webhook
 
-Keeps the namespaces that follow a git branch in sync by itself: it
-asks for a look at them when one is due, and at once when a provider
-posts to its address.
+Keep namespaces in sync with the Git branches they follow. Check for
+changes at startup, when the next check is due and whenever a provider
+wakes a connection.
 
-IT DOES ONE THING AT A TIME: it asks for a look, waits for what
-providers post, or answers a delivery, and each step begins once the
-one before it has ended. When it starts it asks for a look. Each look
-answers the moment at which the next one is due; where no moment is
-answered, the next is due in three minutes. Until that moment it waits
-for what providers post to its own address, one wait after another,
-each for a minute at the most and never past the moment. When the
-moment comes, it asks for a look. When a delivery comes first, it
-answers the delivery, asks for a look when the delivery counted a
-wake, and waits again.
+Do one thing at a time. Finish each check, wait or reply before
+starting another. Use the next check time returned by Git. If it's
+missing or unreadable, check again in three minutes.
 
-A delivery carries the word of the connection it is for in its query,
-under `hook`. For a delivery that carries the word, it counts a wake
-for that word and answers the delivery with the status 204 once the
-wake was counted. A delivery that carries no such word is answered
-with 204 and counts nothing. Nothing else of a delivery is read. The
-word is a secret: never record it, never log it.
+Until then, wait for webhook deliveries at this worker's address.
+Wait at most a minute at a time, stopping sooner if a check is due.
+After each wait or delivery, check the time before waiting again.
 
-A WAKE THAT WAS NOT COUNTED IS NOT ANSWERED AS ONE THAT WAS: a
-delivery whose wake could not be counted is answered with the status
-503, which tells its provider that the delivery was not taken, and no
-look is asked for it.
+Use the event ID to reply and the `hook` query parameter to identify
+the connection. Read no other part of the delivery, even for debugging.
+If it's missing or empty, reply with 204. Otherwise ask Git to count
+a wake for that secret. An unknown secret counts nothing and still
+gets 204. If counting fails, reply with 503 so the provider knows
+the delivery failed. Neither case triggers an extra check.
 
-Whatever fails is told on the console in its own words, and it goes
-on: a look that fails leaves the next one due in three minutes, and
-after a wait that fails the next wait begins five seconds later.
+When Git counts a wake, reply with 204 and check for changes right
+away, even if the reply fails. Use the new check time from then on.
+
+Report failures on standard output in their own words and keep going.
+Never record or log the secret. Replace it with `***` wherever it
+appears in an error message. After a failed check, try again in three
+minutes. After a failed wait, pause for five seconds.
 
 ## License
 

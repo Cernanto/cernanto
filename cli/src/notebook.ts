@@ -122,7 +122,7 @@ export function heldNotebooks(argument: string, cwd: string = process.cwd()): He
     const name = notebookOfPath(path);
     if (name === undefined) {
       refuse(
-        `"${path}" is no notebook of this workspace: a notebook is a markdown file under the workspace's ${NOTEBOOKS_FOLDER}/ folder, ${NOTEBOOKS_FOLDER}/<name>.md`,
+        `"${path}" is not a workspace notebook. Save the Markdown file as ${NOTEBOOKS_FOLDER}/<name>.md.`,
       );
     }
     return { name, text: upgradeNotebookInputs(readFileSync(file, 'utf8')) };
@@ -134,7 +134,7 @@ export function heldNotebooks(argument: string, cwd: string = process.cwd()): He
         notebookOfPath(relative(root, join(target, rest)).split(sep).join('/')) !== undefined,
     )
     .map((rest) => one(join(target, ...rest.split('/'))));
-  if (books.length === 0) refuse(`"${argument}" holds no notebook: a notebook is a markdown file`);
+  if (books.length === 0) refuse(`No Markdown notebooks found in "${argument}".`);
   return books;
 }
 
@@ -154,7 +154,9 @@ export async function notebookPut(
   over: string | undefined,
 ): Promise<string> {
   if (over !== undefined && held.length !== 1) {
-    refuse('--over names the revision of one notebook: put one notebook with it');
+    refuse(
+      '--over accepts one notebook at a time. Use the revision printed by cernanto notebook get.',
+    );
   }
   let out = '';
   for (const book of held) {
@@ -205,13 +207,15 @@ export function registerNotebook(program: Command): void {
   const notebook = program
     .command('notebook')
     .description(
-      'the notebooks of a namespace: walkthroughs that run, each a markdown file of commands',
+      'manage notebooks in this namespace. Each notebook is a Markdown file with runnable commands',
     );
   notebook
     .command('ls')
     .option('-o, --output <format>', 'table or json')
     .option('--no-headers', 'omit the header row')
-    .description("the notebooks of a namespace: its own, and in default the release's before them")
+    .description(
+      'list notebooks in this namespace. In the default namespace, show release notebooks first',
+    )
     .action(async (options: { output?: string; headers?: boolean }) => {
       try {
         const listed = await new ServerClient().notebooks();
@@ -232,9 +236,12 @@ export function registerNotebook(program: Command): void {
   notebook
     .command('get')
     .argument('<name>', "the notebook's name")
-    .option('--release', "the release's notebook of that name, not the namespace's own")
+    .option(
+      '--release',
+      'get the release version even if the namespace has a notebook with the same name',
+    )
     .description(
-      'bring a notebook into this workspace, as notebooks/<name>.md and print the revision that was read',
+      'save the notebook as notebooks/<name>.md in this workspace and print its revision',
     )
     .action(async (name: string, options: { release?: boolean }) => {
       try {
@@ -260,10 +267,10 @@ export function registerNotebook(program: Command): void {
     )
     .option(
       '--over <revision>',
-      "write over the namespace's own notebook of that name at this revision, the one `get` printed",
+      'replace the notebook only if its revision matches the one printed by `get`',
     )
     .description(
-      'save Markdown in this namespace. A URL imports one notebook using its filename. Without --over the save creates',
+      'save Markdown as a new notebook or use --over to update one. A URL imports one notebook under its filename',
     )
     .action(async (target: string, options: { over?: string }) => {
       try {
@@ -275,7 +282,7 @@ export function registerNotebook(program: Command): void {
   notebook
     .command('rm')
     .argument('<name>', "the notebook's name")
-    .description("remove a notebook of the namespace's own; what its cells did stays done")
+    .description('delete a notebook from the namespace. This does not undo commands you ran')
     .action(async (name: string) => {
       try {
         process.stdout.write(await notebookRm(new ServerClient(), name));

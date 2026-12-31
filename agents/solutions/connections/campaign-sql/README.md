@@ -2,35 +2,11 @@
 
 The team already has a reporting system. Start by replacing only the read that tells the desk which days have closed. The [PostgreSQL adapter](../postgres-performance.cern.md) and [reporting simulator](../../campaign-optimization/warehouse.cern.md) both implement [performance](../../campaign-optimization/performance.cern.md).
 
-## Run the isolated check
-
-Use the repository CLI and local plane, Docker with a PostgreSQL 17 image, and no external accounts. Run from `agents/`.
-
-```sh
-node solutions/connections/campaign-sql/check.mjs
-```
-
-[The check](check.mjs) creates a disposable database on a random loopback port. It installs the schema, fills it with [Lantern's cases and pools](lantern.mjs) from the simulator's own files and runs the [register's tests](test.sql), which roll back. Two connections then store two reviews at once. One holds its €12, and the other goes on hold because its view is out of date. The [interruption test](interruption.mjs) uses two further databases in that same temporary PostgreSQL instance. It stops its own child process after the grant and, separately, after the independent receiver commits. The observed counts must be zero and one, with no second permission in either case. This tests the register and a counting receiver. Each vendor job still needs its own interruption trial.
-
-The check also compares what each role can reach with the table below. It creates two logins with an ephemeral password, one in the reading role and one in the importer's. The reading login is refused a direct table read and a call into the register. The check removes the login files, namespaces and database instance after use.
-
-[Three separate reviews](../check-campaigns.mjs) use the same compiled desk and policy with distinct case identities.
-
-| Case        | Read path                     | Expected                                                                                |
-| ----------- | ----------------------------- | --------------------------------------------------------------------------------------- |
-| SHADOW-19-A | Simulated reporting           | €132 for the evening performance                                                        |
-| SHADOW-19-B | Local PostgreSQL              | Identical dates, basis, currency, conversion counts, program version and recommendation |
-| SHADOW-19-C | PostgreSQL with its role gone | Read denied. No fallback, attempts or holds                                             |
-
-Compare the [recorded answers](../../campaign-optimization/comparison/provider-swap.json). On 10 October €510 has been reported but orders are provisional. Only the complete days through 9 October qualify.
-
-The installed agents then change the simulated account: two raises of one review, a stop on Google and one on Meta, and one approved keyword bid in a second namespace. The check [repeats each decision](evidence.mjs) in an empty PostgreSQL register, with the evidence the agents sent. The register must grant each change once, end every hold and record the new amounts.
-
-Last, the [importer](../../campaign-optimization/sync.cern.md) publishes the next report twice, once into the [simulated warehouse](../../campaign-optimization/warehouse.cern.md) and once into PostgreSQL through the [report store](../postgres-report-store.cern.md). Repeating either import must return the first manifest, and both stores must then give the desk the same days. The runner restores the simulated defaults and discards the installation.
+[Open the campaign notebook](../../notebooks/campaign-optimization.md) for the simulated account. [Review the three provider runs](../../campaign-optimization/comparison/RESULTS.md) before connecting a test database.
 
 ## Review the SQL in isolation
 
-Install [001-register.sql](001-register.sql) in a new disposable database, as a superuser or as a role that may create roles. It creates the roles below, gives every table to an owner without a login, and leaves PUBLIC nothing. [lantern.mjs](lantern.mjs) prints the sample company as SQL for an empty test schema. Never load it into an operating database.
+Install [001-register.sql](001-register.sql) in a new disposable database, as a superuser or as a role that may create roles. It creates the roles below, gives every table to an owner without a login, and leaves PUBLIC nothing. Never load sample data into an operating database.
 
 For an independent read pilot create a dedicated login through your database operator. Grant only `USAGE ON SCHEMA campaign` and `EXECUTE ON FUNCTION campaign.performance(text,jsonb)`. Supply host, port, database, user, password and optional CA when the adapter requests its `postgres-performance` account. Only the local test uses unencrypted loopback. Require verified TLS for remote databases. No credentials belong in a source, plan, notebook or command history.
 

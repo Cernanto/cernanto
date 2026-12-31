@@ -16,41 +16,41 @@ import type {
 import { dateTime, render, timeOfDay } from '../output.js';
 import type { OutputOptions } from '../output.js';
 
-// What the `git` group prints: a table for what is listed and a line
-// for each thing said, the way `ls` and a deploy print. Every function
-// here turns an answer of the plane into text and asks nothing.
+// Format `git` responses without making requests. Use tables for listings, as `ls` does,
+// and one line per event for progress.
 
-/** A commit as a line shows it: its first seven signs. */
+/** Show the first seven characters of a commit ID. */
 export function short(commit: string | undefined): string {
   return (commit ?? '').slice(0, 7);
 }
 
-/** A repository's own name: the last part of its place. A place that
- * is a folder is written as the plane's own system writes a path, so
- * its parts are told at either sign. */
+/**
+ * Use the final path component without its .git suffix. Accept both path separators because the
+ * repository may be on another operating system.
+ */
 export function repositoryName(place: string | undefined): string {
   const parts = (place ?? '').split(/[\\/]/).filter((part) => part !== '');
   return (parts[parts.length - 1] ?? '').replace(/\.git$/, '');
 }
 
-/** The branch, the tag or the commit a namespace is at, in a word. */
+/** Return the branch, tag or short commit ID currently checked out. */
 export function standsOn(of: Pick<GitStatus, 'branch' | 'stands'>): string {
   if (of.branch !== undefined) return of.branch;
   if (of.stands !== undefined) return of.stands.tag ?? short(of.stands.commit);
   return '-';
 }
 
-/** How often the plane looks, as a person says it. */
+/** Format the sync interval in the largest whole unit. */
 export function intervalWords(seconds: number): string {
   if (seconds === 0) return 'no timer';
-  if (seconds % 3600 === 0) return `a look every ${String(seconds / 3600)}h`;
-  if (seconds % 60 === 0) return `a look every ${String(seconds / 60)}m`;
-  return `a look every ${String(seconds)}s`;
+  if (seconds % 3600 === 0) return `check every ${String(seconds / 3600)}h`;
+  if (seconds % 60 === 0) return `check every ${String(seconds / 60)}m`;
+  return `check every ${String(seconds)}s`;
 }
 
 /**
- * The seconds a typed interval names: a plain number is seconds, and
- * `s`, `m` and `h` after one name the unit (`90`, `3m`, `1h`, `0`).
+ * Parse seconds or a number followed by `s`, `m` or `h`. Examples include `90`, `3m` and
+ * `1h`. Use `0` to disable the timer.
  * @param text - What was typed after `--sync-interval`.
  * @returns The seconds.
  * @example intervalSeconds('3m'); // 180
@@ -59,7 +59,7 @@ export function intervalSeconds(text: string): number {
   const read = /^(\d+)([smh]?)$/.exec(text.trim());
   if (read === null) {
     throw new Error(
-      `"${text}" is no interval: a number of seconds, or one with s, m or h after it`,
+      `"${text}" is not a valid interval. Enter seconds or use a suffix such as 90s, 3m or 1h.`,
     );
   }
   const factor = read[2] === 'h' ? 3600 : read[2] === 'm' ? 60 : 1;
@@ -71,17 +71,14 @@ function counted(count: number, one: string, many = `${one}s`): string {
   return `${String(count)} ${count === 1 ? one : many}`;
 }
 
-/** How many things of a namespace are not committed: its agents and
- * its notebooks, which a commit takes alike. */
+/** Count uncommitted agents and notebooks together. */
 export function notCommittedCount(status: GitStatus): number {
   return (status.notCommitted?.length ?? 0) + (status.notebooks?.notCommitted.length ?? 0);
 }
 
 /**
- * THE THREE ANSWERS on one line: the commit the namespace is level
- * with, whether anything is changed here, and whether what was landed
- * has started. `level with` is said only of a namespace that is at the
- * commit and clean.
+ * Show the current commit, the number of uncommitted changes and whether the agents are ready.
+ * Reserve `level with` for a clean namespace at a known commit.
  * @param status - The status of one namespace.
  * @returns The line, with no end.
  * @example threeAnswers(status); // 'at 9c41ab7   1 not committed   ready'
@@ -277,7 +274,7 @@ export function remoteText(remote: GitRemote, setCommand: string, options: Outpu
       'commits',
       remote.name !== undefined && remote.email !== undefined
         ? `${remote.name} <${remote.email}>`
-        : `carry no name and email yet: ${setCommand} --name NAME --email EMAIL`,
+        : `author not set. Run ${setCommand} --name NAME --email EMAIL`,
     ],
     ['login', remote.login?.line ?? (remote.provider === 'none' ? 'none is needed' : '-')],
     [
@@ -289,7 +286,7 @@ export function remoteText(remote: GitRemote, setCommand: string, options: Outpu
   ];
   if (remote.webhook !== undefined) {
     rows.push(['webhook', remote.webhook]);
-    rows.push(['', 'optional, for a sync at once: add this address at the provider, for pushes']);
+    rows.push(['', "To sync immediately, add this URL to your provider's push events."]);
   }
   rows.push(['connection', remote.connection ?? '']);
   return render(rows, { headers: [], rows }, { noHeaders: true });
@@ -513,7 +510,7 @@ export function branchesText(refs: GitBranchesResult, options: OutputOptions, ut
       '',
     ]),
   ];
-  if (rows.length === 0) return 'the repository holds no branch yet\n';
+  if (rows.length === 0) return 'The repository has no branches yet.\n';
   return render(rows, { headers: [], rows }, { noHeaders: true });
 }
 
@@ -528,9 +525,9 @@ export function branchesText(refs: GitBranchesResult, options: OutputOptions, ut
 export function lsRemoteText(found: GitLsRemoteResult, options: OutputOptions): string {
   if (options.output === 'json') return `${JSON.stringify(found, null, 2)}\n`;
   if (found.asksLogin === true) {
-    return `${found.place} asks for a login: say the command at a terminal, or hand the login with --from\n`;
+    return `${found.place} asks for a login: run this command in a terminal or provide credentials with --from\n`;
   }
-  if (found.branches.length === 0) return 'the repository holds no branch yet\n';
+  if (found.branches.length === 0) return 'The repository has no branches yet.\n';
   const rows = found.branches.map((branch) => [
     branch.name === found.branch ? '*' : '',
     branch.name,

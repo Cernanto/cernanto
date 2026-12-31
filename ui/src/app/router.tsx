@@ -41,6 +41,8 @@ import { getPref } from '../state/prefs.js';
 import { mapPlace, mapSearchIn } from './map-place.js';
 import { agentSearch, agentsSearch, mapSearch, notebookSearch, patched } from './search.js';
 import { Shell } from './shell.js';
+import { embedded, framed, embeddedMap } from '../api/connection.js';
+import { EmbeddedNotebook } from '../screens/notebooks/embed.js';
 
 // The canvas and what places its blocks are a file of their own, asked
 // for when the Map is first opened: a reader who never opens it pays
@@ -51,7 +53,13 @@ const MapScreen = lazy(() => import('../screens/map/screen.js'));
 // stands after the `#`, which a browser keeps to itself and sends to
 // no server: the gateway answers one document, at `/`.
 
-const rootRoute = createRootRoute({ component: Shell });
+const rootRoute = createRootRoute({
+  component: embeddedMap
+    ? lazy(() => import('../screens/map/guide.js'))
+    : embedded
+      ? EmbeddedNotebook
+      : Shell,
+});
 
 /** A FIRST VISIT OPENS BY WHAT THE NAMESPACE HOLDS, once the plane has
  * said it: the notebooks, whose first leads to a first reply, where it
@@ -60,7 +68,7 @@ const rootRoute = createRootRoute({ component: Shell });
 function FirstVisit(): ReactNode {
   const planeAgents = usePlaneAgents();
   const { drafts } = useDrafts();
-  if (planeAgents.loading) return <Quiet>Asking the plane…</Quiet>;
+  if (planeAgents.loading) return <Quiet>Connecting to the platform…</Quiet>;
   const answered = planeAgents.error === null || planeAgents.error === undefined;
   const holdsOwn = !answered || holdsOwnAgent(planeAgents) || Object.keys(drafts).length > 0;
   return (
@@ -71,11 +79,10 @@ function FirstVisit(): ReactNode {
   );
 }
 
-/** THE UI OPENS WHERE ITS READER LEFT IT: the address of nothing leads
- * to the screen that was left last, and a first visit, with nothing
- * kept, to the screen that fits what the namespace holds. The Map is
- * opened as it was left, on the prefixes it was narrowed to: the
- * address it is led to says them. */
+/**
+ * Open the last screen the user visited. On a first visit, choose a screen based on the
+ * namespace contents. Restore the saved prefix filters in the URL when reopening the Map.
+ */
 function Start(): ReactNode {
   const kept = getPref<string | null>('screen.last', null);
   if (kept === null) return <FirstVisit />;
@@ -118,14 +125,9 @@ const overviewRoute = createRoute({
 const AGENTS = '/agents/';
 
 /**
- * AN AGENT'S PAGE STANDS IN THE NAMESPACE THE AGENT IS OF. A page shows
- * one namespace, and a way on it may name an agent of another: a
- * platform agent an agent of the namespace called, the caller of a
- * platform agent's call, or any agent on the page that shows every
- * namespace at once. Such an address is opened in the agent's own
- * namespace, with what it carried after the agent, in the place of the
- * address that named it, so the bar follows and Back returns to where
- * the reader came from.
+ * Open agents in their own namespace, even from the all-namespaces view or a cross-namespace
+ * call. Preserve the rest of the URL and replace the intermediate history entry so Back returns
+ * to the original screen.
  */
 function AgentInItsNamespace(): ReactNode {
   const path = useRouterState({ select: (state) => state.location.pathname });
@@ -167,15 +169,9 @@ const agentRoute = createRoute({
 });
 
 /**
- * THE MAP DRAWS ONE NAMESPACE, the one the page stands in. An address
- * of it that names an agent of another, a platform agent that an agent
- * of the namespace called, is opened as that namespace's Map with the
- * agent chosen, in the place of the address that named it. EVERY AGENT
- * THE ADDRESS NAMES IS WRITTEN AGAIN FOR THE PAGE IT OPENS IN, as an
- * agent's own address is: a page writes an agent in its own words, the
- * platform's by a whole id and a namespace's by the id there. The page
- * of every namespace has no Map: no id reaches another namespace, so it
- * would be several maps side by side.
+ * Each Map shows one namespace. For a link into another namespace, open that namespace's Map
+ * and rewrite all the agent IDs for that page. Replace the current history entry so Back works.
+ * The all-namespaces view has no single Map to show.
  */
 function MapOfTheNamespace(): ReactNode {
   const search = mapRoute.useSearch();
@@ -197,11 +193,7 @@ function MapOfTheNamespace(): ReactNode {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [elsewhere, agent.namespace]);
   if (ALL_NAMESPACES) {
-    return (
-      <Quiet className="flex-1">
-        The Map draws one namespace. Choose a namespace in the bar to see its Map.
-      </Quiet>
-    );
+    return <Quiet className="flex-1">Choose a namespace in the top bar to see its Map.</Quiet>;
   }
   if (elsewhere) return null;
   return (
@@ -233,20 +225,15 @@ const gitRoute = createRoute({
 function NotebooksOfTheNamespace(): ReactNode {
   if (ALL_NAMESPACES) {
     return (
-      <Quiet className="flex-1">
-        A notebook belongs to one namespace. Choose a namespace in the bar to see its notebooks.
-      </Quiet>
+      <Quiet className="flex-1">Choose a namespace in the top bar to see its notebooks.</Quiet>
     );
   }
   return <NotebooksLayout />;
 }
 
-// THE NOTEBOOKS SCREEN ASKS FOR ITS OWN FIRST. Each of its two places
-// says, as the address is read and before anything is drawn, what the
-// screen will show first: the namespace's notebooks, and the notebook
-// that opens. Those two reads leave before the reads every page makes
-// for its bar, and alone (`askNotebooksEarly`), and the code that draws
-// a notebook's text is asked for with them.
+// Start loading the notebook list, selected notebook and Markdown renderer before rendering the
+// screen. Both notebook routes use `askNotebooksEarly` to start these requests before the top
+// bar's shared queries.
 
 const notebooksRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -302,18 +289,12 @@ const routeTree = rootRoute.addChildren([
 ]);
 
 /**
- * A PLACE IS WHAT STANDS AFTER THE `#`, ALONE. The page's own query,
- * before the `#`, names the namespace the page stands in and is no part
- * of a place. The library's own hash history reads that query into every
- * place's search, written after the place's own (`tab=calls?ns=staging`,
- * which is no tab), so the history is made here from the library's own
- * parts: a place is read off the hash by the library's parser, and an
- * address keeps the page's query before it. It is said relative to the
- * page, as every address this page makes is, so the browser keeps the
- * path and the page's own path is read nowhere.
+ * Keep the namespace query before the `#`. Only the part after the `#` is the route. The default
+ * history combines the two queries, turning `tab=calls` into `tab=calls?ns=staging`. Use the
+ * library's parser on the hash and write relative URLs so the browser preserves the page path.
  */
 function placeHistory(): RouterHistory {
-  return createBrowserHistory({
+  const history = createBrowserHistory({
     parseLocation: (): HistoryLocation => {
       const hash = window.location.hash;
       const place = createMemoryHistory({
@@ -324,11 +305,14 @@ function placeHistory(): RouterHistory {
     },
     createHref: (href) => `${window.location.search}#${href}`,
   });
+  // Navigating the inline console must not consume the host page's Back button.
+  if (framed) history.push = history.replace;
+  return history;
 }
 
 export const router = createRouter({
   routeTree,
-  history: placeHistory(),
+  history: embedded ? createMemoryHistory() : placeHistory(),
   defaultPreload: false,
 });
 

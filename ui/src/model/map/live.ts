@@ -239,7 +239,7 @@ export interface CallsAt<Call extends { callId: string; status: string }> {
  * differently, the one read last is believed.
  *
  * @param lists - Every list the reading holds, each with its moment.
- * @param openedAt - The moment the stream opened; nothing where none is open.
+ * @param openedAt - When the stream opened, or undefined if it's closed.
  * @returns The calls that run, or nothing where no list was read after the stream opened.
  */
 export function runningOf<Call extends { callId: string; status: string }>(
@@ -265,20 +265,14 @@ export interface ListRead {
 }
 
 /**
- * THE AGENTS WHOSE CALLS A READING TOLD WHOLE: each one of whose calls
- * a list read after the stream opened holds every one. A LIST IS ASKED
- * FOR WITH A LIMIT, AND ONE AS LONG AS ITS LIMIT MAY HAVE LEFT OLDER
- * CALLS OUT, a call that still runs among them. Such a list says what
- * its newest calls did, and nothing of how many calls its agent holds:
- * taken for the whole, it would count an agent that still works on an
- * old call as holding none. The agent's own list tells its calls whole
- * where it is shorter than was asked for, and so does the namespace's,
- * which then holds every call of every agent.
+ * An agent's active count is reliable only after a complete listing taken since the stream
+ * opened. A page at the limit may omit an older call that's still running. A shorter page
+ * covers the whole agent, or every agent if it's the namespace listing.
  *
- * @param input.busy - The agents that held a call at the listing.
- * @param input.own - Each such agent's own list, where it was read.
- * @param input.namespace - The list of the namespace's newest calls, where it was read.
- * @param input.openedAt - The moment the stream opened; nothing where none is open.
+ * @param input.busy - Agents with an active call at the last refresh.
+ * @param input.own - An agent's call list, if available.
+ * @param input.namespace - Recent calls across the namespace, if available.
+ * @param input.openedAt - When the stream opened, or undefined if it's closed.
  */
 export function toldWhole(input: {
   busy: readonly string[];
@@ -298,28 +292,17 @@ export function toldWhole(input: {
 }
 
 /**
- * HOW MANY CALLS AN AGENT IS SAID TO HOLD NOW. Two things tell it: the
- * listing, which is each copy's own count at the moment it was read,
- * and the stream, which knows calls one by one, the ones a reading told
- * as running and the ones that began since, and hears the end of each.
+ * Use the stream's count only when tracing is on and `toldWhole` confirms we have all the
+ * agent's calls. The count must be able to drop to zero as calls finish. Using the last
+ * listing as a minimum would keep finished calls on screen until the next refresh.
  *
- * WHERE THE STREAM KNOWS THE AGENT'S CALLS, THE COUNT IS THE STREAM'S:
- * it rises with a call that begins and falls with one that ends, to
- * none. The stream knows them where the agent's traces are kept and a
- * list read after the stream opened holds every call of the agent
- * (`toldWhole`). The listing's count is no floor there: held as one, a
- * call that ended would be counted until the plane is read again.
+ * If tracing is off or we may have missed earlier calls, keep the listing's count and
+ * timestamp. Increase the count only if the stream shows more active calls.
  *
- * WHERE THE STREAM CANNOT TELL, THE LISTING'S COUNT STANDS, still and
- * dated, as everything the reading told does: an agent whose traces are
- * off tells no stream of its calls, and before the reading was taken
- * in the stream knows nothing of the calls that began before it. More
- * is said only where the stream holds more.
- *
- * @param told - The listing's count; nothing where the listing has no line of the agent.
- * @param holding - How many calls the stream holds of the agent now.
- * @param known - Whether the stream knows the agent's calls.
- * @returns The count, or nothing where nothing tells one.
+ * @param told - Active count from the listing, or undefined if the agent is absent.
+ * @param holding - Current number of active calls observed in the stream.
+ * @param known - Whether the stream covers all the agent's active calls.
+ * @returns The count, or undefined if neither source can provide one.
  */
 export function heldNow(
   told: number | undefined,

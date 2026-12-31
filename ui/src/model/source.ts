@@ -300,7 +300,7 @@ export function setLabel(text: string, scope: Scope, name: LabelName, entries: s
     return spliced(lines, at, at, ['', ...written(name, kept, true)]).join('\n');
   }
   const at = headPlace(layout);
-  const put = ['', ...written(name, kept, true)];
+  const put = [...(at ? [''] : []), ...written(name, kept, true)];
   if ((lines[at] ?? '').trim() !== '') put.push('');
   return spliced(lines, at, at, put).join('\n');
 }
@@ -317,7 +317,7 @@ export function setType(text: string, type: string): string {
     return spliced(layout.lines, block.from, block.to, [`Type: ${type}`]).join('\n');
   }
   const at = headPlace(layout);
-  const put = ['', `Type: ${type}`];
+  const put = [...(at ? [''] : []), `Type: ${type}`];
   if ((layout.lines[at] ?? '').trim() !== '') put.push('');
   return spliced(layout.lines, at, at, put).join('\n');
 }

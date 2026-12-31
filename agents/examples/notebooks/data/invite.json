@@ -1,0 +1,11 @@
+{
+  "address": "office@acmeledgers.example",
+  "mail": {
+    "from": {
+      "address": "sam.ortiz@example.org",
+      "name": "Sam Ortiz"
+    },
+    "subject": "Speaking opportunity",
+    "text": "Would someone from Acme Ledgers speak at our bookkeeping meetup in November?"
+  }
+}

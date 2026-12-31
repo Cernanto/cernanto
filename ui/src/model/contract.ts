@@ -423,7 +423,7 @@ export function readDraft(
   }
   if (entry === 'json') {
     const text = typeof draft === 'string' ? draft.trim() : '';
-    if (text === '') return { ok: false, error: `${name} takes a value, as JSON.` };
+    if (text === '') return { ok: false, error: `Enter a JSON value for ${name}.` };
     try {
       return { ok: true, value: JSON.parse(text) as unknown };
     } catch {

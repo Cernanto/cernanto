@@ -2,11 +2,11 @@
 
 [Documentation](../README.md) · [Project README](../../README.md)
 
-Say you look after the agents at the front desk of a city's permit office. One gives each visitor a queue number. Another greets them by name and tells them that number. Both are flows in an automation tool. There's one copy for testing and one for the office, and a change reaches the office by an export and an import, or by a pull someone remembers to click. On Monday the desk greets people in words nobody can find in your repository, because someone fixed a line in the office's copy on Friday, by hand. In that office, production is a place you copy into, and the only way to learn what runs there is to ask around.
+Say you look after the agents at the front desk of a city's permit office. One gives each visitor a queue number. Another greets them by name and tells them that number. Both are flows in an automation tool. You have one copy for testing and one for the office. To get a change into the office, someone has to export and import it or remember to pull the latest version. On Monday the desk greets people in words nobody can find in your repository, because someone fixed a line in the office's copy on Friday, by hand. In that office, production is a place you copy into, and the only way to learn what runs there is to ask around.
 
-I'd rather read which commit production runs than ask who touched it last. We recorded the same desk on our development plane. The counter and the usher from the basics examples ran in a namespace that stood in for the office and followed a branch by itself. That namespace was level with a developer's commit 17 seconds after the push. The usher, one of the agents that commit added, then answered there with `{"greeting":"Good day, Ada. You are number 1."}`. A later commit retired the usher, and production was first seen without it 51 seconds after that push. No webhook was set, so both syncs came at a look of the namespace's one-minute timer ([the recording](#recorded-production-followed-devs-branch)).
+Use `cernanto git status` to check which commit a namespace runs. One namespace can publish changes while another follows the branch. The [desk example](#recorded-production-followed-devs-branch) shows what happens when a commit adds an agent and when a local change leaves the two copies out of sync.
 
-Cernanto is a new programming language with sources in plain English. You write an agent as `<id>.cern.md`, and a compile writes its TypeScript and its tests into one file beside it, the package. From the language's first day, sources and packages have lived in git like any code: in a folder on a laptop, with git outside the plane that runs the agents. Now the plane has git of its own.
+A Git commit can carry an agent's English source alongside its compiled package. Use Git directly in a local workspace or let the plane manage a repository for a namespace.
 
 A namespace is one copy of a project on a plane. It connects to a repository and a branch with one command and deploys what the branch holds with nothing compiled, because a commit holds each agent whole: its source, the files the source names and its package. A commit takes the agents as they run and pushes them. A namespace can also follow a branch by itself, which is GitOps. It keeps itself a mirror of the branch and takes a commit only when every agent in it is fit to land, while the old versions of its tasks and jobs finish the calls they hold. Production can be that namespace, on one plane beside dev and test, or beside a namespace for each developer on a branch of their own. When two people changed the same agent, a pull names it and leaves it running until a person says which version stands.
 
@@ -16,7 +16,7 @@ People who write agents in the web UI get a Git screen laid out like an editor's
 
 A commit holds each agent whole. Zapier and Make have no git to hold a flow. A Zapier user who asked to keep Zaps in GitHub was answered "Short answer: No" ([Zapier Community](https://community.zapier.com/how-do-i-3/how-can-i-create-update-zaps-outside-of-zapier-ui-53098)). Make's help offers a file instead: "You can export a blueprint of the scenario as a `.json` file" ([Make](https://help.make.com/blueprints)). An export does real work, and a JSON file in a repository can be reviewed like any other. In Cernanto the file in git is the agent itself, and git keeps its whole history.
 
-Take the usher, the agent that production took in the recording. Its [source](../../agents/examples/basics/usher.cern.md) says what it does:
+The [usher](../../agents/examples/basics/usher.cern.md) is one agent in the desk example. Its source defines the greeting and queue number.
 
 ```md
 Greet the visitor formally and tell them their queue number:
@@ -36,7 +36,7 @@ For each agent of a commit, the plane checks whether it's fit to land ([`changes
 
 - Its source has a package beside it, and the package reads and carries the agent's id.
 - The source, and every file the source names, are the exact bytes the package was compiled from.
-- The package carries the proof that its tests passed, unless the agent is a worker or an interface.
+- The package carries proof of live verification unless it is a worker, an interface or a [loop](../write/LOOP-AGENTS.md). These types have no live verification stamp.
 - Every agent it uses is in the commit or is one of the platform's. For each one whose package the commit holds, that package's contract is the one this package was compiled against, or that package lists it as compatible.
 
 A package the commit holds from the registry, with no source beside it, is fit when it reads, verifies and names itself. A commit whose agents are all fit is whole. So a source edited on Friday beside Thursday's package makes its agent unfit. No pull or sync lands it until a compile has written a package for the new source.
@@ -49,7 +49,7 @@ Give each copy of a project its own namespace, and clone into it. One plane hold
 cernanto namespace create dana
 cernanto git ls-remote https://github.com/acme/desk.git -n dana
 cernanto git clone https://github.com/acme/desk.git --branch release -n dana
-cernanto git remote set --name "Dana" --email dana@acme.com -n dana
+cernanto git remote set --name "Dana" --email dana@example.com -n dana
 cernanto git status -n dana
 ```
 
@@ -67,7 +67,9 @@ An address never carries a login, and the plane refuses one that does. The plane
 - **A folder on the plane's own machine**, given by its full path, needs no login.
 - **`--provider github`, `gitlab` or `bitbucket`** on an https address signs in through the browser: "a person approves in their browser, and nobody ever sees the token" ([`github.cern.md`](../../cernanto/git/provider/github.cern.md)).
 
-A browser sign-in needs an OAuth app of your own at that server, asked for once for the plane. GitLab calls it an application, and Bitbucket calls it an OAuth consumer in a workspace. The prompt opens: "Signing in through the browser takes an OAuth app of your own at GitHub, once for this plane." Its steps show the plane's own sign-in address, which you register as the app's callback, and then ask for the app's client id and secret. Every namespace that signs in at that server uses the same app, each with its own login. GitHub's sign-in asks for the scope `repo`, and works for `github.com` and for a company's own GitHub server:
+To sign in through the browser, register your own OAuth app on the Git server once per plane. GitLab calls it an application. Bitbucket calls it an OAuth consumer in a workspace. Each namespace uses its own login with the same app on that server.
+
+The prompt starts with "Signing in through the browser takes an OAuth app of your own at GitHub, once for this plane." Register the sign-in address in the prompt as the app’s callback. Then enter the app’s client ID and secret. GitHub asks for the `repo` scope. This works on `github.com` and on a company’s own GitHub server.
 
 ```sh
 cernanto git clone https://github.com/acme/desk.git --provider github -n dana
@@ -99,16 +101,16 @@ cernanto git diff -n dana
 cernanto git commit -m "greet visitors by their first name" -n dana
 ```
 
-The commit takes every agent that's not committed, or only the agents you name after the message, and the same command pushes it. Its answer reports two things separately. First, the commit and its push (`committed 1efe9e9, pushed to main` in the recording below). Second, whether its tree is whole, with a line for each agent that isn't fit to land.
+With no agent names, the command commits outstanding changes. To narrow the commit, supply the names after the message. The command also pushes and reports whether the resulting tree is fit to land. If the connection ends without an answer, check `cernanto git status` and `cernanto git log` before retrying.
 
 The plane won't commit an agent that wouldn't be fit to land in that commit. So an agent deployed with `--no-verify`, whose package carries no proof of its tests, can't be committed until a deploy has verified it. If a teammate pushed first, the plane refuses the commit and tells you what to run: `cernanto git pull -n dana`.
 
-To see what a pull would bring before you run it, fetch first. Both diffs below read what the plane last fetched, so they don't contact the repository. A file that an agent's source names counts as part of that agent, so a commit that changed only that file still shows the agent. In the third command, use a commit from your own `cernanto git log -n dana`:
+Run `cernanto git log -n dana` and set `COMMIT_ID` to a commit from its output. Fetch before inspecting incoming changes. The diff commands read the last fetched state locally. Changes to files named by a source count as changes to the agent.
 
 ```sh
 cernanto git fetch -n dana
 cernanto git diff --to-pull -n dana
-cernanto git diff --commit 1efe9e9 -n dana
+cernanto git diff --commit "$COMMIT_ID" -n dana
 cernanto git pull -n dana
 ```
 
@@ -146,13 +148,15 @@ cernanto git remote -n production
 
 `cernanto git remote` prints the webhook address to register at the repository's server.
 
-A sync happens in this order:
+The plane syncs a namespace in five steps.
 
-1. A look comes due. The timer brings one every three minutes unless `--sync-interval` sets something else: `90s`, `10m`, `1h`, at least one minute, or `0` for no timer. Once you register the webhook address at the repository's server for pushes, each push brings a look right away, and the timer keeps running behind the webhook.
-2. The look asks the repository which commit the branch is at. If that's the commit the namespace is already level with, it stops there. It also skips a commit whose sync was refused, until the repository moves on or a person changes what the refusal depended on.
-3. Otherwise it starts the sync. The sync writes itself into the namespace's record before it changes anything, so if it's cut off, the next git command on that namespace finishes it once ten minutes have passed since the sync began.
-4. Every agent of the commit is judged. If one isn't fit to land, or the plan would have to leave anything else out, the whole commit is refused. Nothing lands, and the status says `OutOfSync` and why.
-5. Any registry packages the commit brings land in a landing of their own. Then the commit's own packages land together, whatever left the repository is removed, and the namespace is level with the commit. `cernanto git sync -n production` runs the same sync right away.
+1. By default, the plane checks for changes every three minutes. Use `--sync-interval` to set an interval of at least one minute, such as `90s`, `10m` or `1h`. Set it to `0` to turn off the timer. If you register the webhook for pushes, each push also triggers an immediate check. The webhook leaves the timer setting alone.
+2. The plane asks the repository for the latest commit on the branch. If the namespace already matches it, the check ends. If the plane previously refused that commit, it skips it until the branch moves or someone changes the condition that caused the refusal.
+3. Before changing anything, the plane records the start of the sync in the namespace. If the sync stops partway through, the next Git command on that namespace can finish it once ten minutes have passed since the sync started.
+4. The plane checks every agent in the commit. If any agent can’t deploy, or if the plan would leave anything out, the plane refuses the whole commit. Nothing changes. The status shows `OutOfSync` and the reason.
+5. The plane deploys any registry packages separately. Then it deploys the commit’s own packages together and removes what left the repository. The namespace now matches the commit.
+
+To run the same sync immediately, use `cernanto git sync -n production`.
 
 Step 4 is one sentence of the git agent's source, "A NAMESPACE THAT FOLLOWS TAKES A COMMIT WHOLE OR NOT AT ALL". The compile wrote it into `runGoTo`, which a clone, a pull, a switch and a sync all go through. From the root of a clone of the Cernanto repository, `cernanto compiled cernanto/.cern/git.cern` prints the code. The cut lines record which commit was refused and report each agent that was left out. For a sync, they also choose the refusal's wording and save it as the last sync's result:
 
@@ -280,59 +284,12 @@ A commit can carry the workspace's agents, notebooks and [initial interface prov
 
 ## Recorded: production followed dev's branch
 
-On 2026-12-07 we recorded this road on our development plane, the local plane `cernanto dev` runs. We used two namespaces made for the recording and deleted afterwards. The repository was a bare git repository on the plane's own machine, `desk.git`, given by its full path, so it needed no login. It held the counter from the basics examples at commit `0121aca`.
+In the [exercise below](#try-it), `desk-dev` and `desk-prod` are disposable namespaces sharing a repository. The second follows `main` automatically. It checks once a minute in this example. A push can arrive anywhere in that interval.
 
-Production cloned it to follow, with a look every minute and no webhook: `cernanto git clone <path>/desk.git --branch main --follow --sync-policy automated --sync-interval 1m -n docs-git-prod`. That landed the counter. Dev cloned it to write, with its commits carrying `Docs Demo`. From the examples' folder, `cernanto deploy -n docs-git-dev examples/basics/formal examples/basics/greeting` landed the formal module and the greeting interface with nothing to compile. The usher landed with them; it implements that interface by greeting a visitor with the counter's next number. One commit took all three:
-
-```text
-$ cernanto git commit -m "add the greeters" -n docs-git-dev
-namespace docs-git-dev
-committed 1efe9e9, pushed to main
-whole          every agent of 1efe9e9 is fit to land
-level with 1efe9e9   ready
-```
-
-That ended at 12:59:23. We checked production every ten seconds. It was still at `0121aca` at 12:59:33 and at `1efe9e9` at 12:59:44, and its status put the sync 17 seconds after the push:
-
-```text
-$ cernanto git status -n docs-git-prod
-desk   follows main of <path>/desk.git
-at 1efe9e9   add the greeters   Docs Demo   2026-12-07 12:59:23
-0 not committed   ready
-sync policy   automated, a look every 1m
-sync status   Synced to main (1efe9e9)   as of 12:59:40
-```
-
-With no webhook, that sync came at the timer's next look. The 17 seconds is simply where that look fell within its minute. With a webhook, a push starts the sync right away. At 13:00:06, production's usher answered a call:
-
-```text
-$ cernanto call -n docs-git-prod examples/basics/usher greet name=Ada
-{"greeting":"Good day, Ada. You are number 1."}
-```
-
-Then we made a change by hand in production: `cernanto delete -n docs-git-prod examples/basics/usher`. For nearly three minutes of looks the branch didn't move, so no look started a sync. The usher stayed gone, and the status said `OutOfSync from main (1efe9e9)`. A sync we started by hand brought it back at 13:03:43:
-
-```text
-$ cernanto git sync -n docs-git-prod
-namespace docs-git-prod
-desk   main   1efe9e9..1efe9e9
-plan      1 to land
-landed examples/basics/usher
-level with 1efe9e9   starting: examples/basics/usher
-```
-
-Last, dev retired the usher with `cernanto delete -n docs-git-dev examples/basics/usher` and `cernanto git commit -m "retire the usher" -n docs-git-dev`, pushed as `a3a11a3` at 13:03:56. Production was first seen at `a3a11a3` at 13:04:47, 51 seconds later and again at a look of the timer, and the usher was no longer listed. The plane adds to the history the namespaces level with each commit, and both namespaces appeared on `a3a11a3`. The status of every namespace agreed:
-
-```text
-$ cernanto git log --graph --all -n docs-git-dev
-* a3a11a3  retire the usher  main [docs-git-dev, docs-git-prod]  Docs Demo  2026-12-07 13:03:55
-* 1efe9e9  add the greeters                                      Docs Demo  2026-12-07 12:59:23
-* 0121aca  the counter                                           Docs Demo  2026-12-07 12:58:20
-$ cernanto git status -A
-NAMESPACE         REPOSITORY  ON                    AT       SYNC    NOT COMMITTED  TO PULL  READY
-docs-git-dev      desk        main                  a3a11a3  none    0              0        ready
-docs-git-prod     desk        main                  a3a11a3  Synced  0              0        ready
-```
+- After the first commit both namespaces have the counter.
+- After the greeters are pushed, check `cernanto git status -A`. When both namespaces show the same commit and the receiving agents are ready, call the usher in `desk-prod`. A fresh counter gives Ada number 1.
+- A change made directly in the following namespace can leave it `OutOfSync` even when the branch has not moved. Review local changes before using `cernanto git sync -n desk-prod` to bring the namespace back to the branch.
+- When a commit removes a tracked agent, the next successful sync removes it from the following namespace too. Check `cernanto git log --graph --all -n desk-dev` to see which commit each namespace has reached.
 
 ## Where it stops
 
@@ -344,7 +301,7 @@ if (seen.commit !== undefined && seen.commit !== rec.level) {
 
 So a change made by hand in a namespace that follows stays until the next sync: when the branch moves, or when a person runs `cernanto git sync`. In the source's words, such a change "is no look's to take back: only the next commit does, or a sync that a person asks for". Until then the status says `OutOfSync`, as it did while the usher was gone.
 
-The recording also used a repository on the plane's own machine. A token and the three browser sign-ins have been tested against stand-in servers. A key's full round trip hasn't reached an ssh server yet. None of them has been tested against the real GitHub, GitLab or Bitbucket.
+The exercise uses a repository on the plane's machine. It does not validate a remote provider's authentication or your SSH setup. Before relying on automatic sync, confirm that the plane can authenticate, fetch a commit and push a change to a disposable branch using your chosen method.
 
 ## Try it
 
@@ -356,7 +313,7 @@ cernanto compiled agents/examples/basics/.cern/usher.cern
 cernanto tests agents/examples/basics/.cern/usher.cern
 ```
 
-Then repeat the recording with a bare repository of your own. You need `cernanto dev` running ([Quickstart](../../README.md#quickstart)) and `git` 2.31 or later. Use a shell on macOS or Linux, and start from `agents/` in that clone:
+Try this only in a new local repository with disposable namespaces. Start `cernanto dev` ([Quickstart](../../README.md#quickstart)) and use Git 2.31 or later. The commands below assume a shell on macOS or Linux, the `agents/` directory of the clone and an unused path at `~/desk.git`.
 
 ```sh
 git init --bare --initial-branch=main ~/desk.git

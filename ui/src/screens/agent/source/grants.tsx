@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
+import { request as sendRequest } from '../../../api/transport.js';
 import { useQuery } from '@tanstack/react-query';
 import { X } from 'lucide-react';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -206,7 +207,7 @@ function useNpmSearch(
   const query = useQuery({
     queryKey: ['npm-search', settled],
     queryFn: async ({ signal }): Promise<NpmPackage[]> => {
-      const response = await fetch(
+      const response = await sendRequest(
         `https://registry.npmjs.org/-/v1/search?text=${encodeURIComponent(settled)}&size=10`,
         { signal },
       );
@@ -394,7 +395,7 @@ export function GrantField({
         out.push({
           key: `agent:${agent.id}`,
           entry: agent.id,
-          heading: 'On this plane',
+          heading: 'On this platform',
           ...(refused === undefined ? {} : { refused }),
           render: () => (
             <>
@@ -423,7 +424,7 @@ export function GrantField({
             <>
               <PartyPicture id={bare} size={22} />
               <span className="min-w-0 flex-1 truncate text-ink">{bare}</span>
-              <span className="text-xs text-ink-muted">an agent or a package of the registry</span>
+              <span className="text-xs text-ink-muted">an agent or registry package</span>
             </>
           ),
         });
@@ -461,7 +462,7 @@ export function GrantField({
                   a {running?.ls.type}, not granted here
                 </span>
               ) : running !== undefined ? (
-                <span className="shrink-0 text-xs text-ink-muted">on this plane</span>
+                <span className="shrink-0 text-xs text-ink-muted">on this platform</span>
               ) : null}
             </>
           ),
@@ -485,9 +486,7 @@ export function GrantField({
             <>
               <KindMark kind="registry" size={22} />
               <span className="mono min-w-0 flex-1 truncate text-xs text-ink">{bare}</span>
-              <span className="text-xs text-ink-muted">
-                a name, or a name and the version wanted
-              </span>
+              <span className="text-xs text-ink-muted">package name and optional version</span>
             </>
           ),
         });
@@ -524,7 +523,7 @@ export function GrantField({
               <KindMark kind="npm" size={22} />
               <span className="mono min-w-0 flex-1 truncate text-xs text-ink">npm:{bare}</span>
               <span className="text-xs text-ink-muted">
-                for a private registry, or a range of your own
+                for a private registry or a custom version range
               </span>
             </>
           ),
@@ -597,13 +596,13 @@ export function GrantField({
             <span className="text-xs text-ink-muted">
               {active === 'mcp'
                 ? address
-                  ? 'a local server, by the command that runs it'
+                  ? 'the command to start a local server'
                   : "a server's address"
                 : active === 'openapi'
                   ? address
-                    ? 'a document of the workspace'
+                    ? 'a document in this workspace'
                     : "a document's address"
-                  : 'a path from the agent’s own folder'}
+                  : "a path relative to the agent's folder"}
             </span>
           </>
         ),
@@ -687,9 +686,9 @@ export function GrantField({
   // What a kind that offers no list takes, said in the dropdown while
   // nothing is typed for it.
   const hints: Record<'mcp' | 'openapi' | 'file', string> = {
-    mcp: 'A server to search the MCP Registry for, its address, or the command that runs a local one',
+    mcp: 'Search the MCP Registry, enter a server URL or type a local command',
     openapi: searchesDocuments
-      ? "An API to search Jentic's directory for, or the document's address"
+      ? "Search Jentic's API directory or enter the document URL"
       : "The document's address",
     file: 'A path in the agent’s own folder, such as prompts/judge.md',
   };
@@ -794,7 +793,7 @@ export function GrantField({
           )}
           {active === 'registry' && (
             <div className="px-2 pt-2 text-xs text-ink-muted">
-              An agent granted from here is installed from the registry when the source is deployed.
+              When you deploy, the platform installs this agent from the registry.
             </div>
           )}
           {active === 'mcp' && mcp.searching && (
@@ -817,13 +816,13 @@ export function GrantField({
                 ? npm.searching
                   ? 'Searching npm…'
                   : bare.length < 2
-                    ? 'Type a package to search npm for.'
+                    ? 'Enter a package name to search npm.'
                     : 'npm answered nothing.'
                 : active === 'registry'
                   ? registry.isPending
                     ? 'Reading the registry…'
                     : registry.isError
-                      ? `${registry.error.message} A name typed whole is granted all the same.`
+                      ? `${registry.error.message} You can still add a package by entering its full name.`
                       : 'No published agent matches.'
                   : active === 'agent'
                     ? 'No agent to offer.'

@@ -5,7 +5,7 @@ import { emitTrace, traceSinkInstalled } from './trace.js';
 import { failureForRecord, isSecretFailure } from '../language/errors.js';
 import { currentExecution, nextTraceSequence } from '../kernel/execution.js';
 import { wallNowIso } from '../kernel/clock.js';
-import { LOOP_MODULE } from '../kernel/seam.js';
+import { LOOP_MODULE, LOOP_TURN } from '../kernel/seam.js';
 
 // Console capture and the active-call gauge: the small observability
 // pieces the serve wrapper and the test world share.
@@ -97,7 +97,7 @@ export function installConsoleCapture(): void {
           method === 'log' &&
           execution.narration &&
           context.callerAgentId === LOOP_MODULE &&
-          execution.linked?.name === 'loopTurn' &&
+          execution.linked?.name === LOOP_TURN &&
           args.length === 1 &&
           typeof args[0] === 'string'
         ) {
@@ -144,6 +144,35 @@ export function installConsoleCapture(): void {
   }
 }
 
+/** The error stream's own write, as it was before the capture took it:
+ * the kernel's words about itself ride it, past the capture. */
+let originalStderr: ((chunk: string, written?: () => void) => boolean) | undefined;
+
+/** Says a word of the kernel's own (the copy's rest, a park, a resume,
+ * an ask made again) on the process's error stream, past the trace
+ * capture, so it reaches whoever reads the process (a server's log,
+ * a laptop's host log); the boot call's trace keeps it too. */
+export function kernelSay(
+  text: string,
+  level: 'error' | 'info' | 'stderr' = 'error',
+  written?: () => void,
+): void {
+  if (
+    level !== 'stderr' &&
+    streamsInstalled &&
+    traceSinkInstalled() &&
+    bootCallOpen() &&
+    !consoleWriting
+  ) {
+    const line = stripAnsi(text).trimEnd();
+    if (line.length > 0) bootLine(level, line);
+  }
+  (
+    originalStderr ??
+    ((chunk: string, done?: () => void): boolean => process.stderr.write(chunk, done))
+  )(text, written);
+}
+
 /**
  * Routes raw stream writes made inside a running function into the
  * call's trace, the way console methods already are. This is what
@@ -159,25 +188,6 @@ export function installConsoleCapture(): void {
  * process with no sink pass through untouched. Installed by the serve
  * wrapper only: hermetic test runners own their process streams.
  */
-/** The error stream's own write, as it was before the capture took it:
- * the kernel's words about itself ride it, past the capture. */
-let originalStderr: ((chunk: string, written?: () => void) => boolean) | undefined;
-
-/** Says a word of the kernel's own (the copy's rest, a park, a resume,
- * an ask made again) on the process's error stream, past the trace
- * capture, so it reaches whoever reads the process (a server's log,
- * a laptop's host log); the boot call's trace keeps it too. */
-export function kernelSay(text: string, written?: () => void): void {
-  if (streamsInstalled && traceSinkInstalled() && bootCallOpen() && !consoleWriting) {
-    const line = stripAnsi(text).trimEnd();
-    if (line.length > 0) bootLine('error', line);
-  }
-  (
-    originalStderr ??
-    ((chunk: string, done?: () => void): boolean => process.stderr.write(chunk, done))
-  )(text, written);
-}
-
 export function installStreamCapture(): void {
   if (streamsInstalled) return;
   streamsInstalled = true;

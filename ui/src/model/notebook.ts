@@ -38,7 +38,7 @@ export interface ReadNotebook extends ListedNotebook {
  * The place of a notebook after the `#`: the screen, then where the
  * notebook comes from, then its name.
  *
- * @example notebookPlace('release', 'solutions/returns'); // '/notebooks/release/solutions/returns'
+ * @example notebookPlace('release', 'team/returns'); // '/notebooks/release/team/returns'
  */
 export function notebookPlace(origin: Origin, name: string): string {
   return `/notebooks/${origin}/${name}`;
@@ -106,26 +106,48 @@ export function notebookAt(
     const index = listed.find((one) => one.name === NOTEBOOK_INDEX);
     if (index !== undefined) return { origin: index.origin, name: index.name };
   }
-  if (named.origin === 'namespace' && (named.name === 'examples' || named.name === 'solutions')) {
+  if (named.origin === 'namespace') {
     const index = listed.find((one) => one.origin === 'namespace' && one.name === NOTEBOOK_INDEX);
-    if (index?.title?.toLowerCase() === named.name) {
-      return { origin: index.origin, name: index.name };
+    const collection = index?.title?.toLowerCase();
+    if ((named.name === 'examples' || named.name === 'solutions') && collection === named.name) {
+      return { origin: 'namespace', name: NOTEBOOK_INDEX };
+    }
+    // A link and a Solutions clone may be on opposite sides of the move
+    // to the collection root. Resolve only a case directly under either root.
+    if (collection === 'solutions') {
+      const prefix = 'solutions/';
+      const nested = named.name.startsWith(prefix);
+      const short = nested ? named.name.slice(prefix.length) : named.name;
+      const alternative = nested ? short : prefix + short;
+      if (
+        short !== NOTEBOOK_INDEX &&
+        !short.includes('/') &&
+        listed.some((one) => one.origin === 'namespace' && one.name === alternative)
+      )
+        return { origin: 'namespace', name: alternative };
     }
   }
   return named;
 }
 
-/** Put the root index first, retaining the order of every other notebook. */
-export function indexFirst<T extends { name: string }>(entries: T[]): T[] {
-  const index = entries.find((one) => one.name === NOTEBOOK_INDEX);
-  if (index === undefined || index === entries[0]) return entries;
-  return [index, ...entries.filter((one) => one !== index)];
+// Sort the numbered Welcome lessons by their visible titles. Keep the
+// original relative order of unnumbered entries and personal notebooks.
+export function indexFirst<T extends { origin?: Origin; name: string; title?: string | undefined }>(
+  entries: T[],
+): T[] {
+  const position = (book: T) =>
+    book.name === NOTEBOOK_INDEX
+      ? -1
+      : book.origin === 'release'
+        ? Number(book.title?.match(/^(\d+) · /)?.[1] ?? Number.MAX_SAFE_INTEGER)
+        : Number.MAX_SAFE_INTEGER;
+  return entries.toSorted((a, b) => position(a) - position(b));
 }
 
 /**
  * The notebooks of a namespace as their list shows them: the root
- * index first, where the namespace has it, the others as the plane
- * lists them, and ONE UNDER EACH NAME. A notebook that came with
+ * index first, then numbered lessons in teaching order, then other
+ * entries as the plane lists them, and ONE UNDER EACH NAME. A notebook that came with
  * Cernanto is never written over: an edit of it is saved as a copy in
  * the namespace, and a copy that keeps the name stands in the
  * original's place. Once the copy is removed, the original stands there
@@ -153,12 +175,13 @@ export function listShown<T extends { origin: Origin; name: string }>(listed: re
  * @example notebookToOpen([welcome, counter], 'release/counter'); // { origin: 'release', name: 'counter' }
  */
 export function notebookToOpen(
-  listed: readonly { origin: Origin; name: string }[],
+  listed: readonly { origin: Origin; name: string; title?: string }[],
   last: string | null | undefined,
 ): { origin: Origin; name: string } | undefined {
   const shown = listShown(listed);
   const left = notebookOfPlace(last ?? undefined);
-  const open = shown.find((one) => one.name === left?.name) ?? shown[0];
+  const name = left && notebookAt(left, shown, false).name;
+  const open = shown.find((one) => one.name === name) ?? shown[0];
   return open === undefined ? undefined : { origin: open.origin, name: open.name };
 }
 
@@ -202,10 +225,17 @@ export function readCell(cell: Pick<NotebookCell, 'command'>, page: NotebookPage
     reads: onlyReads(command),
   };
   if (command.kind === 'refused') return { ...reading, refusal: command.why };
+  if (
+    (command.kind === 'deploy' || command.kind === 'compile') &&
+    command.inline &&
+    !command.inline.text.trim()
+  ) {
+    return { ...reading, refusal: 'Describe what the agent does before you run this cell.' };
+  }
   if (page.all) {
     return {
       ...reading,
-      refusal: 'This page shows every namespace and acts in none: choose a namespace in the bar.',
+      refusal: 'Choose one namespace in the top bar before running a command.',
     };
   }
   if (
@@ -215,7 +245,7 @@ export function readCell(cell: Pick<NotebookCell, 'command'>, page: NotebookPage
   ) {
     return {
       ...reading,
-      refusal: `This line acts in the namespace ${command.namespace}, and the page stands in ${page.namespace}: choose that namespace in the bar to run it.`,
+      refusal: `This command targets ${command.namespace}, but you're viewing ${page.namespace}. Choose ${command.namespace} in the top bar to run it.`,
     };
   }
   return reading;
@@ -246,6 +276,8 @@ export interface Attempt {
   state: AttemptState;
   at: string;
   endedAt?: string | undefined;
+  /** The exact compile to rejoin after a reload. */
+  compileId?: string;
   /** The call's id, once a copy took the call. */
   callId?: string | undefined;
   /** A failure's words. Never kept for a cell that is the reader's own. */
@@ -266,7 +298,12 @@ export interface Attempt {
  * @example nextNumber(run); // 3 where the run's attempts are numbered 1 and 2
  */
 export function nextNumber(run: Run): number {
-  return Object.values(run.attempts).reduce((most, one) => Math.max(most, one.n ?? 0), 0) + 1;
+  return (
+    Object.values(run.attempts).reduce(
+      (most, one) => Math.max(most, one.n ?? 0),
+      run.lastNumber ?? 0,
+    ) + 1
+  );
 }
 
 /** What one window did with one revision of a notebook in one
@@ -278,6 +315,8 @@ export interface Run {
   revision: string;
   namespace: string;
   attempts: Record<string, Attempt>;
+  /** Clearing output and replacing an edited cell don't rewind the execution count. */
+  lastNumber?: number;
   /** Unsettled operations whose cell an edit removed or made ambiguous.
    * Keys are command digests. Never store the reader's typed command. */
   displaced?: Record<string, Attempt[]>;
@@ -305,7 +344,11 @@ export function standsAsDone(attempt: Attempt | undefined): boolean {
  * @example withAttempt(run, { id: 'a1', place: 0, kind: 'call', state: 'sending', at: '2026-01-01T00:00:00.000Z' });
  */
 export function withAttempt(run: Run, attempt: Attempt): Run {
-  return { ...run, attempts: { ...run.attempts, [String(attempt.place)]: attempt } };
+  return {
+    ...run,
+    lastNumber: Math.max(run.lastNumber ?? 0, attempt.n ?? 0),
+    attempts: { ...run.attempts, [String(attempt.place)]: attempt },
+  };
 }
 
 /**
@@ -363,238 +406,107 @@ export function openCalls(run: Run): number {
 export type RunItem =
   { kind: 'cell'; cell: NotebookCell } | { kind: 'due'; of: number | undefined; shown: boolean };
 
-/**
- * The list Run all goes down: the cells of a notebook from one cell on,
- * with the places where a waiting cell's answer is due.
- *
- * @param parts - The notebook's parts.
- * @param from - The place of the cell it starts at.
- * @example runItems(notebookParts(text), 0);
- */
-export function runItems(parts: readonly NotebookPart[], from: number): RunItem[] {
+/** The empty input the command editor inserts when a new code cell opens. */
+export function emptyCommand(command: string): boolean {
+  return /^(?:cernanto)?$/.test(command.trim());
+}
+
+/** Half-open range of command positions. A result marker belongs to its
+ * position in the document, even when its call started above the selection. */
+export function runItems(
+  parts: readonly NotebookPart[],
+  from: number,
+  until = Infinity,
+): RunItem[] {
   const items: RunItem[] = [];
-  let begun = false;
   for (const part of parts) {
     if (part.kind === 'cell') {
-      if (part.place >= from) begun = true;
-      if (begun) items.push({ kind: 'cell', cell: part });
-    } else if (part.kind === 'due' && begun) {
+      if (part.place >= until) break;
+      if (part.place >= from) items.push({ kind: 'cell', cell: part });
+    } else if (part.kind === 'due' && items.length) {
       items.push({ kind: 'due', of: part.of, shown: part.shown !== undefined });
     }
   }
   return items;
 }
 
-/** Why Run all stands still. */
 export type Halt =
-  /** A call that waits was sent: only its reader sees that it reached its wait. */
-  | 'waits'
-  | 'manual-done'
-  | 'ambiguous'
-  /** The cell is the reader's own to run. */
-  | 'own'
-  /** The cell acts on the platform, for the whole plane. */
-  | 'platform'
-  /** The cell brings a repository into a namespace. */
-  | 'clone'
-  /** Only a direct press can interrupt a process. */
-  | 'crash'
-  /** The page does not run the cell. */
-  | 'not-run'
-  | 'failed'
-  | 'refused'
-  /** The outcome of the cell was not seen: it is its reader's to settle. */
-  | 'unknown'
-  /** A call that Run all started to wait has ended before the cells after it ran. */
-  | 'wait-ended'
-  /** The answer that was due is nothing, where the file shows one. */
-  | 'empty-answer'
-  /** Preparation was stopped before the operation was dispatched. */
-  | 'stopped'
-  /** Three calls of the window are open already. */
-  | 'calls-open';
+  'ambiguous' | 'failed' | 'refused' | 'unknown' | 'empty-answer' | 'stopped' | 'wait-ended';
 
-/** One Run all, from its press to its end. */
 export interface RunAll {
-  /** The revision it was started on. */
-  revision: string;
-  /** When it was started: an attempt begun since counts for it. */
-  since: string;
+  /** Individual presses can enqueue additional cells while one runs. */
+  direct?: boolean;
+  range?: boolean;
   items: RunItem[];
-  /** How far down its list it stands. */
   at: number;
-  /** The stops its reader went on from, each by its mark: a cell
-   * (`cell:<place>`), a place where an answer is due (`due:<its place in
-   * the list>`), a wait that ended early (`wait:<place>`). */
-  passed: string[];
-  /** The cells that wait which it sent, and whose answer is still due. */
-  waits: number[];
-  /** Identical commands whose earlier attempt could belong to several cells. */
+  /** Compare attempt ids, never timestamps. Two presses may share a millisecond. */
+  previous: Readonly<Record<string, Attempt>>;
+  /** Commands with unresolved effects displaced by an edit. */
   ambiguous?: ReadonlySet<number>;
 }
 
-/** What Run all does next. */
 export type Step =
   | { do: 'run'; place: number; at: number }
-  /** A cell is at work: Run all goes on when it ends. */
   | { do: 'wait'; place: number; at: number }
   | { do: 'halt'; why: Halt; place: number; at: number }
   | { do: 'done'; at: number };
 
-/** What Run all needs to know of the notebook as it stands. */
 export interface RunAllView {
   run: Run;
-  readings: ReadonlyMap<number, CellReading>;
-  /** Whether a call that ended well answered nothing: null, or an empty text. */
+  /** A background call has reached the point where its companion can run. */
+  ready: (place: number) => boolean;
   answeredNothing: (place: number) => boolean;
 }
 
-/** A fresh run ignores previous results, except for an unresolved
- * operation that would otherwise be repeated without a decision. */
-function attemptOf(all: RunAll, view: RunAllView, place: number): Attempt | undefined {
-  const attempt = view.run.attempts[String(place)];
-  if (attempt?.state === 'unknown' && !attempt.counted) return attempt;
-  return attempt !== undefined && attempt.at >= all.since ? attempt : undefined;
-}
-
-/**
- * What Run all does next, from where it stands. It goes down its list a
- * cell at a time and never back; it sends a call that waits and stands
- * still, since only a reader sees that the call reached its wait; it
- * stands still at a cell that is the reader's own, at one that acts on
- * the platform, at one the page does not run, and at the first cell
- * that failed, was refused or whose outcome was not seen; a cell its
- * reader ran while it stood is not sent twice; and where a waiting
- * cell's answer is due it waits for that call, and stands still on an
- * answer of nothing where the file shows one.
- *
- * @example nextStep(all, view); // { do: 'run', place: 0, at: 0 }
- */
+/** Run through completed work, stopping at the next dispatch, dependency
+ * or error. The caller records even a local refusal as an inline attempt. */
 export function nextStep(all: RunAll, view: RunAllView): Step {
-  let at = all.at;
-  for (; at < all.items.length; at += 1) {
+  for (let at = all.at; at < all.items.length; at++) {
     const item = all.items[at];
-    if (item === undefined) break;
+    if (!item) continue;
+    const place = item.kind === 'cell' ? item.cell.place : item.of;
+    if (place === undefined) continue;
+    const attempt = view.run.attempts[String(place)];
+    if (attempt?.state === 'unknown' && !attempt.counted)
+      return { do: 'halt', why: 'unknown', place, at };
     if (item.kind === 'due') {
-      if (item.of === undefined) continue;
-      const waited = attemptOf(all, view, item.of);
-      if (waited === undefined) continue;
-      if (isOpen(waited)) return { do: 'wait', place: item.of, at };
-      if (waited.state === 'unknown' && waited.counted !== true) {
-        return { do: 'halt', why: 'unknown', place: item.of, at };
-      }
-      if (all.passed.includes(`due:${String(at)}`)) continue;
-      if (waited.state === 'failed' || waited.state === 'refused' || waited.state === 'stopped') {
-        return { do: 'halt', why: waited.state, place: item.of, at };
-      }
-      if (item.shown && view.answeredNothing(item.of)) {
-        return { do: 'halt', why: 'empty-answer', place: item.of, at };
-      }
+      if (!attempt) continue;
+      if (isOpen(attempt)) return { do: 'wait', place, at };
+      if (!standsAsDone(attempt))
+        return { do: 'halt', why: attempt.state === 'refused' ? 'refused' : 'failed', place, at };
+      if (item.shown && view.answeredNothing(place))
+        return { do: 'halt', why: 'empty-answer', place, at };
       continue;
     }
-    const place = item.cell.place;
-    const attempt = attemptOf(all, view, place);
-    const reading = view.readings.get(place);
-    const passed = all.passed.includes(`cell:${String(place)}`);
-    if (attempt !== undefined) {
-      if (isOpen(attempt)) {
-        // A call that waits stays open while the cells after it run:
-        // Run all stands still once, for its reader's own look.
-        if (item.cell.waits && attempt.state === 'running' && attempt.callId) {
-          if (passed) continue;
-          return { do: 'halt', why: 'waits', place, at };
-        }
-        return { do: 'wait', place, at };
-      }
-      if (attempt.state === 'unknown' && !attempt.counted)
-        return { do: 'halt', why: 'unknown', place, at };
-      if (passed) continue;
-      if (standsAsDone(attempt)) {
-        if (item.cell.own !== undefined || (reading?.platform && !reading.reads) || reading?.clones)
-          return { do: 'halt', why: 'manual-done', place, at };
+    if (emptyCommand(item.cell.command)) continue;
+    if (!attempt || all.previous[String(place)]?.id === attempt.id) {
+      if (all.ambiguous?.has(place)) return { do: 'halt', why: 'ambiguous', place, at };
+      return { do: 'run', place, at };
+    }
+    if (isOpen(attempt)) {
+      if (item.cell.waits && attempt.state === 'running' && attempt.callId && view.ready(place))
         continue;
-      }
-      if (attempt.state === 'stopped') return { do: 'halt', why: 'stopped', place, at };
-      return { do: 'halt', why: attempt.state === 'refused' ? 'refused' : 'failed', place, at };
+      return { do: 'wait', place, at };
     }
-    if (passed) continue;
-    if (all.ambiguous?.has(place)) return { do: 'halt', why: 'ambiguous', place, at };
-    if (reading === undefined || reading.refusal !== undefined) {
-      return { do: 'halt', why: 'not-run', place, at };
-    }
-    if (item.cell.own !== undefined) return { do: 'halt', why: 'own', place, at };
-    if (reading.platform && !reading.reads) return { do: 'halt', why: 'platform', place, at };
-    if (reading.clones) return { do: 'halt', why: 'clone', place, at };
-    // A wait that Run all started and that ended before any cell after
-    // it ran gave up, or was answered by something else: the cell after
-    // it would act for a wait that is no longer there. Once a cell after
-    // a wait ran, the wait's end is what that cell was for.
-    const fresh: number[] = [];
-    for (let back = at - 1; back >= 0; back -= 1) {
-      const before = all.items[back];
-      if (before === undefined || before.kind !== 'cell') continue;
-      if (!before.cell.waits) break;
-      fresh.push(before.cell.place);
-    }
-    const ended = fresh.find((waiting) => {
-      const waited = attemptOf(all, view, waiting);
-      return (
-        all.waits.includes(waiting) &&
-        waited !== undefined &&
-        !isOpen(waited) &&
-        !all.passed.includes(`wait:${String(waiting)}`)
-      );
-    });
-    if (ended !== undefined) return { do: 'halt', why: 'wait-ended', place: ended, at };
-    if (reading.command.kind === 'crash') return { do: 'halt', why: 'crash', place, at };
-    if (reading.command.kind === 'call' && openCalls(view.run) >= OPEN_CALLS_MOST) {
-      return { do: 'halt', why: 'calls-open', place, at };
-    }
-    return { do: 'run', place, at };
+    if (!standsAsDone(attempt))
+      return {
+        do: 'halt',
+        why: attempt.state === 'refused' || attempt.state === 'stopped' ? attempt.state : 'failed',
+        place,
+        at,
+      };
+    // Never send a wake-up or crash for a request which expired before
+    // its companion could run.
+    if (item.cell.waits && all.items[at + 1]?.kind === 'cell' && !view.ready(place))
+      return { do: 'halt', why: 'wait-ended', place, at };
   }
-  return { do: 'done', at };
+  return { do: 'done', at: all.items.length };
 }
 
-/**
- * Run all after its reader pressed Continue at a stop: it goes on from
- * the cell after the one it stood at, and a cell that was passed is not
- * come back to. A stop on an outcome nobody saw is not gone on from:
- * that cell is its reader's to settle first. A stop on the calls that
- * are open passes nothing: the cell it stood at is tried again.
- *
- * @example continued(all, { do: 'halt', why: 'own', place: 2, at: 4 });
- */
-export function continued(all: RunAll, halt: Extract<Step, { do: 'halt' }>): RunAll {
-  if (halt.why === 'unknown') return all;
-  if (halt.why === 'calls-open') return { ...all, at: halt.at };
-  const mark =
-    halt.why === 'wait-ended'
-      ? `wait:${String(halt.place)}`
-      : all.items[halt.at]?.kind === 'due'
-        ? `due:${String(halt.at)}`
-        : `cell:${String(halt.place)}`;
-  return { ...all, at: halt.at, passed: [...all.passed, mark] };
-}
-
-/** The words a stop of Run all is told in. */
 export function haltWords(why: Halt): string {
   switch (why) {
-    case 'manual-done':
-      return 'This cell finished. Continue when you are ready.';
     case 'ambiguous':
-      return 'An earlier attempt of this command has an unknown outcome. Check it before running by hand, or skip this copy.';
-    case 'waits':
-      return 'This call waits. Look that it has reached its wait, then go on.';
-    case 'own':
-      return 'This cell is yours to run. Run it or pass it, then go on.';
-    case 'platform':
-      return 'This cell acts on the platform, for the whole plane. Run it yourself or pass it, then go on.';
-    case 'clone':
-      return 'This cell brings a repository into a namespace. Run it yourself or pass it, then go on.';
-    case 'crash':
-      return 'This cell ends a process without warning. Run the cell yourself or pass it to go on.';
-    case 'not-run':
-      return 'A notebook does not run this cell. Pass it to go on.';
+      return 'An earlier edit left the outcome of this command uncertain. Check the platform before running it again.';
     case 'stopped':
       return 'This cell was stopped before dispatch.';
     case 'failed':
@@ -602,13 +514,11 @@ export function haltWords(why: Halt): string {
     case 'refused':
       return 'This cell was refused.';
     case 'unknown':
-      return 'The outcome of this cell was not seen. Settle it before Run all goes on.';
+      return 'The outcome is unknown. Check what happened before resuming Run all.';
     case 'wait-ended':
-      return 'This call ended before the cells after it ran: it gave up its wait, or something else answered it.';
+      return 'The background call ended before the next command could run. It may have timed out or received a reply elsewhere.';
     case 'empty-answer':
-      return 'This call answered nothing, where the notebook shows an answer.';
-    case 'calls-open':
-      return `Three calls of this window are open, the most it follows at once. Stop one, then go on.`;
+      return 'The notebook expected a result, but the call returned none.';
   }
 }
 

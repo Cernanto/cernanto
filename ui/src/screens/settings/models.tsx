@@ -248,7 +248,7 @@ export function Assistant(): ReactNode {
   return (
     <Part
       title="Coding assistant"
-      words="The coding assistant writes an agent's code and tests from its source at every compile. A model API needs no coding assistant on the machine: it runs on OpenCode, which is part of Cernanto."
+      words="The coding assistant writes code and tests from an agent's source when you compile it. To use a model API without installing a separate coding assistant, choose OpenCode. It comes with Cernanto."
     >
       {planeAssistant.isError && <ErrorLine>{wordsOf(planeAssistant.error)}</ErrorLine>}
       <Line name="Compiles with">
@@ -294,7 +294,7 @@ export function Assistant(): ReactNode {
             <Choice
               options={(
                 [
-                  ['plan', "The machine's own login"],
+                  ['plan', "Use this machine's login"],
                   ['api-key', 'An API key'],
                   ['bedrock', 'Bedrock'],
                 ] as const
@@ -317,8 +317,8 @@ export function Assistant(): ReactNode {
                   }}
                 />
                 <span>
-                  The plane's judgments and searches will run on this machine's{' '}
-                  <AssistantWord assistant={chosen} /> login too, with your own rules for it.
+                  I agree to use this machine's <AssistantWord assistant={chosen} /> login and my
+                  personal rules for the platform's judgments and searches too.
                 </span>
               </label>
             </Line>
@@ -354,7 +354,7 @@ export function Decisions(): ReactNode {
   return (
     <Part
       title="Decisions"
-      words="A decision is a yes or no, a choice or a score that an agent's code asks for. The coding assistant answers it, or a model made for decisions does."
+      words="When an agent asks for a yes or no, a choice or a score, the coding assistant or a dedicated decision model can answer."
     >
       {standing.isError && <ErrorLine>{wordsOf(standing.error)}</ErrorLine>}
       <Line name="Decides with">
@@ -390,8 +390,7 @@ export function Decisions(): ReactNode {
               await gateway.decisionCheck({ client: plane, body: { decision: 'model' } }),
               "the model's test",
             );
-            if (!answer)
-              throw new Error('The model answered no to a question whose answer is yes.');
+            if (!answer) throw new Error('The model answered no. The expected answer was yes.');
           }}
           onUse={() => use(DECISION_MODEL)}
         />

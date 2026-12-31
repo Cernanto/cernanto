@@ -225,7 +225,7 @@ test('a deploy from a home folder is refused before the plane is asked or a file
     ] as const) {
       await assert.rejects(
         deployAction([...targets], flags, seams),
-        /is your home folder, which is no workspace: a workspace is a folder that holds agents alone, and a command reads all of it; make a folder for your agents and run the command from there/,
+        /is your home folder\. Cernanto reads the entire workspace, so it cannot use this folder without a workspace marker\. Create a folder for your agents and run the command there\./,
         JSON.stringify(targets),
       );
     }
@@ -632,4 +632,56 @@ test('a package URL installs the staged digest without a second transfer, and re
   );
   assert.deepEqual(readdirSync(root), []);
   assert.equal(fake.submitted.length, 0);
+});
+
+test('an inline deploy sends only the new source and the files it grants, without changing the workspace', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'deploy-inline-'));
+  mkdirSync(join(root, 'demo', 'inputs'), { recursive: true });
+  writeFileSync(join(root, 'demo', 'inputs', 'prices.txt'), '10');
+  writeFileSync(join(root, 'demo', 'private.txt'), 'secret');
+  writeFileSync(join(root, 'demo', 'stock.cern.md'), 'Old source');
+  writeFileSync(join(root, 'sample.txt'), '12');
+  const { fake, plane } = landingPlaneOf({
+    callId: 'inline',
+    doneAfter: 1,
+    response: responseOf({
+      entries: [{ agentId: 'demo/stock', digest: 'sha256:abc', functions: ['run'], uses: [] }],
+      agents: [
+        { agentId: 'demo/stock', status: 'compiled', attempts: 1, triageCount: 0, costUsd: 0 },
+      ],
+    }),
+  });
+  const seams = {
+    client: plane,
+    agentsRoot: root,
+    assistant: () => Promise.resolve(),
+    stdout: () => undefined,
+    asks: {},
+  };
+  const options = {
+    instructions: 'List the prices.',
+    uses: ['file:inputs/'],
+    testUses: ['file:/sample.txt'],
+  };
+  await deployAction(['demo/stock'], options, seams);
+  const [sent] = fake.submitted;
+  assert.deepEqual((sent as { files: unknown }).files, {
+    'demo/stock.cern.md': Buffer.from(
+      'Uses: file:inputs/\n\nList the prices.\n\n## Tests\n\nUses: file:/sample.txt\n',
+    ).toString('base64'),
+    'demo/inputs/prices.txt': Buffer.from('10').toString('base64'),
+    'sample.txt': Buffer.from('12').toString('base64'),
+  });
+  assert.equal(readFileSync(join(root, 'demo', 'stock.cern.md'), 'utf8'), 'Old source');
+  assert.equal(existsSync(join(root, 'demo', '.cern')), false);
+  assert.equal(fake.landings.length, 0);
+  await assert.rejects(
+    deployAction(['demo/stock'], { ...options, uses: ['file:../../outside'] }, seams),
+    /workspace/,
+  );
+  await assert.rejects(
+    deployAction(['demo/stock'], { ...options, uses: ['file:missing'] }, seams),
+    /No workspace files/,
+  );
+  assert.equal(fake.submitted.length, 1);
 });

@@ -2,7 +2,7 @@
 
 [Documentation](../README.md) · [Project README](../../README.md)
 
-Suppose your team runs a helpdesk agent that answers questions from the company handbook. People ask it in the chat. Now the people who work in Claude Code want to ask it there, and the intranet's search page should ask it too. Written by hand, that's two more servers: an MCP server that wraps the agent's functions as tools, and an HTTP API with a document that says what it takes. Each carries its own copy of the functions' arguments, and each is one more thing to host, to protect and to change when the agent changes.
+Suppose your team runs a helpdesk agent that answers questions from the company handbook. People already use it in chat. Now your developers want to ask questions from Claude Code, and the intranet team wants to add it to search. Writing both connections by hand could mean running two more servers. One would expose the agent's functions as MCP tools. The other would serve an HTTP API and document its inputs. Each would need its own copy of the function arguments, and you'd have to host, secure and update both as the agent changes.
 
 The first pair is an afternoon's work. After it, every new agent needs both again, and a change to one function's arguments has to be made in three places.
 
@@ -23,7 +23,7 @@ the answer from those pages and name that page. When the
 handbook does not answer it, say so instead of guessing.
 ```
 
-On 19 December 2026 we asked it from a terminal, on our development plane, as an application would:
+Call the helpdesk from a terminal.
 
 ```text
 $ curl -s -X POST http://127.0.0.1:7434/api/default/examples/workflows/helpdesk/ask \
@@ -66,6 +66,8 @@ All of it is on the plane's one port, 7434 unless a setting names another, on ev
 A function's arguments are one JSON object keyed by its parameters' names, and an empty body is the empty object. They're checked against the function's types before anything is called, so a wrong argument never reaches your code. The helpdesk's `ask` takes a `question`, and a request that sends another name is refused 400, with the kind `contract-violation`, in words that name what doesn't fit and end with the function's parameters.
 
 The answer is the function's value as JSON, with a 200, and the call's id in the header `x-cernanto-call`. A failure is `{"error": {"kind", "message"}}` in the status of its kind: 400 for a refusal the code made, 422 for a judgment that couldn't be made, 503 for something that may work if asked again. The request waits as long as the call runs. If the client goes away, the call goes on, and `cernanto trace <the call's id>` shows it.
+
+The runtime assigns the ID. Keep the full value for `cernanto trace` or `cernanto cancel`. Only accepted calls have this header. Repeating the POST starts a separate call, even with identical arguments. If the connection breaks before confirmation, check whether the first call ran before trying again.
 
 The call is an ordinary call of the agent, journaled and traced like one the cli makes. If the agent is deployed again in that moment, the arguments are checked again, against the new contract, before the call is made.
 
@@ -114,7 +116,7 @@ A `GET` of an agent's address answers an OpenAPI 3.1 document, made from the con
 
 The description is the comment the compile wrote on the parameter, from your source's words. A folder's document holds its agents' operations together, each path beginning with the agent's own. An operation is named as its tool is, `ask` in the helpdesk's own document and `helpdesk_ask` in its folder's, so a client made from the document by a generator has one function for each of your agent's functions, under that name and with the contract's types and comments.
 
-An agent that names a document of its own, on an `Implements: openapi:` line, is served by that document in place of one made from its contract: its paths, its methods, its statuses and its answers, at the same address. [Serving an API](SERVING-AN-API.md) follows one from its source to a request.
+If you name your own document on an `Implements: openapi:` line, it replaces the one generated from the contract. The agent keeps its address and uses the paths, methods, status codes and responses in your document. [Serving an API](SERVING-AN-API.md) follows one from its source to a request.
 
 ## An MCP server for a coding assistant
 
@@ -124,7 +126,7 @@ MCP is how a coding assistant or a chat client takes tools from a server. The ad
 claude mcp add --transport http helpdesk http://127.0.0.1:7434/mcp/default/examples/workflows/helpdesk
 ```
 
-Then ask for the helpdesk by its name. This is one run, recorded on 19 December 2026 with Claude Code 2.1.353 on its smallest model: the request, the tool it called with its arguments, what the tool answered, and what Claude Code said.
+Ask for the helpdesk by name so the client knows which tool to use.
 
 ```text
 > Ask the helpdesk who approves expenses over 5000 euros.
@@ -146,32 +148,31 @@ Codex takes the same address as a server's `url` in its `config.toml`:
 url = "http://127.0.0.1:7434/mcp/default/examples/workflows/helpdesk"
 ```
 
-On 18 December 2026 we gave Claude Code 2.1.352 and Codex 0.178.0 the folder of the basics on our development plane, `/mcp/default/examples/basics/`, and asked each for the next number of the counter. Both called the tool `counter_next` and said the number it answered.
+To give a client access to all the basics, use `/mcp/default/examples/basics/`.
+The tool `counter_next` returns the next number from the counter.
 
 Choose the narrowest address that holds what the client needs. Claude Code searches its tools, so a whole namespace is fine there: the 139 tools of the examples listed in 384 ms the first time and in 86 ms after. A client that loads every tool into the model's context at once picks worse past thirty to fifty of them, and a folder's address keeps it under that.
 
 ## A call that waits for a person
 
-A model can't know which call will be long, so every call is treated the same. A tool answers within twenty seconds, or it answers that the call is still running and gives its id. One more tool on every server, `wait_for_call`, takes that id and waits for the answer, twenty seconds at a time, saying meanwhile what the call is doing: the last steps of its trace. The call itself runs for as long as it needs, a day if it waits for a person that long. An answer tells the model to call a tool again only where nothing was called at all, so a model that follows the answers never starts a long call twice.
+A tool waits up to twenty seconds. The runtime assigns an ID before it
+waits for a copy. If the tool returns that ID, use it with `wait_for_call`
+even when the copy has not yet confirmed acceptance. A missing trace
+can mean that the call is still starting. Repeating the original tool
+request would create a second call.
 
-The approval of the basics shows it: its `requestApproval` waits for a person. On 19 December 2026 we gave it to Claude Code 2.1.353, on its smallest model, and approved the request from another terminal fifty seconds later. This is the run: each tool Claude Code called, what the tool answered, and the first line of what Claude Code said.
+Submit an approval request once. In this example `<call-id>` stands for the full ID returned by the first tool. Pass the identical value to each follow-up, including the agent and namespace prefix.
 
 ```text
-> Request an approval named deploy-42 with a time limit of 5 minutes, and tell me how it was decided.
-
 tool    requestApproval {"name":"deploy-42","timeLimitMinutes":5}
-answer  This is a long call and it is still running; nothing failed. Its id is default/examples/basics/approval::k-mxu4agu1-53b58bf8. Call the tool wait_for_call with this id to wait for it and get its answer. Do not call requestApproval again for this: that would start a second call. To stop it, a person can run: cernanto cancel default/examples/basics/approval::k-mxu4agu1-53b58bf8
-
-tool    wait_for_call {"id":"default/examples/basics/approval::k-mxu4agu1-53b58bf8"}
-answer  The call is still running, 41 seconds so far. Call wait_for_call again with the same id.
-
-tool    wait_for_call {"id":"default/examples/basics/approval::k-mxu4agu1-53b58bf8"}
+answer  Still running. Follow <call-id> with wait_for_call.
+tool    wait_for_call {"id":"<call-id>"}
+answer  Still running.
+tool    wait_for_call {"id":"<call-id>"}
 answer  "approved"
-
-The approval `deploy-42` was **approved**, well inside its 5-minute limit.
 ```
 
-Claude Code called `requestApproval` once. The person's approval was itself a request to the agent's address, from a terminal as an application would send it:
+To approve the request, run this command in a second terminal.
 
 ```sh
 curl -s -X POST http://127.0.0.1:7434/api/default/examples/basics/approval/approve \
@@ -196,7 +197,7 @@ A token gives full access to the plane, every agent of every namespace and the p
 ## Where it stops
 
 - **A token is all or nothing.** There's no token limited to one agent or one namespace, no login of an agent's own, and no agent open to everyone. An API others already use with a login of theirs can't be put behind this as it is.
-- **A long call's answer is kept by its trace.** `wait_for_call` reads the answer from the call's trace, so it can't give one for an agent whose traces are off, and a long call's answer past the size a trace record keeps is not handed over later: the tool says the call ended and that its answer was not kept, and never passes a cut answer as a whole one. A call that answers within the twenty seconds is not bound by either.
+- **For long calls, `wait_for_call` reads the answer from the trace.** If tracing is off for the agent, the tool can’t retrieve the answer. If the answer exceeds the trace record’s size limit, the tool reports that the call ended and the answer wasn’t kept. It never presents a partial answer as complete. Neither limit applies when a call answers within twenty seconds.
 - **A request is one answer.** A function that answers a stream is not offered, and an MCP answer is one message. There are no MCP sessions, no progress notifications and no list-changed notifications: a client sees a new agent the next time it asks for the list.
 - **A deeper agent takes the address below it.** An address belongs to the longest id that fits it, so an agent `shop/orders` deployed beside an agent `shop` takes the requests under `/api/<namespace>/shop/orders/`.
 - **A page of another site is refused at an MCP server**, and an agent's answers go back sandboxed, so a page an agent serves can't act in the web UI's place.

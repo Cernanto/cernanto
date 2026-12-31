@@ -376,11 +376,11 @@ test(
     });
     const release = join(root, 'release');
     layReleaseLayout(release);
-    mkdirSync(join(release, 'runtime/process/dist/agent'), { recursive: true });
+    mkdirSync(join(release, 'runtime/materialize/dist/agent'), { recursive: true });
     mkdirSync(join(release, 'cernanto/.cern'), { recursive: true });
     mkdirSync(join(root, 'logs'));
     writeFileSync(join(root, 'logs/host.log'), 'failure of an older host\n');
-    writeFileSync(join(release, 'runtime/process/dist/agent/bin.js'), 'process.exit(7);');
+    writeFileSync(join(release, 'runtime/materialize/dist/agent/bin.js'), 'process.exit(7);');
     // A saved plane with no host behind it: the cli starts one, and
     // that one exits at once.
     writeFileSync(
@@ -425,13 +425,13 @@ test(
   },
 );
 
-/** The release layout a real release carries: the process package's
+/** The release layout a real release carries: the materializer package's
  * `release-layout.js` with the bring-up set the dev verb reads. */
 function layReleaseLayout(release: string): void {
-  mkdirSync(join(release, 'runtime/process/dist'), { recursive: true });
-  writeFileSync(join(release, 'runtime/process/package.json'), '{ "type": "module" }\n');
+  mkdirSync(join(release, 'runtime/materialize/dist'), { recursive: true });
+  writeFileSync(join(release, 'runtime/materialize/package.json'), '{ "type": "module" }\n');
   writeFileSync(
-    join(release, 'runtime/process/dist/release-layout.js'),
+    join(release, 'runtime/materialize/dist/release-layout.js'),
     `export const BRING_UP_SET = ${JSON.stringify([
       { agentId: 'cernanto/packages', port: 19990 },
       { agentId: 'cernanto/config', port: 19991 },
@@ -462,9 +462,9 @@ function standInPlane(words: string | undefined, code: number, hostPid?: number)
       ...(hostPid === undefined ? {} : { pids: { host: hostPid } }),
     }),
   );
-  mkdirSync(join(root, 'runtime/process/dist/agent'), { recursive: true });
+  mkdirSync(join(root, 'runtime/materialize/dist/agent'), { recursive: true });
   writeFileSync(
-    join(root, 'runtime/process/dist/agent/bin.js'),
+    join(root, 'runtime/materialize/dist/agent/bin.js'),
     `const words = ${JSON.stringify(words ?? null)};
 if (!process.argv.includes('--stop')) process.exit(3);
 if (words !== null) process.stderr.write('cernanto-agent: ' + words + '\\n');
@@ -493,7 +493,7 @@ test('dev reset removes no data over a stop cernanto-agent could not say, and re
     const said: string[] = [];
     await assert.rejects(
       resetNativeDev({ say: (line) => said.push(line), dataDir: failed }, false),
-      /the local plane did not stop: the stop could not be said on the plane: the plane did not take the word within 15 s; the copies leave by their lease; its data is kept as it is/,
+      /the local plane did not stop: the stop could not be said on the plane: the plane did not take the word within 15 s; the copies leave by their lease; its data is kept as it is$/,
     );
     assert.ok(existsSync(join(failed, 'journals/journal')), "the plane's data stays");
     assert.ok(!said.includes('the local plane data was removed'));
@@ -501,6 +501,19 @@ test('dev reset removes no data over a stop cernanto-agent could not say, and re
   } finally {
     host.kill('SIGKILL');
   }
+
+  // Numbers of an earlier start that the system tells nothing about: a
+  // second try would fail the same way, and what clears them is said.
+  const untold = standInPlane(
+    'could not be verified and were sent no signal: copies/20019/0 (pid 368932)',
+    1,
+  );
+  await assert.rejects(
+    resetNativeDev({ say: () => undefined, dataDir: untold }, false),
+    /the local plane did not stop: could not be verified and were sent no signal: copies\/20019\/0 \(pid 368932\); its data is kept as it is\. Restart the computer, then run the command again$/,
+  );
+  assert.ok(existsSync(join(untold, 'journals/journal')), "the plane's data stays");
+  rmSync(join(untold, '..'), { recursive: true, force: true });
 
   // Nothing of the plane runs: there is no word to say, and the data leaves.
   const stopped = standInPlane(undefined, 0);
@@ -644,12 +657,14 @@ test('a reset whose settings and logins cannot be kept removes nothing, and one 
  * it is said: its stop succeeds, its measure answers the word given
  * for the host this verb recorded, and its end of that host succeeds
  * or fails in the words given. `untold`: the record has the host's pid
- * and no start, as a start cut short between the two leaves it. */
+ * and no start, as a start cut short between the two leaves it.
+ * `runtime`: the folder of the release that holds `cernanto-agent`. */
 function recordedHostPlane(
   hostPid: number,
   measure: 'same' | 'unknown',
   endWords: string | undefined,
   untold = false,
+  runtime = 'runtime/materialize',
 ): { data: string; said: () => string[][] } {
   const root = mkdtempSync(join(tmpdir(), 'cernanto-host-end-'));
   layReleaseLayout(root);
@@ -668,9 +683,10 @@ function recordedHostPlane(
     }),
   );
   const log = join(root, 'said.log');
-  mkdirSync(join(root, 'runtime/process/dist/agent'), { recursive: true });
+  mkdirSync(join(root, runtime, 'dist/agent'), { recursive: true });
+  writeFileSync(join(root, runtime, 'package.json'), '{ "type": "module" }\n');
   writeFileSync(
-    join(root, 'runtime/process/dist/agent/bin.js'),
+    join(root, runtime, 'dist/agent/bin.js'),
     `import { appendFileSync } from 'node:fs';
 const words = process.argv.slice(2);
 appendFileSync(${JSON.stringify(log)}, JSON.stringify(words) + '\\n');
@@ -759,6 +775,39 @@ test("the host this command recorded, still there after cernanto-agent's stop, i
     assert.ok(existsSync(join(unvouched.data, 'journals/journal')), "the plane's data stays");
     assert.ok(!kept.includes('the local plane data was removed'));
     rmSync(join(unvouched.data, '..'), { recursive: true, force: true });
+  } finally {
+    host.kill('SIGKILL');
+  }
+});
+
+test("a plane that still runs from a folder of 0.9.8 is measured and stopped by that folder's own cernanto-agent: the cli alone was upgraded, and dev down and dev reset both take it", async () => {
+  const host = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+  await once(host, 'spawn');
+  const pid = String(host.pid);
+  try {
+    const down = recordedHostPlane(host.pid ?? 0, 'same', undefined, false, 'runtime/process');
+    const stopped: string[] = [];
+    await stopNativeDev({ say: (line) => stopped.push(line), dataDir: down.data });
+    assert.deepEqual(down.said(), [
+      ['--stop'],
+      ['--measure'],
+      ['--end', pid, 'the-start', 'boot-1'],
+      ['--stop'],
+    ]);
+    assert.equal(stopped.at(-1), 'the local plane is stopped; its data is retained');
+    rmSync(join(down.data, '..'), { recursive: true, force: true });
+
+    const reset = recordedHostPlane(host.pid ?? 0, 'same', undefined, false, 'runtime/process');
+    const words: string[] = [];
+    await resetNativeDev({ say: (line) => words.push(line), dataDir: reset.data }, false);
+    assert.deepEqual(reset.said(), [
+      ['--stop', '--grace', '0'],
+      ['--measure'],
+      ['--end', '--at-once', pid, 'the-start', 'boot-1'],
+      ['--stop', '--grace', '0'],
+    ]);
+    assert.ok(words.includes('the local plane data was removed'), words.join('\n'));
+    rmSync(join(reset.data, '..'), { recursive: true, force: true });
   } finally {
     host.kill('SIGKILL');
   }
@@ -903,9 +952,9 @@ test('a reset asks the release that made a plane this cli does not read to stop 
         ports: { gateway: 7434 },
       }),
     );
-    mkdirSync(join(root, 'runtime/process/dist/agent'), { recursive: true });
+    mkdirSync(join(root, 'runtime/materialize/dist/agent'), { recursive: true });
     writeFileSync(
-      join(root, 'runtime/process/dist/agent/bin.js'),
+      join(root, 'runtime/materialize/dist/agent/bin.js'),
       `require('node:fs').appendFileSync(${JSON.stringify(asked)}, JSON.stringify(process.argv.slice(2)) + '\\n');
 if (${String(code)} !== 0) process.stderr.write('cernanto-agent: the stop could not be said on the plane\\n');
 process.exit(${String(code)});

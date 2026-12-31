@@ -33,9 +33,6 @@ function useWindowWidth(): number {
   return width;
 }
 
-/** The window's width under which the column lies over the screen, and takes nothing of it. */
-const LAID_OVER_UNDER = 1024;
-
 /** What stands at the column's left besides the screen itself: the
  * rail, and the list of agents where it stands beside an agent. */
 function useBeside(): number {
@@ -46,18 +43,6 @@ function useBeside(): number {
     RAIL_WIDTH +
     (path.startsWith('/agents') && listBeside ? Math.min(420, Math.max(260, listWidth)) : 0)
   );
-}
-
-/**
- * The width the column takes of the screen beside it, shown or not: a
- * screen that is laid for the room it has beside the column is laid
- * the same when the column opens.
- */
-export function useColumnTake(): number {
-  const [chosen] = usePref<number>('column.width', PANE_WIDTH);
-  const windowWidth = useWindowWidth();
-  const beside = useBeside();
-  return windowWidth < LAID_OVER_UNDER ? 0 : paneWidth(chosen, windowWidth, beside);
 }
 
 /**

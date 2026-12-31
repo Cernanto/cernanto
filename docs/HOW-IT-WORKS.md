@@ -6,23 +6,25 @@ This guide explains the translation from a source to a running agent. For the sy
 
 ## From source to package
 
+An ordinary task follows these steps on its first verified deploy.
+
 ```text
 agent.cern.md     an agent in plain English, in git: the source you maintain
       |
    compile        your coding assistant writes TypeScript from the source
       |
-    gates         the type-check and static scans; the code reaches only what the source names
+    gates         type-check the code and check its imports and structure
       |
     tests         a second session writes them from the source and never sees the code
       |
-  live tests      the tests run against the deployed agent and its real dependencies
+  live tests      run the tests against the deployed agent with any declared mocks
       |
  agent.cern       the package: the source, the code, the tests and the contract, committed beside the source
       |
-  the plane       durable processes on your laptop or your own servers, every call journaled
+  the plane       run the task and record its durable operations
 ```
 
-A change to a sentence edits the code it wrote rather than starting over, and the tests move only when the promise did. At run time a model is asked only where the source calls for a judgment, and its answer is recorded.
+When you edit a source, the compiler can amend the existing code and update the affected tests. A compiled task can ask a model for a judgment or call a loop. During recovery it reuses completed, recorded operations. [Choosing an agent type](write/AGENT-TYPES.md) explains what changes for a job, a service, a worker, a module, an interface or a loop.
 
 The generated TypeScript is inspectable. After deploying an agent, these commands show its source, implementation, tests and public contract:
 
@@ -54,9 +56,11 @@ The source is one part of a system, and the file's kind says how each part lives
 | `examples/connections/slack`           | task      | implements the same interface against Slack                               |
 | `teams.json`                           | file      | the teams by category and their channels, named by the workflow           |
 
-A contract is what one agent exposes, its operations, inputs and results, and consumers compile against that boundary. An interface is a shared contract several providers implement. The workflow calls the chat interface; the company's chat service and the Slack example both implement it, so switching providers changes the binding while the workflow keeps the same contract. The invoice approval adds the email interface, a rate from an agent that needs no key, a PDF read by judgment with the arithmetic in code, and a purchasing service that owns the orders, the receipts and the books.
+An agent’s contract lists its operations, inputs and results. Agents that call it compile against that contract. An interface is a contract that several providers share. For example, the company’s chat service and the Slack example both implement the chat interface. The workflow calls that interface. To switch providers, change the binding. The workflow keeps the same contract.
 
-A task handles a call, a service keeps state across calls within its version, a module runs inside its consumers, an interface exposes a shared contract, a worker keeps running, and a job performs a live operation. [Choosing an agent type](write/AGENT-TYPES.md) explains the recovery rules for each.
+The invoice approval workflow also uses the email interface. It gets a rate from an agent that needs no key. A model reads the PDF, and code does the arithmetic. A purchasing service keeps the orders, receipts and books.
+
+A task handles a call. A service keeps state across calls within a version. A worker keeps running, while a job performs a live operation. A module runs inside the agents that use it. An interface defines a shared contract. [Choosing an agent type](write/AGENT-TYPES.md) explains how each type recovers.
 
 **The default is a compiled task.** A procedure can call a model to interpret a request and still control every step in code. With `Type: loop` the compiler writes a typed contract and a coding assistant chooses the steps at each call. A loop runs with a task's lifecycle. A compiled task can call it for an investigation, check the findings and continue. [When to delegate an investigation](write/LOOP-AGENTS.md)
 
@@ -74,7 +78,7 @@ The language-model agent reads values from unstructured material and writes text
 
 Each call takes a context object, a constant prompt and optional settings. The context can include images or PDFs. A structured result is assembled in code from the relevant readings; arithmetic and policy checks remain code.
 
-The [expense desk](../agents/examples/workflows/expense-desk/README.md) demonstrates this with a receipt photo. It reads the merchant, purchase date and total separately, then checks the amount against its approval limit. The [helpdesk](../agents/examples/workflows/helpdesk/README.md) uses `llmDetailed` to answer from selected handbook pages.
+The [expense desk](../agents/examples/notebooks/expense-desk.md) demonstrates this with a receipt photo. It reads the merchant, purchase date and total separately, then checks the amount against its approval limit. The [helpdesk](../agents/examples/notebooks/helpdesk.md) uses `llmDetailed` to answer from selected handbook pages.
 
 A typed result is not a guarantee that the model interpreted the source correctly. Missing information can produce a `judgment-inconclusive` error, which the generated program handles according to the source. Read the [agent's source](../cernanto/llm.cern.md) for its validation and prompt procedure.
 
@@ -93,8 +97,6 @@ Which engine decides is the plane's setting, not the source's. By default
 it is the language model your coding assistant runs on. With a key of its
 own it is a decision model, such as TypeSafe's Jev, which answers in
 probabilities and writes no text:
-
-<!-- lab manual: requires your Jev API key and changes the plane's provider -->
 
 ```bash
 cernanto config cernanto/decision/model model=typesafe/jev-latest api-key=YOUR_JEV_API_KEY
@@ -117,68 +119,71 @@ The [decision interface](../cernanto/decision.cern.md) defines the shared contra
 | `base-url`                           | The address with its version path. Cloudflare and a server of your own need it; on any other provider it replaces the provider's own address |
 | `certainty`                          | The default certainty threshold; defaults to `0.7`                                                                                           |
 
-| Provider                                                                           | `model`                                        | It also needs                                                                              |
-| ---------------------------------------------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| [TypeSafe](https://docs.typesafe.ai/introduction)                                  | `typesafe/jev-latest`                          | `api-key`                                                                                  |
-| [OpenAI](https://developers.openai.com/api/docs/guides/decisions)                  | `openai/gpt-6-luna`                            | `api-key`                                                                                  |
-| Google                                                                             | `google/gemini-decision-2`                     | `api-key`                                                                                  |
-| [Cloudflare Workers AI](https://developers.cloudflare.com/workers-ai/models/clef/) | `cloudflare-workers-ai/@cf/cloudflare/clef-2`  | `api-key`, and `base-url=https://api.cloudflare.com/client/v4/accounts/<account id>/ai/v1` |
-| OpenRouter                                                                         | `openrouter/typesafe/jev-1.16`                 | `api-key`                                                                                  |
-| Vercel AI Gateway                                                                  | `vercel/typesafe-ai/jev`                       | `api-key`                                                                                  |
-| Baseten                                                                            | `baseten/decision-models/baseten-bison-latest` | `api-key`                                                                                  |
-| DigitalOcean                                                                       | `digitalocean/typesafe-jev-1.13.0`             | `api-key`                                                                                  |
-| Ollama on this machine                                                             | `ollama/nimble`                                | Nothing                                                                                    |
-| Your own server                                                                    | `openai-compatible/<name>`                     | `base-url`, and `api-key` if the server asks for one                                       |
+Choose an endpoint that supports decision requests. Replace `<model-id>` with an ID available from that provider, including the publisher prefix where required.
+
+| Provider                                                                           | `model`                            | It also needs                                                                              |
+| ---------------------------------------------------------------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------ |
+| [TypeSafe](https://docs.typesafe.ai/introduction)                                  | `typesafe/jev-latest`              | `api-key`                                                                                  |
+| [OpenAI](https://developers.openai.com/api/docs/guides/decisions)                  | `openai/<model-id>`                | `api-key`                                                                                  |
+| Google                                                                             | `google/<model-id>`                | `api-key`                                                                                  |
+| [Cloudflare Workers AI](https://developers.cloudflare.com/workers-ai/models/clef/) | `cloudflare-workers-ai/<model-id>` | `api-key`, and `base-url=https://api.cloudflare.com/client/v4/accounts/<account id>/ai/v1` |
+| OpenRouter                                                                         | `openrouter/<model-id>`            | `api-key`                                                                                  |
+| Vercel AI Gateway                                                                  | `vercel/<model-id>`                | `api-key`                                                                                  |
+| Baseten                                                                            | `baseten/<model-id>`               | `api-key`                                                                                  |
+| DigitalOcean                                                                       | `digitalocean/<model-id>`          | `api-key`                                                                                  |
+| Ollama on this machine                                                             | `ollama/<tag>`                     | Nothing                                                                                    |
+| Your own server                                                                    | `openai-compatible/<name>`         | `base-url`, and `api-key` if the server asks for one                                       |
 
 You can change the provider without changing consumers. Change its key and its address in the same command: `base-url=null` returns to the provider's own address. A server of your own must speak the request Jev takes, at `<base-url>/systemone`.
 
 ## Testing, and when it is wrong
 
-The tests are written by a second session that sees the source and the contract and never the code, and they run against the running agent before it ships. When a test fails, the failure goes back to the session at fault and the log shows it:
+A separate session writes tests from the source and contract. In this recorded run, a test asked [DeepWiki](../agents/examples/connections/deepwiki.cern.md) about a repository with no documentation. The implementation tried to split a missing value. Triage sent the failure back to the code session. The next round passed.
 
-```
-05:40:05  connectors/deepwiki  verify       FAIL says the documentation does not answer when DeepWiki holds none for the repository: Cannot read properties of undefined (reading 'split')  16s
-05:40:05  connectors/deepwiki  triage       who is at fault
-05:40:27  connectors/deepwiki  triage       ok the code  22s
-05:40:27  connectors/deepwiki  fix code     the live tests fail
-05:40:37  connectors/deepwiki  fix code     fixed the live tests fail  10s
-05:40:38  connectors/deepwiki  check code   ok entry, tsc, determinism, type-verify  1s
-05:40:58  connectors/deepwiki  verify       ok 2 tests passed  16s
+This excerpt shows elapsed time from the failure in that run. The agent ID and individual step durations are omitted. To inspect the current example, run `cernanto tests examples/connections/deepwiki` after deploying it.
+
+```text
+ 0 s   verify       FAIL says the documentation does not answer when DeepWiki holds none for the repository: Cannot read properties of undefined (reading 'split')
+ 0 s   triage       who is at fault
+22 s   triage       ok the code
+22 s   fix code     the live tests fail
+32 s   fix code     fixed the live tests fail
+33 s   check code   ok entry, tsc, determinism, type-verify
+53 s   verify       ok 2 tests passed
 ```
 
 ### When the source itself was ambiguous, and tests that must not act
 
-When the source itself was ambiguous, the tests can share the misunderstanding, and the trace is where you see it. You fix the sentence, not the code, and you can pin the case. The support follow-up says a response counts whether it was there before the team was told or recorded any time after, and its paragraph on proving the desk pins it:
+If a sentence is ambiguous, the tests and the code can share the same misunderstanding. Look for it in the trace. Clarify the sentence in the source and add a test for the case. For example, the support desk counts a response whether it arrived before the team got the alert or at any time afterward. Its tests cover that rule.
 
 ```md
 a response recorded on the ticket, even one recorded before the team
 was told, ends the wait as a response, with no reminder
 ```
 
-Tests run live, so a workflow that sends mail or refunds money is tested on a second account of the provider, logged in under the name `tester`, or with a `Mocks:` line that has the tests replace the one dependency whose real action a test must not cause; every other dependency stays real. `cernanto compiled <agent>` prints the generated code, `cernanto tests <agent>` its tests, and `cernanto trace` prints what ran; once the agent's traces stand at `debug` (`cernanto traces <agent> debug`), `--debug` adds the lines the compiled code writes at each operation. When prose is not enough, existing code is an npm package one `Uses:` line away.
+Tests run live. If a workflow sends mail or refunds money, sign in to a second account with the provider under the name `tester`. Another option is to use a `Mocks:` line to replace the dependency that would perform the action. All other dependencies stay live. Use `cernanto compiled <agent>` to see the generated code, `cernanto tests <agent>` to read the tests and `cernanto trace` to see what ran. Set tracing to `debug` with `cernanto traces <agent> debug`, then add `--debug` to see the lines the compiled code writes at each operation. When prose is not enough, existing code is an npm package one `Uses:` line away.
 
 ## Connect your services
 
-Today an integration is written by hand, the client, the auth, the pagination, the retries and the tests, and kept working when the API changes; or rented from a service that charges per call, holds your credentials under its own app registration, and sees every record that passes through it. Here anything with a REST API and an OpenAPI document, an MCP server, or an npm package that talks to it is one `Uses:` line that names it and a sentence that says the work. The compiler turns its operations, tools or API into typed functions, your coding assistant reads the provider's own documentation and writes the integration code, and the tests prove it against the real service before it ships; when the provider's API document moves, the next deploy re-checks the code against it and names what broke. The code runs in your own process under your own credentials, connected once and held in your custody, and there is no per-call fee.
+An agent can use an OpenAPI document, an MCP server, or an npm package. Name it on the `Uses:` line and describe the work. The compiler gives the coding assistant typed declarations for the dependency. The running code uses your configured account. A current package keeps the version of the document or tool listing from its compile. A new compile checks changes to that input.
 
 ### Two connections in full, and what the setup is
 
-A public API, keyless, in one sentence, and an internal one, authenticated:
+The first example reads a public forecast without a key. The second connects to an internal service that requires authentication.
 
 ```md
 # Open-Meteo
 
-Given a place as latitude and longitude, answer tomorrow's forecast
-for it from Open-Meteo's free forecast: the highest and the lowest
-temperature in degrees Celsius, the chance of rain as a percentage,
-the highest reached at any hour of the day, and one word for the sky
-(clear, cloudy, rain or snow), chosen with cernanto/decision, with the
-date the forecast is for.
+Uses: openapi:https://raw.githubusercontent.com/open-meteo/open-meteo/main/openapi/forecast.yml
 
-Uses:
+Given latitude and longitude, answer tomorrow’s forecast in the place’s
+own time zone. Give the date, high and low in degrees Celsius, the day’s
+maximum hourly precipitation probability in percent and one word for the sky.
 
-- openapi:https://raw.githubusercontent.com/open-meteo/open-meteo/main/openapi/forecast.yml
-- cernanto/decision
+Use the daily weather code to choose that word. Codes 0 and 1 mean clear.
+Codes 2, 3, 45 and 48 mean cloudy. Codes 71, 73, 75, 77, 85 and 86 mean snow.
+Codes 51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82, 95, 96, 97 and 99
+mean rain. Report an error for any other code or an incomplete forecast.
 ```
 
 ```md
@@ -189,17 +194,21 @@ Uses: openapi:https://orders.acme.internal/openapi.json
 Given an order id, answer its status and its total.
 ```
 
-<!-- lab manual: requires the reader's private API and credentials -->
+For your own private API, use the agent ID and account name from its sign-in request. Supply the token when prompted.
 
 ```sh
 cernanto auth login acme/orders orders.acme.internal   # answers the agent's ask: paste the token
 ```
 
-The declaration is the `Uses:` line and the one sentence; the setup is named beside it: the account logged in once, as the agent's own, and kept by the plane; a file the source grants for a lookup table; and, for the tests, a second account of the provider logged in as `tester`, or a `Mocks:` line that has the tests replace the one dependency whose real action a test must not cause. The other direction is one line and one sentence too: an `Implements:` line that names the document makes your agent the server of that document, and one sentence says where it listens, as the refund desk's source does.
+Use a separate test account for operations that change data, or replace the dependency with a mock in `## Tests`. To serve an API, name its document on `Implements:` and describe how the operations should behave. The [router](write/SERVING-AN-API.md#one-address-on-every-server) handles the address and port.
 
-Events arrive through a wait. An agent that works with `cernanto/webhook` is its own endpoint, and on a laptop or a homelab the free hosted relay at hooks.cernanto.com fronts it with no public IP, DNS record or certificate on your side, so a Stripe payment, a GitHub push or a form submission reaches the wait your agent keeps open the moment it happens.
+An agent that uses `cernanto/webhook` has its own endpoint. It waits for events such as a Stripe payment, a GitHub push or a form submission. On a laptop or home lab, the free hosted relay at hooks.cernanto.com forwards each event to the open wait as it arrives. You don’t need a public IP address, DNS record or certificate.
 
-Eleven examples under [`examples/connections/`](../agents/examples/connections/README.md) show it on real services: four that need no key (the ECB's euro rates, Open-Meteo, DeepWiki, ntfy) and seven with an account (Slack, Gmail and the Google client module it shares, Jira, Postgres, Stripe and HubSpot), each a source of a few lines beside its package, named by its id and asking for its account on the first call that needs it; each desk's README carries its real form as a diff. They are examples and no catalog: a service that is not among them is one `Uses:` line away, and the agent you write for your own tools is the same kind of file. The mail and the chat a workflow reaches people through are two published interfaces, [`interfaces/email` and `interfaces/chat`](../agents/README.md#the-two-interfaces), so a workflow is written once and bound to a provider by one setting.
+The eleven examples in [`examples/connections/`](../agents/examples/connections/README.md) use real services. Four need no key (the ECB’s euro rates, Open-Meteo, DeepWiki and ntfy). Seven use an account (Slack, Gmail, its shared Google client module, Jira, Postgres, Stripe and HubSpot).
+
+Each example has a few lines of source beside its package. Call it by ID. If it needs an account, it asks on the first call that uses it. Each desk’s README shows the changes to connect it to a real service. For a service outside these examples, write the same kind of file and name the service on a `Uses:` line.
+
+Two published interfaces let a workflow reach people by mail or chat. Write the workflow once against [`interfaces/email` and `interfaces/chat`](../agents/README.md#the-two-interfaces). A single setting selects the provider for each interface.
 
 ## A minimal timer
 
@@ -214,7 +223,7 @@ the message.
 
 The call waits and returns the supplied message as its result. A notification workflow would also name the email or chat service that delivers it. The runtime journals the wait so it can recover after a process restart; the machine must be available to execute the continuation.
 
-The [support follow-up](../agents/examples/workflows/support-follow-up/README.md) is the fuller example: classify a request, notify a team, wait for a response and send a reminder.
+The [support follow-up](../agents/examples/notebooks/support-follow-up.md) is the fuller example: classify a request, notify a team, wait for a response and send a reminder.
 
 ---
 

@@ -33,8 +33,9 @@ import type { Followed } from '../../../state/live.js';
 import { NAMESPACE } from '../../../state/namespace.js';
 import { useClock } from '../../../state/prefs.js';
 import { Searched } from './body.js';
-import { CallHead, DayLine, MessageRow, OwnState } from './message.js';
+import { CallHead, DayLine, MessageRow } from './message.js';
 import type { Depth } from './message.js';
+import { OpenFiles } from './message-file.js';
 
 /**
  * The search of a conversation: a text, how many of the messages the
@@ -98,7 +99,7 @@ function FindBar({
         {!typed ? '' : count === 0 ? 'No match' : `${String(place)} of ${String(count)}`}
       </span>
       <IconButton
-        label="The match before it (Enter)"
+        label="Previous match (Enter)"
         disabled={count === 0}
         onClick={() => {
           onStep(-1);
@@ -107,7 +108,7 @@ function FindBar({
         <ChevronUp size={15} />
       </IconButton>
       <IconButton
-        label="The match after it (Shift+Enter)"
+        label="Next match (Shift+Enter)"
         disabled={count === 0}
         onClick={() => {
           onStep(1);
@@ -192,7 +193,23 @@ export function ConversationView({
   const [lit, setLit] = useState<string | undefined>(undefined);
   const [wholes, setWholes] = useState<ReadonlySet<string>>(new Set());
   const [depths, setDepths] = useState<ReadonlyMap<string, Depth>>(new Map());
+  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
   const [trouble, setTrouble] = useState<string | undefined>(undefined);
+
+  // The files that stand open are the column's to keep, as the messages shown whole are.
+  const openFiles = useMemo(
+    () => ({
+      open: opened,
+      toggle: (at: string): void => {
+        setOpened((previous) => {
+          const out = new Set(previous);
+          if (!out.delete(at)) out.add(at);
+          return out;
+        });
+      },
+    }),
+    [opened],
+  );
 
   const { conversation, version } = followed;
   const rows = useMemo<Row[]>(
@@ -343,8 +360,8 @@ export function ConversationView({
             const listed = answer.children.some((entry) => isCallOf(entry, target, fn, recordsIn));
             setTrouble(
               listed
-                ? `Which call this request made of ${target} cannot be told here: the plane lists the calls a call caused, and not which request made each. This call's own screen, under Calls, lists them.`
-                : `The plane lists no call of ${target} under this one.`,
+                ? `The platform lists calls to ${target}, but doesn't say which one came from this request.`
+                : `This call has no recorded calls to ${target}.`,
             );
             return;
           }
@@ -382,7 +399,6 @@ export function ConversationView({
       const message = row.message;
       const read = conversation.calls.get(message.callId);
       const call = read === undefined ? undefined : standing(read);
-      const own = ownCalls.has(message.callId);
       const depth = depths.get(message.key) ?? 'plain';
       const other = otherSide(message);
       inner = (
@@ -393,8 +409,7 @@ export function ConversationView({
           quoted={row.quoted}
           call={call}
           open={open}
-          own={own}
-          ownAnswer={own && message.kind === 'answer'}
+          own={ownCalls.has(message.callId)}
           depth={depth}
           detail={detailOf(message)}
           whole={wholes.has(message.key) || found === message.key}
@@ -426,9 +441,6 @@ export function ConversationView({
             setChosen(chosen === message.callId ? undefined : message.callId);
           }}
           onJump={jumpTo}
-          {...(own && message.kind === 'arrival' && call !== undefined
-            ? { footer: <OwnState call={call} /> }
-            : {})}
         />
       );
     }
@@ -468,20 +480,22 @@ export function ConversationView({
       {head}
       {findBar}
       <Searched value={needle}>
-        <Virtuoso
-          ref={list}
-          className="min-h-0 flex-1"
-          data={rows}
-          computeItemKey={(_index, row) => row.key}
-          itemContent={renderRow}
-          initialTopMostItemIndex={rows.length - 1}
-          alignToBottom
-          followOutput={() => (following ? 'auto' : false)}
-          atBottomThreshold={48}
-          atBottomStateChange={setAtFoot}
-          increaseViewportBy={{ top: 600, bottom: 600 }}
-          components={PARTS}
-        />
+        <OpenFiles value={openFiles}>
+          <Virtuoso
+            ref={list}
+            className="min-h-0 flex-1"
+            data={rows}
+            computeItemKey={(_index, row) => row.key}
+            itemContent={renderRow}
+            initialTopMostItemIndex={rows.length - 1}
+            alignToBottom
+            followOutput={() => (following ? 'auto' : false)}
+            atBottomThreshold={48}
+            atBottomStateChange={setAtFoot}
+            increaseViewportBy={{ top: 600, bottom: 600 }}
+            components={PARTS}
+          />
+        </OpenFiles>
       </Searched>
       <div className="pointer-events-none absolute inset-x-0 bottom-2 flex justify-center">
         {/* The way back to the newest, as a chat shows it: where the reader

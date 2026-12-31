@@ -50,8 +50,8 @@ THE OPERATOR'S SETTINGS come from cernanto/config, read by every call
 that needs them, each set with `cernanto config cernanto/compile
 <name>=<value>`: `data-folder` (the folder every
 compile works under, made absolute against the working folder; when
-unset, the folder `compiles` under the plane's root, THE MARK'S
-`machine.root`), `doctrine` (a doctrine folder overriding the sessions
+unset, the folder `compiles` under the plane's root,
+`machine().root`), `doctrine` (a doctrine folder overriding the sessions
 module's own), `session-turn-timeout-ms` (a positive number, otherwise
 the sessions module's default). The model and the effort a compile's
 sessions run on are its coding assistant's own settings, never the
@@ -60,15 +60,9 @@ carries no configuration file, the request carries no configuration,
 and an agent's retention, recording and effect limits are the
 runtime's own rules by kind and namespace.
 
-THE MARK is `cernanto-agent`'s file in this copy's working folder,
-`materialized.json`, read with the file system's own read once at the
-first call that needs it and kept for the life of the process. It names
-the plane's root, the `root` entry of its `machine` object
-(`machine.root`; the working folder when the mark cannot be read or
-names none), and THE RELEASE'S VERSION, the cernanto version the
-release runs as, the `version` of that object's `release` entry
-(`machine.release.version`; `0.0.0` when the mark cannot be read or
-names none).
+Use the synchronous `machine()` from `./os.js` for this installation.
+Its `root` is the plane's root. THE RELEASE'S VERSION is
+`machine().release.version`.
 
 THE TOOLS a package's provenance records, read at the start of every
 compile: `node` is this process's own version (`process.version`

@@ -1,32 +1,54 @@
-# Team notes: answers from files of its own
+# Team notes · How much holiday do you get?
 
-An agent can carry files and answer from them alone. This one carries three notes about a fictional company and answers a question from them, or says that they do not hold the answer. It asks a model, so it needs a coding assistant connected in [Settings](#/settings/assistant).
+You’ve just joined the company. Ask how much holiday you get and how to connect to Wi-Fi. Which answer can you trace to a file?
 
-Press `Shift Enter` to go down the page: each press runs the command it reaches.
+Your [connected assistant](#/settings/assistant) has three notes from a fictional company to work with. Press **Shift+Enter** to step through.
 
-## 1. Install it
+## 1. Start Team notes
 
-The three notes ride with the agent, so installing it brings them.
+The agent includes three fictional company documents. Look for `file:team-notes/notes/` in the source below.
 
 ```
 $ cernanto deploy examples/basics/team-notes
 ```
 
-## 2. Read its source
+## 2. Ask what the notes answer
 
-The line `file:team-notes/notes/` grants the folder of notes. One rule matters most: "If the notes do not contain the answer, say so".
+After the reply, check both the number of days and the file named under **Notes**.
+
+```
+$ cernanto call examples/basics/team-notes ask question="How many days of leave do I get a year?"
+```
+
+> **25 days a year.** Look for `holidays.md`. A plausible number alone gives you nothing to verify.
+
+---
+
+## 3. Where did the answer come from?
+
+Read the three dependencies below. The first grants access to the notes. The other two let a model select the relevant pages and write the answer.
+
+```markdown
+Uses:
+
+- file:team-notes/notes/
+- cernanto/decision
+- cernanto/llm
+```
+
+What should happen when a note mentions a topic but leaves out the answer?
 
 ```
 $ cernanto source examples/basics/team-notes
 ```
 
-## 3. Ask what the notes answer
+A question with no supporting notes can stop here.
 
-It takes about twenty seconds. It answers the days of leave, and under `notes` the one file the answer rests on, `holidays.md`.
+```ts
+if (bearing.length === 0) return { answered: false, answer: NOT_FOUND, notes: [] };
+```
 
-```
-$ cernanto call examples/basics/team-notes ask question="How many days of leave do I get a year?"
-```
+[See the surrounding TypeScript](#/agents/examples/basics/team-notes?tab=code&file=code/index.ts&line=69)
 
 ## 4. Ask what they do not answer
 
@@ -36,16 +58,10 @@ No note holds a wifi password. It answers `"answered":false` and names no note.
 $ cernanto call examples/basics/team-notes ask question="What is the office wifi password?"
 ```
 
-Compare `notes` in the two answers. If the leave allowance changes, which file should you edit? The allowance lives in `holidays.md`. The rule for a missing answer lives in the source. A deploy brings changed files into the next version. [How a file reaches the code](https://cernanto.com/docs/settings-and-files#how-a-file-reaches-the-code)
+A deploy includes changed files in the next version. [How a file reaches the code](https://cernanto.com/docs/settings-and-files#how-a-file-reaches-the-code)
 
-## What this shows
+> Compare **Notes** in the two replies. Change the allowance in `holidays.md` in a copy to update the fact. Change the English to alter how the agent handles missing evidence.
 
-- **The answer comes from the files.** The model writes it from the notes it was handed, not from what it knows of the world.
-- **It names its evidence.** Each answer lists the notes it rests on.
-- **It says when it does not know.** That rule is one sentence of the source.
+---
 
-## Where to go next
-
-- [Helpdesk](helpdesk.md) shows how a chat bot handles an unanswered question.
-- [The agent's own screen](#/agents/examples/basics/team-notes?tab=trace) shows each question with the notes it chose and the answer it wrote.
-- [Examples](index.md) is the list of every example, with what each one shows.
+**[Give the handbook a chat bot](helpdesk.md)** · [All examples](index.md)

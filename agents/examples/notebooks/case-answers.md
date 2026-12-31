@@ -1,24 +1,18 @@
-# Case answers: a help desk with no loop
+# Case answers · Which questions should the help desk answer?
 
-A customer can ask a question in their own words. A compiled desk decides which topics it supports. Here a model classifies the message. Code answers questions about order status, payment and invoice dates from the shop's records. Other questions go to a person. Use a sandbox namespace and connect a coding assistant in [Settings](#/settings/assistant).
+A customer says they paid for three notebooks and received two. The desk can see their order. Does that give it enough information to answer?
 
-Press `Shift Enter` to go down the page: each press runs the command it reaches.
+Use sandbox chat, orders and mail. Your [connected assistant](#/settings/assistant) classifies the request. Press **Shift+Enter** to step through.
 
-## 1. Install it
+## 1. Start the desk
 
 ```
 $ cernanto deploy examples/workflows/case-answers
 ```
 
-## 2. Read its source
+## 2. Try three questions the desk handles
 
-```
-$ cernanto source examples/workflows/case-answers
-```
-
-## 3. Three questions it lists
-
-Each answer is a sentence made by code from the order and its invoice, and `answeredByDesk` is true.
+The code uses the order and invoice to write each answer. Check that `answeredByDesk` is true.
 
 ```
 $ cernanto call examples/workflows/case-answers answerCase orderId=A-1001 question="Where is my order?"
@@ -26,24 +20,41 @@ $ cernanto call examples/workflows/case-answers answerCase orderId=A-1006 questi
 $ cernanto call examples/workflows/case-answers answerCase orderId=A-1003 question="When is the invoice due?"
 ```
 
-## 4. A question nobody listed
+> **Read the last reply in each cell.** Check the order status, payment and due date against the shop records in the trace.
 
-The desk does not guess: the case goes to a person, and the second cell reads the channel.
+---
+
+## 3. Find the list of topics
+
+```
+$ cernanto source examples/workflows/case-answers
+```
+
+The model picks a topic. The desk has code for three topics and hands the rest to a person.
+
+```ts
+topic = await decision.decideWhich(
+  { question: asked },
+  'Which single one of these does the customer message ask, or does it ask none of them? A message that reports a problem or asks for an act asks none of them.',
+  TOPICS,
+);
+```
+
+[See the surrounding TypeScript](#/agents/examples/workflows/case-answers?tab=code&file=code/index.ts&line=56)
+
+## 4. Ask about the missing notebook
+
+Jonas wants to know what happened to his order. In the first reply, check **Answered By Desk**. In the second, find the message the desk sent to a person for review.
 
 ```
 $ cernanto call examples/workflows/case-answers answerCase orderId=A-1012 question="I paid for three notebooks and only two arrived. What happened?"
 $ cernanto call examples/sandbox/chat read chat="#support"
 ```
 
-The desk can see the order. Why should it still ask a person? The customer is reporting a missing item, which falls outside the three supported topics.
+The order proves what Jonas bought. It cannot establish which items reached him.
 
-## What this shows
+> Check the message in **#support** for A-1012. Compare it with the three answers above. Extend the supported topics only when you can name the records needed for a reliable answer.
 
-- **Compiled code answers what was written down.** The dates and the amounts come from the shop, and the model decides only which question was asked.
-- **Escalate unknown topics.** The compiled procedure keeps the customer conversation within the subjects the team chose to automate.
+---
 
-## Where to go next
-
-- [Why did the uploads fail?](loop-finds-out.md) shows a different use of a model behind an internal IT desk.
-- [Order status](order-status.md) is a handler of one question, for the routers.
-- [Examples](index.md) is the list of every example, with what each one shows.
+**[Inspect the missing item yourself](case-facts.md)** · [All examples](index.md)

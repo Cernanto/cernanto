@@ -27,6 +27,23 @@ function tell(): void {
 
 media?.addEventListener('change', tell);
 
+// The containing page already resolves the system preference. Mirror its
+// choice without saving it as an override, including in the Map and editor.
+export function followPageTheme(page: HTMLElement): void {
+  const follow = () => {
+    const theme = page.dataset.theme;
+    if (theme) document.documentElement.dataset.theme = theme;
+    else delete document.documentElement.dataset.theme;
+    tell();
+  };
+  follow();
+  const observer = new MutationObserver(follow);
+  observer.observe(page, { attributes: true, attributeFilter: ['data-theme'] });
+  window.addEventListener('pagehide', (event) => {
+    if (!event.persisted) observer.disconnect();
+  });
+}
+
 /** Sets the look; one that equals the system's is no choice. */
 export function setLook(next: Look): void {
   const root = document.documentElement;

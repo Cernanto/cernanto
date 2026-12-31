@@ -66,26 +66,19 @@ function wholeEntry(entry: AgentEntry): AgentEntry {
   };
 }
 
-/** Why a page stands in no namespace: its address names none by its
- * form, or names one the plane does not have. */
+/** An invalid name and a valid but missing namespace need different messages. */
 export interface NoNamespace {
   said: string;
   why: 'form' | 'absent';
 }
 
 /**
- * The namespace a page cannot stand in, or nothing where it stands. A
- * PAGE STANDS IN A NAMESPACE THE PLANE HAS, OR IN NONE: an address
- * whose namespace is no namespace's name names none, whatever the
- * plane holds; and one that names a namespace the plane does not list
- * (a name mistyped, a namespace removed since the address was kept)
- * stands in none once the plane's list is read. The page of every
- * namespace names no one, and stands. Until the list is read nothing
- * is said: the plane itself refuses a request for a namespace it does
- * not have.
- * @param page - Where the address says the page stands.
- * @param listed - The plane's namespaces by name, nothing while they are not read.
- * @returns What the page cannot stand in and why, or nothing.
+ * Reject a malformed namespace immediately. For a valid name, wait for the namespace list
+ * before deciding it is missing. Until then, the plane rejects requests for nonexistent
+ * namespaces. The all-namespaces view needs no individual namespace.
+ * @param page - The namespace selection from the URL.
+ * @param listed - Namespace names, or undefined until the list loads.
+ * @returns The invalid or missing namespace and the reason, if any.
  * @example noNamespaceOf({ namespace: 'default', all: false, refused: 'Production' }, undefined); // { said: 'Production', why: 'form' }
  */
 export function noNamespaceOf(

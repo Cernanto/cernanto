@@ -324,12 +324,12 @@ export function registerSearch(program: Command, open: () => SearchReads = listR
     .usage('[agents|registry|mcp|openapi|npm] <text...>')
     .argument(
       '<text...>',
-      'what to search for; a first word that names a list (agents, registry, mcp, openapi, npm) searches that list alone',
+      'search terms. Start with agents, registry, mcp, openapi or npm to search only that list',
     )
     .option('-o, --output <format>', 'table or json')
     .option('--no-headers', 'omit the header row')
     .description(
-      "find what a source can use: the plane's agents, the registry's, MCP servers, OpenAPI documents and npm packages, each as the entry to write on Uses:",
+      'find agents on the plane or in the registry, MCP servers, OpenAPI documents and npm packages. Results show what to put under Uses:',
     )
     .action(async (words: string[], options: { output?: string; headers?: boolean }) => {
       try {

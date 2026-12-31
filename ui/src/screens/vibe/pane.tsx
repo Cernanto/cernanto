@@ -82,7 +82,7 @@ function OfferLine({ offer }: { offer: Offer }): ReactNode {
   return (
     <div className="mx-3 mt-3 flex flex-wrap items-center gap-2 rounded-md border px-3 py-2 text-[13px] text-ink-secondary">
       <span className="min-w-0 flex-1">
-        The changes of message {offer.number} were not all kept by this browser.
+        Some changes from message {offer.number} couldn't be saved in this browser.
         {offer.trouble !== undefined && (
           <span className="mt-0.5 block text-xs text-bad">{offer.trouble}</span>
         )}
@@ -97,7 +97,7 @@ function OfferLine({ offer }: { offer: Offer }): ReactNode {
           });
         }}
       >
-        Take them again
+        Apply changes again
       </Button>
       <Button
         small
@@ -107,7 +107,7 @@ function OfferLine({ offer }: { offer: Offer }): ReactNode {
           letOfferBe(offer);
         }}
       >
-        Let them be
+        Leave unchanged
       </Button>
     </div>
   );
@@ -271,7 +271,7 @@ export function VibePane({ focus }: { focus: number }): ReactNode {
           >
             <MenuItem
               icon={allSteps ? <Check size={14} /> : <span />}
-              hint="Every group open and every response whole"
+              hint="Expand all groups and show full responses"
               onSelect={() => {
                 setAllSteps(!allSteps);
               }}
@@ -294,27 +294,27 @@ export function VibePane({ focus }: { focus: number }): ReactNode {
           <div className="px-4 pt-4 text-[13px] text-ink-secondary">
             {missing ? (
               <Quiet>
-                This plane holds no agent <span className="mono text-xs">{VIBE_AGENT}</span>, which
-                this pane talks to.
+                The coding assistant needs <span className="mono text-xs">{VIBE_AGENT}</span>, which
+                isn't deployed on this platform.
               </Quiet>
             ) : unconnected ? (
               <p>
-                No coding assistant is connected to this plane.{' '}
+                Connect a coding assistant to this platform in{' '}
                 <Link to="/settings" className="text-accent-text hover:underline">
                   Settings
-                </Link>{' '}
-                connects one.
+                </Link>
+                .
               </p>
             ) : turnedOn ? (
               <p className="text-ink-muted">
-                A conversation is kept with the traces of{' '}
-                <span className="mono text-xs">{VIBE_AGENT}</span>, which were turned on.
+                Tracing is now on for <span className="mono text-xs">{VIBE_AGENT}</span>. This
+                conversation is saved in its traces.
               </p>
             ) : (
               traces === 'off' && (
                 <p className="text-ink-muted">
-                  The traces of <span className="mono text-xs">{VIBE_AGENT}</span> are off, so a
-                  conversation is not kept over a reload.
+                  The traces of <span className="mono text-xs">{VIBE_AGENT}</span> are off.
+                  Reloading the page will clear this conversation.
                 </p>
               )
             )}

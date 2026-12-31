@@ -1,7 +1,6 @@
 # The simulated shop
 
-Start [the story](../README.md) with `node demo.mjs` from the solution
-folder. The shop starts with 120 paid orders, 123 tracked units,
+Start [the story](../../notebooks/returns.md) in a fresh Solutions namespace. The shop starts with 120 paid orders, 123 tracked units,
 42 returns and 60 customer cases. These are synthetic records.
 Agent ids here begin with `solutions/returns-and-warranty/simulation/`.
 
@@ -27,7 +26,6 @@ A second order, A-1101, contains two units of the same product.
 Return 44 must follow the second unit's recorded line at €24.
 The first unit at €30 must stay free of a reservation.
 
-Each run uses a fresh namespace. Repeating the walkthrough resets the
-whole scenario together. To change a fact, edit its source record in a
+Each run uses a fresh namespace. Running a cell again keeps the existing records. To change a fact, edit its source record in a
 copy of this folder and run the story again. The compiler picks up
 changes to granted files. Keep related prices and payment totals in sync.

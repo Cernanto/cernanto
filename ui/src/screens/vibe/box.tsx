@@ -85,8 +85,8 @@ function Row({
           <input
             type="text"
             value={choice.model ?? ''}
-            aria-label="The model's name; empty for the coding assistant's own"
-            title="The model's name; empty for the coding assistant's own"
+            aria-label="Model name. Leave blank to use the coding assistant's default."
+            title="Model name. Leave blank to use the coding assistant's default."
             spellCheck={false}
             onChange={(event) => {
               const typed = event.target.value.trim();
@@ -137,7 +137,7 @@ function Row({
               icon={one === sent.mode ? <Check size={14} /> : <span />}
               hint={
                 one === 'auto'
-                  ? "The coding assistant's own check lets each step through or refuses it"
+                  ? 'The coding assistant checks whether each step is allowed'
                   : 'Nothing checks a step'
               }
               onSelect={() => {

@@ -51,7 +51,7 @@ Before a cutover, reconcile and import the existing history, outstanding items a
 
 Use a new test namespace with the demo company, the PostgreSQL agent and the deductions provider installed. Give the database a fresh test dataset. Keep the retailer, shipping, filing and credit systems simulated.
 
-After installing the demo, select PostgreSQL in that pilot namespace with the following command. Run [the deductions notebook](../notebooks/solutions/customer-deductions.md) unchanged.
+After installing the demo, select PostgreSQL in that pilot namespace with the following command. Run [the deductions notebook](../notebooks/customer-deductions.md) unchanged.
 
 ```sh
 cernanto config solutions/customer-deductions/deduction-history default=solutions/connections/postgres-deductions

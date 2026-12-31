@@ -5,7 +5,10 @@ import { createContext, useContext, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { cx } from '../../../components/ui.js';
+import { valueLineOf } from '../../../model/message-files.js';
+import type { SaidFile } from '../../../model/message-files.js';
 import { copyText } from '../../../state/save.js';
+import { MessageFileTile } from './message-file.js';
 
 /** The text the reader searches the conversation for, as the search
  * reads it; empty while nothing is searched. What a message says marks
@@ -39,34 +42,7 @@ export function Marked({ text }: { text: string }): ReactNode {
 // writes a value as lines: a label and its value, an item of a list
 // under a dash, a text under its label. The screen draws those lines
 // as text and never as markup: a value may come from the outside world.
-
-/** One line of a value, as the view wrote it. */
-interface ValueLine {
-  /** How far in the line stands, in letters. */
-  indent: number;
-  bullet: boolean;
-  label: string | undefined;
-  value: string;
-}
-
-/** A label of the view: a few words, a capital or a digit first, then a colon. */
-const LABEL = /^([A-Z0-9][^:.!?]{0,47}):(?:\s+(.*))?$/;
-
-function valueLineOf(line: string): ValueLine {
-  const lead = /^ */.exec(line)?.[0].length ?? 0;
-  let rest = line.slice(lead);
-  let indent = lead;
-  const bullet = rest.startsWith('- ');
-  if (bullet) {
-    rest = rest.slice(2);
-    indent += 2;
-  }
-  const labelled = LABEL.exec(rest);
-  if (labelled !== null) {
-    return { indent, bullet, label: labelled[1], value: (labelled[2] ?? '').trimStart() };
-  }
-  return { indent, bullet, label: undefined, value: rest };
-}
+// A file the message carries is drawn on the line that says it.
 
 /** Whether a value is an exact thing: an id, a number, an address, a
  * path. It alone takes the fixed-width face; a sentence stays plain. */
@@ -124,58 +100,104 @@ function cut(lines: string[]): { shown: string[]; more: boolean } {
   return { shown, more: false };
 }
 
+/** A file of a message, drawn: kept open by its message and its line,
+ * wherever in the message it is drawn. */
+function FileOf({ said, owner, line }: { said: SaidFile; owner: string; line: number }): ReactNode {
+  return (
+    <MessageFileTile
+      file={said.file}
+      at={`${owner}|${String(line)}`}
+      name={<Marked text={said.file.name} />}
+    />
+  );
+}
+
 /** A value's lines, drawn. Clipped, each stays on one line and is cut
- * at its end where it is too long, which every browser draws alike. */
+ * at its end where it is too long, which every browser draws alike. A
+ * line that says a file draws the file, where the files are given. */
 export function Lines({
   lines,
+  files,
+  owner = '',
   muted = false,
   clipped = false,
 }: {
   lines: string[];
+  /** The files the lines say, each by its line. */
+  files?: ReadonlyMap<number, SaidFile> | undefined;
+  /** The message the lines are of, by which a file of it is kept open. */
+  owner?: string;
   muted?: boolean;
   clipped?: boolean;
 }): ReactNode {
   const valueLines = lines.map(valueLineOf);
   return (
     <div className={cx('flex min-w-0 flex-col', muted ? 'text-ink-muted' : 'text-ink')}>
-      {valueLines.map((one, index) => (
-        <div
-          key={index}
-          className="flex min-w-0 items-baseline gap-x-2"
-          style={{ paddingLeft: `${String((one.indent - (one.bullet ? 2 : 0)) * 0.5)}em` }}
-        >
-          {one.bullet && <span className="shrink-0 text-ink-muted">•</span>}
-          {one.label !== undefined && (
-            <span className="shrink-0 text-ink-muted">
-              <Marked text={one.label} />
-            </span>
-          )}
-          {one.value !== '' && one.value !== '|' && (
-            <span
-              className={cx(
-                'min-w-0',
-                clipped ? 'truncate' : 'break-words whitespace-pre-wrap',
-                exact(one.value) && 'mono',
-              )}
-            >
-              <WithAddresses text={one.value} />
-            </span>
-          )}
-        </div>
-      ))}
+      {valueLines.map((one, index) => {
+        const paddingLeft = `${String((one.indent - (one.bullet ? 2 : 0)) * 0.5)}em`;
+        const said = files?.get(index);
+        if (said !== undefined) {
+          return (
+            <div key={index} className="flex min-w-0 items-start gap-x-2" style={{ paddingLeft }}>
+              {one.bullet && <span className="shrink-0 text-ink-muted">•</span>}
+              <div className="flex min-w-0 flex-1 flex-col items-start py-1">
+                {said.label !== undefined && (
+                  <span className="text-ink-muted">
+                    <Marked text={said.label} />
+                  </span>
+                )}
+                <FileOf said={said} owner={owner} line={index} />
+              </div>
+            </div>
+          );
+        }
+        return (
+          <div
+            key={index}
+            className="trace-field flex min-w-0 items-baseline gap-x-2"
+            style={{ paddingLeft }}
+          >
+            {one.bullet && <span className="shrink-0 text-ink-muted">•</span>}
+            {one.label !== undefined && (
+              <span className="shrink-0 text-ink-muted">
+                <Marked text={one.label} />
+              </span>
+            )}
+            {one.value !== '' && one.value !== '|' && (
+              <span
+                className={cx(
+                  'min-w-0',
+                  clipped ? 'truncate' : 'break-words whitespace-pre-wrap',
+                  exact(one.value) && 'mono',
+                )}
+              >
+                <WithAddresses text={one.value} />
+              </span>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }
 
 /** What a message says: its lines, cut where it is long, with the way
- * to the whole of it. */
+ * to the whole of it. A CUT MESSAGE STILL SHOWS ITS FILES: the ones
+ * whose lines the cut left out stand side by side under what is shown,
+ * as a chat keeps a picture in sight whatever it cuts of the words. */
 export function Body({
   lines,
+  files,
+  owner = '',
   whole,
   onWhole,
   muted,
 }: {
   lines: string[];
+  /** The files the message carries, each by the line that says it. */
+  files?: ReadonlyMap<number, SaidFile> | undefined;
+  /** The message, by which a file of it is kept open. */
+  owner?: string;
   /** Whether the message is shown whole. */
   whole: boolean;
   onWhole: (whole: boolean) => void;
@@ -184,9 +206,22 @@ export function Body({
   if (lines.length === 0) return null;
   const clipped = cut(lines);
   const shown = whole ? lines : clipped.shown;
+  const left = [...(files ?? [])].filter(([line]) => line >= shown.length);
   return (
     <div className="min-w-0">
-      <Lines lines={shown} {...(muted === undefined ? {} : { muted })} />
+      <Lines
+        lines={shown}
+        files={files}
+        owner={owner}
+        {...(muted === undefined ? {} : { muted })}
+      />
+      {left.length > 0 && (
+        <div className="flex flex-wrap items-end gap-x-3 gap-y-2 pt-1">
+          {left.map(([line, said]) => (
+            <FileOf key={line} said={said} owner={owner} line={line} />
+          ))}
+        </div>
+      )}
       {clipped.more && (
         <button
           type="button"

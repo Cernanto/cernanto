@@ -4,7 +4,7 @@ import type { SpawnSyncOptionsWithStringEncoding, SpawnSyncReturns } from 'node:
 import { existsSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 
-import { executeSync, usualToolFolders } from './programs.js';
+import { execute, executeSync, ExecutionFailure, usualToolFolders } from './programs.js';
 
 /** The coding assistants the plane's selection may name. */
 export type SelectableAssistant =
@@ -107,9 +107,15 @@ export function runAssistantTool(
   binDir: string | undefined,
   options: SpawnSyncOptionsWithStringEncoding,
 ): SpawnSyncReturns<string> {
+  return executeSync(assistantCommand(assistant, binDir), words, {
+    ...options,
+    env: toolEnvironment(),
+  });
+}
+
+function toolEnvironment(): NodeJS.ProcessEnv {
   const pathName = Object.keys(process.env).find((key) => key.toUpperCase() === 'PATH') ?? 'PATH';
-  const env = { ...process.env, [pathName]: pathForAssistantTools(process.env[pathName]) };
-  return executeSync(assistantCommand(assistant, binDir), words, { ...options, env });
+  return { ...process.env, [pathName]: pathForAssistantTools(process.env[pathName]) };
 }
 
 /** A login check that could not tell, with the tool's own words: never
@@ -158,6 +164,37 @@ export function inspectLogin(
     timeout: diagnostic ? 10_000 : 30_000,
     stdio: ['ignore', 'pipe', 'pipe'],
   });
+  return loginStatus(assistant, run, diagnostic);
+}
+
+/** A login probe can wait on a provider. Keep the dev terminal responsive
+ * while it runs, using the same status commands and interpretation. */
+export async function inspectLoginAsync(
+  assistant: CommandAssistant,
+  binDir?: string,
+): Promise<ToolStatus> {
+  try {
+    const output = await execute(assistantCommand(assistant, binDir), STATUS_WORDS[assistant], {
+      env: toolEnvironment(),
+      timeoutMs: 10_000,
+      maxBuffer: 1024 * 1024,
+    });
+    return loginStatus(assistant, { ...output, status: 0 }, true);
+  } catch (error) {
+    if (error instanceof ExecutionFailure) {
+      const { stdout, stderr, code } = error;
+      return loginStatus(assistant, { stdout, stderr, status: code }, true);
+    }
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return 'missing';
+    return { unknown: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+function loginStatus(
+  assistant: CommandAssistant,
+  run: Pick<SpawnSyncReturns<string>, 'error' | 'stdout' | 'stderr' | 'status'>,
+  diagnostic: boolean,
+): ToolStatus {
   const words = `${run.stdout}\n${run.stderr}`;
   const asksNetwork = assistant === 'antigravity' || assistant === 'grok-build';
   if (run.error !== undefined) {

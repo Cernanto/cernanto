@@ -1,12 +1,14 @@
-# Inside a compile: tests that never saw the code, run live before it ships
+<a id="inside-a-compile-tests-that-never-saw-the-code-run-live-before-it-ships"></a>
+
+# How Cernanto compiles and tests an agent
 
 [Documentation](../README.md) · [Project README](../../README.md)
 
-Our first compile of a late-fee rule took 26 seconds. In that time two English sentences became code, a second session that never saw the code wrote three tests from the sentences, and all three passed live on the plane, `costs nothing for the first 7 days late or when on time` among them. That second session is the point. Suppose you write the billing for a company that rents stage lighting to theaters, whose invoices give a late payer a week's grace, then charge 2 percent of the amount for each started week, up to 10 percent. You ask your coding assistant for the function and its tests, and a minute later both are written and green. They also share a misreading: the code charges from the seventh day, and the test from the same session checks that the seventh day costs 2 percent. You try a few invoices by hand, 3 days late and 40, and the fees are right. Then an invoice is paid on the seventh day, by a theater with your terms in writing, and the bill carries a fee those terms say it doesn't owe. Your suite had run that very case and called the fee correct.
+When you raise the cap on a late fee from 10% to 15%, the first seven days are still free. In the example below, the coding assistant changed two lines of TypeScript. Cernanto ran the original test for day seven alongside a new test for the higher cap.
 
-Tests written by the code's author are good at keeping working code from breaking later. What they can't catch is a misreading they share with the code, and a trial by hand covers only the cases you thought of. I don't count a test as evidence when it comes from the session that wrote the code it grades.
+Run `cernanto deploy late-fee` the first time and after each edit to `late-fee.cern.md`. Cernanto decides whether to reuse the package, [update the existing code](#incremental-compilation) or write new code from the source. You don't have to classify the edit as major or minor.
 
-The compiler of Cernanto, a new programming language whose sources are plain English, keeps the code and its tests in separate sessions. One session of your coding assistant writes the code, which has to pass the compiler's gates. A second session writes the tests from the source and the contract without ever seeing the code. The tests then run on the plane, where your agents run, against a temporary deployment of the agent, before it ships. A failure goes back to the side at fault for another round, with three repairs at most by default. For this guide we wrote that billing rule as an agent, `late-fee`, and deployed it in a namespace of its own on the dev plane. We changed it twice, deployed it once more as it stood, and deleted it after. Every log below is recorded. Here's the source, without its license lines:
+The first version of `late-fee.cern.md` sets the cap at 10%.
 
 ```md
 # Late fee
@@ -17,11 +19,13 @@ the eighth day on, each started week costs 2 percent of the amount,
 and the fee is at most 10 percent of the amount.
 ```
 
-The compiler uses a model too, the coding assistant, and it decides once, at the compile. It turned "each started week" into `Math.ceil((days - 7) / 7)`. Tests that never saw that line checked it on the plane, the seventh day at zero among them. From then on, every run of that version computes the same fee for the same invoice.
+At compile time, the coding assistant translated "each started week" into `Math.ceil((days - 7) / 7)`. A separate session wrote the tests without seeing that line. They ran on the plane and confirmed that a payment seven days late incurs no fee. Every run of that version computes the same fee for the same invoice.
 
-## The steps, and the module behind each
+<a id="the-steps-and-the-module-behind-each"></a>
 
-The compiler is a platform agent, `cernanto/compile`, compiled from English sources like any agent. It's a front over modules in [`cernanto/compile/`](../../cernanto/compile/), each a source you can open, and its coding assistant is the plane's binding of [`cernanto/assistant`](../../cernanto/assistant.cern.md), Claude Code, Codex, Antigravity or Grok Build. Every line of a deploy's log names its step, and each step is the work of the modules beside it:
+## Which module handles each step?
+
+The [compiler](../../cernanto/compile.cern.md) runs as a platform job and delegates work to [compiler modules](../../cernanto/compile/). The table follows the ordinary path for a compiled task. The [configured assistant](../RUNTIME-AND-GUARANTEES.md#coding-assistants-model-access-and-local-services) supplies the code and test sessions.
 
 ```text
 step         what happens                                           modules
@@ -40,33 +44,11 @@ done         the agent's last line, then the compile's              target, the 
 cascade      a contract broke: the agents that pin it compile next  the front
 ```
 
-## The first compile: 26 seconds
+## The first compile
 
-Here's the first deploy's log in order. We cut the tester's calls in and out, the source's license lines and a few lines that only open or close a step:
+Run `cernanto deploy late-fee` in a fresh workspace with your coding assistant configured. The plan reads the labels and reports `reads a task` because this source has no `Type:` line. The prepare step creates the workspace. An agent dependency would appear there as a declaration file containing its contract. This rule needs none.
 
-```text
-late-fee: no package in the tree; compiling it
-10:26:31  compile   plan         ok 1 agent: late-fee
-10:26:31  late-fee  plan         reads a task
-10:26:32  late-fee  prepare      ok workspace ready  0s
-10:26:32  late-fee  write code   attempt 1
-10:26:42  late-fee  write code   ok attempt 1  10s
-10:26:42  late-fee  check code   ok entry, tsc, determinism, type-verify  0s
-10:26:42  late-fee  write tests  attempt 1
-10:26:51  late-fee  write tests  ok attempt 1  9s
-10:26:51  late-fee  check tests  ok entry, tsc, determinism, type-verify  0s
-10:26:51  late-fee  deploy       ok round 1  0s
-10:26:54  late-fee  verify       late-fee-tester-compile-5b90461032ad1ce1-r1 late-fee-under-test-compile-5b90461032ad1ce1-r1
-10:26:54  late-fee  verify       tester  ✔ costs nothing for the first 7 days late or when on time  28ms
-10:26:54  late-fee  verify       tester  ✔ charges 2 percent per started week from the eighth day on  8ms
-10:26:54  late-fee  verify       tester  ✔ never exceeds 10 percent of the amount  4ms
-10:26:54  late-fee  verify       ok 3 tests passed  0s
-10:26:54  late-fee  store        ok stored
-10:26:54  late-fee  done         verified live  23s
-done   1 agent verified live   26s
-```
-
-The plan reads the source's labels back. This one is a task, since it names no other kind. Then `prepare` laid out the folder the code session works in. Each agent the source uses would be a declaration file there, holding that agent's contract alone; `late-fee` uses none. The session's shell takes read-only commands such as `ls` and `grep`. Its doctrine, the compiler's instructions to the session, says: "You cannot run the compiler or the tests here" ([`session-code.md`](../../cernanto/compile/sessions/doctrine/session-code.md)). It wrote the function in 10 seconds. Here's the heart of it, from `code/index.ts` in the package, where it sits between two `debug` lines:
+The [code session](../../cernanto/compile/sessions/doctrine/session-code.md) writes the function. The compiler runs the checks. Here is the calculation from `code/index.ts` in the example package.
 
 ```ts
 const startedWeeks = days > 7 ? Math.ceil((days - 7) / 7) : 0;
@@ -74,7 +56,7 @@ const percent = Math.min(startedWeeks * 2, 10);
 const fee = (euros * percent) / 100;
 ```
 
-Then come the gates, programs with no model in them, in the order [`gates.cern.md`](../../cernanto/compile/gates.cern.md) fixes. A refusal goes back to the same session with the exact report, and the session gets five attempts at most:
+The compiler then runs a series of checks, called gates, in the order set by [`gates.cern.md`](../../cernanto/compile/gates.cern.md). These checks run without a model. If one fails, the same session receives the exact report. It gets at most five attempts.
 
 - `entry`: the session writes plain exported functions, and the compile writes the entry that wires them, which the session never sees. A workspace whose `src/index.ts` exports no function stops here, and no gate after this one runs.
 - `tsc`: the task gate runs first. It refuses a module variable that would hold memory in a task, since a task keeps nothing between calls. Then TypeScript checks the code under strict settings and emits the contract.
@@ -94,9 +76,9 @@ Four more gates follow where they apply, each only when every gate before it pas
 - `mocks` holds each mock the tests carry to the contract of the agent it stands for.
 - `contract` holds the emitted contract to one the compile was told to keep.
 
-An interface runs two gates alone: the shape gate, which takes declarations and nothing with a body, and the type-check. The words of the scan's refusals are in the gates' catalog, [`gate-words.json`](../../cernanto/compile/gates/assets/gate-words.json). An ungranted import, for example, reads `import of "{{specifier}}" is not granted`, with a hint to add the package to the `Uses:` line or remove the import. `late-fee` passed its four gates on the first attempt.
+An interface goes through just two gates. The shape check accepts declarations and rejects anything with a body. The type check runs next. The error messages are in [`gate-words.json`](../../cernanto/compile/gates/assets/gate-words.json). An ungranted import, for example, reads `import of "{{specifier}}" is not granted`, with a hint to add the package to the `Uses:` line or remove the import. `late-fee` passed its four gates on the first attempt.
 
-The test session starts from what any caller of `late-fee` would have: the source, and the contract the compile just emitted, with its doc comments. That's why a missing doc comment is a refusal. As the code session's doctrine puts it, the contract "carries these docs to every consumer and to the tests written from it, which see nothing else of your code". The tester's own doctrine says "you do not have the agent's code and must not reconstruct it" ([`session-tester.md`](../../cernanto/compile/sessions/doctrine/session-tester.md)). The session has three attempts to get its tests through the same gates, and it needed one. In 9 seconds it wrote three cases, now `tests/late-fee.test.ts` in the package. The first two pin the end of the grace from both sides (the rest of the second case is cut):
+The test session receives the source and the emitted contract, including its doc comments. It has no access to the implementation. See [the tester instructions](../../cernanto/compile/sessions/doctrine/session-tester.md). The example's three cases check the grace period, the rate and the cap. The first two tests cover the boundary at the end of the first week.
 
 ```ts
 it('costs nothing for the first 7 days late or when on time', async () => {
@@ -119,32 +101,33 @@ Then comes the live round ([`live-cycle.cern.md`](../../cernanto/compile/live-cy
 
 The package was written beside the source as `.cern/late-fee.cern`. It holds five files: the manifest `cernanto.json`, the source as `agent.cern.md`, the contract, the code and the tests. Under `provenance`, the manifest records who made the decisions and how:
 
-- `claude-sonnet-5-5` at `medium`, through Claude Code
-- `attempts` 1 and `triageCount` 0
-- the tools' versions
-- a `verified` stamp with the moment the tests passed
+- `assistant` identifies the tool, model and effort.
+- `attempts` and `triageCount` describe code checks and repairs.
+- `tools` identifies the tools that produced the package.
+- `verified.at` records when the live tests passed.
 
-We deleted the agent after the recording, so its package is in no folder of the repository. [Try it](#try-it) opens a package that is.
+[Try it](#try-it) shows how to inspect a packaged example and compile this rule yourself.
 
-Of the agent's 23 seconds, the two sessions took 19 and the live round 3. That's the time of a small agent that reaches nothing. In [OpenAPI and MCP as typed functions](../write/OPENAPI-AND-MCP.md), an agent with a judgment and an OpenAPI call was verified live in 1 minute 6 seconds. In [Contracts](CONTRACTS.md), a first deploy of two agents took 53 seconds.
+Compile time depends on the assistant, the size of the inputs and the services the tests contact. Use your compile report to distinguish time spent writing code from time spent running tests.
+
+## Incremental compilation
+
+Suppose the first deploy of your agent took eight minutes. A test failed, [triage](#when-a-test-fails-the-triage) traced the failure to the code, and the assistant fixed it. The [package](THE-PACKAGE.md#what-the-package-holds) contains both the corrected TypeScript and the test that caught the bug. When you edit another rule, a new assistant session can start with the fix already in place.
+
+For example, when you edit `late-fee.cern.md` and run `cernanto deploy late-fee` again, the compiler uses the previous package to decide what work to do.
+
+1. The compiler compares your file with `agent.cern.md` inside `.cern/late-fee.cern`. It produces a diff that shows which paragraphs changed. It compares dependencies, granted files and the `## Tests` section separately. If there is no local package, the compiler can use the deployed package. See [`prepare.cern.md`](../../cernanto/compile/prepare.cern.md) and [`change.cern.md`](../../cernanto/compile/change.cern.md).
+2. When the wording changes, the compiler opens a [read-only session to plan the edit](../../cernanto/compile/judge/doctrine/judge-change.md). The planner reads both versions of the instructions, the diff and the previous TypeScript. Its plan names the files and functions that need edits and says whether the contract or tests must change.
+3. If the plan calls for a code change, the compiler copies the previous TypeScript into the coding assistant's workspace. The [edit request](../../cernanto/compile/sessions/doctrine/prompt-code.md#amend-opening) includes the full current instructions, the diff and the plan. It asks the assistant to change only what the new rule requires and to preserve unrelated functions, names and behavior.
+4. The compiler runs the gates on the revised code. If the tests need changes, a separate session [updates them in place](../write/TESTING.md#what-passed-is-kept) without seeing the implementation. By default, the deploy runs the whole suite against the revised agent. If a test fails, the compiler investigates and handles repairs as it did on the first deploy.
+
+Reusing the code can save the time it took to write and debug it. Even a small edit can take time to test if the agent waits for an external service.
 
 ## Three more deploys, and what each one kept
 
-A later compile starts from the previous package, the one beside the source when the tree holds it. The prepare module reads it and hands its texts and lists to the change module ([`prepare.cern.md`](../../cernanto/compile/prepare.cern.md), [`change.cern.md`](../../cernanto/compile/change.cern.md)). The change module reads no package. It compares what it's handed with what this compile holds: the source, the grants, the contracts the agent pins, its API documents and tool listings, its npm versions and its granted files. Prose is compared folded, so a reflowed paragraph, an added blank line, a trailing space or a capital letter is no change. A verified package with only such changes is refreshed with its new source, and no judgment is asked.
+On the second deploy, “The first 7 days late cost nothing” became “Nothing is charged for the first 7 days late”. The planning session found no change in meaning. The compiler saved the new source with a different hash and kept the contract, code, tests and verification stamp. It did not run the tests again.
 
-First we reworded one clause: "The first 7 days late cost nothing" became "Nothing is charged for the first 7 days late". The words had moved, so one judgment ran: a read-only session of the coding assistant. It read the source's diff beside the previous code and answered that the meaning hadn't moved. No session wrote code or tests, and nothing was gated or run live:
-
-```text
-late-fee: its source moved since the package was compiled; compiling it
-10:27:05  late-fee  prepare      late-fee: the package in the tree (0941ab0bd5)
-10:27:10  late-fee  done         no change in meaning: The change only rewords the first sentence: 'The first 7 days late cost nothing' becomes 'Nothing is charged for the first 7 days late'; refreshing the package's source  5s
-```
-
-The package came back with the new source, its hash moved from `0114fd0f…` to `789d3015…`. The first compile's contract (`a585d38d…`), code, tests and `verified` stamp came back unchanged.
-
-Then we moved one number: "at most 10 percent" became "at most 15 percent". Done the usual way, that's one more request to the assistant, which edits the function and the tests that grade it in the same turn. Or it's a quick edit that nobody tests. An untested change that reaches production is where the one bad answer in a thousand comes from.
-
-Here, the judgment that read the change answered with a plan: what the change forces in the code and where, whether the contract moves, and whether the tests must change. A session amended the previous code along that plan in 11 seconds, with the previous compile linked read-only beside its folder. The diff of `code/index.ts` is two lines, the doc comment and the cap:
+On the third deploy, “at most 10 percent” became “at most 15 percent”. The code session changed the comment and the cap in `code/index.ts`. The formula for counting weeks stayed the same.
 
 ```diff
 - * and the fee never exceeds 10 percent of the amount.
@@ -154,7 +137,9 @@ Here, the judgment that read the change answered with a plan: what the change fo
 +  const percent = Math.min(startedWeeks * 2, 15);
 ```
 
-The test session got its deployed tests back, with the source as it now reads and the contract before and after; the plan decided only that the tests must change. It never saw the code, or the code's diff. Its doctrine says of tests that already exist: "Update them in place, do not rewrite them." So it kept the first two cases as they were. It renamed the cap's case `keeps charging 2 percent per week beyond the old 10 percent limit`. That case kept its 36 days at 10 percent, which is the same fee under either cap, and gained 43 days at 12 percent and 56 days at 14. Then the session added a case at the new cap:
+The plan called for a test update and left the choice of cases to the test session. That session received the previous tests, the edited source and both versions of the contract. It saw neither the TypeScript implementation nor the changes to it. Its [instructions](../../cernanto/compile/sessions/doctrine/session-tester.md) say "Update them in place, do not rewrite them."
+
+The test session kept the first two cases unchanged. It renamed the third case `keeps charging 2 percent per week beyond the old 10 percent limit`. That case still expected a fee of 10% at 36 days, the same under either cap. It now also covered 12% at 43 days and 14% at 56 days. A fourth case tested the new cap.
 
 ```ts
 it('never exceeds 15 percent of the amount', async () => {
@@ -164,92 +149,94 @@ it('never exceeds 15 percent of the amount', async () => {
 });
 ```
 
-Day 57 is the first day the new cap holds back: eight started weeks, or 16 percent without the cap. The first two cases ran again as first written, so the seventh and eighth days were checked again on a change to the cap. All four cases passed live. Here's the log, with the checks of the tests and the round's deploy cut:
+Day 57 is the first day the new cap limits the fee. Eight started weeks would cost 16 percent without the cap. The amended suite checked the original grace period and weekly rate, the fees between the two caps and the new maximum. All four cases passed. The [contract change](CONTRACTS.md) was compatible because only its documentation changed.
+
+The four recorded results, with times and run identifiers omitted, show which boundaries the suite covered.
 
 ```text
-10:27:22  late-fee  prepare      late-fee: the package in the tree (483b6d5f97)
-10:27:32  late-fee  write code   attempt 1, amending
-10:27:44  late-fee  write code   ok attempt 1  11s
-10:27:44  late-fee  check code   ok entry, tsc, determinism, type-verify  0s
-10:27:44  late-fee  write tests  updating the deployed tests: the contract changed, the plan asks for new tests
-10:28:02  late-fee  write tests  ok attempt 1  18s
-10:28:05  late-fee  verify       tester  ✔ costs nothing for the first 7 days late or when on time  29ms
-10:28:05  late-fee  verify       tester  ✔ charges 2 percent per started week from the eighth day on  7ms
-10:28:05  late-fee  verify       tester  ✔ keeps charging 2 percent per week beyond the old 10 percent limit  5ms
-10:28:05  late-fee  verify       tester  ✔ never exceeds 15 percent of the amount  3ms
-10:28:05  late-fee  done         verified live  43s
+✔ costs nothing for the first 7 days late or when on time
+✔ charges 2 percent per started week from the eighth day on
+✔ keeps charging 2 percent per week beyond the old 10 percent limit
+✔ never exceeds 15 percent of the amount
 ```
 
-The judgment ran in the ten seconds after the compile read the package and before the session opened. Of the rest, 11 seconds went to the code and 18 to the tests. The contract moved with its doc comment, from `a585d38d…` to `2277fc0a…`. That's a compatible change by the rule [Contracts](CONTRACTS.md) uses to decide what reaches the agents that use a contract.
-
-Last, we deployed with nothing changed. The deploy found the package current for its source and landed it as it stood, under the digest the third deploy had written:
+On the fourth deploy, the source and dependencies were unchanged. The CLI deployed the same verified package again without asking a model to write or test it. Look for this summary in the output.
 
 ```text
-landed late-fee 0.0.0 (sha256:5f0d2777a976...)
 landed 1 package; nothing to compile
 ```
 
-So every run computes the arithmetic the coding assistant chose at the first compile, and the code moved by two lines, only where the source did. Every run of a version computes the same fee for the same invoice. A 250-euro invoice paid 400 days late costs 25 euros under the first cap and 37.50 under the new one, however often it's asked. An agent that asks its model for the fee on every run asks it to decide again each time, and the model may decide otherwise. `late-fee` asks no model when it runs. Where an agent's code does ask for a judgment, the answer is still a model's, typed and kept to the branches the code allows ([Guarantees and limits](../RUNTIME-AND-GUARANTEES.md#guarantees-and-limits)).
+On a 250-euro invoice paid 400 days late, the fee is 25 euros under the first cap and 37.50 euros under the new one. Each version of `late-fee` gives the same answer every time because the TypeScript calculates the fee without a model. If an agent asks a model for a judgment at run time, the answer can vary within the choices the code allows. See [Guarantees and limits](../RUNTIME-AND-GUARANTEES.md#guarantees-and-limits).
 
-## When the code is written again
+<a id="when-the-code-is-written-again"></a>
 
-Those deploys took three of the roads a later compile can take. Here are all of them, with the ones you watched in a line each:
+## When the compiler rewrites code
 
-- **Nothing moved:** the package lands as it stands, as the fourth deploy did.
-- **The words moved and the meaning didn't:** one judgment, then a refresh, as the second deploy did.
-- **The prose moved, or a grant was added:** one judgment plans the change, a session amends the previous code along it, and the tests are updated where the plan says, as the third deploy did. A grant removed with nothing else needs no judgment. The code goes back through the gates, which find any use of what's no longer granted.
-- **What the agent uses moved:** if the words of a contract it pins, an API document or a tool listing moved, they go to the same judgment as prose. That judgment can ask for a code change where no call site broke. A move of shape alone, or of an npm version, is checked by programs. The previous code goes back through the gates, and a session opens only where a gate refuses it.
-- **A contract the agent pins broke:** the deploy that broke the contract compiles the agents of the same workspace that pin it, in the same run. A session amends each one's code, which may come back the same, line for line. In the recorded cascade in [Contracts](CONTRACTS.md), the consumer's code came back the same, with its pin moved and its tests reused.
-- **Written from the source:** this happens on a first compile and on a recompile you ask for. It also happens when the agent's type changed, when the previous package can't be read, and when the judgment finds that the previous code can't take the change, or can't plan the change at all. A recompile of a source that didn't change keeps the agent's contract, `source unchanged since the deployed compile; preserving its contract`, so the agents that use it need nothing, and the tests that passed before run against the new code.
+Even a large edit can be incremental if the existing code can support the new rules. Cernanto writes fresh TypeScript on the first compile or when it cannot read a usable previous version. It also starts over if you change the agent type from a task to a service, if the new rules require a different program or if the planner cannot work out how to adapt the code.
 
-The tests follow their own rule. They're reused as they stand when the contract and the Tests section didn't move, as in that cascade: `reusing the deployed tests (1 file): the contract was kept and the Tests section is unchanged`. They're updated in place when either one moved or the plan asks for new tests, and written whole only when there are none. Short of a recompile, a package comes back byte for byte unless one of these moved: its source, a contract it pins, a document or file it's granted, its npm grants, or its Tests section. The only other change is the package getting its first verified stamp.
+For a task with a verified package, the next deploy depends on what changed.
 
-## When a test fails: the triage
+| What changed                                                                          | What the compiler does                                                                                                        |
+| ------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Nothing                                                                               | It reuses the package as it is.                                                                                               |
+| Only capitalization, line wrapping, extra blank lines or trailing spaces in the prose | It updates the saved source without asking a model or running the tests again.                                                |
+| You reworded a rule                                                                   | If the planner finds no change in meaning, the compiler updates the saved source and keeps the verification stamp.            |
+| You changed what the agent must do                                                    | The assistant edits the existing code where possible. The compiler runs the tests, including any updated cases.               |
+| Only the `## Tests` section                                                           | The compiler runs the gates on the existing code, then updates and runs the tests. A failure can still lead to a code repair. |
+| You added a grant on the `Uses:` line                                                 | The planner identifies where the code needs the new dependency.                                                               |
+| You only removed a grant                                                              | The gates catch any use of the removed dependency.                                                                            |
+| Wording in a pinned contract, API document or tool listing                            | The planner can request a code change even if the types still match.                                                          |
+| Only a dependency's types or an npm version                                           | The compiler runs the gates on the existing code and asks for an edit if a gate fails.                                        |
+| A change breaks a pinned contract                                                     | The same deploy recompiles the callers in the workspace that are already deployed or named in the command.                    |
 
-`late-fee`'s tests passed on the first round both times they ran. When a test fails, a judgment reads the failure: a read-only session of the coding assistant, on the compile's model, under the compiler's doctrine ([`judge.cern.md`](../../cernanto/compile/judge.cern.md)). It writes nothing. It's handed the source, the code and the tests on its disk, along with the failure, the contracts the failing path called, the traces of the calls and the earlier rounds' evidence. It answers in one line of JSON: its reasoning in at most 250 words, then a yes or a no for each side that could be at fault. The sides are the code, the tests (as well, or alone), the platform, and an implemented interface when there is one. Its doctrine has it judge both sides against the source, since each side was written from the source without the other. The trace is its record of what the agent did ([`judge-triage.md`](../../cernanto/compile/judge/doctrine/judge-triage.md)).
+In the [recorded contract change](CONTRACTS.md), the compiler updated the caller's pin and kept every line of its code. It reported `reusing the deployed tests (1 file): the contract was kept and the Tests section is unchanged`. Even when both stay the same, the test session updates the tests if the plan calls for new cases or if the mocks or their contracts change. It writes a new suite only when no previous tests are available.
 
-Our recorded triage comes from an earlier compile of the [DeepWiki example](../../agents/examples/connections/deepwiki.cern.md), under its former id ([Testing, and when it is wrong](../HOW-IT-WORKS.md#testing-and-when-it-is-wrong)). Its source asks it to say so when DeepWiki has no wiki for a repository. A test asked the real server about such a repository, and the code had assumed there would be text to split:
+If the package lacks a verification stamp, a normal deploy can run the live tests and add the stamp even when the source is unchanged.
 
-```text
-05:40:05  connectors/deepwiki  verify       FAIL says the documentation does not answer when DeepWiki holds none for the repository: Cannot read properties of undefined (reading 'split')  16s
-05:40:05  connectors/deepwiki  triage       who is at fault
-05:40:27  connectors/deepwiki  triage       ok the code  22s
-05:40:27  connectors/deepwiki  fix code     the live tests fail
-05:40:37  connectors/deepwiki  fix code     fixed the live tests fail  10s
-05:40:38  connectors/deepwiki  check code   ok entry, tsc, determinism, type-verify  1s
-05:40:58  connectors/deepwiki  verify       ok 2 tests passed  16s
-```
+To request fresh TypeScript yourself, run `cernanto deploy late-fee --recompile`. If you recompile unchanged source, the compiler keeps the contract. The message says `source unchanged since the deployed compile; preserving its contract`. Callers need no changes. The tests that passed before run against the new code.
 
-The triage blamed the code in 22 seconds, and the code's own session fixed it in 10. The gates passed in 1 second, and a fresh pair passed both tests in 16. The crash happened on the temporary pair during the compile, before any caller met it.
+<a id="when-a-test-fails-the-triage"></a>
 
-A code fix shows in the log as `fix code`. A test fix shows under `write tests`, as `attempt 1, fixing the tests` ([`test-phase.cern.md`](../../cernanto/compile/test-phase.cern.md)). Under the fix doctrine, a code fix loosens nothing the source states to fit one account or one answer. A test fix "keeps every case the Tests section names and makes none conditional" ([`prompt-fix.md`](../../cernanto/compile/sessions/doctrine/prompt-fix.md)). After the verdict, the next step depends on whom the triage blamed ([`repairs.cern.md`](../../cernanto/compile/repairs.cern.md)):
+## How the compiler investigates a failed test
 
-- **Both sides:** the code is repaired first, then the tests, before one more run.
-- **The platform:** a first verdict runs the tests again with no edit, and a second fails the agent.
-- **An implemented interface:** the compile stops, since no fix on either side can settle what the interface's own words left open. Its message says: "Fix the interface's source and recompile the family."
+The tests for `late-fee` passed on the first attempt both times. To see how triage works, consider two possible failures on a 250-euro invoice paid 400 days late. If the code still caps the fee at 25 euros, the code needs a fix. If the code returns 37.50 euros but the test expects 25, the test needs a fix.
 
-The default cap is three repairs, so four runs. After that, the agent fails with `the tester still fails after <cycles> cycles:`.
+When a test fails, a read-only session of the coding assistant investigates using the same model that compiled the agent ([`judge.cern.md`](../../cernanto/compile/judge.cern.md)). The session can read the source, code and tests on disk. It also receives the failure report, the contracts used on the failing path, the call traces and the evidence from previous rounds.
 
-Programs settle two causes before any triage. A setting nobody set never reaches one: a test that reads such a setting ends the round waiting, with the `cernanto config` line that sets it. A login the operator gave but its provider never accepted is handled the same way. The first failing round forgets the login, asks for it once more, and runs again with no triage and no edit. If the login is given twice and still refused, it reaches the triage with the words `the account <agent> <name> was given twice and its provider never accepted it`.
+The session returns one line of JSON. It gives its reasoning in at most 250 words and a separate yes or no for each possible cause. The fault could lie in the code, the tests, both, the platform or an interface the agent implements. The session compares both the code and the tests with the source because the two were written independently. The trace shows what the agent did ([`judge-triage.md`](../../cernanto/compile/judge/doctrine/judge-triage.md)).
 
-## Where the proof stops
+For example, the [DeepWiki agent](../../agents/examples/connections/deepwiki.cern.md) must handle a repository for which DeepWiki has no documentation. A past test exposed an attempt to split a missing value. Triage identified an implementation error and sent it to the code session. A new round ran both tests against the repaired agent before it shipped. See [the example sequence](../HOW-IT-WORKS.md#testing-and-when-it-is-wrong).
 
-The triage's doctrine sends a setting or an account the Tests section says a person provides to the platform when it's missing, refused or of the wrong kind, and no edit is made. The fix doctrine tells a repair to loosen nothing. But those are words a model reads, and no program holds a fix to them. A cause outside the code that the trace doesn't show, such as a setting of the wrong kind or a permission missing at the provider, can still fail a true test. When that happens, the triage can bend the code or the test to fit. So read a package's tests against its source before you trust its stamp.
+The compiler sends an error in the implementation to the code session and an error in a test to the test session. If both need repair, the code session goes first. After the repairs, the compiler runs the suite again. See [`repairs.cern.md`](../../cernanto/compile/repairs.cern.md).
+
+The log shows a code repair as `fix code`. For a test repair, look under `write tests` for `attempt 1, fixing the tests` ([`test-phase.cern.md`](../../cernanto/compile/test-phase.cern.md)). The instructions in [`prompt-fix.md`](../../cernanto/compile/sessions/doctrine/prompt-fix.md) forbid relaxing a requirement to fit one account or one answer. A test repair "keeps every case the Tests section names and makes none conditional".
+
+If triage identifies a platform problem, the compiler runs the tests again without edits. A second such verdict stops the compile. If an interface leaves the requirement unclear, the compiler stops and reports "Fix the interface's source and recompile the family."
+
+By default, the compiler allows three repairs after the first run. If the fourth run fails, it reports `the tester still fails after <cycles> cycles:`.
+
+The compiler handles two problems before triage. If a test needs a missing setting, the compiler waits and prints the `cernanto config` command that sets it. If a provider never accepted a login, the compiler forgets it after the first failed round and asks the operator to sign in again. It retries without editing the code or tests. If the provider still refuses the login, triage receives the message `the account <agent> <name> was given twice and its provider never accepted it`.
+
+<a id="where-the-proof-stops"></a>
+
+## What passing tests can miss
+
+If a person must supply a setting or account for a test and it's missing, invalid or rejected, the compiler's instructions say to report a platform problem and leave the code alone. The repair instructions also forbid weakening a test. A model interprets those instructions, and no program enforces them. If the trace omits the cause, such as a missing permission at the provider, the model might change correct code or weaken a valid test to make it pass. Read the tests alongside the source before relying on the verification stamp.
 
 The tests also prove only the cases they run. If a sentence can be read two ways and both sessions take the same wrong reading, the tests pass. That shows in the trace of a real call. The cure is a sharper sentence, with the case pinned under `## Tests` ([When the source itself was ambiguous](../HOW-IT-WORKS.md#when-the-source-itself-was-ambiguous-and-tests-that-must-not-act)).
 
 ## Try it
 
-From a clone, with the cli installed and nothing running, you can read what a compile left in a package. From `agents/`:
+The CLI can inspect a package without a running plane. Run these commands from `agents/` in your checkout.
 
 ```sh
-cernanto contract examples/workflows/.cern/helpdesk.cern -o json
+tar -xOf examples/workflows/.cern/helpdesk.cern cernanto.json
 cernanto tests examples/workflows/.cern/helpdesk.cern
 ```
 
 The first command prints the helpdesk's manifest, `provenance` and all. The second prints the tests the second session wrote. Read them against `examples/workflows/helpdesk.cern.md`, the way the 7-day line reads against late-fee's two sentences.
 
-To repeat our experiment, start `cernanto dev` with Claude Code, Codex, Antigravity or Grok Build signed in ([Coding assistants, model access and local services](../RUNTIME-AND-GUARANTEES.md#coding-assistants-model-access-and-local-services)). In an empty folder outside the clone, save the source above as `late-fee.cern.md`, then run:
+To repeat our experiment, start `cernanto dev` with a coding assistant configured ([Coding assistants, model access and local services](../RUNTIME-AND-GUARANTEES.md#coding-assistants-model-access-and-local-services)). In an empty folder outside the clone, save the source above as `late-fee.cern.md`, then run:
 
 ```sh
 cernanto deploy late-fee
@@ -257,7 +244,13 @@ cernanto compiled late-fee
 cernanto tests late-fee
 ```
 
-The deploy ends on a card whose last line, `call it:`, is the call with a placeholder for each argument (ours read `amount=0 daysLate=0`). Run it with 1000 as the amount and 7 as the days late, and the answer is 0. Then make our two edits, deploying after each, and deploy once more with nothing changed. Your coding assistant writes its own code and tests, so your names and lines will differ. Watch which deploys open a session and which don't.
+The deploy ends on a card whose last line, `call it:`, is the call with a placeholder for each argument (ours read `amount=0 daysLate=0`). Run it with 1000 as the amount and 7 as the days late, and the answer is 0.
+
+Reword the grace period as in the [recorded example](#three-more-deploys-and-what-each-one-kept) and deploy again. Then change the cap to 15 percent in `late-fee.cern.md`. Before you deploy that edit, run `cernanto source .cern/late-fee.cern`. The package still says 10 percent. These are the two versions the compiler compares.
+
+Run the three commands above again. In the deploy log, `attempt 1, amending` means the assistant started with the existing code. Compare the TypeScript and tests with the first output. Look for the new cap and the original test for day seven. Your assistant can choose different names and lines.
+
+Run `cernanto deploy late-fee` once more without editing the file. Look for `nothing to compile` in the output.
 
 You can use the same habit without Cernanto. When a coding assistant writes a rule like this one, ask a fresh session for the tests. Give it the written rule and the function's signature, and keep the code out of its sight.
 

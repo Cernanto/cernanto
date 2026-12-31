@@ -58,13 +58,13 @@ export async function takeFiles(
     (one) => one.named.entry === named.entry && one.named.scope === named.scope,
   );
   if (standing === undefined || standing.files.length === 0) {
-    throw new Error(`${named.entry} of ${from.agentId} has no file behind it.`);
+    throw new Error(`No file selected for ${named.entry} in ${from.agentId}.`);
   }
   const weight = standing.files.reduce((sum, file) => sum + file.size, 0);
   const heavy = standing.files.find((file) => file.size > MAX_FILE_BYTES);
   if (heavy !== undefined || weight > MAX_UPLOAD_BYTES) {
     throw new Error(
-      `${named.entry} weighs ${weightWord(weight)}: a deploy takes ${weightWord(heavy === undefined ? MAX_UPLOAD_BYTES : MAX_FILE_BYTES)} at most.`,
+      `${named.entry} is ${weightWord(weight)}. The size limit is ${weightWord(heavy === undefined ? MAX_UPLOAD_BYTES : MAX_FILE_BYTES)}.`,
     );
   }
   const taken: WaitingFile[] = [];
@@ -77,7 +77,7 @@ export async function takeFiles(
           : await readPackageBytes(from.digest, file.from.carried);
     if (bytes === undefined) {
       await dropBytes(taken.map((one) => one.key));
-      throw new Error(`${named.entry}: a file of it could not be read.`);
+      throw new Error(`Couldn't read a file for ${named.entry}.`);
     }
     const key = drawFileKey();
     await keepBytes(key, bytes);
@@ -155,9 +155,7 @@ export async function giveShared(
           ? await readBytes(waits.from.waiting)
           : undefined;
       if (bytes === undefined) {
-        throw new Error(
-          `${one.place}: this browser no longer keeps the file chosen for it. Choose it again.`,
-        );
+        throw new Error(`Select the file for ${one.place} again. This browser no longer has it.`);
       }
       chosen.set(one.place, bytes);
       for (const id of one.to) {
@@ -183,7 +181,7 @@ export async function giveShared(
               ? await reads.bytes(base, file.from.carried)
               : undefined;
           if (bytes === undefined) {
-            throw new Error(`${line.named.entry} of ${id}: a file of it could not be read.`);
+            throw new Error(`Couldn't read a file for ${line.named.entry} in ${id}.`);
           }
           const key = drawFileKey();
           await keepBytes(key, bytes);
@@ -260,5 +258,5 @@ export async function duplicateAgent(options: {
     if (await createDraft(made)) return id;
   }
   await dropBytes(files.map((file) => file.key));
-  throw new Error(`No id could be had for a duplicate of ${agentId}.`);
+  throw new Error(`Couldn't find an available ID for a copy of ${agentId}.`);
 }

@@ -252,7 +252,7 @@ the module the lane generated for it, `./openapi/<name>.js` or
   every name imported by name from a
   generated module (a relative specifier ending in `agents/<x>.js`,
   `mcp/<x>.js`, `openapi/<x>.js` or `os.js`), except the os module's
-  identity functions (`agentId`, `caller`, `callId`, `storeUrl`:
+  identity functions (`agentId`, `caller`, `callId`, `storeUrl`, `machine`:
   synchronous observations) and except a re-exported synchronous
   helper; the
   names from generated modules are the module locals;
@@ -508,7 +508,7 @@ everything in a declaration twin (`.d.ts`).
 
 ## Tests
 
-Uses: npm:fs-extra
+Uses: npm:fs-extra, npm:@types/node@26.6.6
 
 For every export-list case in the module entry test, include a
 separate direct async export with a body as the entry. The positive

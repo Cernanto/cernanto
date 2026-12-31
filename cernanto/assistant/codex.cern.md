@@ -74,10 +74,9 @@ failure of it fails the turn in its words, terminal, and one of its
 own kind `retryable` (its command was stopped with the call) fails the
 turn retryable in the same words. `cernanto-agent` answers
 THE TOOLBOX below: `cernanto-agent` is the program
-`<release>/runtime/process/dist/agent/bin.js`, `<release>` the folder
-`cernanto-agent`'s mark names (`machine.release.folder` of the file
-`materialized.json` in this copy's working folder, read with the file
-system's own read), run with the node of that release, its own
+`<release>/runtime/materialize/dist/agent/bin.js`, `<release>` the folder
+`machine().release.folder` from the synchronous `machine()` of
+`./os.js`, run with the node of that release, its own
 `<release>/bin/node` when that file exists and otherwise the program
 `node` in the folder cernanto/machine answers; the program is named
 `node` on every system. This agent goes by what the two answer and

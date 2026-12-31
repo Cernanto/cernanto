@@ -1,12 +1,14 @@
 // Copyright (c) 2026 Cernanto.
 // SPDX-License-Identifier: Apache-2.0
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 
+import { inlineGrants } from './granted-files.js';
+import { sourceOptions } from './inline.js';
 import { handedContracts } from './upload.js';
 import type { Command } from 'commander';
 
-import { CernantoError, readCernPackage } from '@cernanto/package-format';
-import type { CernPackage } from '@cernanto/package-format';
+import { CernantoError, inlineSource, readCernPackage } from '@cernanto/package-format';
+import type { CernPackage, InlineOptions } from '@cernanto/package-format';
 
 import { cardOfPackage } from '../card.js';
 import { diagnosticsSummary } from '../diagnostics.js';
@@ -24,6 +26,7 @@ import {
   assertWorkspace,
   expandFolders,
   resolveAgentSelector,
+  sha256Of,
   treePackages,
   treeReading,
   workspaceAgentIds,
@@ -31,16 +34,13 @@ import {
 } from './landing.js';
 import { watchedCompile } from './screen.js';
 
-// `cernanto compile`: stage one of the pipeline. The compiler amends
-// the package over the previous compile, gates it and writes it beside
-// the source, unverified, and stops before the ship; the compile ends on
-// where each package landed and its card. A current package is
-// reported and left alone unless `--recompile`. A `deploy` of the same
-// source after a `compile` reuses the compiled code: the compile cache is
-// content-addressed, so the deploy re-gates the compiled bytes and goes
-// straight to the live tests.
+// `cernanto compile` checks the code and saves the unverified package beside the source. It
+// prints each path and the agent's card without deploying. Leave current packages alone unless
+// the caller passes `--recompile`. A `deploy` after a `compile` can reuse the code by content
+// hash, check it again and run live tests.
 
-export interface CompileFlags {
+export interface CompileFlags extends InlineOptions {
+  savePackage?: string;
   recompile?: boolean;
   /** False under `--no-ask`: nobody is here to log an account in. */
   ask?: boolean;
@@ -61,12 +61,25 @@ export async function compileAction(targets: string[], options: CompileFlags): P
     else process.stdout.write(line);
   };
   const agentsRoot = agentsRootOf();
-  assertWorkspace(agentsRoot);
+  const inline = inlineSource(targets, options);
+  if (!inline) assertWorkspace(agentsRoot);
+  if (options.savePackage !== undefined) {
+    if (!inline || !options.savePackage.endsWith('.cern'))
+      throw new Error(
+        'To save a package, use --instructions or --source and give --save-package a .cern filename.',
+      );
+    if (existsSync(options.savePackage))
+      throw new Error(
+        `A file already exists at ${options.savePackage}. Choose a new .cern filename.`,
+      );
+  }
   // A compile reads one namespace's agents and writes none: it says
   // which, where that is not the one a person who never named a
   // namespace works in.
   write(namespaceHeader());
-  let agentIds = expandFolders(targets).map((target) => resolveAgentSelector(target));
+  let agentIds = inline
+    ? [inline.agentId]
+    : expandFolders(targets).map((target) => resolveAgentSelector(target));
   if (agentIds.length === 0) {
     agentIds = workspaceAgentIds(agentsRoot);
     if (agentIds.length === 0) {
@@ -74,7 +87,7 @@ export async function compileAction(targets: string[], options: CompileFlags): P
     }
   }
   for (const agentId of agentIds) {
-    if (workspaceSourceOf(agentsRoot, agentId) === undefined) {
+    if (!inline && workspaceSourceOf(agentsRoot, agentId) === undefined) {
       throw new CernantoError({
         kind: 'terminal',
         message: `no source for "${agentId}" under ${agentsRoot}; compile takes the workspace's own agents`,
@@ -102,9 +115,12 @@ export async function compileAction(targets: string[], options: CompileFlags): P
         '--contract and --new-contract exclude each other: keep the given contract, or let the session write a new one',
     });
   }
-  const { toCompile, lines } = compileTargets(agentsRoot, agentIds, {
-    asked: options.recompile === true || contracts !== undefined || options.newContract === true,
-  });
+  const { toCompile, lines } = inline
+    ? { toCompile: agentIds, lines: [] }
+    : compileTargets(agentsRoot, agentIds, {
+        asked:
+          options.recompile === true || contracts !== undefined || options.newContract === true,
+      });
   if (!json) for (const line of lines) write(line);
   if (toCompile.length === 0) {
     if (json) process.stdout.write(`${JSON.stringify({ status: 'ok', agents: [] }, null, 2)}\n`);
@@ -112,7 +128,14 @@ export async function compileAction(targets: string[], options: CompileFlags): P
   }
   const bound = await ensureAssistant(currentPlane());
   const written: { agentId: string; path: string; digest: string }[] = [];
-  const watched = await watchedCompile(ServerClient.ofDeploy(), toCompile, {
+  const client = ServerClient.ofDeploy();
+  const watched = await watchedCompile(client, toCompile, {
+    ...(inline
+      ? {
+          importedSources: new Map([[inline.agentId, inline.text]]),
+          inlineGrants: inlineGrants(agentsRoot, inline),
+        }
+      : {}),
     ...(bound === undefined ? {} : { assistant: `cernanto/assistant/${bound}` }),
     verify: false,
     deploy: false,
@@ -131,6 +154,23 @@ export async function compileAction(targets: string[], options: CompileFlags): P
     json,
   });
   const report = watched.response;
+  if (inline && report.status === 'ok') {
+    const digest = report.agents.find((agent) => agent.agentId === inline.agentId)?.package;
+    if (!digest) throw new Error(`The compile returned no package for ${inline.agentId}.`);
+    if (!json || options.savePackage !== undefined) {
+      const bytes = await client.packageGet(digest);
+      if (sha256Of(bytes) !== digest)
+        throw new Error('The compiled package did not match its digest.');
+      if (options.savePackage !== undefined) {
+        writeFileSync(options.savePackage, bytes, { flag: 'wx' });
+        write(writtenLines([{ path: options.savePackage, digest }], !options.quiet, ''));
+      }
+      if (!json) {
+        write(`${inline.agentId} compiled as ${digest}\n`);
+        write(cardText(cardOfPackage(readCernPackage(bytes), { shell: commandShell() })));
+      }
+    }
+  }
   if (json) {
     process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
   } else {
@@ -151,14 +191,9 @@ export async function compileAction(targets: string[], options: CompileFlags): P
 }
 
 /**
- * What a compile takes of the agents it was named, by the judgement a
- * deploy makes: every stale package in a named agent's closure is the
- * compile's own target, the agent itself when it is stale and each
- * moved source beneath it, so both verbs send the same agents. An
- * agent with nothing stale in its closure is current and left alone. A
- * compile that was asked for (`--recompile`, a contract handed in, a
- * new contract) takes the agents named, whatever the tree says.
- *
+ * Use the same dependency checks as deploy. Include every stale source in the requested agents'
+ * dependency trees. Leave current agents alone unless the user requests `--recompile` or
+ * supplies or replaces a contract.
  * @param agentsRoot - The workspace.
  * @param agentIds - The agents the command names.
  * @param options - `asked` when the compile was asked for whatever the tree says.
@@ -233,39 +268,47 @@ export function compileEnding(
 }
 
 export function registerCompile(program: Command): void {
-  program
-    .command('compile')
-    .argument(
-      '[agent-ids...]',
-      'the agents to compile, by id, source file or folder (none: the whole workspace)',
-    )
+  sourceOptions(
+    program
+      .command('compile')
+      .argument(
+        '[agent-ids...]',
+        'agent IDs, source files or folders to compile. Omit them to compile the entire workspace',
+      )
+      .option(
+        '--recompile',
+        'compile again from the source. Ignore the package beside it, the previous compile and any saved progress',
+      )
+      .option(
+        '--contract <file>',
+        'use this declaration file as the contract for one agent, even on its first compile. Skip the compatibility judgment',
+      )
+      .option(
+        '--contracts <file>',
+        'read a JSON map of agent ID to declaration file. Each entry acts like --contract for that agent',
+      )
+      .option(
+        '--new-contract',
+        'write a new contract from the source without checking it against the previous contract. In the same run, recompile any agents whose pinned contracts would break',
+      )
+      .option(
+        '--no-ask',
+        'if an agent needs a login, print the account it needs and exit with code 3 without waiting',
+      )
+      .option(
+        '-q, --quiet',
+        'show what the compiler read from each source, one dot per progress record and a final result for each agent',
+      )
+      .option('--utc', 'show times in UTC')
+      .option('-o, --output <format>', 'table or json'),
+  )
     .option(
-      '--recompile',
-      'compile again from the source: the package beside it, the previous compile and the resume seed ignored',
+      '--save-package <file>',
+      'if you use --instructions or --source, save the package to a new .cern file',
     )
-    .option(
-      '--contract <file>',
-      "use this declaration file as the one agent's contract, whether or not a previous package or a deployed agent exists, with no judgment",
+    .description(
+      'compile agents without deploying them. The CLI saves each package beside its source file. If you supply the source on the command line, use --save-package to keep a local copy',
     )
-    .option(
-      '--contracts <file>',
-      'a JSON map of agent id to declaration file: the contract each named agent keeps, as --contract hands one',
-    )
-    .option(
-      '--new-contract',
-      'skip the compatibility judgment and the anchor: the session writes a new contract from the source, and the consumers whose pinned contract breaks are recompiled in the same run',
-    )
-    .option(
-      '--no-ask',
-      'never wait for a login: when an agent asks for an account, end at once, name the login it needs and exit 3',
-    )
-    .option(
-      '-q, --quiet',
-      'the quiet form: what the compile read from each source, a dot per record while it works, one verdict line per agent',
-    )
-    .option('--utc', 'times in utc instead of local time')
-    .option('-o, --output <format>', 'table or json')
-    .description('compile an agent and write its package beside the source; nothing ships')
     .action(async (targets: string[], options: CompileFlags) => {
       try {
         await compileAction(targets, options);

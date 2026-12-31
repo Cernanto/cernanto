@@ -27,15 +27,17 @@ export const CONTROLLER_AGENT = 'cernanto/controller';
 export const HOST_AGENT = 'cernanto/host';
 /** The configuration: asked which implementor an interface defaults
  * to, and for a loop agent's own settings. */
-export const CONFIG_AGENT = 'cernanto/config';
+const CONFIG_AGENT = 'cernanto/config';
 /** The packages agent: asked for a package the release does not carry. */
-export const PACKAGES_AGENT = 'cernanto/packages';
+const PACKAGES_AGENT = 'cernanto/packages';
 /** The auth agent: the auth agent a lane module asks for its credentials. */
 export const AUTH_AGENT = 'cernanto/auth';
 /** The module that runs a loop: linked into every loop agent, and
  * asked for the model's next move by the body the materialize writes
  * for one. */
 export const LOOP_MODULE = 'cernanto/loop';
+/** The assistant function the loop links for one turn. */
+export const LOOP_TURN = 'loopTurn';
 
 /** The plane's API: the agent whose two generic operations call any
  * function of any agent for a person. */
@@ -219,7 +221,7 @@ export const LOOP_SETTINGS: readonly string[] = [
 ];
 
 /** One credential field the operator fills, as the auth agent is asked it. */
-export interface AuthField {
+interface AuthField {
   name: string;
   label: string;
   secret?: boolean;
@@ -239,7 +241,10 @@ export const SEAM = {
     /** A copy that serves asks its host's host job to look at its record. */
     start: plain<{ port: number; copy: number }, unknown>(HOST_AGENT, 'start'),
     /** A copy asks for its own snapshot once its journal passed its bound. */
-    snapshot: plain<{ port: number; copy: number }, SnapshotNamed>(HOST_AGENT, 'snapshot'),
+    snapshot: plain<{ port: number; copy: number }, SnapshotNamed | { unavailable: string }>(
+      HOST_AGENT,
+      'snapshot',
+    ),
     /** `cernanto-agent` rings the host job's one run for the life of the host. */
     serve: plain<Record<string, never>, { ended: string }>(HOST_AGENT, 'serve'),
     /** The host's stop, with the grace its copies are given; answers
@@ -379,6 +384,7 @@ export function agentPartKey(agentId: string, part: string): string {
  * one. */
 export interface AgentPart {
   agent?: AgentEntry;
+  versions?: { agentId: string; port: number }[];
 }
 
 /** The key of an agent's contract: the agent's whole id and the token
@@ -464,7 +470,7 @@ export interface CopyRecord {
    * more at every move. */
   epoch?: number;
   /** The agent, its version's package and the life it runs under. */
-  launch?: { agentId?: string; digest?: string; life?: string };
+  launch?: { agentId?: string; life?: string };
   /** The word that the copy drains: a newer version serves, or its
    * host leaves. */
   draining?: true;
@@ -522,7 +528,7 @@ export function mayBeOpenedAgain(closed: string): boolean {
 
 // --- The kernel's own words --------------------------------------------
 
-/** The runtime's own function on every agent that answers the life an
+/** The host job's runtime function that answers the life an
  * agent's name stands under, made when none stands:
  * `{agentId, ending?}` answered `{life}`, the kernel acting since it
  * owns the record, the files and the keys. The controller asks it of
@@ -530,7 +536,7 @@ export function mayBeOpenedAgain(closed: string): boolean {
  * plane's birth. */
 export const LIFE_FUNCTION = '#life';
 
-/** The runtime's own function on every agent that ends a life: the
+/** The host job's runtime function that ends a life: the
  * name's record stops naming it and everything kept under it is
  * removed, `{agentId, life}` answered `{done}` (false asks again
  * later). The controller asks it. */
@@ -562,7 +568,7 @@ export const COPY_ROADS = {
  * `cernanto-agent` checks all three against a read of its own before it
  * looks under the pid or signals anything. */
 export const MACHINE_WORDS = {
-  /** What a read says of recorded processes: handed a `MeasureAsk` on
+  /** What a read says of recorded processes: handed process identities on
    * the standard input, answers a `MeasureAnswer`. */
   measure: '--measure',
   /** The last resort for a recorded process and the cleaning after one
@@ -594,11 +600,7 @@ export const MACHINE_WORDS = {
  * `gone`, no process is at the pid; `unknown`, a process is there and
  * the read cannot tell whether it is the record's, or the record names
  * no start or no boot yet. */
-export type ProcessAnswer = 'same' | 'another' | 'gone' | 'unknown';
-
-/** What a measure is handed: the processes asked about, each as a
- * record names it. */
-export type MeasureAsk = { pid: number; started?: string; boot?: string }[];
+type ProcessAnswer = 'same' | 'another' | 'gone' | 'unknown';
 
 /** What a measure answers: this boot's identity, and one entry for
  * each process asked about, in the order asked. */

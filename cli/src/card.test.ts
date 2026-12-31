@@ -37,7 +37,7 @@ test('a card off the plane asks for a description only for what is missing, and 
           uses: ['ops/greeter'],
         },
       ]),
-    describe: (agentId) => {
+    agentContract: (agentId) => {
       asked.push(agentId);
       return Promise.resolve({ agent: entry, contract: CONTRACT });
     },

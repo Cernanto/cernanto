@@ -21,7 +21,8 @@ const WIDTH = { at: 320, least: 260, most: 420 };
  * narrow window the two become one at a time, the list and then the
  * agent, with back between them. */
 export function AgentsLayout(): ReactNode {
-  const planeAgents = usePlaneAgents();
+  // A link can name an agent deployed since this tab last read the list.
+  const planeAgents = usePlaneAgents(true);
   const params = useParams({ strict: false });
   const chosen =
     typeof params._splat === 'string' && params._splat !== '' ? params._splat : undefined;
@@ -80,7 +81,7 @@ export function AgentsLayout(): ReactNode {
         <div
           role="separator"
           aria-orientation="vertical"
-          aria-label="Pull to change the list's width"
+          aria-label="Drag to resize the list"
           className={
             beside
               ? 'absolute top-0 right-[-3px] z-10 h-full w-[6px] cursor-col-resize hover:bg-line-strong'

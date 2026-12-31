@@ -69,11 +69,11 @@ export function defaultRefusal(
   face: string,
 ): string | undefined {
   if (why === 'draft') {
-    return `Deploy first: ${agent} does not implement ${face} on the plane yet.`;
+    return `Deploy ${agent} first. It doesn't implement ${face} on the platform yet.`;
   }
   if (why === 'earlier') {
     return `${agent} implements an earlier contract of ${face}: deploy it again before it is made the default.`;
   }
-  if (why === 'bound') return 'Bound by the plane, by the store it runs on.';
+  if (why === 'bound') return 'Bound by the platform, by the store it runs on.';
   return undefined;
 }

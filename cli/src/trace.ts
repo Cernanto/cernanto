@@ -9,16 +9,15 @@ import { currentPlane } from './gateway-client.js';
 import { resolveAgentSelector } from './deploy/landing.js';
 import { asNotDeployed, fail, interactive, outputOf } from './output.js';
 import type { OutputOptions } from './output.js';
-import { ServerClient, callOfRequest, recordKeyOf } from './server-client.js';
+import { ServerClient, callRoot, recordKeyOf } from './server-client.js';
 import type { CallStreamEvent, CallSummary, LsLine, TraceRecord } from './gateway/types.gen.js';
 import { terminalIo } from './terminal.js';
 import { offSinceWords, offWords, tracesOff } from './traces.js';
 import type { TracesClient } from './traces.js';
 import { pasted } from './namespace.js';
 
-// `cernanto trace`: one agent's conversation as a chat. A call id reads
-// that call; an agent id reads its latest call; `-f` follows the agent
-// live, the way `logs -f` follows a process.
+// Give `cernanto trace` a call ID for one conversation, an agent ID for its latest call, or
+// `-f` to follow calls live, much like `logs -f` follows a process.
 
 /** Whether a trace's target names an agent: an agent id is its source's
  * path, kebab-case segments joined by `/`, one segment for a source at
@@ -199,7 +198,10 @@ export async function traceRun(
       node.records += 1;
     });
     if (open.length === 0) {
-      throw new CernantoError({ kind: 'terminal', message: `the call "${callId}" told no call` });
+      throw new CernantoError({
+        kind: 'terminal',
+        message: `No trace data returned for call "${callId}".`,
+      });
     }
     while (open.length > 0) close();
     write('\n');
@@ -261,7 +263,7 @@ async function latestCallOf(
       await deployedToFollow(client, agentId);
       throw new CernantoError({
         kind: 'terminal',
-        message: `no calls of "${agentId}" yet; a worker starts once its version serves, follow it with ${pasted('trace', `${agentId} -f`, agentId)}`,
+        message: `No calls recorded yet for "${agentId}". Workers start when their version is ready. To follow live, run ${pasted('trace', `${agentId} -f`, agentId)}`,
       });
     }
     const young = latest.status === 'running' && Date.now() - Date.parse(latest.at) < YOUNG_MS;
@@ -314,13 +316,9 @@ export interface AgentFollow {
 }
 
 /**
- * Follows an agent's calls live until stopped. A stream the plane
- * refuses at the start (an agent it does not know, a plane out of
- * reach) ends the follow with the plane's words. A stream that opened
- * and then ended, or broke, is opened again from the last record it
- * told, each record written once; reopenings that keep failing end the
- * follow with the last failure.
- *
+ * If the plane refuses the first connection, show the reason and stop. After a stream opens,
+ * reconnect from the last record without printing it twice. If reconnects keep failing, return
+ * the latest failure.
  * @param client - The plane's stream of an agent's calls.
  * @param agentId - The agent to follow.
  * @param options - `backlog`: how many recent records come first;
@@ -519,20 +517,14 @@ export function followAgent(
 export function registerTrace(program: Command): void {
   program
     .command('trace')
-    .argument(
-      '<call-id-or-agent>',
-      "the call to explain, or an agent id for the agent's latest call",
-    )
-    .option(
-      '-f, --follow',
-      "follow the agent's calls live; ctrl-c stops, and a worker's follow ends when its program ends",
-    )
-    .option('--backlog <n>', 'with --follow: recent records first', '10')
-    .option('--raw', 'the raw records instead of the civilian view')
-    .option('-d, --details', 'expand the details: contexts, reasoning, whole values')
+    .argument('<call-id-or-agent>', 'a call ID, or an agent ID to see its latest call')
+    .option('-f, --follow', 'follow calls live until you press Ctrl+C or the worker finishes')
+    .option('--backlog <n>', 'show recent records before following new ones with --follow', '10')
+    .option('--raw', 'show raw trace records instead of the summary')
+    .option('-d, --details', 'include contexts, reasoning and full values')
     .option('--debug', "include the agent's own debug lines")
     .option('-o, --output <format>', 'text or json')
-    .description("an agent's conversation, or one call's; -f follows it live")
+    .description("inspect a call or follow an agent's calls live with -f")
     .action(
       async (
         target: string,
@@ -564,7 +556,7 @@ export function registerTrace(program: Command): void {
         if (!isAgentId(agentId)) {
           fail(
             new Error(
-              `--follow takes an agent id, not a call id; cernanto trace ${target} reads the call`,
+              `--follow requires an agent ID. To inspect this call, run cernanto trace ${target}`,
             ),
           );
         }
@@ -584,16 +576,8 @@ export function registerTrace(program: Command): void {
         }
         const worker = standing?.type === 'worker';
         const finished = worker && standing.status.toLowerCase() === 'finished';
-        // The calls followed: the agent's own and their children, so a
-        // dependency's ask under one of them is answered here too. A
-        // record names its request; an ask names its call by the
-        // language's id, so a request's id is turned into its call's
-        // first.
+        // Include prompts raised by a dependency or a linked function.
         const followed = new Set<string>();
-        const rootOf = (id: string): string => {
-          const call = callOfRequest(id);
-          return call.split('~')[0] ?? call;
-        };
         let held: string[] | undefined;
         const write = (text: string): void => {
           if (held !== undefined) held.push(text);
@@ -602,7 +586,7 @@ export function registerTrace(program: Command): void {
         const asks = interactive()
           ? watchAsks({
               plane: currentPlane(),
-              accepts: (ask) => ask.agent === agentId || followed.has(rootOf(ask.callId)),
+              accepts: (ask) => ask.agent === agentId || followed.has(callRoot(ask.callId)),
               answer: async (ask) => {
                 held = [];
                 try {
@@ -633,9 +617,9 @@ export function registerTrace(program: Command): void {
             ...(options.debug === undefined ? {} : { debug: options.debug }),
           },
           (record, lines) => {
-            followed.add(rootOf(record.callId));
+            followed.add(callRoot(record.callId));
             if ('parentCallId' in record && typeof record.parentCallId === 'string') {
-              followed.add(rootOf(record.parentCallId));
+              followed.add(callRoot(record.parentCallId));
             }
             if (options.raw === true) {
               write(`${JSON.stringify(record)}\n`);

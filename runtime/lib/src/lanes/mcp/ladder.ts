@@ -1,44 +1,33 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
-import { attemptLocalMcpCall, localMcpServers } from './local.js';
+import { prepareMcpCommand } from './command.js';
 import { attemptMcpCall } from './protocol.js';
 import { mcpBearerOf, mcpOauthTokensOf, mcpResultOf } from './schema.js';
 import type { LocalMcpLane, McpCallResult } from './schema.js';
 import type { OutsideOutcome } from '../../language/outside.js';
 import {
   discoverMcpAuthorization,
-  oauthAuthorizationUrl,
-  oauthExchange,
-  oauthRefresh,
   registerOauthClient,
   registersClients,
+  type OauthServer,
 } from '../oauth.js';
-import type { OauthServer } from '../oauth.js';
 import type { OAuthClientInformationMixed } from '@modelcontextprotocol/sdk/shared/auth.js';
-import { AcceptedAccounts, recordedAttempts } from '../attempts.js';
-import type { Acceptance } from '../attempts.js';
-import type { LaneOptions } from '../record.js';
-import { enterSecured, fetchOf, recordOf } from '../record.js';
+import { recordedAttempts, type Acceptance } from '../attempts.js';
+import { accountOf, type Account, type McpAuth } from '../auth.js';
+import {
+  authenticated,
+  authorize,
+  needsRefresh,
+  refreshTokens,
+  SignInDemanded,
+} from '../credentials.js';
+import { fetchOf, recordOf, type LaneOptions } from '../record.js';
 
-// The auth ladder every generated mcp module of a remote server rides,
-// as code: the stored value read fresh before every call, the attempt
-// inside one record, a refresh once for a stale token, and the sign-in
-// on the plane when the server demands one that nothing stored can
-// answer. The generated module is the grant's constants and one
-// exported function per tool; it hands the auth agent's functions in (its
-// own account, under its own name) and this ladder holds every rule. A
-// local server's module rides the same attempts inside one record, the
-// attempts alone: its environment is its command's.
-//
-// A RECORD HOLDS THE SERVER'S I/O ALONE, and the auth agent is asked between
-// records: every call of the auth agent is a call of the journal, answered
-// from its own record on a replay, so the operator is asked nothing
-// twice and the ladder walks the rungs it walked, by the answers it was
-// given. What this process told the auth agent is read inside the call's
-// record and recorded with it.
+export type { McpAuth } from '../auth.js';
 
 /** The grant's constants a generated module carries. */
 export interface McpLane {
+  readOnlyTools?: Readonly<Record<string, true>>;
   /** The server url the tools are called on. */
   server: string;
   /** The module's name, the label its records carry. */
@@ -48,93 +37,22 @@ export interface McpLane {
   host: string;
 }
 
-/** One credential field the operator fills. */
-export interface AskedField {
-  name: string;
-  label: string;
-  secret?: boolean;
-}
-
-/** The auth agent's functions a generated module hands in: its own account,
- * keyed by the calling agent and a name. */
-export interface McpAuth {
-  login(args: {
-    name?: string;
-    provider: string;
-    instructions: string;
-    fields: AskedField[];
-    helpUrl?: string;
-    scopes?: string[];
-    refused?: string;
-  }): Promise<{ fields: Record<string, string>; scopes: string[] }>;
-  pin(args: { name?: string; provider: string }): Promise<{ state: string; redirectUrl: string }>;
-  authorize(args: {
-    name?: string;
-    provider: string;
-    authUrl: string;
-    state?: string;
-    codeVerifier?: string;
-    scopes?: string[];
-  }): Promise<{ code: string; codeVerifier?: string }>;
-  read(args: { name: string }): Promise<{ value: string | null }>;
-  store(args: {
-    name?: string;
-    provider: string;
-    kind: string;
-    value: string;
-  }): Promise<{ ok: boolean }>;
-  /** Tells the auth agent the server took the account's credential; handed
-   * in when the plane's auth agent offers it. */
-  accepted?(args: { name: string }): Promise<{ ok: boolean }>;
-}
-
-/** The accounts this process told the auth agent were accepted: an account is
- * told once in a process's life, by the first tool call the server
- * answered under its bearer. */
-const acceptedAccounts = new AcceptedAccounts();
-
-function nameOf(lane: McpLane, name: string | undefined): string {
-  return name ?? lane.host;
-}
-
-function accountOf(lane: McpLane, name: string | undefined): { name?: string; provider: string } {
-  return { ...(name === undefined ? {} : { name }), provider: lane.host };
-}
-
-/** The server demanding a sign-in, thrown out of an attempt for the
- * ladder to answer with a refresh or the operator's authorization. */
-class SignInDemanded extends Error {
-  readonly demand: { resourceMetadataUrl?: string };
-
-  constructor(message: string, demand: { resourceMetadataUrl?: string }) {
-    super(message);
-    this.name = 'SignInDemanded';
-    this.demand = demand;
-  }
-}
-
-/** The stored value of the account, read fresh before every call and
- * held for that call alone. */
-async function storedValue(
-  lane: McpLane,
-  auth: McpAuth,
-  name: string | undefined,
-): Promise<string | undefined> {
-  const { value } = await auth.read({ name: nameOf(lane, name) });
-  return value === null || value === '' ? undefined : value;
-}
-
 /** One tool call's attempts inside its one record, under the label a
  * tool call's record carries; a tool call sends nothing it makes
  * before its attempt. */
 function toolAttempts(
-  module: string,
+  lane: McpLane | LocalMcpLane,
   tool: string,
+  input: unknown,
   attempt: (signal: AbortSignal) => Promise<OutsideOutcome<McpCallResult>>,
   options: LaneOptions | undefined,
   acceptance?: Acceptance,
 ): Promise<OutsideOutcome<McpCallResult>> {
-  return recordedAttempts(`mcp ${module}/${tool}`, () => attempt, options, { acceptance });
+  return recordedAttempts(`mcp ${lane.module}/${tool}`, () => attempt, options, {
+    acceptance,
+    input,
+    mode: lane.readOnlyTools?.[tool] === true ? 'read' : 'write',
+  });
 }
 
 /** What a tool call's recorded outcome answers the calling code: the
@@ -164,15 +82,28 @@ async function attemptOn(
   lane: McpLane,
   tool: string,
   args: Record<string, unknown>,
-  bearer: string | undefined,
+  credential: string | undefined,
   options: LaneOptions | undefined,
   acceptance?: Acceptance,
+  account?: string,
 ): Promise<unknown> {
   const binding = { module: lane.module, url: lane.server, tool };
+  const tokens = credential ? mcpOauthTokensOf(credential) : undefined;
+  const bearer = credential === undefined ? undefined : mcpBearerOf(credential, tokens);
   const outcome = await toolAttempts(
-    lane.module,
+    lane,
     tool,
-    (signal) => attemptMcpCall(binding, args, bearer, fetchOf(options, signal)),
+    [args, account],
+    (signal) => {
+      // Check the expiry inside the existing tool record. On replay the
+      // saved decision wins, even if the token has since expired.
+      if (tokens?.client && tokens.server && needsRefresh(tokens, options)) {
+        return Promise.resolve({
+          failed: { kind: 'terminal', message: 'The OAuth token needs refreshing', signIn: {} },
+        });
+      }
+      return attemptMcpCall(binding, args, bearer, fetchOf(options, signal));
+    },
     options,
     acceptance,
   );
@@ -189,16 +120,26 @@ async function attemptOn(
  * command carrying the server's environment.
  */
 export async function localMcpCallThrough(
-  lane: LocalMcpLane,
+  lane: LocalMcpLane | (Omit<LocalMcpLane, 'command'> & { command: string }),
   tool: string,
   args: object,
   options?: LaneOptions,
 ): Promise<unknown> {
-  const keeper = options?.keeper ?? localMcpServers;
+  const input = structuredClone(args) as Record<string, unknown>;
+  // Compiler-generated test modules supply the command as text. A
+  // materialized agent already has the argument list and environment.
+  const grant = {
+    ...lane,
+    command: typeof lane.command === 'string' ? prepareMcpCommand(lane.command) : lane.command,
+  };
   const outcome = await toolAttempts(
-    lane.module,
+    grant,
     tool,
-    (signal) => attemptLocalMcpCall(lane, tool, args as Record<string, unknown>, keeper, signal),
+    input,
+    async (signal) => {
+      const { attemptLocalMcpCall } = await import('./local.js');
+      return attemptLocalMcpCall(grant, tool, input, options?.keeper, signal);
+    },
     options,
   );
   return answerOf(lane.module, tool, outcome);
@@ -210,75 +151,56 @@ export async function localMcpCallThrough(
  * holds the server's refresh alone and keeps the fresh tokens; the auth agent
  * is told after it. */
 async function refreshedBearer(
-  lane: McpLane,
   auth: McpAuth,
-  name: string | undefined,
+  account: Account,
   options: LaneOptions | undefined,
   known: string,
 ): Promise<string | undefined> {
   const payload = mcpOauthTokensOf(known);
-  if (
-    payload === undefined ||
-    typeof payload.refresh_token !== 'string' ||
-    payload.client === undefined ||
-    payload.server === undefined
-  ) {
-    return undefined;
-  }
-  const { refresh_token: refreshToken, client, server } = payload;
-  const refreshed = await recordOf(options)(`oauth refresh ${lane.host}`, async (signal) => {
-    const fresh = await oauthRefresh(
-      server as OauthServer,
-      client,
-      refreshToken,
-      fetchOf(options, signal),
-    );
-    return fresh === undefined
-      ? { refreshed: false as const }
-      : { refreshed: true as const, fresh };
-  });
-  if (!refreshed.refreshed) return undefined;
-  const merged = {
-    ...payload,
-    ...refreshed.fresh,
-    refresh_token: refreshed.fresh.refresh_token ?? refreshToken,
-  };
+  if (!payload?.client || !payload.server) return undefined;
+  const merged = await refreshTokens(
+    account.provider,
+    payload.server,
+    payload.client,
+    payload,
+    options,
+  );
+  if (!merged) return undefined;
   await auth.store({
-    ...accountOf(lane, name),
+    ...account,
     kind: 'oauth-mcp',
     value: JSON.stringify(merged),
   });
-  return typeof merged.access_token === 'string' ? merged.access_token : undefined;
+  return merged.access_token;
 }
 
 /** The client this plane registers with the server, in a record of the
  * registration alone, else the one the operator registered by hand
  * when the server registers none, asked of the auth agent. */
 async function clientFor(
-  lane: McpLane,
   auth: McpAuth,
-  name: string | undefined,
+  account: Account,
   server: OauthServer,
   redirectUrl: string,
   options: LaneOptions | undefined,
 ): Promise<OAuthClientInformationMixed> {
   if (registersClients(server)) {
-    return recordOf(options)(`oauth register ${lane.host}`, (signal) =>
+    return recordOf(options)(`oauth register ${account.provider}`, (signal) =>
       registerOauthClient(server, redirectUrl, fetchOf(options, signal)),
     );
   }
   const { fields } = await auth.login({
-    ...accountOf(lane, name),
-    instructions: `${lane.host} registers no clients of its own.\n1. Sign in to the provider, ${lane.host}, and open its developer or integrations settings.\n2. Register an OAuth client (an app) with this plane's callback url as its redirect: ${redirectUrl}\n3. Paste the client id, and the client secret when it issued one.`,
+    ...account,
+    instructions: `${account.provider} doesn't support automatic client registration.\n1. Sign in to ${account.provider} and open the developer or integration settings.\n2. Register an OAuth app. Set its redirect URL to ${redirectUrl}\n3. Enter the client ID and, if the provider issued one, the client secret.`,
     fields: [
       { name: 'clientId', label: 'Client ID' },
       { name: 'clientSecret', label: 'Client secret', secret: true },
     ],
-    helpUrl: `https://${lane.host}/`,
+    helpUrl: `https://${account.provider}/`,
   });
   const clientId = fields['clientId'];
   if (clientId === undefined || clientId === '') {
-    throw new Error(`the ${lane.host} account holds no client id; log it in again`);
+    throw new Error(`Sign in to ${account.provider} again. The saved account has no client ID.`);
   }
   const clientSecret = fields['clientSecret'];
   return {
@@ -287,92 +209,53 @@ async function clientFor(
   };
 }
 
-/** The sign-in, run on the plane, each of the auth agent's calls between two
- * records: the server's authorization server found, in a record; then a
- * pasted token asked of the operator and stored when the server
- * publishes no authorization server; else the state pinned, a client
- * registered in a record or asked of the operator, one record for the
- * authorization url with its fresh verifier, the operator's
- * authorization in the browser, which the auth agent holds until the callback
- * lands at the plane, one record for the code exchanged, and the tokens
- * stored under the account with the client and the server beside them.
- * A replay answers every call of the auth agent from the journal, so the
- * operator is asked nothing again. Answers the bearer it brought. */
+// MCP learns the authorization server from the challenge. A server
+// without discovery metadata uses a token supplied by the operator.
 async function signedInBearer(
-  lane: McpLane,
+  url: string,
   auth: McpAuth,
-  name: string | undefined,
+  account: Account,
   demand: { resourceMetadataUrl?: string },
   refused: string | undefined,
   options: LaneOptions | undefined,
 ): Promise<string> {
   const record = recordOf(options);
-  const found = await record(`oauth discover ${lane.host}`, (signal) =>
-    discoverMcpAuthorization(lane.server, demand.resourceMetadataUrl, fetchOf(options, signal)),
+  const found = await record(`oauth discover ${account.provider}`, (signal) =>
+    discoverMcpAuthorization(url, demand.resourceMetadataUrl, fetchOf(options, signal)),
   );
   if (found.kind === 'none') {
     const { fields } = await auth.login({
-      ...accountOf(lane, name),
-      instructions: `${lane.host} authenticates with a bearer token and publishes no authorization server.\n1. Sign in to the provider, ${lane.host}, and open its developer or integrations settings.\n2. Create an access token for this server with the access it needs.\n3. Paste it below.`,
+      ...account,
+      instructions: `${account.provider} requires a bearer token and doesn't publish an authorization server.\n1. Sign in to ${account.provider} and open the developer or integration settings.\n2. Create a token with the permissions this server needs.\n3. Paste the token below.`,
       fields: [{ name: 'token', label: 'Token', secret: true }],
-      helpUrl: `https://${lane.host}/`,
+      helpUrl: `https://${account.provider}/`,
       ...(refused === undefined ? {} : { refused }),
     });
     const pasted = fields['token'];
     if (pasted === undefined || pasted === '') {
-      throw new Error(`the ${lane.host} account holds no usable token; log it in again`);
+      throw new Error(
+        `Sign in to ${account.provider} again. The saved account has no usable token.`,
+      );
     }
-    await auth.store({ ...accountOf(lane, name), kind: 'api-key', value: pasted });
+    await auth.store({ ...account, kind: 'api-key', value: pasted });
     return pasted;
   }
   const server = found.server;
-  const pinned = await auth.pin(accountOf(lane, name));
-  const client = await clientFor(lane, auth, name, server, pinned.redirectUrl, options);
-  const started = await record(`oauth start ${lane.host}`, () =>
-    oauthAuthorizationUrl(server, client, {
-      redirectUrl: pinned.redirectUrl,
-      state: pinned.state,
-      ...(server.scope === undefined ? {} : { scope: server.scope }),
-    }),
-  );
-  const answer = await auth.authorize({
-    ...accountOf(lane, name),
-    authUrl: started.authorizationUrl,
-    state: pinned.state,
-    codeVerifier: started.codeVerifier,
-  });
-  const tokens = await record(`oauth exchange ${lane.host}`, (signal) =>
-    oauthExchange(
-      server,
-      client,
-      {
-        code: answer.code,
-        codeVerifier: answer.codeVerifier ?? started.codeVerifier,
-        redirectUrl: pinned.redirectUrl,
-      },
-      fetchOf(options, signal),
-    ),
+  const { tokens, client } = await authorize(
+    auth,
+    account,
+    server,
+    (redirectUrl) => clientFor(auth, account, server, redirectUrl, options),
+    options,
   );
   await auth.store({
-    ...accountOf(lane, name),
+    ...account,
     kind: 'oauth-mcp',
     value: JSON.stringify({ ...tokens, client, server }),
   });
   return tokens.access_token;
 }
 
-/**
- * The ladder every tool function rides: the stored value, the
- * attempt, a refresh once for a stale token, the sign-in when the
- * server demands one and nothing stored can answer it, then the
- * attempt again. The first call the server answers under a bearer
- * tells the auth agent the account was accepted. Every rung is durable on its
- * own: the auth agent's calls, the park among them, are journaled wire calls,
- * made between the records, and the attempts, the discovery, the
- * registration, the exchange and the refresh are records, so a replay
- * walks the same ladder by the answers it was given. A body taken under
- * another recording shape is ended at the entry, before any of them.
- */
 export async function mcpCallThrough(
   lane: McpLane,
   auth: McpAuth,
@@ -381,35 +264,21 @@ export async function mcpCallThrough(
   name?: string,
   options?: LaneOptions,
 ): Promise<unknown> {
-  enterSecured();
-  const attempt = (bearer: string | undefined): Promise<unknown> =>
-    attemptOn(
-      lane,
-      tool,
-      args as Record<string, unknown>,
-      bearer,
-      options,
-      bearer === undefined ? undefined : acceptedAccounts.of(auth, nameOf(lane, name)),
-    );
-  // What the auth agent holds is its recorded answer: a replay reads the
-  // value the first run read, whatever the auth agent holds by then.
-  const stored = await storedValue(lane, auth, name);
-  try {
-    return await attempt(stored === undefined ? undefined : mcpBearerOf(stored));
-  } catch (error) {
-    if (!(error instanceof SignInDemanded)) throw error;
-    // A refused bearer is told again once the server takes one.
-    acceptedAccounts.refused(nameOf(lane, name));
-    if (stored !== undefined) {
-      const refreshed = await refreshedBearer(lane, auth, name, options, stored);
-      if (refreshed !== undefined) return attempt(refreshed);
-      // The refusal rule: asked again only once a plain read shows the
-      // stored value is still the refused one; a value another call
-      // replaced meanwhile rides as it is.
-      const current = await storedValue(lane, auth, name);
-      if (current !== undefined && current !== stored) return attempt(mcpBearerOf(current));
-    }
-    const refused = stored === undefined ? undefined : error.message;
-    return attempt(await signedInBearer(lane, auth, name, error.demand, refused, options));
-  }
+  const input = structuredClone(args) as Record<string, unknown>;
+  const account = accountOf(lane.host, name);
+  return authenticated(
+    'mcp',
+    auth,
+    account,
+    {
+      read: async (key) => {
+        const { value } = await auth.read({ name: key });
+        return value || undefined;
+      },
+      refresh: (value) => refreshedBearer(auth, account, options, value),
+      signIn: (demand, refused) =>
+        signedInBearer(lane.server, auth, account, demand, refused, options),
+    },
+    (value, acceptance) => attemptOn(lane, tool, input, value, options, acceptance, name),
+  );
 }

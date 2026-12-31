@@ -3,7 +3,7 @@
     "cernanto-ui-first-reply-dark.webp": {
       "shows": "first-reply",
       "look": "dark",
-      "width": 1448,
+      "width": 1464,
       "height": 1024,
       "density": 2,
       "at": "/#/agents/examples/basics/counter"
@@ -11,7 +11,7 @@
     "cernanto-ui-first-reply-light.webp": {
       "shows": "first-reply",
       "look": "light",
-      "width": 1448,
+      "width": 1464,
       "height": 1024,
       "density": 2,
       "at": "/#/agents/examples/basics/counter"
@@ -38,7 +38,7 @@
       "width": 2880,
       "height": 1800,
       "density": 2,
-      "at": "/?ns=helpdesk#/map?agent=examples/workflows/helpdesk"
+      "at": "/?ns=support#/map?agent=examples/workflows/helpdesk"
     },
     "cernanto-ui-map-agent-light.webp": {
       "shows": "map-agent",
@@ -46,7 +46,7 @@
       "width": 2880,
       "height": 1800,
       "density": 2,
-      "at": "/?ns=helpdesk#/map?agent=examples/workflows/helpdesk"
+      "at": "/?ns=support#/map?agent=examples/workflows/helpdesk"
     },
     "cernanto-ui-map-connection-dark.webp": {
       "shows": "map-connection",
@@ -54,7 +54,7 @@
       "width": 2880,
       "height": 1800,
       "density": 2,
-      "at": "/?ns=helpdesk#/map?agent=examples/workflows/helpdesk/bot&uses=interfaces/chat"
+      "at": "/?ns=support#/map?agent=examples/workflows/helpdesk/bot&uses=interfaces/chat"
     },
     "cernanto-ui-map-connection-light.webp": {
       "shows": "map-connection",
@@ -62,7 +62,7 @@
       "width": 2880,
       "height": 1800,
       "density": 2,
-      "at": "/?ns=helpdesk#/map?agent=examples/workflows/helpdesk/bot&uses=interfaces/chat"
+      "at": "/?ns=support#/map?agent=examples/workflows/helpdesk/bot&uses=interfaces/chat"
     },
     "cernanto-ui-map-connections-dark.webp": {
       "shows": "map-connections",
@@ -83,10 +83,10 @@
     "cernanto-ui-map-dark.webp": {
       "shows": "map",
       "look": "dark",
-      "width": 2620,
-      "height": 1430,
+      "width": 2560,
+      "height": 1520,
       "density": 2,
-      "at": "/?ns=helpdesk#/map"
+      "at": "/?ns=support#/map"
     },
     "cernanto-ui-map-invoice-dark.webp": {
       "shows": "map-invoice",
@@ -107,10 +107,10 @@
     "cernanto-ui-map-light.webp": {
       "shows": "map",
       "look": "light",
-      "width": 2620,
-      "height": 1430,
+      "width": 2560,
+      "height": 1520,
       "density": 2,
-      "at": "/?ns=helpdesk#/map"
+      "at": "/?ns=support#/map"
     },
     "cernanto-ui-map-namespace-dark.webp": {
       "shows": "map-namespace",
@@ -131,16 +131,16 @@
     "cernanto-ui-namespace-menu-dark.webp": {
       "shows": "namespace-menu",
       "look": "dark",
-      "width": 2200,
-      "height": 1440,
+      "width": 2540,
+      "height": 1460,
       "density": 2,
       "at": "/?ns=staging#/agents/examples/basics/counter"
     },
     "cernanto-ui-namespace-menu-light.webp": {
       "shows": "namespace-menu",
       "look": "light",
-      "width": 2200,
-      "height": 1440,
+      "width": 2540,
+      "height": 1460,
       "density": 2,
       "at": "/?ns=staging#/agents/examples/basics/counter"
     },
@@ -164,7 +164,7 @@
       "shows": "notebook-approval",
       "look": "dark",
       "width": 2720,
-      "height": 2044,
+      "height": 2896,
       "density": 2,
       "at": "/?ns=examples#/notebooks/namespace/approval"
     },
@@ -172,7 +172,7 @@
       "shows": "notebook-approval",
       "look": "light",
       "width": 2720,
-      "height": 2044,
+      "height": 2896,
       "density": 2,
       "at": "/?ns=examples#/notebooks/namespace/approval"
     },
@@ -180,7 +180,7 @@
       "shows": "notebook-early",
       "look": "dark",
       "width": 2720,
-      "height": 1806,
+      "height": 2592,
       "density": 2,
       "at": "/?ns=examples#/notebooks/namespace/early"
     },
@@ -188,7 +188,7 @@
       "shows": "notebook-early",
       "look": "light",
       "width": 2720,
-      "height": 1806,
+      "height": 2592,
       "density": 2,
       "at": "/?ns=examples#/notebooks/namespace/early"
     },
@@ -196,7 +196,7 @@
       "shows": "notebook-welcome",
       "look": "dark",
       "width": 2380,
-      "height": 2152,
+      "height": 2368,
       "density": 2,
       "at": "/#/notebooks/release/index"
     },
@@ -204,23 +204,23 @@
       "shows": "notebook-welcome",
       "look": "light",
       "width": 2380,
-      "height": 2152,
+      "height": 2368,
       "density": 2,
       "at": "/#/notebooks/release/index"
     },
     "cernanto-ui-overview-dark.webp": {
       "shows": "overview",
       "look": "dark",
-      "width": 2200,
-      "height": 1440,
+      "width": 2540,
+      "height": 1460,
       "density": 2,
       "at": "/#/overview"
     },
     "cernanto-ui-overview-light.webp": {
       "shows": "overview",
       "look": "light",
-      "width": 2200,
-      "height": 1440,
+      "width": 2540,
+      "height": 1460,
       "density": 2,
       "at": "/#/overview"
     },
@@ -243,7 +243,7 @@
     "cernanto-ui-uses-search-dark.webp": {
       "shows": "uses-search",
       "look": "dark",
-      "width": 1448,
+      "width": 1464,
       "height": 1344,
       "density": 2,
       "at": "/?ns=support#/agents/examples/workflows/helpdesk?tab=source"
@@ -251,7 +251,7 @@
     "cernanto-ui-uses-search-light.webp": {
       "shows": "uses-search",
       "look": "light",
-      "width": 1448,
+      "width": 1464,
       "height": 1344,
       "density": 2,
       "at": "/?ns=support#/agents/examples/workflows/helpdesk?tab=source"

@@ -60,9 +60,6 @@ export interface CallContext {
    * its life: the last agent of the chain that is not one of the
    * release's own. */
   charge?: { agentId: string; life: string };
-  /** The shape the call's take names: the shape its body was first
-   * recorded in. Absent in a call nothing took (a proof's own). */
-  shape?: number;
 }
 
 /** The record numbers of one call: from zero at function entry, so a
@@ -76,7 +73,7 @@ export interface TraceCounter {
 export interface Execution {
   backend: Backend;
   context: CallContext;
-  kind?: 'task' | 'job' | 'service' | 'worker' | 'module';
+  commands?: boolean;
   owner?: CallLifetime;
   /** The current module call, for an explicit recorded operation. */
   linked?: { name: string; host: CallContext };
@@ -97,9 +94,8 @@ interface Scope {
    * outgoing edges included, so a secret's call stays dark through its
    * own dependency calls. */
   unrecorded?: true;
-  /** A live run: a job's whole body or a lane's action, inside which
-   * the transparent globals answer the machine's own time and
-   * randomness: the body is one recorded operation, whole. */
+  /** Machine time and randomness inside one operation, cancellation or
+   * out-of-band action. An entire job does not set this flag. */
   live?: true;
   /** The record of a call out under way: the request it makes links
    * the child's story to it. */
@@ -204,27 +200,7 @@ export function ofOtherShape(error: unknown): boolean {
   return error instanceof CernantoError && error.details?.['otherShape'] === true;
 }
 
-/**
- * Asks, where code of the runtime whose records changed begins, whether
- * the running body was taken under a shape this code records in:
- * `since`, the shape the code's change began with, or a later one this
- * release knows. A journaled body taken under another is ended here
- * for good, whatever its code catches: its attempt is abandoned with
- * the words, so every durable operation after this refuses with them
- * and the call answers them. A live body is not asked, since it runs
- * again from its start, and neither is code outside any call.
- */
-export function sameShapeOrEnd(what: string, since: number): void {
-  const execution = current().execution;
-  if (execution === undefined || !execution.backend.journaled) return;
-  const taken = execution.context.shape;
-  if (taken === undefined || (taken >= since && taken <= RECORDING_SHAPE)) return;
-  const error = otherShapeError(what, taken);
-  execution.owner?.abandon(error);
-  throw error;
-}
-
-/** Runs a job's live body or a lane's action (see the scope). */
+/** Use machine inputs inside this action. */
 export function runLive<T>(fn: () => T): T {
   return scope.run({ ...current(), live: true }, fn);
 }

@@ -115,8 +115,9 @@ export function grantRefusal(
   only: ((agentId: string, type: string) => boolean) | undefined,
   what: string,
 ): string | undefined {
-  if (type === 'worker') return `${name} is a worker, and a worker is never granted.`;
-  if (only !== undefined && !only(name, type)) return `${name} is a ${type}; this takes ${what}.`;
+  if (type === 'worker') return `${name} is a worker. Workers can't be granted to another agent.`;
+  if (only !== undefined && !only(name, type))
+    return `${name} has type ${type}. Choose ${what} here.`;
   return undefined;
 }
 

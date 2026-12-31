@@ -1,44 +1,65 @@
-# Clock: a worker runs on its own schedule
+# Clock · Who called the clock?
 
-Not every agent waits to be called. A worker is a program that starts when it is installed and keeps its own time. This notebook installs one and reads what it did. It needs nothing else: no model and no account.
+A clock announces the time six times, then stops. Does someone have to call it every five seconds?
 
-Press `Shift Enter` to go down the page: each press runs the command it reaches.
+No model or account is needed. Press **Shift+Enter** to step through.
 
-## 1. Install it
+## 1. Start Clock
 
-The clock announces the time every five seconds and finishes after thirty. Nobody calls it: installing it starts it.
+Cernanto starts the worker when you deploy it. In Trace, the first caller appears as **The plane**. The worker’s own timer schedules the rest.
+
+Here’s the complete file, `examples/basics/clock.cern.md`.
+
+```markdown
+# Clock
+
+Type: worker
+
+Five seconds after it starts, and every five seconds after that,
+announce the time. After thirty seconds, finish.
+
+## License
+
+Copyright: 2026 Cernanto
+
+License: Apache-2.0
+```
 
 ```
 $ cernanto deploy examples/basics/clock
+$ cernanto ls examples/basics/clock
 ```
 
-## 2. Read its source
+Watch **Status**. A fresh worker starts on its own and finishes after its last announcement. You write “every five seconds”. The worker sleeps between announcements.
 
-Its kind is on the `Type:` line: `worker`. The two sentences under it are the whole program.
-
-```
-$ cernanto source examples/basics/clock
+```ts
+await sleep(5000);
 ```
 
-## 3. See what it did
+[See the surrounding TypeScript](#/agents/examples/basics/clock?tab=code&file=code/index.ts&line=18)
 
-A worker is not called, so it has no answer to read. Its trace is the record: a line with the time, then `slept 5.0s`, six times over. If the thirty seconds are not over yet, the trace shows the run so far, and running this cell again shows the rest.
+## 2. See what it did
+
+**Already ran Clock?** Deploy can leave the original version in place. Trace will show that earlier run. For a new worker, wait five seconds before the next cell. Run Trace again after thirty seconds. Compare the gaps between announcements. The left margin uses local time and the timestamps ending in `Z` use UTC.
 
 ```
 $ cernanto trace examples/basics/clock
 ```
 
-Find two announcements five seconds apart. What triggered the second one? The worker’s own timer woke it. If the worker had already finished when you opened this page, the trace shows its earlier run. [Compare the six kinds of agent](https://cernanto.com/docs/agent-types#the-six-kinds-side-by-side)
+Find six entries marked `slept 5.0s`. Cernanto starts the worker once. The worker schedules each announcement. [Compare agent types](https://cernanto.com/docs/agent-types#the-six-kinds-side-by-side)
 
-## What this shows
+---
 
-- **A worker has no caller.** It starts with its version and stops with it.
-- **Its waiting is recorded.** Each `slept` line is a wait the plane kept, and a wait costs nothing while it lasts.
-- **Real workers have this shape.** One that reports the open requests every morning, or one that follows a mailbox, is this program with other sentences.
+## 3. Where is the schedule?
 
-## Where to go next
+The `Type:` line identifies this agent as a `worker`. The two sentences below it are the whole program.
 
-- [The clock's own screen](#/agents/examples/basics/clock?tab=trace) shows the same run.
-- [Helpdesk](helpdesk.md) uses a worker that waits for a message instead of a timer.
-- From a terminal, `cernanto restart examples/basics/clock` runs it again.
-- [Examples](index.md) is the list of every example, with what each one shows.
+```
+$ cernanto source examples/basics/clock
+```
+
+> **Try a different interval.** In [a practice copy](index.md#make-a-recipe-your-own), change five seconds to ten and keep the thirty-second finish. Expect three announcements. To repeat the original run, use Restart in the Clock menu. That starts a fresh version.
+
+---
+
+**[Wake a worker with a message](helpdesk.md)** · [All examples](index.md)

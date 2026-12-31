@@ -16,7 +16,6 @@ import { freshUUID } from '../kernel/entropy.js';
 
 import { wallElapsedMs, wallNowIso } from '../kernel/clock.js';
 import { processFacts } from '../kernel/facts.js';
-import { serviceNameOf } from '../language/naming.js';
 import { runId } from './story.js';
 import { emitTrace } from './trace.js';
 
@@ -44,7 +43,7 @@ export function openBootCall(
   if (boot !== undefined) return;
   // The boot call's id is a handle like a wire call's, its service
   // first, so the traces are kept, and found, where its id leads.
-  const callId = `${serviceNameOf(agentId)}:${version}:c-${freshUUID()}`;
+  const callId = `${agentId}:c-${freshUUID()}`;
   const input = { version, pid: process.pid, type: agentType };
   boot = { agentId, callId, seq: 1, startedAt: wallElapsedMs(), input };
   const at = wallNowIso();

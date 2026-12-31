@@ -255,7 +255,7 @@ test("trace of an agent id reads the agent's latest call; none yet says so", asy
   assert.equal(asked.length, 1);
   await assert.rejects(
     run(client, 'ops/never-ran', {}),
-    /no calls of "ops\/never-ran" yet.*cernanto trace ops\/never-ran -f/,
+    /No calls recorded yet for "ops\/never-ran".*cernanto trace ops\/never-ran -f/,
   );
 });
 
@@ -343,7 +343,7 @@ test('trace of an agent that is on and has no call yet asks the plane of it once
   } as unknown as Parameters<typeof traceRun>[0];
   await assert.rejects(
     traceRun(client, 'ops/new', { pause: () => Promise.resolve() }, () => undefined),
-    /no calls of "ops\/new" yet/,
+    /No calls recorded yet for "ops\/new"/,
   );
   assert.deepEqual(looks, ['ops/new']);
 });
@@ -373,7 +373,7 @@ test('trace of an agent on a plane older than the setting, which names none, wai
     () => 'read',
     (error: unknown) => String(error),
   );
-  assert.match(said, /no calls of "acme\/echo" yet/);
+  assert.match(said, /No calls recorded yet for "acme\/echo"/);
   assert.doesNotMatch(said, /are off/);
   assert.equal(waits, 2, 'the calls are asked for three times');
 });
@@ -414,7 +414,7 @@ test('trace of an id nothing is deployed as says so, for its latest call and for
   });
   await assert.rejects(
     run(idle, 'ops/never-ran', quick),
-    /no calls of "ops\/never-ran" yet.*cernanto trace ops\/never-ran -f/,
+    /No calls recorded yet for "ops\/never-ran".*cernanto trace ops\/never-ran -f/,
   );
   await deployedToFollow(idle, 'ops/never-ran');
   // An ask the plane cannot answer leaves the follow to say its own.

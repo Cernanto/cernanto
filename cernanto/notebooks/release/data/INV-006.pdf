@@ -1,0 +1,197 @@
+%PDF-1.4
+%“Œ‹ž ReportLab Generated PDF document (opensource)
+1 0 obj
+<<
+/F1 2 0 R /F2 3 0 R
+>>
+endobj
+2 0 obj
+<<
+/BaseFont /Helvetica /Encoding /WinAnsiEncoding /Name /F1 /Subtype /Type1 /Type /Font
+>>
+endobj
+3 0 obj
+<<
+/BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding /Name /F2 /Subtype /Type1 /Type /Font
+>>
+endobj
+4 0 obj
+<<
+/Contents 8 0 R /MediaBox [ 0 0 640 398 ] /Parent 7 0 R /Resources <<
+/Font 1 0 R /ProcSet [ /PDF /Text /ImageB /ImageC /ImageI ]
+>> /Rotate 0 /Trans <<
+
+>> 
+  /Type /Page
+>>
+endobj
+5 0 obj
+<<
+/PageMode /UseNone /Pages 7 0 R /Type /Catalog
+>>
+endobj
+6 0 obj
+<<
+/Author (Cernanto examples) /CreationDate (D:20000101000000+00'00') /Creator (anonymous) /Keywords () /ModDate (D:20000101000000+00'00') /Producer (ReportLab PDF Library - \(opensource\)) 
+  /Subject (unspecified) /Title (Invoice INV-006 / PO-005) /Trapped /False
+>>
+endobj
+7 0 obj
+<<
+/Count 1 /Kids [ 4 0 R ] /Type /Pages
+>>
+endobj
+8 0 obj
+<<
+/Length 3677
+>>
+stream
+1 0 0 1 0 0 cm  BT /F1 12 Tf 14.4 TL ET
+.023529 .345098 .305882 rg
+n 0 307 640 91 re f*
+.658824 .878431 .8 rg
+BT /F2 10 Tf 12 TL ET
+BT 1 0 0 1 28 369 Tm (SUPPLIER INVOICE) Tj T* ET
+1 1 1 rg
+BT /F2 30 Tf 36 TL ET
+BT 1 0 0 1 28 329 Tm (INV-006) Tj T* ET
+.658824 .878431 .8 rg
+BT /F2 10 Tf 12 TL ET
+BT 1 0 0 1 515 369 Tm (PURCHASE ORDER) Tj T* ET
+1 1 1 rg
+BT /F2 22 Tf 26.4 TL ET
+BT 1 0 0 1 534.188 331 Tm (PO-005) Tj T* ET
+.023529 .345098 .305882 rg
+BT /F2 11 Tf 13.2 TL ET
+BT 1 0 0 1 29 277 Tm (Line) Tj T* ET
+.023529 .345098 .305882 rg
+BT /F2 11 Tf 13.2 TL ET
+BT 1 0 0 1 79 277 Tm (Item) Tj T* ET
+.023529 .345098 .305882 rg
+BT /F2 11 Tf 13.2 TL ET
+BT 1 0 0 1 340.384 277 Tm (Quantity) Tj T* ET
+.023529 .345098 .305882 rg
+BT /F2 11 Tf 13.2 TL ET
+BT 1 0 0 1 446.011 277 Tm (Unit \(EUR\)) Tj T* ET
+.023529 .345098 .305882 rg
+BT /F2 11 Tf 13.2 TL ET
+BT 1 0 0 1 534.848 277 Tm (Amount \(EUR\)) Tj T* ET
+.917647 .952941 .941176 rg
+n 19 232 602 34 re f*
+.07451 .176471 .219608 rg
+BT /F1 13 Tf 15.6 TL ET
+BT 1 0 0 1 29 245 Tm (1) Tj T* ET
+.07451 .176471 .219608 rg
+BT /F1 13 Tf 15.6 TL ET
+BT 1 0 0 1 79 245 Tm (Roasted espresso coffee, 1000 g) Tj T* ET
+.07451 .176471 .219608 rg
+BT /F1 13 Tf 15.6 TL ET
+BT 1 0 0 1 370.544 245 Tm (60) Tj T* ET
+.07451 .176471 .219608 rg
+BT /F1 13 Tf 15.6 TL ET
+BT 1 0 0 1 468.474 245 Tm (28.50) Tj T* ET
+.07451 .176471 .219608 rg
+BT /F1 13 Tf 15.6 TL ET
+BT 1 0 0 1 559.404 245 Tm (1,710.00) Tj T* ET
+.07451 .176471 .219608 rg
+BT /F1 13 Tf 15.6 TL ET
+BT 1 0 0 1 29 211 Tm (2) Tj T* ET
+.07451 .176471 .219608 rg
+BT /F1 13 Tf 15.6 TL ET
+BT 1 0 0 1 79 211 Tm (Filter pack 2) Tj T* ET
+.07451 .176471 .219608 rg
+BT /F1 13 Tf 15.6 TL ET
+BT 1 0 0 1 370.544 211 Tm (10) Tj T* ET
+.07451 .176471 .219608 rg
+BT /F1 13 Tf 15.6 TL ET
+BT 1 0 0 1 475.702 211 Tm (5.00) Tj T* ET
+.07451 .176471 .219608 rg
+BT /F1 13 Tf 15.6 TL ET
+BT 1 0 0 1 577.474 211 Tm (50.00) Tj T* ET
+.917647 .952941 .941176 rg
+n 19 164 602 34 re f*
+.07451 .176471 .219608 rg
+BT /F1 13 Tf 15.6 TL ET
+BT 1 0 0 1 29 177 Tm (3) Tj T* ET
+.07451 .176471 .219608 rg
+BT /F1 13 Tf 15.6 TL ET
+BT 1 0 0 1 79 177 Tm (Filter pack 3) Tj T* ET
+.07451 .176471 .219608 rg
+BT /F1 13 Tf 15.6 TL ET
+BT 1 0 0 1 370.544 177 Tm (10) Tj T* ET
+.07451 .176471 .219608 rg
+BT /F1 13 Tf 15.6 TL ET
+BT 1 0 0 1 475.702 177 Tm (5.00) Tj T* ET
+.07451 .176471 .219608 rg
+BT /F1 13 Tf 15.6 TL ET
+BT 1 0 0 1 577.474 177 Tm (50.00) Tj T* ET
+.07451 .176471 .219608 rg
+BT /F1 13 Tf 15.6 TL ET
+BT 1 0 0 1 29 143 Tm (4) Tj T* ET
+.07451 .176471 .219608 rg
+BT /F1 13 Tf 15.6 TL ET
+BT 1 0 0 1 79 143 Tm (Filter pack 4) Tj T* ET
+.07451 .176471 .219608 rg
+BT /F1 13 Tf 15.6 TL ET
+BT 1 0 0 1 370.544 143 Tm (10) Tj T* ET
+.07451 .176471 .219608 rg
+BT /F1 13 Tf 15.6 TL ET
+BT 1 0 0 1 475.702 143 Tm (5.00) Tj T* ET
+.07451 .176471 .219608 rg
+BT /F1 13 Tf 15.6 TL ET
+BT 1 0 0 1 577.474 143 Tm (50.00) Tj T* ET
+.917647 .952941 .941176 rg
+n 19 96 602 34 re f*
+.07451 .176471 .219608 rg
+BT /F1 13 Tf 15.6 TL ET
+BT 1 0 0 1 29 109 Tm (5) Tj T* ET
+.07451 .176471 .219608 rg
+BT /F1 13 Tf 15.6 TL ET
+BT 1 0 0 1 79 109 Tm (Filter pack 5) Tj T* ET
+.07451 .176471 .219608 rg
+BT /F1 13 Tf 15.6 TL ET
+BT 1 0 0 1 370.544 109 Tm (10) Tj T* ET
+.07451 .176471 .219608 rg
+BT /F1 13 Tf 15.6 TL ET
+BT 1 0 0 1 475.702 109 Tm (5.00) Tj T* ET
+.07451 .176471 .219608 rg
+BT /F1 13 Tf 15.6 TL ET
+BT 1 0 0 1 577.474 109 Tm (50.00) Tj T* ET
+.023529 .345098 .305882 rg
+n 25 79 590 1 re f*
+.023529 .345098 .305882 rg
+BT /F2 10 Tf 12 TL ET
+BT 1 0 0 1 28 40 Tm (PRACTICE DOCUMENT) Tj T* ET
+.023529 .345098 .305882 rg
+BT /F2 14 Tf 16.8 TL ET
+BT 1 0 0 1 379 38 Tm (Total EUR) Tj T* ET
+.023529 .345098 .305882 rg
+BT /F2 23 Tf 27.6 TL ET
+BT 1 0 0 1 521.484 37 Tm (1,910.00) Tj T* ET
+ 
+endstream
+endobj
+xref
+0 9
+0000000000 65535 f 
+0000000061 00000 n 
+0000000102 00000 n 
+0000000209 00000 n 
+0000000321 00000 n 
+0000000514 00000 n 
+0000000582 00000 n 
+0000000867 00000 n 
+0000000926 00000 n 
+trailer
+<<
+/ID 
+[<6afd596034b81b10e7309d7c6b7d66a2><6afd596034b81b10e7309d7c6b7d66a2>]
+% ReportLab generated PDF document -- digest (opensource)
+
+/Info 6 0 R
+/Root 5 0 R
+/Size 9
+>>
+startxref
+4654
+%%EOF

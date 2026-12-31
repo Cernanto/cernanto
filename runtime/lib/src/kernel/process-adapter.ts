@@ -7,7 +7,7 @@
 // written down, and every end of processes: of what a command started,
 // and of a recorded process with what its launch left. How much a
 // process uses is no question for a read: a process counts its own
-// memory and processor time (idle.ts). The rows come from the reader
+// memory and processor time (workload.ts). The rows come from the reader
 // of this system
 // (process-readers.ts); the rules below are the same on every system
 // and go by what the reader says its system does.
@@ -17,10 +17,13 @@
 //  2. A sample or a failure: a sample holds this process itself; a
 //     read that does not, an empty one among them, is a failure. A row
 //     that is absent says nothing by itself: that a process is gone is
-//     the system's own answer for its pid. A process the system says
-//     is there while the read shows no row for it, or tells no start
-//     for it, is unverified: it is sent nothing, nothing is taken
-//     under it, and it is never counted as gone.
+//     the system's own answer for its pid. Where the system can refuse
+//     an ended process as it refuses a live one of another user, which
+//     its reader says, a refusal is no answer, and the read decides,
+//     which shows every process there. A process the system says is
+//     there while the read shows no row for it, or tells no start for
+//     it, is unverified: it is sent nothing, nothing is taken under it,
+//     and it is never counted as gone.
 //  3. Owned by birth, by group and by the word: a command owns its
 //     process, what descends from it, the group it leads where the
 //     system has groups, and whatever carries the word laid into its
@@ -154,15 +157,29 @@ export async function sample(
 }
 
 /** Whether a process is at a pid, by Node's own answer: a signal the
- * system refuses for another user's process says one is there. */
-export function present(pid: number): boolean {
+ * system refuses for another user's process says one is there. Where
+ * the system can refuse an ended process too, a refusal says nothing by
+ * itself, and the read that is handed in decides: a pid it does not
+ * show is nobody's. The asker of the system is Node's own; a proof
+ * hands its own. */
+export function present(
+  pid: number,
+  now?: Sample,
+  ask: (pid: number, name: 0) => unknown = process.kill.bind(process),
+): boolean {
   try {
-    process.kill(pid, 0);
+    ask(pid, 0);
     return true;
   } catch (error) {
-    return (error as NodeJS.ErrnoException).code === 'EPERM';
+    if ((error as NodeJS.ErrnoException).code !== 'EPERM') return false;
+    if (now === undefined || !now.facts.refusesEnded) return true;
+    return now.rows.some((row) => row.pid === pid);
   }
 }
+
+/** Whether a process is at a pid, asked beside the read a decision is
+ * made on. */
+export type Present = (pid: number, now?: Sample) => boolean;
 
 /** What a pid is written down with: this boot's identity, and the
  * process's start where the read tells one. The one lookup of it: a
@@ -243,12 +260,8 @@ export interface Recorded {
  * or the record is not whole yet. */
 export type Answer = 'same' | 'another' | 'gone' | 'unknown';
 
-export function answerOf(
-  recorded: Recorded,
-  now: Sample,
-  isPresent: (pid: number) => boolean = present,
-): Answer {
-  if (!isPresent(recorded.pid)) return 'gone';
+export function answerOf(recorded: Recorded, now: Sample, isPresent: Present = present): Answer {
+  if (!isPresent(recorded.pid, now)) return 'gone';
   const whole =
     recorded.started !== undefined &&
     recorded.started !== '' &&
@@ -287,7 +300,7 @@ export interface OwnedNow {
 }
 
 /** What an ownership is made of. */
-export interface OwnershipOptions {
+interface OwnershipOptions {
   /** The pids of the commands that still run, each one held by its
    * handle at the moment it is asked. */
   roots?: (() => number[]) | undefined;
@@ -370,29 +383,24 @@ export class Ownership {
     this.firstGroups = [];
   }
 
-  /** One read used in two steps. First the remembered are checked, and
-   * each is one of three things. THERE: the read shows it with its
-   * start, and it stays owned. ENDED: the read shows it ended, or
-   * shows another start at its pid, or shows no row and the system
-   * says no process is at the pid; it is forgotten, and nothing under
-   * it or in its group is taken. UNVERIFIED: the system says a process
-   * is at the pid and the read shows no row for it, or tells no start
-   * for it; that is no word that it ended, so it stays remembered, is
-   * answered apart, and nothing is taken under it or by its group in
-   * this read. Then ownership grows, by birth and by group only from
-   * the commands' own processes and from the remembered that are
-   * there, and by the word wherever the read shows it. A command whose
-   * handle says it runs and that the read does not show is unverified
-   * too, and one that ends before any read showed it is said once as
-   * lost. WHAT RUNS AS ANOTHER USER IS LEFT ALONE AT EVERY READ, where
-   * the owner leaves such processes alone: one that was owned and that
-   * this read shows under another user is sent nothing and nothing is
-   * taken through it, exactly as one found that way at first, and it
-   * is owned again only when a read shows it as this user's. A group
-   * that holds another user's process is refused whole; what was found
-   * of this user's is remembered all the same, since it is owned and
-   * only the signal is withheld. */
-  take(now: Sample, isPresent: (pid: number) => boolean = present): OwnedNow {
+  /**
+   * First, verify remembered processes against the current sample. A matching start time
+   * confirms ownership. Forget a process that exited, whose PID now has a different start
+   * time, or whose PID is absent from both the sample and the system. If the system still
+   * reports the PID but the sample lacks its row or start time, keep it as unverified. Do not
+   * follow descendants or groups through unverified PIDs.
+   *
+   * Next, expand ownership from live command handles and confirmed processes using ancestry
+   * and process groups. Also check the launch marker across the sample. Treat a running
+   * command missing from the sample as unverified. Report a command that exited before any
+   * sighting as lost once.
+   *
+   * When filtering by user, never signal or follow processes under another user, even if we
+   * owned them earlier. Reconsider them only when the user matches again. Refuse the entire
+   * group if it contains another user's process, but keep tracking the caller's own processes
+   * in it.
+   */
+  take(now: Sample, isPresent: Present = present): OwnedNow {
     const facts = now.facts;
     const shown = new Map(now.rows.map((row) => [row.pid, row]));
     const living = now.rows.filter((row) => !row.zombie);
@@ -414,7 +422,7 @@ export class Ownership {
      * row for it, or no start to know it by. */
     const at = (pid: number, started: string): ProcessRow | 'ended' | 'another' | 'untold' => {
       const row = shown.get(pid);
-      if (row === undefined) return isPresent(pid) ? 'untold' : 'ended';
+      if (row === undefined) return isPresent(pid, now) ? 'untold' : 'ended';
       if (row.zombie) return 'ended';
       if (row.started === '' || started === '') return 'untold';
       return row.started === started ? row : 'another';
@@ -453,7 +461,7 @@ export class Ownership {
       if (row === undefined) {
         // Its handle says it runs: a row that shows it ended is
         // believed, a missing one is not.
-        if (isPresent(pid)) unshown.add(pid);
+        if (isPresent(pid, now)) unshown.add(pid);
         continue;
       }
       if (row.zombie) continue;
@@ -567,8 +575,9 @@ export interface StopMachine {
    * refuses because the number is another user's now. */
   signal(target: number, name: NodeJS.Signals): void;
   /** Whether the system says a process is at a pid: the one word that
-   * something is gone, which a row missing from a read never is. */
-  present(pid: number): boolean;
+   * something is gone, which a row missing from a read never is by
+   * itself. */
+  present: Present;
   pause(ms: number): Promise<void>;
   /** Milliseconds of time that passed, for the graces: the monotonic
    * clock, which no correction of the wall clock moves. */
@@ -607,7 +616,7 @@ export const MACHINE: StopMachine = {
 
 /** How a stop is made: what its asker decides, and nothing of which
  * processes it reaches. */
-export interface StopOptions {
+interface StopOptions {
   /** The word the program itself understands, said before any signal
    * (a server's input closed). */
   say?: (() => void | Promise<void>) | undefined;
@@ -661,7 +670,7 @@ async function look(ownership: Ownership, machine: StopMachine): Promise<OwnedNo
     ownership.missed();
     throw error;
   }
-  const owned = ownership.take(now, (pid) => machine.present(pid));
+  const owned = ownership.take(now, (pid, read) => machine.present(pid, read));
   if (owned.refused !== undefined) throw new OwnershipRefused(owned.refused);
   return owned;
 }
@@ -694,27 +703,20 @@ async function untilGone(
   }
 }
 
-/** THE STOP, the same on every system and the one end of processes
- * there is: what is owned is read before anything is said or sent;
- * then the program's own word, and a read after it; then the term to
- * everything owned; then the grace; then a read and the kill to
- * everything still owned, sent again at every look to what a read
- * shows again; then a look until nothing is left. An end at once
- * begins at the kill.
+/**
+ * Check ownership before sending anything. Request a graceful stop, resample, send TERM to
+ * owned processes and wait for the grace period. Then kill survivors, resampling and retrying
+ * until none remain or the deadline expires. An immediate stop starts with the kill phase.
  *
- * IT ENDS IN ONE OF THREE WAYS AND SAYS WHICH. Nothing owned is left:
- * it returns what it signalled. Something owned still runs after the
- * kill: it throws `StopLeftRunning`. Something owned could not be
- * vouched for, by a read that never showed it again while the system
- * says it runs or by a command that ended before any read showed it:
- * it throws `StopUnverified`, having sent such a pid nothing, since a
- * signal needs a read that proves its target. A row missing from a
- * read is never taken for a process that ended, and a command the read
- * does not show is still ended by its own handle. A read that fails
- * ends the commands by their handles alone and is thrown; a group that
- * holds another user's process is refused before anything is sent.
- * Whoever asked does nothing in the stop's place after a failure: no
- * caller signals what the stop would not. */
+ * Return the PIDs signalled if cleanup succeeds. Throw `StopLeftRunning` for survivors and
+ * `StopUnverified` for uncertain identities, including commands that exited before the first
+ * sighting. A missing row alone never proves exit. Never signal an unverified PID. A command
+ * can still be stopped through its own handle.
+ *
+ * If sampling fails, stop commands only through their handles and propagate the error. Reject
+ * a group containing another user's process before sending any signal. Callers must respect
+ * the same ownership checks after a failure.
+ */
 export async function stopOwned(
   ownership: Ownership,
   options: StopOptions,
@@ -790,28 +792,21 @@ export interface EndHow {
   leftOnly?: boolean | undefined;
 }
 
-/** THE END OF A RECORDED PROCESS and of what its launch left, by THE
- * STOP: the last resort for a process a record names, and the cleaning
- * after one that died. THE SAME: the process, what is under it and
- * what its launch left are sent a term, the youngest first, so the
- * first process of a namespace of its own before its holder, and a
- * kill to what is still there five seconds later. ANOTHER or GONE:
- * what its launch left is killed at once, having nothing to finish.
- * UNKNOWN: nothing is sent, and the process is named among what is
- * left. What a launch left is what carries the launch's
- * word, with the group of each carrier, what was under the process
- * while it lived, and, where a child goes on naming a parent that
- * ended, what still descends from it while no other process holds its
- * pid. The asker's own process and its parent's are never among what
- * is ended. `word` is the launch's word whole (`NAME=value`), or empty
- * when the asker has none.
+/**
+ * Use the process record to decide whether a signal is safe. For the same process, send TERM
+ * to the youngest processes first so the first process in a namespace exits before its
+ * holder. After five seconds, kill any survivors. If the process exited or its PID was
+ * reused, kill only the remaining processes from the original launch. If identity is unknown,
+ * send no signal and report the PID as unresolved.
  *
- * The answer says what the read told of the process, every pid a
- * signal went to, and what is left: what would not go, and what no
- * read vouches for while the system says it runs, the process itself
- * among it when the answer is unknown. Nothing left is the one answer
- * that says the end is whole; whoever must answer for a stop asks
- * that, and need not know of the cases. */
+ * Look for the launch marker `word` (`NAME=value`, or empty if unavailable), groups of
+ * processes carrying the marker, and descendants observed during the process's life. A child
+ * can still identify an exited parent until another process takes its PID. Exclude the caller
+ * and its parent.
+ *
+ * Return the identity check, the PIDs signalled and any remaining or unverified PIDs. Only an
+ * empty list of remaining PIDs confirms a complete stop.
+ */
 export async function endRecorded(
   recorded: Recorded,
   word: string,
@@ -821,7 +816,7 @@ export async function endRecorded(
   const leftOnly = how.leftOnly === true;
   const environment = word !== '';
   let first: Sample | undefined = await machine.read(environment);
-  const answer = answerOf(recorded, first, (pid) => machine.present(pid));
+  const answer = answerOf(recorded, first, (pid, read) => machine.present(pid, read));
   // A process the read cannot vouch for is sent nothing, and it is
   // named as left: a process is at the pid, and whoever asked for its
   // end may not count it as ended. What the read cannot tell of the
@@ -845,7 +840,7 @@ export async function endRecorded(
     signal: (target, name) => {
       machine.signal(target, name);
     },
-    present: (pid) => machine.present(pid),
+    present: (pid, read) => machine.present(pid, read),
     pause: (ms) => machine.pause(ms),
     now: () => machine.now(),
   };
@@ -903,7 +898,7 @@ export function endRecordedAll(
 export function measured(
   asked: readonly Recorded[],
   now: Sample,
-  isPresent: (pid: number) => boolean = present,
+  isPresent: Present = present,
 ): MeasureAnswer {
   return {
     boot: now.boot,

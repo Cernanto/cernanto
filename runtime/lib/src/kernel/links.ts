@@ -1,12 +1,9 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
 
-// Links, made the same way on every system through Node's own call. A
-// link to a folder is a symbolic link where the system makes one for
-// every account, and a junction where it does not: Node's `junction`
-// type is exactly that. A link to a file is a link, and a copy kept
-// current where the system refuses the link. Which one a system made is
-// never asked by its name: the call is tried, and its answer decides.
+// Ask Node to create the link and use the result to decide whether to fall back. For
+// directories, `junction` uses a junction where required and a symbolic link elsewhere. For
+// files, keep a copy up to date if the system refuses a link.
 
 import {
   lstatSync,
@@ -18,9 +15,10 @@ import {
   writeFileSync,
 } from 'node:fs';
 
-/** Whether the link at a path leads to the target: by its own text,
- * or, when a system spells a link's target its own way, by the two
- * being one entry of the file system. */
+/**
+ * Some systems normalize link targets. If the stored path differs, compare device and inode to
+ * find out whether both paths reach the same entry.
+ */
 function leadsTo(link: string, target: string): boolean {
   if (readlinkSync(link) === target) return true;
   try {
@@ -28,15 +26,15 @@ function leadsTo(link: string, target: string): boolean {
     const wanted = statSync(target, { bigint: true });
     return there.dev === wanted.dev && there.ino === wanted.ino;
   } catch {
-    // One of the two is not there: the link dangles, or its target is
-    // yet to be made.
+    // The link may be dangling or the target may not exist yet.
     return false;
   }
 }
 
-/** A link at a path to a folder. Kept when it already leads there,
- * replaced when it leads elsewhere or nowhere; an entry at the path
- * that is not a link is somebody's and refused in words. */
+/**
+ * Reuse a link to the right directory and replace stale links. Never overwrite a regular file
+ * or directory.
+ */
 export function linkFolder(target: string, link: string): void {
   try {
     if (!lstatSync(link).isSymbolicLink())
@@ -49,8 +47,7 @@ export function linkFolder(target: string, link: string): void {
   symlinkSync(target, link, 'junction');
 }
 
-/** A file's copy at a path, written when the path holds other bytes
- * or nothing. */
+/** Write the copy only if it's missing or its contents differ. */
 export function copyWhenMoved(target: string, link: string): void {
   const wanted = readFileSync(target);
   try {
@@ -61,8 +58,7 @@ export function copyWhenMoved(target: string, link: string): void {
   writeFileSync(link, wanted);
 }
 
-/** Whether a failure says the system does not let this account make
- * the link. */
+/** Errors that mean the system or account doesn't support creating this link. */
 function refused(error: unknown): boolean {
   return ['EPERM', 'EACCES', 'ENOSYS', 'UNKNOWN'].includes(
     (error as NodeJS.ErrnoException).code ?? '',

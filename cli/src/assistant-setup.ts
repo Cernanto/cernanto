@@ -127,7 +127,7 @@ export function signInLocally(assistant: CommandAssistant, binDir?: string): Sig
     const { name, install } = TOOLS[assistant];
     return {
       ok: false,
-      detail: `${name} is not installed on this machine. Install it, then run this command again: ${install}`,
+      detail: `${name} is not installed on this machine. Install it using the instructions at ${install} and then run this command again.`,
     };
   }
   const run = runAssistantTool(assistant, SIGN_IN_WORDS[assistant], binDir, {

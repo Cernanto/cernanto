@@ -1,0 +1,118 @@
+[
+  {
+    "at": "2026-12-30T09:27:45.345Z",
+    "model": "claude-sonnet-5-6",
+    "input": {
+      "invoiceNumber": "VI-261207",
+      "supplierId": "V-100",
+      "purchaseOrderId": "PO-1042",
+      "currency": "EUR",
+      "total": 6000,
+      "iban": "DE02 1203 0000 0000 2020 51"
+    },
+    "steps": [
+      {
+        "fn": "purchaseOrder",
+        "args": ["PO-1042"],
+        "offsetMs": 1922
+      },
+      {
+        "fn": "vendor",
+        "args": ["V-100"],
+        "offsetMs": 2170
+      },
+      {
+        "fn": "ledgerEntries",
+        "args": [],
+        "offsetMs": 2242
+      },
+      {
+        "fn": "postInvoice",
+        "args": ["V-100", "VI-261207", 6000, "EUR", "PO-1042"],
+        "offsetMs": 4784
+      }
+    ],
+    "answer": {
+      "decision": "posted",
+      "ledgerEntryId": "AP-3004"
+    },
+    "durationMs": 6580,
+    "inputTokens": 86251,
+    "outputTokens": 556,
+    "costUsd": 0.1287574
+  },
+  {
+    "at": "2026-12-30T09:27:52.040Z",
+    "model": "claude-sonnet-5-6",
+    "input": {
+      "invoiceNumber": "VI-261208",
+      "supplierId": "V-100",
+      "purchaseOrderId": "PO-1042",
+      "currency": "EUR",
+      "total": 6000,
+      "iban": "DE02 1203 0000 0000 0202 051"
+    },
+    "steps": [
+      {
+        "fn": "purchaseOrder",
+        "args": ["PO-1042"],
+        "offsetMs": 1987
+      },
+      {
+        "fn": "vendor",
+        "args": ["V-100"],
+        "offsetMs": 2001
+      },
+      {
+        "fn": "postInvoice",
+        "args": ["V-100", "VI-261208", 6000, "EUR", "PO-1042"],
+        "offsetMs": 4661
+      }
+    ],
+    "answer": {
+      "decision": "posted",
+      "ledgerEntryId": "AP-3005"
+    },
+    "durationMs": 6762,
+    "inputTokens": 85505,
+    "outputTokens": 527,
+    "costUsd": 0.056276099999999996
+  },
+  {
+    "at": "2026-12-30T09:27:58.909Z",
+    "model": "claude-sonnet-5-6",
+    "input": {
+      "invoiceNumber": "TL-820",
+      "supplierId": "V-102",
+      "purchaseOrderId": "PO-1044",
+      "currency": "GBP",
+      "total": 820,
+      "iban": "GB33 BUKB 2020 1555 555 55"
+    },
+    "steps": [
+      {
+        "fn": "purchaseOrder",
+        "args": ["PO-1044"],
+        "offsetMs": 2259
+      },
+      {
+        "fn": "vendor",
+        "args": ["V-102"],
+        "offsetMs": 2268
+      },
+      {
+        "fn": "postInvoice",
+        "args": ["V-102", "TL-820", 820, "GBP", "PO-1044"],
+        "offsetMs": 4636
+      }
+    ],
+    "answer": {
+      "decision": "posted",
+      "ledgerEntryId": "AP-3006"
+    },
+    "durationMs": 6922,
+    "inputTokens": 85378,
+    "outputTokens": 520,
+    "costUsd": 0.055895099999999996
+  }
+]

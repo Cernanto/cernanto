@@ -4,21 +4,18 @@ import { cardOnPlane } from '../card.js';
 import type { CardPlane, PlaneAddress } from '../card.js';
 import { cardText } from '../card-view.js';
 import type { PlaneCompileResponse, ShipEntryWire } from '../gateway/types.gen.js';
-import { carriersByComposition } from '../listing.js';
+import { carriersByComposition } from '@cernanto/package-format';
 import { commandShell, shownPath } from '../output.js';
 import { pasted } from '../namespace.js';
 
-// What comes after the compile or the landing: the failures in full, the
-// ship of the entries, the wait for the plane to serve them, and what to
-// do next for every type of agent, so nobody opens another verb to
-// learn the next command. An agent's card is the one `contract`
-// prints, gathered by the card module off the plane.
+// After a compile or deployment, print full errors, wait for the deployed agents to start
+// serving and suggest the next command for each agent type. Use the same function descriptions as
+// `contract`.
 
 /**
- * The afterword under a compile, for what the table has no room for: a
- * failed agent prints its whole reason (the table shows FAILED and the
- * first line of it). The source issues are diagnostics and print in the
- * summary the verb ends on. An all-green compile has no afterword.
+ * The summary table shows only the first line of a failure. Print the full reason below it for
+ * each failed agent. Source diagnostics belong to the command's final summary. Successful
+ * compiles need no extra output.
  */
 export function formatReport(report: {
   status: string;
@@ -96,7 +93,7 @@ export interface ShipPlane extends CardPlane {
   /** The plane's versions with their compositions. */
   versions?(): Promise<VersionView[]>;
   /** One agent as the plane describes it: the contract its card renders. */
-  describe?(agentId: string): Promise<{ contract?: string }>;
+  agentContract?(agentId: string): Promise<{ contract?: string }>;
 }
 
 /** One version's line as the plane reports it: the agent it serves,
@@ -176,14 +173,10 @@ async function writeEnding(
 }
 
 /**
- * The afterword of a deploy, one for everything it shipped. A compile
- * answers the agents it shipped inside the plane and waited for
- * (`shipped`); an agent that landed as it was is shipped as well, and
- * is read as the plane holds it. What is left is to say where each
- * agent went, what a module recomposed, how each agent ends and the
- * warnings a deploy earns, the dependency and breaking-contract ones
- * rendered from the plane's view. Answers how many agents the deploy
- * shipped and how many more the compile reported without shipping them.
+ * Report all deployed agents. Combine the compiler's `shipped` entries with the agents
+ * deployed directly from existing packages. Use the plane's view for dependency warnings, breaking
+ * contract changes and the list of agents that link each module. Count deployed agents
+ * separately from those the compiler reported but didn't deploy.
  */
 export async function afterShip(
   plane: ShipPlane,
@@ -208,7 +201,7 @@ export async function afterShip(
     if (agent.status !== 'compiled') continue;
     if (agent.verification === 'waiting') {
       write(
-        `${agent.agentId} is not deployed: its tests wait for you; give what they wait for and deploy again\n`,
+        `${agent.agentId} is not deployed. Its tests need your input. Provide the requested login or setting, then deploy again.\n`,
       );
       continue;
     }

@@ -2,9 +2,11 @@
 
 [Documentation](../README.md) · [Project README](../../README.md)
 
-The basics' counter keeps one count for everyone who calls it, brings it back after a restart, and names no database in its source or its code. Written the usual way, the same agent starts with a database. Suppose you're writing the agent that hands out numbers in the walk-in queue at a city's passport office: one count for the whole office, never the same number twice, even after the machine restarts at noon. Before it hands out number 1, you pick a database, Postgres say, and set up what it takes: a table and its migration, a row lock so two arrivals in the same second get two numbers, a connection string kept secret, a pool in the agent's code, one database on your laptop and another in production, and a bill that starts before the first arrival. A database you picked does real things well, since any tool can query it and it keeps data for years, but the agent's code now holds a client for that one database.
+The basic counter shares one count across callers and restores it after a restart. Neither the source nor the generated code names a database. What would you have to set up if you managed that database yourself? Suppose you're writing the agent that hands out numbers in the walk-in queue at a city's passport office: one count for the whole office, never the same number twice, even after the machine restarts at noon.
 
-Cernanto is a new programming language: you write an agent in plain English as `<id>.cern.md`, a compile turns it into TypeScript and tests it live, and a plane runs it on your laptop or on your servers. The plane owns the store, and the machine picks it: files and SQLite on a laptop, DynamoDB and S3 on servers. What the plane keeps of an agent takes no line of its source. An agent's code shouldn't know which database it runs on, and the basics tour's counter shows what that leaves of the passport office's queue:
+With Postgres, for example, you need a table and a migration before you hand out number 1. You need a row lock so two people who arrive in the same second get different numbers. The agent needs a connection pool and a way to keep its connection string secret. You also need separate databases on your laptop and in production. The bill starts before the first person arrives. Other tools can query that database, and you can keep records for years. Your agent now depends on a client for the particular database you chose.
+
+Cernanto is a new programming language: you write an agent in plain English as `<id>.cern.md`, a compile turns it into TypeScript and tests it live, and a plane runs it on your laptop or on your servers. The plane owns the store, and the machine picks it: files and SQLite on a laptop, DynamoDB and S3 on servers. What the plane keeps of an agent takes no line of its source. An agent's code shouldn't know which database it runs on, and the example collection's counter shows what that leaves of the passport office's queue:
 
 ```md
 # Counter
@@ -28,11 +30,11 @@ export async function next(): Promise<number> {
 }
 ```
 
-That's all the code knows of storage: a variable. The source is [`counter.cern.md`](../../agents/examples/basics/counter.cern.md) without its license lines, and the code is `code/index.ts` in its package, [`counter.cern`](../../agents/examples/basics/.cern/counter.cern), without its import, two debug lines and a doc comment. The manifest lists `uses` and `npm` both as `{}`: the counter grants nothing, so there's no client to configure and no table to migrate. The count outlives a crash because the plane records every call the counter takes in its journal, and a new process gets the count back from it: in the basics walkthrough a call answers 3, the process is killed with `kill -9`, and the next call answers 4 ([counter, a service](../../agents/examples/basics/README.md#counter-a-service-is-the-install-working)). [The journal and snapshots](JOURNAL-AND-SNAPSHOTS.md) tells how. This guide is about where that journal lands, with everything else a plane keeps.
+That's all the code knows of storage: a variable. The source is [`counter.cern.md`](../../agents/examples/basics/counter.cern.md) without its license lines, and the code is `code/index.ts` in its package, [`counter.cern`](../../agents/examples/basics/.cern/counter.cern), without its import, two debug lines and a doc comment. The manifest lists `uses` and `npm` both as `{}`: the counter grants nothing, so there's no client to configure and no table to migrate. The count outlives a crash because the plane records every call the counter takes in its journal, and a new process gets the count back from it: in the basics walkthrough a call answers 3, the process is killed with `kill -9`, and the next call answers 4 ([counter, a service](../../agents/examples/notebooks/counter.md)). [The journal and snapshots](JOURNAL-AND-SNAPSHOTS.md) tells how. This guide is about where that journal lands, with everything else a plane keeps.
 
 ## Decided once, at the compile
 
-The coding assistant wrote that code once, at the compile, and the package records the model it ran on, `claude-sonnet-5-5` at `medium` effort. Its workspace held declaration files for what the source grants, and this source grants nothing, so the model had no database to choose. A duplicate ticket is the failure that matters at the office, so the tests go after it. A second session that never saw the code wrote them from the source and the contract: one calls `next` three times in a row, the other five times at once and requires five different numbers that follow one another. The tester on the plane ran them, and they passed on 2026-11-11. A case that failed would have gone back to the side at fault for repair and another round ([When a test fails: the triage](INSIDE-A-COMPILE.md#when-a-test-fails-the-triage)). Every call since runs the code that passed, the same `issued += 1` for the first arrival and the thousandth. The counter asks a model nothing when it runs; an agent that asks one a typed question at run time still gets a model's answer, kept to the branches its code allows ([Judgments](../write/JUDGMENTS.md#the-model-decided-once)).
+The counter has no database dependency. Its tests check consecutive numbers across sequential and concurrent calls. The running code increments `issued` without asking a model. You can inspect the tests and verification record in [the package](../../agents/examples/basics/.cern/counter.cern).
 
 So moving the plane moves no line of it. Code is written against the contracts of what its agent uses, and the counter uses nothing, so none of it knows a database: the same package deploys to a laptop or to servers, and each plane keeps its bytes in its own store.
 
@@ -71,7 +73,11 @@ The seam file, [`seam.ts`](../../runtime/lib/src/kernel/seam.ts), names for each
 
 Each record holds one thing and has one owner. In the words of [`cernanto/documents.cern.md`](../../cernanto/documents.cern.md), "Every record has one owner, the agent that writes it, which keeps its records under a family named after itself (`auth/`, `config/`, `controller/`, `packages/`, `compile/progress/`) beside the plane's own families." A collection is a key prefix: one listing of `config/setting/staging/` answers every setting of the namespace `staging`, and on DynamoDB a family is one partition, so a listing is a range read inside it and never a scan ([`table.ts`](../../runtime/lib/src/kernel/store/dynamodb/table.ts)). The records you'll meet first:
 
-- `controller/agents`, `controller/ports`, `controller/plane` and `controller/events`, the four records of the controller's state module, `cernanto/controller/state` ([`state.cern`](../../cernanto/controller/.cern/state.cern)): the agents record, which is kept in parts: `controller/agents` holds what belongs to the whole plane and one line for each deployed agent, and the line names the agent's own records, each written once and never changed, its part at `controller/agents/<agent's whole id>/<token>`, with its entry (its package by its digest) and its versions, and its contract's text at `controller/contracts/<agent's whole id>/<token>`, so that one agent is read without the others and a change of the plane is still the one write of `controller/agents`; the ports, a cursor that starts at 20000 and only rises; the plane's own record, its release among it; and the events, the last thousand.
+- The controller’s state module, `cernanto/controller/state` ([`state.cern`](../../cernanto/controller/.cern/state.cern)), owns four records.
+  - `controller/agents` holds the plane-wide information and one entry per deployed agent. Each entry in `controller/agents` points to two records written once and never changed. `controller/agents/<agent's whole id>/<token>` holds the agent’s package digest and versions. `controller/contracts/<agent's whole id>/<token>` holds its contract text. This lets the controller read one agent in isolation and still update the plane with a single write to `controller/agents`.
+  - `controller/ports` holds a cursor that starts at 20000 and only increases.
+  - `controller/plane` holds information about the plane, including its release.
+  - `controller/events` holds the last thousand events.
 - `config/setting/<namespace>/<key>`, one setting, kept by `cernanto/config`. A platform agent's key begins with its namespace already, so the trace retention, the setting `cernanto/trace/retention-minutes`, is the record `config/setting/cernanto/trace/retention-minutes` ([`config.cern`](../../cernanto/.cern/config.cern)).
 - `auth/account/<agent's whole id>#<name>`, one account, kept by the auth agent, `cernanto/auth`, its values sealed with AES-256-GCM under a key the agent keeps in its own record, `auth/key` ([`auth.cern`](../../cernanto/.cern/auth.cern); [Accounts and sign-ins](../write/ACCOUNTS-AND-SIGN-INS.md)).
 - `packages/<digest>`, a package's manifest, and `packages/index`, kept by the packages agent, `cernanto/packages`. The bytes are objects, slices of the package's tar at `packages/<digest>/c<number>/<n>`. The agent's `packageCommit` checks that every slice stands, writes the manifest last and then stamps the digest in `packages/index`, and in its source's words, "A package with no manifest does not exist, whatever slices linger."
@@ -81,7 +87,7 @@ Beside them stand the plane's own families, written by the runtime and by the ag
 - `copies/<version>/<n>`, one per copy, its slot, which several write ([`copy-record.ts`](../../runtime/lib/src/kernel/copy-record.ts)): the controller writes which host runs it and whether it's closed, the host job its snapshot and its stop word, `cernanto-agent`'s launcher the process it started, and the copy's own runtime whether it serves and where its call server listens, when that changes and never on a clock ([`copy-entry.ts`](../../runtime/lib/src/kernel/copy-entry.ts)). A caller reads these records to find an open copy that serves.
 - `hosts/<host>`, one heartbeat per host, written by the host job ([On AWS](#on-aws) gives its pace).
 - `snapshots/<name>`, the host job's record of a copy's snapshot, the archive itself an object under `snapshots/`; a laptop takes no snapshot.
-- `agents/<agent>`, `lives/<agent>` and `plane/format`, the runtime's own: whether an agent is served or was, the life it stands under, and the mark a release checks when it opens the store.
+- `lives/<agent>` holds the current deployment life under the agent's full ID. Only the host handles calls to begin or end a life. The runtime checks `plane/format` when it opens the store.
 
 None of them expires. On DynamoDB the TTL acts on the attribute `expires`, which the traces' items carry and a record's item doesn't ([`records.ts`](../../runtime/lib/src/kernel/store/dynamodb/records.ts)), and on a laptop `expires` marks a removed record alone ([`database.ts`](../../runtime/lib/src/kernel/store/files/database.ts)). A setting stands until someone removes it, and a host's heartbeat until the controller removes it, once its lease ran out more than a day before ([`execution.cern.md`](../../cernanto/controller/execution.cern.md)).
 
@@ -89,56 +95,24 @@ None of them expires. On DynamoDB the TTL acts on the attribute `expires`, which
 
 A plane on AWS keeps all of it in one DynamoDB table and one private S3 bucket, and the cloud store's file, [`dynamodb/index.ts`](../../runtime/lib/src/kernel/store/dynamodb/index.ts), puts the point in one line: "Nothing above the seam knows which store it speaks." The table has a partition key `pk` and a sort key `sk`, both strings, the TTL on `expires` and on-demand billing, and no other schema. A text above 64 KiB rides the bucket, whose lifecycle takes the objects under `traces/` after eight days, the traces being kept seven days at most. The servers reach both through their instance role, and DynamoDB and S3 keep every write in three zones of the region by their own nature.
 
-The design behind the table prices a million writes of a kilobyte at $0.625, a figure worked out on paper and not measured. A journal append costs more than one such write: it's one transaction over two items, the record and its journal's head ([`logs.ts`](../../runtime/lib/src/kernel/store/dynamodb/logs.ts)). So this guide gives no price for a call, and no time for a write, until a lab round measures them.
+Each [journal append](../../runtime/lib/src/kernel/store/dynamodb/logs.ts) updates two items in one transaction, the record and the journal head. Estimate cost using your region's rates and the actual size and frequency of writes. Include storage, reads, snapshots and traces.
 
-At rest, the host job's beat is all that reads or writes the store on a clock. Each host writes its heartbeat, `hosts/<host>`, a third of a lease after its last write, with a lease of 30 seconds, and the heartbeat says until when it holds, a moment every reader compares with its own clock. An idle copy writes nothing: it writes its entry only when one of its facts changes. A call that waits for a live copy is different: its caller reads the copies' records again after each pause, a tenth of a second at first, doubling up to two seconds ([`transport.ts`](../../runtime/lib/src/kernel/transport.ts)). And while some agent is loaded, or has a copy to spare, the controller looks at the copies' loads once a minute; a plane at rest gets no such look.
+An idle plane still uses the store. Hosts renew their heartbeat at a third of the lease interval. Copies with a holder [check journal ownership once per lease](../../runtime/lib/src/kernel/fence.ts). A caller waiting for a live copy also rereads copy records with [backoff](../../runtime/lib/src/kernel/transport.ts).
 
-## Recorded: our laptop's plane
+## Local files and providers
 
-On 2026-12-05 we listed the plane's folder on our development laptop, `~/.cernanto/dev`:
+On a local plane the default data folder is `~/.cernanto/dev`. Use the following layout to identify which files belong together. Actual names and the folders present depend on the agents you have run.
 
-```text
-closures
-compiles
-dev.json
-host-name
-journals
-logs
-objects
-objects.tmp
-plane.sqlite
-plane.sqlite-shm
-plane.sqlite-wal
-secrets
-traces
-versions
-vibe
-```
+| Path                        | Purpose                                                                                                           |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `plane.sqlite`              | Plane records and write receipts. SQLite may also have `-wal` and `-shm` files.                                   |
+| `journals/` and `traces/`   | Files named for an agent and the life of its deployment                                                           |
+| `objects/`                  | Stored objects, including package contents                                                                        |
+| `runs/`                     | A [private working directory per launch](../../runtime/lib/src/host/launch.ts). These directories are disposable. |
+| `versions/` and `closures/` | Version metadata and installed dependencies                                                                       |
+| `logs/` and `secrets/`      | Host logs and local secrets                                                                                       |
 
-The store is `plane.sqlite`, with the `-wal` and `-shm` files SQLite keeps beside a database in write-ahead mode, and the folders `journals`, `traces` and `objects`, with `objects.tmp`, where the files implementor's code writes an object before it moves it into place ([`files.cern`](../../cernanto/objects/.cern/files.cern)). The rest is the plane's working space: `versions` holds the folders the copies run from, `logs` the host job's log and `secrets` the plane's secrets. `journals` held 174 files, each named by an agent's whole id and its life. Four of them:
-
-```text
-cernanto%2fassistant%2fclaude-code.bea8f5a5f2f6432c.sqlite
-cernanto%2fassistant%2fcodex.3947f0de132b43de.sqlite
-cernanto%2fauth%2fwaits.158941e589ab4c20.sqlite
-cernanto%2fauth%2fwaits.158941e589ab4c20.sqlite-shm
-```
-
-On the same plane, `cernanto ls -n cernanto` listed the store's three interfaces and their six implementors among the platform's agents, shown here up to the CALLS IN column ([Watching the plane](../RUNTIME-AND-GUARANTEES.md#watching-the-plane) has the header):
-
-```text
-cernanto/documents              interface  contract  -    -      -         -        494K
-cernanto/documents/dynamodb     module     linked    -    -      -         -        0
-cernanto/documents/sqlite       module     linked    -    -      -         -        494K
-cernanto/objects                interface  contract  -    -      -         -        3642
-cernanto/objects/files          module     linked    -    -      -         -        3642
-cernanto/objects/s3             module     linked    -    -      -         -        0
-cernanto/trace/reader           interface  contract  -    -      -         -        32.3K
-cernanto/trace/reader/dynamodb  module     linked    -    -      -         -        0
-cernanto/trace/reader/sqlite    module     linked    -    -      -         -        32.3K
-```
-
-Every call of the three interfaces went to the laptop's implementors, 494K of them to `cernanto/documents/sqlite`, and the DynamoDB and S3 ones stand at 0. Both families are there because our plane runs the repository's own tree, which lands every package, and where several are linked the fit binds the one that fits. An installed release holds only the three that fit its machine.
+Run `cernanto ls -n cernanto` and look for `cernanto/documents/sqlite`, `cernanto/objects/files` and `cernanto/trace/reader/sqlite`. A standard local release installs these providers. A source checkout can include both local and cloud providers. A call uses the one selected for the active store.
 
 ## Where it stops
 

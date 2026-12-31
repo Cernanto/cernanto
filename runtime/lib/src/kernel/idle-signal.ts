@@ -3,8 +3,7 @@
 
 // The one word the kernel's books say when they change: a function
 // admitted or released, a record appended, a wait armed or fired. The
-// idle report (idle.ts) listens; the books themselves import nothing of
-// it, so the admission, the journal and the lifetime stay leaves.
+// rest and leave checks subscribe here to avoid circular imports.
 
 const listeners = new Set<() => void>();
 

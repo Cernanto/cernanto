@@ -1,6 +1,8 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
 import {
+  base64OfBytes,
+  workspaceFileTrouble,
   configValueOfWord,
   ensureNamespace,
   functionParameters,
@@ -10,9 +12,14 @@ import type {
   ContractRead,
   NotebookCell,
   NotebookCommand,
+  AgentSelection,
+  NotebookSource,
   NotebookPart,
 } from '@cernanto/package-format/browser';
 
+import { MAX_UPLOAD_BYTES, namedFiles } from '../model/files.js';
+import { currentCompiles, onCompiles, shipped, startCompile } from './compiles.js';
+import type { CompileKind, CompileRun } from './compiles.js';
 import { prepareCall } from '../model/call-form.js';
 import { plane, PlaneError, wordsOf } from '../api/plane.js';
 import type { GatewayResult } from '../api/plane.js';
@@ -21,7 +28,8 @@ import type { StreamHandle } from '../api/streams.js';
 import * as gateway from '../gateway/sdk.gen.js';
 import type {
   AgentCrashResult,
-  AgentEntry,
+  AgentContract,
+  AgentsResult,
   GitCloneResult,
   LandedPackage,
   TraceRecord,
@@ -29,7 +37,7 @@ import type {
 import { Conversation } from '../model/conversation.js';
 import {
   cellsByPlace,
-  continued,
+  emptyCommand,
   isOpen,
   keptAttempt,
   nextNumber,
@@ -52,18 +60,15 @@ import type {
   RunAll,
   Step,
 } from '../model/notebook.js';
-import { queryClient, refreshWorkspace } from '../api/queries.js';
+import { lsQuery, mapQuery, keys, queryClient, refreshWorkspace } from '../api/queries.js';
 import type { LegacyFile } from './notebooks.js';
 import { readDraftInput, drawId, forgetRun, keepRun, openRun, releaseRun } from './notebooks.js';
+import { rememberOwnCall } from './sent.js';
 import { sha256Hex } from './sha256.js';
 
-// ONE WINDOW'S RUN OF A NOTEBOOK, AND WHAT RUNS ITS CELLS. A cell is a
-// `cernanto` command that the page itself turns into the operation of
-// the gateway's document that the UI's screens already use: a landing,
-// a call that is followed, a reading, a setting. Nothing is started
-// anywhere else. What a cell did is kept as its attempt, by the
-// browser; what it showed is this window's, for this visit, and is read
-// again from the plane where the plane still has it.
+// Each `cernanto` command uses the same API operation as the corresponding UI action. The browser
+// records attempts across reloads. Results belong to this window and can be recovered from the
+// plane only while it retains them.
 
 /** What a deploy cell left: which agents ran already, and what landed. */
 export interface DeployShown {
@@ -99,8 +104,7 @@ export interface CallShown {
 /** What a cell that reads an agent's package was answered. */
 export interface ReadShown {
   agent: string;
-  entry: AgentEntry;
-  contract?: string | undefined;
+  entry: { digest: string };
 }
 
 /** What a config cell was answered. */
@@ -124,15 +128,21 @@ export interface TraceShown {
 
 /** What this window holds of a cell beside its attempt, for this visit. */
 export interface CellView {
+  /** The stream has reached a point where a companion command may run. */
+  ready?: boolean;
   /** A failure's words. */
   error?: string | undefined;
   /** What the plane no longer holds of the cell, or does not hold yet. */
   note?: string | undefined;
   deploy?: DeployShown | undefined;
+  compile?: CompileRun | undefined;
   crash?: AgentCrashResult | undefined;
   clone?: CloneShown | undefined;
   call?: CallShown | undefined;
   read?: ReadShown | undefined;
+  map?: AgentSelection;
+  ls?: AgentSelection;
+  contract?: AgentContract;
   config?: ConfigShown | undefined;
   trace?: TraceShown | undefined;
 }
@@ -165,6 +175,7 @@ export interface RunSnapshot {
   readings: ReadonlyMap<number, CellReading>;
   views: ReadonlyMap<number, CellView>;
   all: RunAll | undefined;
+  queued: ReadonlySet<number>;
   /** Where Run all stands still, or that it is done. */
   step: Step | undefined;
   /** Why something the reader asked was not done. */
@@ -189,7 +200,7 @@ function endOf<T>(result: GatewayResult<T>, what: string): Ended<T> {
   if (response === undefined) {
     return {
       how: 'unseen',
-      words: `The plane did not answer ${what}: it may have taken the request.`,
+      words: `No response from the platform for ${what}. The request may have been accepted.`,
     };
   }
   if (response.ok && result.error === undefined) return { how: 'ok', data: result.data as T };
@@ -197,7 +208,7 @@ function endOf<T>(result: GatewayResult<T>, what: string): Ended<T> {
   if (own === undefined) {
     return {
       how: 'unseen',
-      words: `What came back for ${what} is no answer of the plane's gateway (${String(response.status)}): the request may have been taken.`,
+      words: `Unexpected response for ${what} (HTTP ${String(response.status)}). The platform may have accepted the request.`,
     };
   }
   return { how: response.status >= 500 ? 'failed' : 'refused', words: own.message };
@@ -230,12 +241,58 @@ interface Operation {
   follow?: StreamHandle | undefined;
 }
 
+/** The stream accepts a call before its code runs. Wait for execution:
+ * a direct waiter entering its function, a workflow entering a wait call,
+ * or a timed task collecting the last of its parallel replies. Keep these
+ * observations local to the original call and never use wall-clock delays. */
+export class BackgroundProgress {
+  private readonly pending = new Set<string>();
+  private parallel = false;
+  private timed = false;
+
+  private readonly leaf: boolean;
+  constructor(leaf: boolean) {
+    this.leaf = leaf;
+  }
+
+  observe(record: TraceRecord): boolean {
+    if (record.kind === 'begin') {
+      if (record.of === 'function') {
+        this.timed =
+          !!record.input &&
+          typeof record.input === 'object' &&
+          Object.keys(record.input).some((key) => /^(?:minutes|seconds|delayMs)$/i.test(key));
+        return this.leaf || /^(?:wait|await|request|next)(?:[A-Z_]|$)/.test(record.function ?? '');
+      }
+      if (record.of === 'call') {
+        this.pending.add(`${record.attemptId ?? ''}/${String(record.seq)}`);
+        this.parallel ||= this.pending.size > 1;
+        return /^(?:wait|await|requestApproval)(?:[A-Z_]|$)/.test(record.function ?? '');
+      }
+    }
+    if (record.kind === 'agent-call') {
+      if (!this.pending.delete(`${record.attemptId ?? ''}/${String(record.seq)}`)) return false;
+      return this.timed && this.parallel && !this.pending.size && !record.error;
+    }
+    return false;
+  }
+}
+
 /**
  * One window's run of a notebook in one namespace.
  * It is made when the notebook is opened and let go when the reader
  * leaves it; the calls it started go on, on the plane.
  */
 export class NotebookRunner {
+  // Keep a few recently visited sheets in this tab only. Reattach a
+  // package read by its original digest, never by executing its cell again.
+  private static readonly recent = new Map<
+    string,
+    {
+      revision: string;
+      results: Map<number, { attempt: Attempt; view: CellView }>;
+    }
+  >();
   private run: Run | undefined;
   private parts: readonly NotebookPart[];
   private cells: ReadonlyMap<number, NotebookCell>;
@@ -243,6 +300,8 @@ export class NotebookRunner {
   private views = new Map<number, CellView>();
   private all: RunAll | undefined;
   private step: Step | undefined;
+  /** One-shot private edits belong only to the current queue. */
+  private inputs = new Map<number, string>();
   private trouble: string | undefined;
   private storageFailed = false;
   private readonly listeners = new Set<() => void>();
@@ -281,11 +340,12 @@ export class NotebookRunner {
       readings: this.readings,
       views: this.views,
       all: this.all,
+      queued: this.queued(),
       step: this.step,
       trouble: this.run?.recoveryBlocked
-        ? 'An earlier revision had unfinished operations. Check their outcomes before clearing the results to enable Run all.'
+        ? 'An earlier revision had unfinished operations. Check what happened to them first. Then clear the results to enable Run all.'
         : this.storageFailed
-          ? 'This browser could not save the run. Check unfinished operations before retrying. Run all is paused.'
+          ? 'Run all is paused because this browser could not save the run. Before you retry, check whether the unfinished operations completed.'
           : this.trouble,
     };
     return this.shot;
@@ -520,9 +580,33 @@ export class NotebookRunner {
       releaseRun(run);
       return;
     }
+    const saved = NotebookRunner.recent.get(run.id);
+    NotebookRunner.recent.delete(run.id);
+    if (saved?.revision === run.revision && !run.recoveryBlocked) {
+      for (const [place, { attempt, view }] of saved.results) {
+        const current = run.attempts[String(place)];
+        // afterReload drops reads. For other operations keep only the
+        // receipt of the exact attempt still in the run.
+        if (current ? current.id !== attempt.id : !attempt.reads) continue;
+        run.attempts[String(place)] = attempt;
+        this.views.set(place, view);
+      }
+    }
     this.run = run;
     this.tell();
     for (const attempt of Object.values(this.run.attempts)) {
+      if (attempt.compileId && attempt.state === 'unknown' && !attempt.counted) {
+        const command = this.readings.get(attempt.place)?.command;
+        if ((command?.kind === 'deploy' || command?.kind === 'compile') && command.inline) {
+          const agentId = command.inline.agentId;
+          if (currentCompiles().get(agentId)?.compileId === attempt.compileId) {
+            const op = this.operation(attempt);
+            op.dispatched = true;
+            this.change(op.place, op.id, { state: 'running' });
+            this.trackCompile(op, agentId, attempt.compileId);
+          }
+        }
+      }
       if (attempt.kind !== 'call' || attempt.callId === undefined) continue;
       this.follow(this.operation(attempt), attempt.callId);
     }
@@ -535,20 +619,78 @@ export class NotebookRunner {
   /** Lets the window's hold of its streams go; the calls go on, on the plane. */
   dispose(): void {
     this.gone = true;
+    this.inputs.clear();
     this.all = undefined;
     this.step = undefined;
     for (const op of this.active.values()) this.retire(op);
-    if (this.run) releaseRun(this.run);
+    if (this.run) {
+      const results = new Map<number, { attempt: Attempt; view: CellView }>();
+      for (const [place, view] of this.views) {
+        const attempt = this.attempt(place);
+        // Calls already reopen from their id. Nothing from a private,
+        // one-run command is carried over.
+        if (
+          attempt?.state === 'done' &&
+          !attempt.callId &&
+          this.cells.get(place)?.own === undefined
+        )
+          results.set(place, { attempt, view });
+      }
+      const recent = NotebookRunner.recent;
+      if (results.size) recent.set(this.run.id, { revision: this.run.revision, results });
+      if (recent.size > 10) recent.delete(recent.keys().next().value ?? '');
+      releaseRun(this.run);
+    }
     this.listeners.clear();
   }
 
-  /**
-   * Runs one cell, at its reader's own press or as Run all reaches it.
-   *
-   * @param place - The cell.
-   * @param typed - The command its reader typed, for a cell that is the reader's own to run.
-   */
-  start(place: number, typed?: string): void {
+  private queued(): Set<number> {
+    const queued = new Set<number>();
+    const all = this.all;
+    if (!all || this.step?.do === 'done' || this.step?.do === 'halt') return queued;
+    for (const item of all.items.slice(all.at)) {
+      if (item.kind !== 'cell' || emptyCommand(item.cell.command)) continue;
+      const place = item.cell.place;
+      if (this.attempt(place)?.id === all.previous[String(place)]?.id) queued.add(place);
+    }
+    return queued;
+  }
+
+  /** The toolbar, forms and keyboard all feed the same ordered queue. */
+  start(place: number, typed?: string, retry = false): void {
+    const cell = this.cells.get(place);
+    if (this.gone || !cell || !this.run || emptyCommand(typed ?? cell.command)) return;
+    const prior = this.attempt(place);
+    if (isOpen(prior) || this.queued().has(place)) return;
+    if (prior?.state === 'unknown' && !prior.counted && !retry) {
+      this.trouble = 'Check the previous result before choosing Run again in this cell.';
+      this.tell();
+      return;
+    }
+    if (this.all && this.step?.do !== 'done' && this.step?.do !== 'halt') {
+      if (!this.all.direct) return;
+      this.all = {
+        ...this.all,
+        items: [...this.all.items, { kind: 'cell', cell }],
+        previous: { ...this.all.previous, ...(prior ? { [place]: prior } : {}) },
+      };
+      if (typed !== undefined) this.inputs.set(place, typed);
+      this.tell();
+      return;
+    }
+    if (retry && prior?.state === 'unknown' && !prior.counted) {
+      this.endAll();
+      this.dispatch(place, typed);
+      return;
+    }
+    this.runAll(place, {
+      until: place + 1,
+      direct: true,
+      inputs: typed === undefined ? undefined : new Map([[place, typed]]),
+    });
+  }
+
+  private dispatch(place: number, typed?: string): void {
     const cell = this.cells.get(place);
     if (this.gone || cell === undefined || this.run === undefined) return;
     if (isOpen(this.attempt(place))) return;
@@ -575,23 +717,28 @@ export class NotebookRunner {
     const refuse = (words: string): void => {
       this.note({ ...attempt, state: 'refused', endedAt: attempt.at, error: words });
     };
+    if (cell.own && /\bYOUR_[A-Z][A-Z_0-9]*\b/.test(typed ?? cell.command)) {
+      refuse(
+        'Replace the placeholder in this cell before running it. Your input is used only once.',
+      );
+      return;
+    }
     if (reading.refusal !== undefined) {
       refuse(reading.refusal);
       return;
     }
     if (command.kind === 'call' && openCalls(this.run) >= OPEN_CALLS_MOST) {
       refuse(
-        `${String(OPEN_CALLS_MOST)} calls of this window are open, the most it follows at once: stop one first.`,
+        `This window is already following ${String(OPEN_CALLS_MOST)} calls. Stop one before starting another.`,
       );
       return;
     }
-    // AN ATTEMPT IS NOTED BEFORE ANYTHING IS SENT, and a cell that acts
-    // is sent only where the browser took the note: a page loaded anew
-    // in the middle must find that something went out.
+    // Save the attempt before sending a command that could change state. Otherwise a reload
+    // could show an executed command as if it had never run.
     const took = this.note(attempt);
     if (!took && !reading.reads) {
       refuse(
-        'The browser did not keep the note of this attempt, its storage full or closed to this page, so nothing was sent: a reload would show this cell as not run while it had acted.',
+        "Nothing was sent. Browser storage is full or unavailable, so the notebook couldn't save a record of this attempt. Without that record, a reload could hide a command that already ran.",
       );
       return;
     }
@@ -602,8 +749,13 @@ export class NotebookRunner {
       });
     };
     switch (command.kind) {
+      case 'compile':
+        done(this.inline(op, command.kind, command.inline));
+        return;
       case 'deploy':
-        done(this.deploy(op, command));
+        done(
+          command.inline ? this.inline(op, command.kind, command.inline) : this.deploy(op, command),
+        );
         return;
       case 'crash':
         done(this.crash(op, command.agent));
@@ -620,8 +772,14 @@ export class NotebookRunner {
       case 'trace':
         done(this.trace(op, command));
         return;
-      case 'source':
+      case 'ls':
+      case 'map':
+        done(this.showSelection(op, command));
+        return;
       case 'contract':
+        done(this.contract(op, command.agent));
+        return;
+      case 'source':
       case 'compiled':
       case 'tests':
         done(this.read(op, command.agent));
@@ -652,6 +810,108 @@ export class NotebookRunner {
     // A failed recovery check can arrive after the process has already
     // been stopped. The response alone cannot establish a safe retry.
     this.end(op, 'unknown', result.words);
+  }
+
+  /** Upload only the workspace files explicitly granted by this source. */
+  private async sourceFiles(
+    op: Operation,
+    source: NotebookSource,
+  ): Promise<Record<string, string>> {
+    const grants = namedFiles(source.text, source.agentId);
+    const files: Record<string, string> = {};
+    if (!grants.length) return files;
+    const signal = op.request.signal;
+    const listing = endOf(
+      await gateway.workspaceFiles({ client: plane, signal }),
+      'workspace files',
+    );
+    if (listing.how !== 'ok') throw new Error(listing.words);
+    const paths = new Set(
+      [...listing.data, ...(this.notebook.files ?? [])].map((file) => file.path),
+    );
+    let size = new TextEncoder().encode(source.text).length;
+    for (const { place, entry } of grants) {
+      if (!place || !place.startsWith('notebooks/')) {
+        throw new Error(
+          `For ${entry}, use a notebook file such as file:/notebooks/data/input.csv.`,
+        );
+      }
+      const selected = [...paths].filter((path) => path === place || path.startsWith(place + '/'));
+      if (!selected.length) throw new Error(`No workspace files match ${entry}.`);
+      for (const path of selected) {
+        if (Object.hasOwn(files, path)) continue;
+        signal.throwIfAborted();
+        const trouble = workspaceFileTrouble(path);
+        if (trouble) throw new Error(trouble);
+        const draft = this.notebook.files?.find((file) => file.path === path);
+        const bytes = draft
+          ? await readDraftInput(draft, signal)
+          : await this.around.fileBytes(path, signal);
+        size += bytes.length;
+        if (size > MAX_UPLOAD_BYTES) throw new Error('The source and its files exceed 64 MiB.');
+        files[path] = base64OfBytes(bytes);
+      }
+    }
+    return files;
+  }
+
+  /** A source cell always sends its own text, even if the agent already runs. */
+  private async inline(op: Operation, kind: CompileKind, source: NotebookSource): Promise<void> {
+    const { saysWhatItDoes } = await import('../model/markdown.js');
+    if (!this.live(op)) return;
+    if (!saysWhatItDoes(source.text)) {
+      this.end(op, 'refused', 'Describe what the agent does before you run this cell.');
+      return;
+    }
+    const files = await this.sourceFiles(op, source);
+    if (!this.live(op)) return;
+    const { agentId, text, switches } = source;
+    const compileId = startCompile({
+      kind,
+      agentId,
+      text,
+      base: undefined,
+      notebook: true,
+      ...(switches ? { switches } : {}),
+      uploads: () => Promise.resolve({ files, sent: [] }),
+    });
+    if (!compileId) {
+      this.end(
+        op,
+        'refused',
+        `A compile for ${agentId} is already running. Wait for it to finish.`,
+      );
+      return;
+    }
+    op.dispatched = true;
+    this.change(op.place, op.id, { state: 'running', compileId });
+    this.trackCompile(op, agentId, compileId);
+  }
+
+  /** A cell owns a snapshot of its run, even after a later cell compiles the same ID. */
+  private trackCompile(op: Operation, agentId: string, compileId: string): void {
+    const update = (): void => {
+      if (!this.live(op)) return;
+      const run = currentCompiles().get(agentId);
+      if (run?.compileId !== compileId) {
+        op.follow?.stop();
+        this.end(op, 'unknown', 'Compile progress is no longer available.');
+        return;
+      }
+      if (run.callId && !this.attempt(op.place)?.callId)
+        this.change(op.place, op.id, { callId: run.callId });
+      this.view(op, { compile: run });
+      if (!run.endedAt) return;
+      op.follow?.stop();
+      this.around.planeChanged();
+      const success =
+        run.status === 'done' &&
+        run.answer?.status === 'ok' &&
+        (run.kind === 'compile' || shipped(run));
+      this.end(op, run.unread ? 'unknown' : success ? 'done' : 'failed');
+    };
+    op.follow = { stop: onCompiles(update) };
+    update();
   }
 
   /** A deploy cell makes sure its agents run: one that runs is left as it is, and one that does not is landed from the registry by its id. */
@@ -738,7 +998,7 @@ export class NotebookRunner {
             namespaces: async () => {
               const read = endOf(
                 await gateway.namespaces({ client: plane, signal: op.request.signal }),
-                "the plane's namespaces",
+                "the platform's namespaces",
               );
               if (read.how !== 'ok') throw new Error(read.words);
               return read.data.namespaces;
@@ -809,8 +1069,8 @@ export class NotebookRunner {
         op,
         'unknown',
         request.signal.aborted
-          ? `The request was stopped before the plane was heard to take the clone. It may have begun: look at the Git screen of the namespace ${namespace}.`
-          : `${wordsOf(outcome.error)} The clone may still go on in the plane: look at the Git screen of the namespace ${namespace}.`,
+          ? `The request stopped before the platform confirmed the clone. The clone may have started. Before you retry, check Git in ${namespace}.`
+          : `${wordsOf(outcome.error)} The clone may still be running. Check Git in ${namespace} before retrying.`,
       );
       return;
     }
@@ -830,7 +1090,7 @@ export class NotebookRunner {
     // cell with nothing sent.
     const files = this.notebook.files;
     const described = endOf(
-      await gateway.describe({
+      await gateway.agentContract({
         client: plane,
         path: { agentId: command.agent },
         signal: op.request.signal,
@@ -844,10 +1104,10 @@ export class NotebookRunner {
     }
     const contract = described.data.contract;
     if (contract === undefined) {
-      refuse(`The plane holds no contract of ${command.agent}: nothing was sent.`);
+      refuse(`No contract found for ${command.agent}. Nothing was sent.`);
       return;
     }
-    const parameters = functionParameters(contract, command.fn, described.data.agent.functions);
+    const parameters = functionParameters(contract, command.fn, described.data.functions);
     const read: ContractRead = {
       ...(parameters === undefined ? {} : { parameters }),
       contractHash: sha256Hex(new TextEncoder().encode(contract)),
@@ -865,9 +1125,14 @@ export class NotebookRunner {
       return;
     }
     if (!this.live(op)) return;
-    if (!this.live(op)) return;
     const conversation = new Conversation();
-    const records: TraceRecord[] = [];
+    const background = this.cells.get(op.place)?.waits
+      ? new BackgroundProgress(
+          queryClient
+            .getQueryData<AgentsResult>(keys.agents)
+            ?.agents.find((entry) => entry.agentId === command.agent)?.uses.length === 0,
+        )
+      : undefined;
     this.view(op, {
       call: { agent: command.agent, fn: command.fn, conversation, answered: false },
     });
@@ -882,15 +1147,17 @@ export class NotebookRunner {
       signal: request.signal,
       onAccepted: (accepted) => {
         callId = accepted;
+        rememberOwnCall(accepted);
         if (this.live(op)) this.change(op.place, op.id, { state: 'running', callId: accepted });
       },
       onStarted: () => {
         this.around.planeChanged();
       },
       onRecord: (record, lines) => {
-        records.push(record);
+        if (!this.live(op)) return;
         conversation.add(record, lines);
-        this.view(op, {});
+        if (record.callId === callId && background?.observe(record)) this.ready(op.place);
+        else this.view(op, {});
       },
     });
     if (!this.live(op)) return;
@@ -915,7 +1182,7 @@ export class NotebookRunner {
         op,
         'unknown',
         request.signal.aborted
-          ? 'The request was stopped before a copy was heard to take the call. The call may have been made.'
+          ? 'The request stopped before the agent confirmed receipt. The call may have started.'
           : `${wordsOf(outcome.error)} The call may have been made.`,
       );
     }
@@ -965,7 +1232,7 @@ export class NotebookRunner {
             const none = error instanceof PlaneError && error.status === 404;
             this.view(op, {
               note: none
-                ? `The plane holds no record of the call ${callId}: its agent keeps no traces, they are past their days, or they are not written yet. A trace can arrive a little after its call.`
+                ? `No records found for call ${callId}. Tracing may be off, the records may have expired or the platform may still be saving them.`
                 : `The call ${callId} could not be read: ${wordsOf(error)}`,
             });
             if (isOpen(kept)) this.end(op, 'unknown');
@@ -973,7 +1240,7 @@ export class NotebookRunner {
           }
           if (state.status === 'running') {
             this.view(op, {
-              note: `The call ${callId} was still at work when its records were read.`,
+              note: `Call ${callId} was still running when its records were read.`,
             });
             return;
           }
@@ -993,7 +1260,7 @@ export class NotebookRunner {
               },
               ...(answer === undefined
                 ? {
-                    note: "The plane's records of this call hold no answer: it is past its days, or was left out of the trace.",
+                    note: 'The trace has no result for this call. It may have expired or been omitted.',
                   }
                 : {}),
             });
@@ -1018,7 +1285,37 @@ export class NotebookRunner {
     this.follow(this.active.get(attempt.id) ?? this.operation(attempt), attempt.callId);
   }
 
-  /** A cell that shows an agent's package reads the agent's entry and its contract. */
+  /** Wait for the first sample before advancing the queue. The result follows
+   * the same selection as the plane changes. */
+  private async showSelection(
+    op: Operation,
+    { kind, agent, prefixes }: AgentSelection & { kind: 'map' | 'ls' },
+  ): Promise<void> {
+    this.change(op.place, op.id, { state: 'running' });
+    const selection = { ...(agent === undefined ? {} : { agent }), prefixes };
+    if (kind === 'ls') await queryClient.query({ ...lsQuery(selection), staleTime: 0 });
+    else await queryClient.query({ ...mapQuery(selection), staleTime: 0 });
+    if (!this.live(op)) return;
+    this.view(op, { [kind]: selection });
+    this.end(op, 'done');
+  }
+
+  private async contract(op: Operation, agentId: string): Promise<void> {
+    this.change(op.place, op.id, { state: 'running' });
+    const result = endOf(
+      await gateway.agentContract({ client: plane, path: { agentId }, signal: op.request.signal }),
+      `the contract of ${agentId}`,
+    );
+    if (!this.live(op)) return;
+    if (result.how !== 'ok') {
+      this.end(op, 'failed', result.words);
+      return;
+    }
+    this.view(op, { contract: result.data });
+    this.end(op, 'done');
+  }
+
+  /** A package file needs only the package identity. */
   private async read(op: Operation, agent: string): Promise<void> {
     this.change(op.place, op.id, { state: 'running' });
     const described = endOf(
@@ -1031,7 +1328,7 @@ export class NotebookRunner {
       return;
     }
     this.view(op, {
-      read: { agent, entry: described.data.agent, contract: described.data.contract },
+      read: { agent, entry: described.data.agent },
     });
     this.end(op, 'done');
   }
@@ -1111,7 +1408,7 @@ export class NotebookRunner {
       if (callId === undefined) {
         this.view(op, {
           trace: { agent, conversation: new Conversation() },
-          note: `The plane holds no call of ${agent}.`,
+          note: `No calls recorded for ${agent}.`,
         });
         this.end(op, 'done');
         return;
@@ -1170,73 +1467,117 @@ export class NotebookRunner {
     void gateway.cancel({ client: plane, path: { callId } }).then((result) => {
       if (!this.live(op)) return;
       const ended = endOf(result, 'the cancel');
-      if (ended.how !== 'ok') {
-        this.view(op, { error: `The cancel was not taken: ${ended.words}` });
+      if (ended.how !== 'ok' || !ended.data.ok) {
+        this.view(op, {
+          error:
+            ended.how === 'ok'
+              ? 'Cancellation was not confirmed.'
+              : `The cancel was not taken: ${ended.words}`,
+        });
         this.change(op.place, op.id, { state: 'running' });
       }
       if (!op.dispatched && !op.follow && attempt.kind === 'call') this.follow(op, callId);
     });
   }
 
-  /** Counts an attempt whose outcome was not seen as made: its reader looked, and says so. */
+  /** Explicitly settle an unknown outcome. Never reissue the request. */
   countAsMade(place: number): void {
     const attempt = this.attempt(place);
-    if (attempt === undefined || attempt.state !== 'unknown') return;
+    if (attempt?.state !== 'unknown') return;
     if (
       this.all &&
       this.step?.do === 'halt' &&
       this.step.why === 'unknown' &&
       this.step.place === place
     ) {
-      this.all = { ...this.all, passed: [...this.all.passed, `cell:${String(place)}`] };
+      const item = this.all.items[this.step.at];
+      if ((item?.kind === 'cell' ? item.cell.place : item?.of) === place)
+        this.all = { ...this.all, at: this.step.at + 1 };
+      this.step = undefined;
     }
     this.note({ ...attempt, counted: true });
   }
 
-  /** Asks the calls of the run that are still open to cancel, and forgets the run. It undoes nothing that was done. */
-  clear(): void {
-    if (this.gone || this.run === undefined) return;
-    for (const attempt of Object.values(this.run.attempts)) {
-      if (!isOpen(attempt)) continue;
-      if (attempt.callId !== undefined) {
-        void gateway.cancel({ client: plane, path: { callId: attempt.callId } });
-      }
+  /** Clearing output is a display action. Never lose the handle to a
+   * pending call or erase the evidence of an uncertain outcome. */
+  clear(selected?: ReadonlySet<number>): void {
+    if (
+      this.gone ||
+      !this.run ||
+      (this.all && !this.all.direct && this.step?.do !== 'done' && this.step?.do !== 'halt')
+    )
+      return;
+    const attempts = { ...this.run.attempts };
+    const views = new Map(this.views);
+    for (const [key, attempt] of Object.entries(attempts)) {
+      if (selected && !selected.has(attempt.place)) continue;
+      if (isOpen(attempt) || (attempt.state === 'unknown' && !attempt.counted)) continue;
+      const op = this.active.get(attempt.id);
+      if (op) this.retire(op);
+      Reflect.deleteProperty(attempts, key);
+      views.delete(attempt.place);
     }
-    for (const op of this.active.values()) this.retire(op);
-    forgetRun(this.run);
-    this.storageFailed = false;
-    this.views = new Map();
-    this.all = undefined;
-    this.step = undefined;
+    if (!this.all?.direct || this.step?.do === 'halt') this.endAll();
+    if (
+      !selected &&
+      this.run.recoveryBlocked &&
+      !Object.keys(attempts).length &&
+      !Object.keys(this.run.displaced ?? {}).length
+    ) {
+      forgetRun(this.run);
+      this.run = undefined;
+      void this.open();
+    } else {
+      this.run = { ...this.run, attempts };
+      this.keep();
+    }
+    this.views = views;
     this.trouble = undefined;
-    this.run = undefined;
     this.tell();
-    void this.open();
   }
 
-  /**
-   * Starts Run all from a cell: its list is the cells of the revision
-   * from that cell on, fixed now, and it never goes back above it.
-   */
-  runAll(from: number): void {
-    if (this.gone || this.run === undefined || Object.values(this.run.attempts).some(isOpen))
+  /** Freeze the current selection and start its first command immediately. */
+  runAll(
+    from: number,
+    options: {
+      until?: number;
+      skip?: readonly number[] | undefined;
+      direct?: boolean;
+      range?: boolean;
+      inputs?: ReadonlyMap<number, string> | undefined;
+    } = {},
+  ): void {
+    const run = this.run;
+    if (
+      this.gone ||
+      !run ||
+      this.around.page.all ||
+      (this.all && this.step?.do !== 'done' && this.step?.do !== 'halt')
+    )
       return;
-    if (this.run.recoveryBlocked) return;
-    if (this.storageFailed && !this.keep()) return;
+    if (run.recoveryBlocked || (this.storageFailed && !this.keep())) return;
+    const items = runItems(this.parts, from, options.until).filter((item) =>
+      item.kind === 'cell' ? !options.skip?.includes(item.cell.place) : !options.direct,
+    );
     const ambiguous = new Set<number>();
-    if (this.run.displaced && Object.keys(this.run.displaced).length) {
-      for (const [place, cell] of this.cells) {
-        if (this.run.displaced[commandKey(cell)]) ambiguous.add(place);
-      }
+    const inputs = new Map<number, string>();
+    for (const item of items) {
+      if (item.kind !== 'cell') continue;
+      const { cell } = item;
+      if (isOpen(this.attempt(cell.place))) return;
+      if (run.displaced && Object.keys(run.displaced).length && run.displaced[commandKey(cell)])
+        ambiguous.add(cell.place);
+      const input = cell.own === undefined ? undefined : options.inputs?.get(cell.place);
+      if (input !== undefined) inputs.set(cell.place, input);
     }
+    this.inputs = inputs;
     this.all = {
-      ambiguous,
-      revision: this.notebook.revision,
-      since: new Date().toISOString(),
-      items: runItems(this.parts, from),
+      previous: run.attempts,
+      items,
       at: 0,
-      passed: [],
-      waits: [],
+      direct: options.direct === true,
+      range: options.range === true,
+      ambiguous,
     };
     this.step = undefined;
     this.trouble = undefined;
@@ -1244,54 +1585,72 @@ export class NotebookRunner {
     this.advance();
   }
 
-  /** Ends Run all where it stands; the cells it started go on. */
+  /** Dropping queued work never silently retries an interrupted operation. */
   endAll(): void {
     this.all = undefined;
     this.step = undefined;
+    this.inputs.clear();
     this.tell();
   }
 
-  /** Goes on from the cell after the one Run all stands at; a cell that was passed is not come back to. */
-  continueAll(): void {
-    if (this.all === undefined || this.step?.do !== 'halt') return;
-    const attempt = this.attempt(this.step.place);
-    if (this.step.why === 'unknown' || (attempt?.state === 'unknown' && !attempt.counted)) {
-      this.trouble = 'The outcome of this cell was not seen: settle it first.';
-      this.tell();
-      return;
+  /** Cancel the queue first so a racing response cannot send the next command. */
+  interrupt(): void {
+    this.endAll();
+    for (const attempt of Object.values(this.run?.attempts ?? {})) {
+      if (isOpen(attempt)) this.stop(attempt.place);
     }
-    this.all = continued(this.all, this.step);
-    this.step = undefined;
-    this.tell();
-    this.advance();
   }
 
-  /** Takes Run all one step on, for as long as it has a cell to run. */
+  /** Also available for an opaque backend which reports no wait trace. */
+  ready(place: number): void {
+    const attempt = this.attempt(place);
+    if (attempt?.state !== 'running' || !attempt.callId || !this.cells.get(place)?.waits) return;
+    const op = this.active.get(attempt.id);
+    if (!op || this.views.get(place)?.ready) return;
+    this.view(op, { ready: true });
+    this.advance(place);
+  }
+
   private advance(changed?: number): void {
-    if (this.gone || this.all === undefined || this.run === undefined) return;
-    if (this.step?.do === 'done') return;
-    // An unrelated call cannot lift a pause. Starting or settling
-    // the paused cell replaces the old reason with its actual state.
-    if (this.step?.do === 'halt' && this.step.place !== changed) return;
-    const step = nextStep(this.all, {
-      run: this.run,
-      readings: this.readings,
-      answeredNothing: (place) => {
-        const call = this.views.get(place)?.call;
-        if (call === undefined || !call.answered) return false;
-        return call.result === null || call.result === undefined || call.result === '';
-      },
-    });
+    if (this.gone || !this.all || !this.run || this.step?.do === 'done' || this.step?.do === 'halt')
+      return;
+    // A failed background request must also stop later dispatches while the
+    // foreground cell is still running. Its outstanding request is left intact.
+    const completed = changed === undefined ? undefined : this.attempt(changed);
+    const failure =
+      completed &&
+      this.all.previous[String(completed.place)]?.id !== completed.id &&
+      !completed.counted &&
+      (completed.state === 'failed' ||
+        completed.state === 'refused' ||
+        completed.state === 'unknown')
+        ? completed.state
+        : undefined;
+    const step: Step =
+      completed && failure
+        ? { do: 'halt', why: failure, place: completed.place, at: this.all.at }
+        : nextStep(this.all, {
+            run: this.run,
+            ready: (place) => !!this.views.get(place)?.ready,
+            answeredNothing: (place) => {
+              const call = this.views.get(place)?.call;
+              return !!call && (!call.answered || call.result == null || call.result === '');
+            },
+          });
     this.all = { ...this.all, at: step.at };
     if (step.do === 'run') {
-      const cell = this.cells.get(step.place);
-      if (cell?.waits === true) this.all = { ...this.all, waits: [...this.all.waits, step.place] };
       this.step = undefined;
-      this.tell();
-      this.start(step.place);
+      const input = this.inputs.get(step.place);
+      this.inputs.delete(step.place);
+      this.dispatch(step.place, input);
       return;
     }
-    this.step = step.do === 'wait' ? undefined : step;
+    this.step = step;
+    if (step.do === 'done' && this.all.direct) this.endAll();
+    if (step.do === 'halt' && step.why !== 'unknown') {
+      this.all = undefined;
+      this.inputs.clear();
+    }
     this.tell();
   }
 }

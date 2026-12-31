@@ -114,15 +114,8 @@ test('a worker follow stays silent until go, narrates the run, and closes when i
   );
 });
 
-test('a worker follow closes on a run keyed by the controller, the escaped id whole', async () => {
-  // The controller starts a worker under
-  // `worker:<env>:<agent>:p<port>`, and the run's call id is that key
-  // escaped, with every `~` spelled out: the follow roots every record
-  // on the first `~` (a linked module's call id is `<host>~<ordinal>`)
-  // and closes only when the function record's call id is the root it
-  // claimed, so a `~` left in the key would root the run to a prefix of
-  // itself and the follow would stay open.
-  const callId = 'chain_report:20002:k-worker=003adev=003achain=002freport=003ap20002';
+test('a worker follow closes on the assigned run after following its links', async () => {
+  const callId = 'chain/report:20002:w-0';
   const at = '2026-09-18T04:25:53.040Z';
   const base = { agentId: 'chain/report', callId, at };
   const begin = {

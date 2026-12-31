@@ -10,6 +10,7 @@ import {
   AGENT_PATH_PATTERN,
   fileURL,
   importAddress,
+  inlineSource,
   PACKAGE_EXTENSION,
   isPlatformAgent,
   parsePackageRef,
@@ -18,6 +19,9 @@ import {
   sourceFileNameOf,
 } from '@cernanto/package-format';
 
+import type { InlineOptions } from '@cernanto/package-format';
+import { inlineGrants } from './granted-files.js';
+import { sourceOptions } from './inline.js';
 import { accountOfWords, askWords, loginCommand, pendingAsks } from '../asks.js';
 import { ensureAssistant } from '../dev.js';
 import { currentPlane } from '../gateway-client.js';
@@ -61,51 +65,48 @@ import { handedContracts } from './upload.js';
 import type { CompileClient } from './upload.js';
 import { commandNamespace, namespaceHeader, pasted } from '../namespace.js';
 
-// `cernanto deploy`: the whole pipeline, compile, verify, ship. A
-// target whose package in the tree is current for its source lands as
-// it is; the rest goes to the compiler, which amends over the previous
-// compile, gates, writes or reuses the tests, proves them live and ships.
-// An id with no source or package in the tree is looked up in the
-// registry, a version always means the registry, a `.cern` file is
-// that file. The verb may be left out for an existing source or package
-// file: `cernanto ops/greeter.cern.md` deploys it.
+// `cernanto deploy` uses current workspace packages directly. The compiler updates stale code,
+// runs its checks, writes or reuses tests and verifies the result on the plane. A versioned
+// name always selects the registry. Look up an unversioned ID there only if the workspace has
+// no source or package. An existing source or `.cern` file also works without the verb, as in
+// `cernanto ops/greeter.cern.md`.
 
 /** The flags `deploy` takes; the bare file form takes the same. */
 export function deployOptions(command: Command): Command {
   return command
     .option(
       '--no-verify',
-      'ship without running the tests on the plane; the deploy is compiled, not verified',
+      'deploy without running live tests on the plane. This skips verification',
     )
-    .option(
-      '--follow',
-      'follow a deployed worker live and exit when its program finishes (the run-once worker shape)',
-    )
+    .option('--follow', 'follow a worker live after deployment. Exit when its program finishes')
     .option(
       '-q, --quiet',
-      'the quiet form: what the compile read from each source, a dot per record while it works, one verdict line per agent',
+      'show what the compiler read from each source, one dot per progress record and a final result for each agent',
     )
-    .option('--utc', 'times in utc instead of local time')
+    .option('--utc', 'show times in UTC')
     .option(
       '--recompile',
-      'compile the named agents again from their sources (every agent when none is named): the package beside each, the previous compile and the resume seed ignored; a current dependency lands as it is',
+      'compile the named agents from scratch, or all agents if none are named. Ignore their existing packages, earlier compiles and saved progress. Reuse dependencies that are up to date',
     )
-    .option('--fail-fast', 'fail at the first failing test run, no triage and no fix')
+    .option(
+      '--fail-fast',
+      'stop at the first failed test run without diagnosis or automatic repairs',
+    )
     .option(
       '--no-ask',
-      'never wait for a login: when an agent asks for an account, end at once, name the login it needs and exit 3',
+      'if an agent needs a login, print the account it needs and exit with code 3 without waiting',
     )
     .option(
       '--contract <file>',
-      "use this declaration file as the one agent's contract, whether or not a previous package or a deployed agent exists, with no judgment",
+      'use this declaration file as the contract for one agent, even on its first compile. Skip the compatibility judgment',
     )
     .option(
       '--contracts <file>',
-      'a JSON map of agent id to declaration file: the contract each named agent keeps, as --contract hands one',
+      'read a JSON map of agent ID to declaration file. Each entry acts like --contract for that agent',
     )
     .option(
       '--new-contract',
-      'skip the compatibility judgment and the anchor: the session writes a new contract from the source, and the consumers whose pinned contract breaks are recompiled in the same run',
+      'write a new contract from the source without checking it against the previous contract. In the same run, recompile any agents whose pinned contracts would break',
     )
     .option(
       '--no-deps',
@@ -114,7 +115,7 @@ export function deployOptions(command: Command): Command {
     .option('-o, --output <format>', 'table or json');
 }
 
-export interface DeployFlags {
+export interface DeployFlags extends InlineOptions {
   verify?: boolean;
   follow?: boolean;
   quiet?: boolean;
@@ -399,10 +400,12 @@ export async function deployAction(
   const write = json ? stderr : stdout;
   const startedAt = Date.now();
   const agentsRoot = seams.agentsRoot ?? agentsRootOf();
-  // A URL-only deploy does not upload or write back the current directory.
-  const remoteOnly = targets.length > 0 && targets.every((t) => fileURL(t) !== undefined);
+  // An inline ID is never expanded as a directory or looked up in the registry.
+  const inline = inlineSource(targets, options);
+  const remoteOnly =
+    inline !== undefined || (targets.length > 0 && targets.every((t) => fileURL(t) !== undefined));
   if (!remoteOnly) assertWorkspace(agentsRoot);
-  const classified = targets
+  const classified = (inline ? [] : targets)
     .flatMap((t) => (fileURL(t) ? [t] : expandFolders([t])))
     .map((target) => classifyTarget(target, agentsRoot));
   refuseCompilerFlagsOnPackages(classified, options);
@@ -418,6 +421,11 @@ export async function deployAction(
   const sources = new Map<string, string>();
   const staged = new Map<string, string>();
   const remoteWorkers = new Set<string>();
+  if (inline) {
+    sources.set(inline.agentId, inline.text);
+    if (parseSourceLabels(inline.text).type === 'worker') remoteWorkers.add(inline.agentId);
+    agentIds.push(inline.agentId);
+  }
   for (const one of classified) {
     if (one.kind === 'url') {
       if (!client.importFile) throw new Error('This client cannot import agent URLs.');
@@ -598,6 +606,7 @@ export async function deployAction(
     ...(options.ask === false ? { noAsk: true } : {}),
     agentsRoot,
     ...(sources.size ? { importedSources: sources } : {}),
+    ...(inline ? { inlineGrants: inlineGrants(agentsRoot, inline) } : {}),
     verify: options.verify !== false,
     deploy: true,
     ...(options.newContract === true ? { newContract: true } : {}),
@@ -834,14 +843,16 @@ export async function deployAction(
 }
 
 export function registerDeploy(program: Command): void {
-  deployOptions(
-    program
-      .command('deploy')
-      .argument(
-        '[targets...]',
-        'agents by id, source file or folder (every source under it), registry packages by name or name@version, .cern files, public .cern.md URLs (HTTP or HTTPS) or .cern URLs (HTTPS only). No target deploys the workspace',
-      )
-      .description('compile an agent from its source, prove it live, and run it on the plane'),
+  sourceOptions(
+    deployOptions(
+      program
+        .command('deploy')
+        .argument(
+          '[targets...]',
+          'agent IDs, source files, folders (including subfolders), registry packages (name or name@version), .cern files or public URLs (.cern.md over HTTP or HTTPS, .cern over HTTPS only). Omit targets to deploy the workspace',
+        )
+        .description('deploy an agent on the plane, compiling and testing it as needed'),
+    ),
   ).action(async (targets: string[], options: DeployFlags) => {
     try {
       await deployAction(targets, options);

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 import type { NotebookCell } from '@cernanto/package-format/browser';
 import { agentsOfCommand } from '@cernanto/package-format/browser';
+import { LoaderCircle } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
@@ -10,7 +11,7 @@ import { Markdown } from '../../components/markdown.js';
 import type { Follow } from '../../components/markdown.js';
 import { Button, cx, Moment } from '../../components/ui.js';
 import { humanMs } from '../../model/figures.js';
-import { isOpen, standsAsDone } from '../../model/notebook.js';
+import { haltWords, isOpen, standsAsDone } from '../../model/notebook.js';
 import type { Attempt, CellReading, Halt } from '../../model/notebook.js';
 import { NAMESPACE } from '../../state/namespace.js';
 import type { CellView } from '../../state/notebook-run.js';
@@ -19,7 +20,9 @@ import type { PendingEditor } from '../../components/call-form/command-field.js'
 import { CommandBar } from '../../components/call-form/command-field.js';
 import type { NotebookHelps } from './form.js';
 import { InputPreview } from '../../components/call-form/input-file.js';
+import { NotebookSourceEditor } from './source.js';
 import { NotebookCall } from './form.js';
+import { CopyButton } from '../agent/trace/body.js';
 import { CellRest } from './results.js';
 import { CellToolbar } from './toolbar.js';
 import type { CellMarks } from './toolbar.js';
@@ -44,26 +47,30 @@ function Bar({ selected }: { selected: boolean }): ReactNode {
 
 /**
  * The number at a cell's left: of its input, or of what it answered.
- * The numbers of the selected cell stand in their colours, and every
- * other cell's are dim.
+ * The active cell keeps its colors when a range is selected.
  */
 function Prompt({
   words,
   ink,
   dim,
+  running = false,
 }: {
   words: string;
   ink: 'in' | 'out' | 'idle';
   dim: boolean;
+  running?: boolean;
 }): ReactNode {
   return (
     <span
-      className="mono w-16 shrink-0 pt-[6px] pr-2 text-right text-[13px] leading-[17px] select-none"
-      style={
+      className={cx(
+        'mono w-16 shrink-0 pt-[6px] pr-2 text-right text-[13px] leading-[17px] select-none max-sm:w-8 max-sm:pr-1 max-sm:text-[11px]',
         dim || ink === 'idle'
-          ? { color: 'var(--nb-dim)', opacity: 0.5 }
-          : { color: ink === 'in' ? 'var(--nb-in)' : 'var(--nb-out)' }
-      }
+          ? 'text-[color:var(--nb-dim)] opacity-50'
+          : ink === 'in'
+            ? 'text-[color:var(--nb-in)]'
+            : 'text-[color:var(--nb-out)]',
+        dim && running && 'nb-running-prompt',
+      )}
     >
       {words}
     </span>
@@ -130,7 +137,8 @@ function Output({ children }: { children: ReactNode }): ReactNode {
         // a button that leads out of the page, the one that opens a namespace, would do nothing.
         onMouseDown={(event) => {
           if (
-            (event.target as HTMLElement).closest('button, a, input, select, textarea') !== null
+            (event.target as HTMLElement).closest('button, a, input, select, textarea, summary') !==
+            null
           ) {
             event.stopPropagation();
           }
@@ -161,7 +169,7 @@ function Output({ children }: { children: ReactNode }): ReactNode {
   );
 }
 
-/** How a cell stands, in a quiet line under what it showed. */
+/** The cell's status and elapsed time below its output. */
 function StateWords({ attempt, reads }: { attempt: Attempt; reads: boolean }): ReactNode {
   const took =
     attempt.endedAt === undefined
@@ -227,15 +235,41 @@ function StateWords({ attempt, reads }: { attempt: Attempt; reads: boolean }): R
   }
 }
 
+/** A slow or untraced background call may need human judgment. The delay
+ * only reveals the fallback control. It can never start another command. */
+function BackgroundNotice({ proceed }: { proceed: () => void }): ReactNode {
+  const [show, setShow] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setShow(true);
+    }, 5000);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, []);
+  return show ? (
+    <span>
+      Waiting for a signal from the call. If it’s ready,{' '}
+      <Button small look="quiet" onClick={proceed}>
+        Continue now
+      </Button>
+    </span>
+  ) : null;
+}
+
 /** What a command cell asks of the page. */
 export interface CommandCellActs {
-  select: () => void;
+  /** Insert an editable call below this map without sending it. */
+  addCall?: ((agent: string, fn: string) => void) | undefined;
+  select: (extend?: boolean) => void;
   edit: () => void;
   /** Takes the command as it was typed. */
   commit: (command: string) => boolean;
   /** The reader left the typing with Escape. */
   leave: () => void;
   run: () => void;
+  retry?: () => void;
+  readyToContinue?: () => void;
   countAsMade: () => void;
   lookAgain: () => void;
   upload: (file: File) => Promise<string>;
@@ -260,8 +294,11 @@ export function CommandCell({
   files,
   helps,
   selected,
+  active = selected,
   editing,
   halt,
+  queued = false,
+  compact = false,
   marks,
   acts,
 }: {
@@ -280,25 +317,29 @@ export function CommandCell({
   files: readonly string[];
   helps: NotebookHelps;
   selected: boolean;
+  active?: boolean;
   editing: boolean;
   /** Why Run all stands still at this cell, where it does. */
   halt: Halt | undefined;
+  queued?: boolean;
+  compact?: boolean;
   marks: CellMarks | undefined;
   acts: CommandCellActs;
 }): ReactNode {
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (selected) box.current?.scrollIntoView({ block: 'nearest' });
-  }, [selected]);
   const open = isOpen(attempt);
   const about = reading === undefined ? undefined : agentsOfCommand(reading.command)[0];
   const callId = attempt?.callId;
-  const call = reading?.command.kind === 'call' ? reading.command : undefined;
-  const error = view?.error ?? attempt?.error;
+  // Private and newly inserted commands have no form below their input.
+  const formCommand = cell && cell.own === undefined ? reading?.command : undefined;
+  const call = formCommand?.kind === 'call' ? formCommand : undefined;
+  const program =
+    formCommand?.kind === 'deploy' || formCommand?.kind === 'compile' ? formCommand : undefined;
+  const error = view?.error ?? attempt?.error ?? (halt ? haltWords(halt) : undefined);
   const marked = selected && marks !== undefined;
   const header = (
     <CommandBar
       line={command}
+      hasForm={call !== undefined || program?.inline !== undefined}
       agents={agents}
       helps={helps}
       files={files}
@@ -310,8 +351,34 @@ export function CommandCell({
       toolbar={marked ? <CellToolbar marks={marks} /> : undefined}
     />
   );
-  const number =
-    attempt === undefined ? ' ' : open ? '*' : attempt.n === undefined ? ' ' : String(attempt.n);
+  const source = program?.inline && (
+    <NotebookSourceEditor
+      key={program.inline.agentId}
+      line={command}
+      source={program.inline}
+      kind={program.kind}
+      planeAgents={helps.planeAgents}
+      acts={acts}
+    />
+  );
+  const output = (
+    <CellRest
+      cell={cell}
+      planeAgents={helps.planeAgents}
+      attempt={attempt}
+      view={view}
+      addCall={acts.addCall}
+    />
+  );
+  const number = queued
+    ? '…'
+    : attempt === undefined
+      ? ' '
+      : open
+        ? '*'
+        : attempt.n === undefined
+          ? ' '
+          : String(attempt.n);
   const answered = view?.call?.answered === true;
   const notes: ReactNode[] = [];
   // What is good to know before a command runs stands until it has run: a cell that failed keeps it, since it is run again.
@@ -319,8 +386,8 @@ export function CommandCell({
   if (ahead && cell?.own !== undefined) {
     notes.push(
       <span key="own">
-        Yours to run: {/[.!?]$/.test(cell.own.trim()) ? cell.own.trim() : `${cell.own.trim()}.`}{' '}
-        What you type here is used for this one run and is kept nowhere.
+        {/[.!?]$/.test(cell.own.trim()) ? cell.own.trim() : `${cell.own.trim()}.`} This input is
+        used only for this run. It won't be saved.
       </span>,
     );
   }
@@ -331,11 +398,7 @@ export function CommandCell({
     !reading.reads &&
     reading.refusal === undefined
   ) {
-    notes.push(
-      <span key="platform">
-        Acts on the platform, for the whole plane: it runs at your own press alone.
-      </span>,
-    );
+    notes.push(<span key="platform">This command affects the whole platform.</span>);
   }
   if (
     ahead &&
@@ -346,17 +409,14 @@ export function CommandCell({
   ) {
     notes.push(
       <span key="clone">
-        Brings a repository into the namespace {reading.command.namespace ?? NAMESPACE}, with every
-        agent and notebook it holds: it runs at your own press alone.
+        This cell imports a repository into {reading.command.namespace ?? NAMESPACE}, including its
+        agents and notebooks.
       </span>,
     );
   }
   if (ahead && reading?.command.kind === 'crash' && reading.refusal === undefined) {
     notes.push(
-      <span key="crash">
-        Ends one process in {NAMESPACE} without warning. A job loses its in-flight call. Run this
-        cell yourself to test recovery.
-      </span>,
+      <span key="crash">Ends one process in {NAMESPACE} and interrupts its active calls.</span>,
     );
   }
   if (ahead && cell?.waits === true) {
@@ -365,37 +425,52 @@ export function CommandCell({
   if (reading?.refusal !== undefined && attempt === undefined && command.trim() !== 'cernanto') {
     notes.push(<span key="refusal">{reading.refusal}</span>);
   }
-  if (halt !== undefined) {
+  if (queued)
     notes.push(
-      <span key="halt" className="text-ink">
-        Run all stands here.
+      <span key="queued" className="text-ink-muted">
+        Queued
       </span>,
     );
-  }
-  const hasOutput = attempt !== undefined || notes.length > 0;
+  if (halt === 'unknown' && error !== haltWords(halt))
+    notes.push(<span key="unknown">{haltWords(halt)}</span>);
+  if (
+    cell?.waits &&
+    attempt?.state === 'running' &&
+    attempt.callId &&
+    !view?.ready &&
+    acts.readyToContinue
+  )
+    notes.push(<BackgroundNotice key={attempt.id} proceed={acts.readyToContinue} />);
+  const hasOutput = attempt !== undefined || error !== undefined || notes.length > 0;
   return (
     <div
-      ref={box}
       data-sheet-cell={index}
-      onMouseDown={acts.select}
+      data-selected={selected || undefined}
+      data-execution={queued ? 'queued' : attempt?.state}
+      data-command={cell?.place}
+      onMouseDown={(event) => {
+        acts.select(event.shiftKey);
+      }}
       className={cx(
-        'relative rounded-[3px] border px-px py-[3px]',
+        'relative rounded-[3px] border p-[5px]',
         // The frame is of the selected cell while no text is typed: a cell that is typed in shows it at its input.
-        selected && !editing ? 'border-[var(--nb-select)]' : 'border-transparent',
+        active && !editing ? 'border-[var(--nb-select)]' : 'border-transparent',
       )}
     >
       <div className="flex items-stretch">
-        <Bar selected={selected} />
+        <Bar selected={active} />
         <Prompt
           words={`[${number}]:`}
           ink={attempt === undefined ? 'idle' : 'in'}
-          dim={!selected}
+          dim={!active}
+          running={open && !queued}
         />
         <div className="min-w-0 flex-1">
-          {call !== undefined && cell !== undefined && cell.own === undefined ? (
+          {call !== undefined ? (
             <NotebookCall
               line={command}
               call={call}
+              compact={compact}
               header={header}
               helps={helps}
               acts={acts}
@@ -404,21 +479,49 @@ export function CommandCell({
           ) : (
             header
           )}
+          {compact && source ? (
+            <details className="mt-1">
+              <summary className="cursor-pointer text-[13px] text-ink-secondary hover:underline">
+                Edit program
+              </summary>
+              {source}
+            </details>
+          ) : (
+            source
+          )}
         </div>
       </div>
       {hasOutput && (
         <div className="mt-[5px] flex items-stretch">
-          <Bar selected={selected} />
+          <Bar selected={active} />
           <Output>
             <div className="flex">
               {/* The number stands beside what the call answered: its conversation, as the Trace tab draws it. */}
               {answered ? (
-                <Prompt words={`[${number}]:`} ink="out" dim={!selected} />
+                <Prompt words={`[${number}]:`} ink="out" dim={!active} />
               ) : (
-                <span className="w-16 shrink-0" />
+                <span className="w-16 shrink-0 max-sm:w-8" />
               )}
               <div className="flex min-w-0 flex-1 flex-col gap-1.5 px-2 pt-[5px] pb-1">
-                <CellRest cell={cell} attempt={attempt} view={view} />
+                {compact &&
+                view &&
+                (view.call ||
+                  view.trace ||
+                  view.deploy ||
+                  view.compile ||
+                  view.config ||
+                  view.ls ||
+                  view.read ||
+                  view.contract) ? (
+                  <details key={attempt?.id} data-cell-details="">
+                    <summary className="cursor-pointer text-[13px] font-medium text-ink-secondary hover:underline">
+                      {view.call || view.trace ? 'Call trace' : 'Details'}
+                    </summary>
+                    {output}
+                  </details>
+                ) : (
+                  output
+                )}
                 {error !== undefined && (
                   <pre className="mono rounded-[2px] bg-bad/10 px-2 py-1.5 text-[13px] break-words whitespace-pre-wrap text-bad">
                     {error}
@@ -442,7 +545,7 @@ export function CommandCell({
                       )}
                       , then settle it:
                     </span>
-                    <Button small onClick={acts.run}>
+                    <Button small onClick={acts.retry ?? acts.run}>
                       Run again
                     </Button>
                     <Button small onClick={acts.countAsMade}>
@@ -461,7 +564,22 @@ export function CommandCell({
                   <p className="flex flex-col gap-0.5 text-xs text-ink-secondary">{notes}</p>
                 )}
                 {attempt !== undefined && (
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-ink-muted">
+                  <div
+                    className={cx(
+                      'flex items-center',
+                      open
+                        ? 'nb-running-status gap-1.5 text-sm/4 font-semibold text-accent-text'
+                        : 'flex-wrap gap-x-3 gap-y-0.5 text-xs text-ink-muted',
+                    )}
+                  >
+                    {open && (
+                      <LoaderCircle
+                        aria-hidden="true"
+                        size={16}
+                        strokeWidth={3}
+                        className="shrink-0 text-accent motion-safe:animate-spin"
+                      />
+                    )}
                     <StateWords attempt={attempt} reads={reading?.reads ?? false} />
                   </div>
                 )}
@@ -476,7 +594,7 @@ export function CommandCell({
 
 /** What a text cell asks of the page. */
 export interface TextCellActs {
-  select: () => void;
+  select: (extend?: boolean) => void;
   edit: () => void;
   /** Takes the text as it was typed. */
   commit: (words: string) => boolean;
@@ -494,6 +612,7 @@ export function TextCell({
   pendingEditor,
   agents,
   selected,
+  active = selected,
   editing,
   marks,
   acts,
@@ -506,11 +625,11 @@ export function TextCell({
   pendingEditor: PendingEditor;
   agents: ReadonlySet<string>;
   selected: boolean;
+  active?: boolean;
   editing: boolean;
   marks: CellMarks | undefined;
   acts: TextCellActs;
 }): ReactNode {
-  const box = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const [typed, setTyped] = useState(words);
   const [preview, setPreview] = useState<string>();
@@ -519,9 +638,6 @@ export function TextCell({
     setStood(words);
     setTyped(words);
   }
-  useEffect(() => {
-    if (selected) box.current?.scrollIntoView({ block: 'nearest' });
-  }, [selected]);
   useEffect(() => {
     if (!editing) return;
     const node = field.current;
@@ -567,25 +683,27 @@ export function TextCell({
   );
   return (
     <div
-      ref={box}
       data-sheet-cell={index}
-      onMouseDown={acts.select}
-      onDoubleClick={() => {
-        if (!editing) acts.edit();
+      data-selected={selected || undefined}
+      onMouseDown={(event) => {
+        acts.select(event.shiftKey);
+      }}
+      onDoubleClick={(event) => {
+        if (!editing && !(event.target as Element).closest('a, button, pre, code')) acts.edit();
       }}
       className={cx(
-        'relative rounded-[3px] border px-px py-[3px]',
-        selected && !editing ? 'border-[var(--nb-select)]' : 'border-transparent',
+        'relative rounded-[3px] border p-[5px]',
+        active && !editing ? 'border-[var(--nb-select)]' : 'border-transparent',
       )}
     >
       <div className="flex items-stretch">
-        <Bar selected={selected} />
-        <span className="w-16 shrink-0" />
+        <Bar selected={active} />
+        <span className="hidden w-16 shrink-0 sm:block" />
         <div className="relative min-w-0 flex-1">
           {editing ? (
             <textarea
               ref={field}
-              aria-label="The text of this cell, as markdown"
+              aria-label="Cell text in Markdown"
               value={typed}
               spellCheck={false}
               rows={Math.min(30, Math.max(2, typed.split('\n').length))}
@@ -628,12 +746,13 @@ export function TextCell({
             <div
               className={cx(
                 'nb-text border px-2 py-[4px]',
-                selected ? 'border-line' : 'border-transparent',
+                active ? 'border-line' : 'border-transparent',
               )}
               // A press on a link is the link's alone. Selecting the cell under it lays the cell's marks
               // into the text's corner, the words move, and the press would end on another word than it began on.
               onMouseDown={(event) => {
-                if ((event.target as HTMLElement).closest('a') !== null) event.stopPropagation();
+                if ((event.target as Element).closest('a,button,pre,code') !== null)
+                  event.stopPropagation();
               }}
             >
               {selected && marks !== undefined && (
@@ -646,6 +765,18 @@ export function TextCell({
               )}
               <Markdown
                 text={shown}
+                codeBlock={(code) => (
+                  <div className="relative">
+                    <pre className="mono my-3 overflow-x-auto rounded-md border bg-sunken p-3 pr-9 text-xs leading-relaxed text-ink">
+                      <code>{code}</code>
+                    </pre>
+                    <CopyButton
+                      label="Copy code"
+                      text={code}
+                      className="absolute right-1 top-1 bg-sunken"
+                    />
+                  </div>
+                )}
                 agents={agents}
                 follow={acts.follow((path) => {
                   setPreview((old) => (old === path ? undefined : path));
