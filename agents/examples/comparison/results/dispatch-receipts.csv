@@ -1,0 +1,8 @@
+Agent,Order,Deadline ms,Elapsed ms,Decision,Outcome,Extra units
+task,WEB-1,1000,5,hold,stopped,0
+loop,WEB-1,1000,3148,hold,too late,480
+loop,WEB-1,1000,2945,hold,too late,480
+task,WEB-1,1000,8,hold,stopped,0
+task,WEB-2,1000,9,release,released,0
+loop,WEB-1,5000,2640,hold,stopped,0
+loop,WEB-2,5000,3287,release,released,0

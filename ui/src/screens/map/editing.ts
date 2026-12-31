@@ -174,7 +174,7 @@ export function useEditing(input: EditingInput): Editing {
       if (now?.discarded !== undefined) return false;
       const stood = now?.text ?? ran?.text;
       if (stood === undefined) {
-        say(`The source of ${agentId} could not be read: nothing was changed.`);
+        say(`Couldn't read the source for ${agentId}. Nothing changed.`);
         return false;
       }
       const next = change(stood);
@@ -275,7 +275,7 @@ export function useEditing(input: EditingInput): Editing {
         if (puller.type === 'interface') {
           // The interface's own +: the agent it is pulled onto implements it.
           if (target.type === 'interface') {
-            return `${nameOf(block)} is an interface, and an interface implements nothing.`;
+            return `${nameOf(block)} is an interface. Interfaces can't implement other interfaces.`;
           }
           if (target.type === 'worker') {
             return `${nameOf(block)} is a worker, and a worker is never granted.`;
@@ -302,7 +302,7 @@ export function useEditing(input: EditingInput): Editing {
       const thing = thingOf(block);
       if (thing === undefined || thing.part === 'serves') return 'granted';
       if (thing.owner === from && thing.part === 'uses') return 'granted';
-      if (puller.type === 'interface') return 'An interface uses nothing.';
+      if (puller.type === 'interface') return "Interfaces can't declare dependencies.";
       const held = puller.things.some(
         (one) => one.kind === thing.kind && idOfEntry(one.entry) === idOfEntry(thing.entry),
       );
@@ -330,7 +330,7 @@ export function useEditing(input: EditingInput): Editing {
       const written = entry.slice('file:'.length);
       const place = placeOf(thing.owner, written);
       if (place === undefined) {
-        say(`${entry} names a place outside the workspace: it is not granted.`);
+        say(`${entry} points outside the workspace. No access was granted.`);
         return false;
       }
       const folder = written.endsWith('/') ? '/' : '';
@@ -425,7 +425,7 @@ export function useEditing(input: EditingInput): Editing {
         }
         left.add(id);
       }
-      say('No id could be had for a new agent: another window takes each one tried.');
+      say("Couldn't find an available agent ID. Another window claimed each one we tried.");
       return undefined;
     };
 
@@ -556,7 +556,7 @@ export function useEditing(input: EditingInput): Editing {
         { owner: string; scope: Scope; label: LabelName; text: string; place: number } | undefined,
     ): Promise<boolean> => {
       if (behind === undefined) {
-        say('The entry behind this could not be read: nothing was changed.');
+        say("Couldn't read this entry. Nothing changed.");
         return false;
       }
       return edit(behind.owner, (text) =>
@@ -595,7 +595,7 @@ export function useEditing(input: EditingInput): Editing {
       say(
         'gone' in back
           ? `The draft ${agentId} is gone: it was let go since it was discarded.`
-          : `The source of ${back.unread} could not be read: nothing was put back. ${agentId} can still be put back.`,
+          : `Couldn't read the source for ${back.unread}. Nothing was restored. You can still restore ${agentId}.`,
       );
       return false;
     };

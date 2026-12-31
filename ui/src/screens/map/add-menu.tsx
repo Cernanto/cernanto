@@ -87,7 +87,7 @@ export function AddMenu({ owner: holder }: { owner: string }): ReactNode {
           ]}
           planeAgents={view.planeAgents}
           self={owner}
-          label={`Add what the tests of ${owner} use`}
+          label={`Add a dependency for ${owner}'s tests`}
           refuses={refuses}
           autoFocus
           onAdd={(entry) => {
@@ -135,7 +135,7 @@ export function AddMenu({ owner: holder }: { owner: string }): ReactNode {
             <span className="flex min-w-0 flex-1 flex-col">
               <span>With the coding assistant</span>
               <span className="text-xs text-ink-muted">
-                Say what it does, and it is written and deployed
+                Describe the agent to have it written and deployed
               </span>
             </span>
           </button>
@@ -154,8 +154,8 @@ export function AddMenu({ owner: holder }: { owner: string }): ReactNode {
               <span>Implement an OpenAPI document</span>
               <span className="text-xs text-ink-muted">
                 {agent.documents.length > 0
-                  ? 'Another takes the place of the one it implements'
-                  : 'It answers the document for itself'}
+                  ? 'Replace the current OpenAPI document'
+                  : "The agent handles the document's operations"}
               </span>
             </span>
             {document && <Check size={14} className="shrink-0 text-ink-secondary" />}
@@ -174,7 +174,7 @@ export function AddMenu({ owner: holder }: { owner: string }): ReactNode {
             planeAgents={view.planeAgents}
             self={owner}
             only={(_id, kind) => kind !== 'interface'}
-            takes="an agent that can implement it"
+            takes="an agent that can implement this interface"
             label={`Add an agent that implements ${owner}`}
             refuses={refuses}
             autoFocus
@@ -211,7 +211,7 @@ export function AddMenu({ owner: holder }: { owner: string }): ReactNode {
             ]}
             planeAgents={view.planeAgents}
             self={owner}
-            label={`Add what ${owner} works with`}
+            label={`Add a dependency for ${owner}`}
             refuses={refuses}
             autoFocus
             onAdd={(entry) => {

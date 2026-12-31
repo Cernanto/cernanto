@@ -281,9 +281,9 @@ export function SendBox({
             {held && (
               <p role="alert" className="pt-1 text-xs text-bad">
                 {held === 'gone'
-                  ? `${card.spoken} is no longer a function of this agent.`
+                  ? `This agent no longer has a function named ${card.spoken}.`
                   : held === 'redeployed'
-                    ? `${agentId} was deployed again under a different contract.`
+                    ? `${agentId} was redeployed with a different contract.`
                     : `${agentId} is ${aKind(kind)} now and was ${aKind(wasKind)} when you wrote this.`}{' '}
                 Choose the function again to review your arguments.
               </p>
@@ -297,12 +297,12 @@ export function SendBox({
               <div role="alert" className="flex items-start gap-1 px-1.5 pt-1.5 text-xs">
                 <div className="min-w-0 flex-1">
                   <p className="text-bad">
-                    {spoken(notLoaded.function)} is no longer a function of this agent. Nothing was
-                    loaded: the box calls {card.spoken}, as before.
+                    {spoken(notLoaded.function)} is no longer available. The arguments weren't
+                    loaded. The form still calls {card.spoken}.
                   </p>
                   {notLoaded.args !== undefined && (
                     <p className="mt-0.5 text-ink-secondary">
-                      What the call was asked:{' '}
+                      Original arguments:{' '}
                       <span className="mono line-clamp-3 break-all text-ink">
                         {JSON.stringify(notLoaded.args)}
                       </span>
@@ -312,7 +312,7 @@ export function SendBox({
                 {notLoaded.args !== undefined && (
                   <CopyButton
                     text={() => JSON.stringify(notLoaded.args, null, 2)}
-                    label="Copy what the call was asked"
+                    label="Copy the original arguments"
                   />
                 )}
                 <button

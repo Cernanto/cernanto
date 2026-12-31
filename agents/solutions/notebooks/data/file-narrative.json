@@ -1,0 +1,8 @@
+{
+  "statementReference": "FILE-NARRATIVE",
+  "lease": "L-01",
+  "tenant": "Acme",
+  "year": 2025,
+  "proofDeadline": "2000-01-01T00:00:00Z",
+  "authorized": true
+}

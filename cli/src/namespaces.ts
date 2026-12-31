@@ -83,7 +83,9 @@ export function registerNamespace(program: Command): void {
   const namespace = program
     .command('namespace')
     .option('-o, --output <format>', 'table or json')
-    .description("the plane's namespaces: list them, make one, or delete one with everything in it")
+    .description(
+      'list namespaces on the plane, create a namespace or delete one and all its contents',
+    )
     .action(async (options: { output?: string }) => {
       try {
         process.stdout.write(
@@ -100,7 +102,7 @@ export function registerNamespace(program: Command): void {
   namespace
     .command('create')
     .argument('<name>', NAMESPACE_FORM)
-    .description('make a namespace')
+    .description('create a namespace')
     .action(async (name: string) => {
       try {
         if (!NAMESPACE_PATTERN.test(name)) {
@@ -119,7 +121,7 @@ export function registerNamespace(program: Command): void {
     .command('delete')
     .argument('<name>', 'the namespace to delete')
     .description(
-      'delete a namespace and everything in it: its agents, notebooks, workspace files, settings and its logins',
+      'delete the namespace and all its agents, notebooks, workspace files, settings and logins',
     )
     .action(async (name: string) => {
       try {

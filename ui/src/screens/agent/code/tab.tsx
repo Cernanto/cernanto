@@ -94,11 +94,12 @@ export function CodeTab({ agent }: { agent: PlaneAgent }): ReactNode {
       />
     );
   }
-  if (digest === undefined) return <Quiet>The plane names no package for this agent.</Quiet>;
+  if (digest === undefined)
+    return <Quiet>The platform didn't report a package for this agent.</Quiet>;
   if (pack.error !== null && pack.error !== undefined && pack.manifest === undefined) {
     return (
       <Quiet>
-        This package is no longer kept on the plane.
+        This package is no longer available on the platform.
         <span className="mt-1 block text-xs">{wordsOf(pack.error)}</span>
       </Quiet>
     );
@@ -119,7 +120,7 @@ export function CodeTab({ agent }: { agent: PlaneAgent }): ReactNode {
             of its facts, and cuts nothing. */}
         <span className="min-w-0">
           {provenance?.assistant === undefined ? (
-            'The compile left no word of what wrote this code'
+            "The package doesn't say which coding assistant generated this code"
           ) : (
             <>
               Coding assistant <AssistantWord assistant={provenance.assistant.name} />
@@ -137,7 +138,7 @@ export function CodeTab({ agent }: { agent: PlaneAgent }): ReactNode {
               {' · '}
               <span className="whitespace-nowrap">
                 {isLoopPackage(pack.manifest) ? (
-                  "a loop agent: its tests are not run, and this is its contract's declarations"
+                  'loop agent · showing contract declarations only · tests are skipped'
                 ) : provenance.verified === undefined ? (
                   'live tests not run on this package'
                 ) : (
@@ -159,7 +160,7 @@ export function CodeTab({ agent }: { agent: PlaneAgent }): ReactNode {
           <VersionChoice
             versions={versions}
             chosen={version?.version}
-            label="The version whose compiled code is shown"
+            label="Choose which version's code to view"
             onChoose={(version) => {
               go({ version, file: undefined, line: undefined });
             }}
@@ -189,7 +190,7 @@ export function CodeTab({ agent }: { agent: PlaneAgent }): ReactNode {
             </select>
           )}
           <IconButton
-            label={`Copy the cli's line: cernanto ${cliVerb} ${agent.id}`}
+            label={`Copy CLI command: cernanto ${cliVerb} ${agent.id}`}
             onClick={() => {
               void copyText(`cernanto ${cliVerb} ${agent.id}`);
             }}
@@ -205,7 +206,7 @@ export function CodeTab({ agent }: { agent: PlaneAgent }): ReactNode {
           className="hidden w-60 shrink-0 flex-col overflow-y-auto border-r bg-surface py-2 sm:flex"
         >
           {pack.loading ? (
-            <span className="px-4 py-2 text-xs text-ink-muted">Reading the package…</span>
+            <span className="px-4 py-2 text-xs text-ink-muted">Loading package…</span>
           ) : (
             parts.map((part) => (
               <section key={part.title} aria-label={part.title} className="flex flex-col pb-2">
@@ -231,7 +232,7 @@ export function CodeTab({ agent }: { agent: PlaneAgent }): ReactNode {
                 ))}
                 {part.files.length === 0 && (
                   <span className="px-4 py-1.5 text-xs text-ink-muted">
-                    This package carries no {part.title.toLowerCase()}.
+                    This package has no {part.title.toLowerCase()}.
                   </span>
                 )}
               </section>
@@ -265,7 +266,7 @@ export function CodeTab({ agent }: { agent: PlaneAgent }): ReactNode {
           </div>
           {cut && (
             <div className="shrink-0 border-t px-4 py-1.5 text-xs text-ink-muted">
-              The file is shown to its first mebibyte. Save it to read the rest.
+              Showing the first 1 MiB. Save the file to read the rest.
             </div>
           )}
         </div>

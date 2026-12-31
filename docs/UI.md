@@ -8,15 +8,17 @@ You can do all your work from an IDE and the CLI. When you want to see an agent 
 - On [the Map](#the-map), see who calls whom, follow a call while it runs or draw a connection to edit an agent’s dependencies.
 - In [Notebooks](#notebooks), run a sequence of calls, change an input and save the steps for the next person.
 
-## Open it
+<a id="open-it"></a>
 
-A plane runs on this machine first: the [Quickstart](../README.md#quickstart) installs Cernanto and starts one. Then one command opens that plane's UI in your default browser:
+## Open the web UI
+
+Follow the [Quickstart](../README.md#quickstart) to install Cernanto and start a local plane. Then run this command to open the UI in your default browser.
 
 ```bash
 cernanto ui
 ```
 
-The gateway address printed by `cernanto dev` also opens the UI. The first successful start lists the terminal commands and `cernanto ui`. Later starts show the address in a shorter summary.
+The plane address printed by `cernanto dev` also opens the UI. The first successful start lists the terminal commands and `cernanto ui`. Later starts show the address in a shorter summary.
 
 ```text
 Cernanto <version> is ready.
@@ -26,29 +28,31 @@ Assistant  Claude Code (verified)
 
 If you followed the terminal [Quickstart](../README.md#quickstart), select `examples/basics/counter` in the list of agents. The call you made is there, read as a conversation. Press **Next** at the foot of that conversation and read the reply under it. [On a server](#on-a-server) covers a plane on another machine.
 
-The UI opens where you left it. The first time that is the list of agents, on the agent called last, or the **Welcome** notebook on a plane that holds no agent of yours. After that it is the screen you were on, the Map, the Overview or Git among them, and on the Agents screen the agent you had open.
+If you haven’t deployed an agent yet, your first visit opens the **Welcome** notebook. Otherwise, the UI opens the last agent you called. When you return, the browser remembers which screen you were using, including the Map, Overview or Git. If you were on the Agents screen, it reopens the same agent.
 
-## A plane with no agent yet
+<a id="a-plane-with-no-agent-yet"></a>
 
-Open the UI before you deploy anything, and it opens on the **Welcome** notebook, which shows a first agent working in five steps. Each step is a cell that holds one command. Press `Shift Enter` to go down the page: each press runs the command it reaches.
+## Before you deploy your first agent
 
-1. **Install an example.** `cernanto deploy examples/basics/counter` installs the counter from the registry as it is: nothing is compiled, and no model is asked.
-2. **Read its source.** `cernanto source examples/basics/counter` shows it: three sentences of English are the whole agent.
-3. **Call it.** `cernanto call examples/basics/counter next` answers `1`, and `2` when the cell is run again. The answer stands under the cell, drawn as a conversation.
-4. **See its compiled code.** `cernanto compiled examples/basics/counter` shows the code that was written from the three sentences.
-5. **See its tests.** `cernanto tests examples/basics/counter` shows the tests that ran against the running agent before it was published.
+On a first visit to an empty **default** namespace, [Welcome](../agents/notebooks/index.md) opens automatically. The browser remembers your screen and notebook for each namespace. A local runtime reset leaves those browser preferences intact.
 
-[Welcome](../agents/notebooks/index.md) links to [a crash and recovery](../agents/notebooks/counter.md#crash-the-counter) and [a mailbox waiting for an invoice](../agents/notebooks/sandbox.md). With a coding assistant connected, try the optional edit. Duplicate the counter, change its starting number to 100 and deploy the copy from the Source tab. Compare the two counters in **Trace**.
+1. **Start the counter.** Read its English program. The `Type: service` line lets it keep one count for everyone. Select the `deploy` command and press **Shift+Enter** to install the counter.
+2. **Take two tickets.** Run both `next` calls. A fresh counter answers `1` and `2`.
+3. **Crash the ticket machine.** Use a counter nobody else needs. Run `crash`, wait for the replacement process and call `next` again. If you left it at `2` and no one else called it, expect `3`.
+4. **See what survived.** Run `ls` and find **Calls in**. The new process recovered the count from the calls in its journal.
+5. **Look inside.** Read the contract of `next`. Then find `issued += 1` in the generated TypeScript.
+
+Follow the **Continue** links to price a bakery order, check a supplier’s invoice, try a loop agent and recover a refund. After **6 · Connect to other services**, **7 · Choose your next project** lists the other lessons.
 
 ![Welcome on a fresh installation, with the first command ready to run](pictures/cernanto-ui-first-steps-light.webp)
 
 If you’ve already deployed an agent, select **default** at the top, then **Notebooks → Welcome**. For a longer exercise, [choose a lesson or a business case](write/NOTEBOOKS.md#choose-a-notebook).
 
-Any published agent is installed the same way: press **+**, choose **From registry**, type its name, such as `examples/workflows/helpdesk`, and press **Install**. An agent installed this way runs as it was published, and the plane keeps it apart from the same agent deployed from a folder: read [Adding an agent](#adding-an-agent) before you deploy an example from a clone that you installed here.
+To install a published agent, press **+**, choose **From registry**, enter its name (for example, `examples/workflows/helpdesk`) and press **Install**. You can run the published version as it is. If you want to deploy a local copy with the same ID, read [Adding an agent](#adding-an-agent) first.
 
 ## An agent's tabs
 
-Under each agent's id the list says what the agent does, the first sentence of its source, and then its kind and its state. Choose an agent in the list. Its screen has six tabs, each beside the command that does the same:
+The list shows each agent's ID, the first sentence of its source, its type and its current state. Select an agent to open its six tabs. The table shows the equivalent command for each tab.
 
 | Tab      | What it shows                                                       | The command                                           |
 | -------- | ------------------------------------------------------------------- | ----------------------------------------------------- |
@@ -59,7 +63,7 @@ Under each agent's id the list says what the agent does, the first sentence of i
 | Contract | What the agent does, and how to call each function                  | `cernanto contract`                                   |
 | Compiled | The code and the tests the compile wrote                            | `cernanto compiled`, `cernanto tests`                 |
 
-The Trace and Calls tabs show an agent's debug lines while its traces stand at debug, and where its traces are off they say so, with the way to Settings. The menu at the agent's head acts on the agent as a whole: Restart for a service or a job and Run for a worker (`cernanto restart`), Deploy again, the two exports below, and Delete (`cernanto delete`).
+The Trace and Calls tabs show debug lines when debug tracing is enabled. If tracing is off, both tabs tell you how to turn it on in Settings. The menu at the top of the agent's page offers Restart for a service or job and Run for a worker (`cernanto restart`), along with Deploy again, the two export options below and Delete (`cernanto delete`).
 
 ![The Source tab of the helpdesk: its labels and its text](pictures/cernanto-ui-source-light.webp)
 
@@ -105,60 +109,76 @@ or installs the exact staged package under its manifest ID. A deploy with
 only URL targets reads no local workspace inputs and writes no local
 files. It refuses to replace an existing local source.
 
-An installed agent runs as it was published: you read it, call it and watch it. An agent deployed from a source is yours to change. The two are two standings of one id, and a plane holds one of them. To take the other road with the same id, remove the agent first, from its menu or with `cernanto delete <id>`: the delete removes the agent with what it remembers and its traces, so the other road starts it fresh. The files of a published agent are got with nothing removed: `cernanto registry get <name>` brings them into a folder of yours.
+You can read, call and monitor a registry agent as published. Deploying from source lets you change it. You can have only one of these versions under a given ID at a time.
 
-## Writing an agent here
+To switch between them under the same ID, first remove the agent from its menu or run `cernanto delete <id>`. **Deleting the agent also removes its memory and traces.** The replacement starts fresh. If you just want to inspect the published files, `cernanto registry get <name>` copies them into a folder without deleting anything.
 
-**New agent** opens a draft: its id, its kind, what it works with and, in English, what it does. What it works with is added in one field, kind by kind: the agents of the plane and of the registry are listed, an MCP server is searched for in the MCP Registry, an OpenAPI document in Jentic's directory of public ones and a package on npm, and an address, a command or a path is taken as typed. Each thing found stands with the picture of its own site or of whoever publishes it, where the plane finds one. A draft is this browser's until it is deployed, and another browser does not have it: it goes to the plane only in a message to [the coding assistant](#the-coding-assistant), which works on it in its folder. **Deploy**, under the draft, compiles it with the plane's coding assistant, tests it and ships it, and the compile's log runs under the source. The arrow beside Deploy holds the command's other ways to deploy (`--no-verify`, `cernanto compile`, `--recompile`, `--new-contract`, `--fail-fast`). On a deployed agent, **Diff** shows the draft against the deployed source, line by line. **Discard changes** takes the source back to the deployed one, and **Put back** takes that back in its turn, until the source is changed again or left. **Discard the draft**, of a new agent, makes it gone. While an agent has a draft its head says **Draft** on every tab, and its Trace tab says over the box that calls run the deployed version: the agent goes on serving what was deployed until the draft is.
+<a id="writing-an-agent-here"></a>
+
+## Write an agent in the browser
+
+Choose **New agent** to start a draft. Give the agent an ID, select its type and describe its job in English. Use the dependency field to choose agents from the plane or the registry. You can also search the MCP Registry for servers, Jentic's public directory for OpenAPI documents and npm for packages. You can enter an address, command or path directly. When available, the results include the site's or publisher's logo.
+
+Until you deploy, the draft belongs to this browser. Other browsers can't see it. If you send the draft to [the coding assistant](#the-coding-assistant), it goes to the assistant's working folder on the plane.
+
+Choose **Deploy** below the draft to compile it with the plane's coding assistant, run the tests and deploy the agent. The log appears below the source. The arrow next to Deploy offers other options (`--no-verify`, `cernanto compile`, `--recompile`, `--new-contract`, `--fail-fast`).
+
+For an existing agent, **Diff** compares your draft with the deployed source line by line. **Discard changes** restores the deployed source. You can undo that with **Restore draft** until you edit the source again or leave it. For a new agent, **Discard the draft** removes the draft.
+
+While you edit, **Draft** appears on every tab. The Trace tab reminds you that calls still run the deployed version until you deploy your changes.
 
 A source deployed from here lives on the plane and in no repository. To keep it in git, take it to a folder:
 
-- `cernanto source <id> --to <folder>` writes the source at the path its id names, with every file it names, so the folder reads as a workspace. It lays no package, so the next deploy from that folder compiles the agent.
+- `cernanto source <id> --to <folder>` saves the source at the path given by the agent's ID and copies the files it references. The folder is a workspace. It contains no compiled package, so the next deployment from that folder compiles the agent.
 - **Export source**, in the agent's menu, saves one file, `<name>.cern.md`. The files the source names are not in it.
 - **Export package**, in the same menu, saves `<name>.cern`: the compiled package as it runs.
 - **Export**, in the plane's Settings, saves one archive of every source of your agents, each at the path its id names. A source that names files is not whole without them.
 
 Once a source is in a folder, change it there and deploy from there. The plane does not record where a source is kept, so keep one place for it.
 
-A namespace that is [connected to a repository](#git) needs no folder: a commit takes each agent as it runs, its source, the files it names and its package, and pushes it.
+If the namespace is [connected to a repository](#git), you can commit directly. The commit includes the running agent's source, the files it references and its package, and pushes them to the repository.
 
 ![A new agent's draft and the bar that deploys it](pictures/cernanto-ui-new-agent-light.webp)
 
 ## The Map
 
-**Map**, the first button of the rail, draws one namespace on one screen. Every agent is a block. A line runs from each agent down to each agent it uses, and from each interface down to the agents that implement it. Everything else a source names, an MCP server, an OpenAPI document, an npm package, a file or a platform agent, is a circle under its agent, with the logo of its own site or of whoever publishes it where the plane finds one. Nothing is placed by hand: the same agents and lines always make the same picture.
+Open **Map** in the sidebar to see one namespace. Each block represents an agent. Lines connect agents to their dependencies and interfaces to their implementations. Circles below an agent represent MCP servers, OpenAPI documents, npm packages, files and platform agents. Where available, they show the site's or publisher's logo. The layout is automatic and stays the same for the same set of agents and connections.
 
 ![The Map of a namespace with five agents: the helpdesk's bot, the helpdesk, the chat interface and its two implementors, with the call the bot holds painted on its lines](pictures/cernanto-ui-map-light.webp)
 
-The calls of the namespace paint the lines as they happen. A click on a block or on a line opens it in the column at the right: an agent with what it does and its newest calls, a line with the calls on it and the contract of what is used. What a source uses is changed on the picture: a line pulled from one block onto another is a draft of a `Uses:` line, and **Deploy n drafts** sends every draft that can go as one deploy, as `cernanto deploy` of several agents does. A large namespace is narrowed by the filters and by the **Prefix** card.
+Lines light up as calls pass between agents. Click a block to see the agent's description and recent calls on the right. Click a line to see the calls on that connection and the dependency's contract. Use the filters or the **Prefix** card to narrow a large namespace.
+
+Drag a line from one block to another to draft a `Uses:` entry. Choose **Deploy n drafts** to deploy all eligible drafts together, just as you would with `cernanto deploy` for several agents.
 
 [The Map](write/THE-MAP.md) is its guide: making a system on it, watching it run and reading a large namespace, with every rule of the screen.
 
-The agent's menu gains **Duplicate** on every screen: a new draft with the same source and the files it names, under the first free id. The page of every namespace has no Map, since no id reaches another namespace.
+Choose **Duplicate** from an agent's menu on any screen to create a draft with the same source and files under the first available ID. The All namespaces view has no Map because agent IDs don't link separate namespaces.
 
 ## Notebooks
 
 When you run an investigation, watch the assistant's updates under the running cell. A provider may keep its reasoning private. Use the loop's **Trace** tab or run its trace cell to revisit the lookups. A compiled desk's trace shows where it asked for research. Open that child call to inspect the investigation. [When to use a loop agent](write/LOOP-AGENTS.md)
 
-Choose **Notebooks** in the rail under Agents. Open [Welcome](../agents/notebooks/index.md) and run through **Call it**. The number appears under the command. Press **Next** again and watch it change. Opening a notebook runs nothing.
+Choose **Notebooks** in the rail under Agents. Search by title, name or description using the magnifying glass. The panel button hides the list or brings it back. Opening a notebook runs nothing. In [Welcome](../agents/notebooks/index.md), run through **Take two tickets**. Each number appears below the call that issued it.
 
-![Welcome shows the English that defines the counter and the first call that returns 1](pictures/cernanto-ui-notebook-welcome-light.webp)
+![Welcome shows the counter’s English source, the call to next and its first reply, 1](pictures/cernanto-ui-notebook-welcome-light.webp)
 
 To investigate an answer, open the agent in **Agents → Trace** in the same namespace. Select the call by its time and inputs. Use Back to return to the notebook and change the input. On the Map, select the agent to see what else it can call. [Try the sequence with the helpdesk](write/NOTEBOOKS.md#debug-an-answer).
 
 On your first visit to **Notebooks** in a namespace, the first notebook opens. If the collection has a [root index](write/NOTEBOOKS.md#the-file) at `notebooks/index.md`, it appears first with an orange home icon and a black **INDEX** badge. When you return, the notebook you left open reopens. A direct link always opens the notebook it names.
 
-- **A cell is a command**, the line you would type in a terminal: `cernanto call examples/basics/counter next`. The page runs it itself, by what the UI's other screens already do, in the namespace the page stands in. A cell shows what it asked for in two versions. The drawn one is the view the agent's own screen has for that thing: a call as its conversation, as the Trace tab draws one, a source as the Source tab's parts, a contract as its functions, a setting as a line. The raw one is the text behind it, a call's answer as JSON or the source's own file, folded under the drawn one behind **Raw**. A package's code is its own raw text and is shown once. Where the notebook says what a command should show, **Should show** stands under the conversation.
-- **The sheet**: one cell is selected, with a bar at its left, and the marks above the sheet act on it: save, add a cell, cut, copy, paste, run (the orange one), stop, clear the results, run all, and the cell's kind, a command or a text. The selected cell has six marks of its own at its right: duplicate, move up, move down, insert above, insert below, delete. A command has its number at its left, `[ ]:` before it ran, `[*]:` while it runs and then its number in the run, and what it answered stands under it beside the same number, at its full height, with how the cell ended, when it ran and how long that took. A press at the left of a long output folds it into a box that scrolls, and a second press opens it again.
-- **The keys** are a notebook's. `Shift Enter` runs the cell and goes to the next, `Cmd Enter` (`Ctrl Enter`) runs it in place, and `Alt Enter` runs it and opens a new cell under it. `Enter` opens the cell to type in and `Escape` leaves it. With no text being typed, the arrows move the selection, `A` and `B` open a new cell above or below, `D` twice deletes the cell, `Z` undoes and `Shift Z` does again, `X`, `C` and `V` cut, copy and paste a cell, `M` and `Y` make it a text or a command, `Ctrl Shift` with an arrow moves it, and `Cmd S` (`Ctrl S`) saves.
-- **The commands it runs** are `deploy`, `call`, `crash`, `trace`, `source`, `contract`, `compiled`, `tests`, `config` and `git clone`. A `deploy` cell leaves a running agent alone and installs a missing one from the registry. A `crash` cell ends a process without warning and shows when a replacement is ready on the same version. Try it in **The counter**. Lines outside the CLI are text, and an unsupported command says why.
-- **Run all** asks once before starting at the top. It pauses at a waiting call, a cell that needs your account, a change to a platform agent, a clone, a crash or a failure. Run a crash cell yourself or choose **Pass it and go on** to skip it.
-- **A call that waits** stays open while the cells after it run, and its answer shows where the notebook says it is due.
-- **Stop** asks a running call to cancel. A reload keeps how each cell ended and reads a call's answer again from the plane; it sends nothing again. A request whose outcome was not seen says so, and is yours to settle: look at the agent, then run it again or count it as made.
+- **Command cells** run the same commands you'd type in a terminal, such as `cernanto call examples/basics/counter next`. They run in the selected namespace. Each result uses the same view as the corresponding agent tab. A call appears as a conversation, source appears in sections, a contract lists its functions and a setting appears on one line. Expand **Raw** to see the underlying text, such as a JSON response or the source file. Package code is already plain text, so it appears only once. If the author supplied an expected result, you'll find it under **Should show**.
+- **Cell controls.** A bar on the left marks the selected cell. Use the toolbar to save, add a cell, cut, copy, paste, run (the orange button), stop, clear results, run all or switch between **Code** and **Markdown**. The controls on the right let you duplicate, move up or down, insert above or below, or delete the selected cell. A command shows `[ ]:` before it runs, `[…]:` while queued, `[*]:` while running and its run number afterward. Its result appears below with the same number, status, start time and duration. Click the left edge to put long output in a scrolling box. Click again to expand it.
+- **Keyboard shortcuts.** Press `Shift Enter` to run a cell and move to the next one, `Cmd Enter` (`Ctrl Enter`) to run it in place or `Alt Enter` to run it and open a new cell below. Press `Enter` to edit and `Escape` to leave the editor. Outside the editor, use the arrows to select a cell, `A` or `B` to insert one above or below, and `D` twice to delete it. Use `Z` to undo and `Shift Z` to redo. Use `X`, `C` and `V` to cut, copy and paste. Switch to text with `M` or to a command with `Y`. Hold `Ctrl Shift` and press an arrow to move the cell. Save with `Cmd S` (`Ctrl S`).
+- **The commands it runs** are `deploy`, `compile`, `call`, `crash`, `trace`, `source`, `contract`, `map`, `ls`, `compiled`, `tests`, `config` and `git clone`. An `ls` cell shows [live resource usage](write/NOTEBOOKS.md#check-agent-usage) in the Overview table. A `map` cell shows [live connections](write/NOTEBOOKS.md#follow-a-call-on-the-map) for one agent, one or more groups such as `shop/ billing/`, or the whole namespace. A `deploy` cell with only agent IDs leaves running agents alone and installs missing ones from the registry. You can also [write the source in a cell](write/NOTEBOOKS.md#write-an-agent-in-a-cell) and compile or deploy it. A `crash` cell ends a process without warning and shows when a replacement is ready on the same version. Try it in **Welcome**. Lines outside the CLI are text, and an unsupported command says why.
+- **Run all** starts immediately in the current namespace on every platform. The blue bar moves to the last cell and scrolls it into view once. You can select another cell while the notebook runs. The runner skips empty inputs, renders Markdown and stops at the first error. The failing cell shows the reason. After fixing it, use **Run → Run selected cell and all below** to avoid repeating earlier operations. Review the commands before running a notebook. Each run can interrupt live processes, contact external services or change platform settings.
+- **Run** also runs selected cells, all cells above the active cell or the active cell and everything below it. Running above keeps the active cell. Running below selects the last cell. Hold `Shift` and press the up or down arrow to extend a selection. Use `Shift M` to merge adjacent Markdown cells or group plain commands. Grouped commands run together and keep separate results. Use `Ctrl Shift -` to split Markdown at the cursor or separate a group.
+- **A call that waits** stays open while the cells after it run. The notebook watches for progress in the trace and collects the answer where the author placed the result marker. If the platform supplies no recognizable signal, check the call before choosing **Continue now**.
+- **Stop** drops queued cells and requests cancellation of active work. Completed effects remain. Reloading the page restores each cell's status and fetches available answers without sending the commands again. If the outcome is unknown, check what the agent did before choosing **Run again** or **Count it as made**.
 - **File arguments** use the paperclip on an empty call field. Choose **Upload file** to store a shared workspace file beside the Markdown or **From URL** to reference a public HTTP or HTTPS file. Previews start expanded across the cell. Click the filename or its chevron to collapse or reopen a preview. PDF pages scroll with the notebook. The × removes only the reference. Import and export use Markdown alone.
-- **A link in the text** is blue, with a line under it when the pointer is over it. It leads to an agent's page or one of its tabs, to the Map with an agent chosen, to another notebook, to a heading, to a part of Settings, to a file of the notebook, or to a site, which opens in a new tab. One that leads into the UI opens in the namespace the page stands in, and Back returns to the notebook with what its cells showed. An address that leads nowhere has dots under it and is not followed.
-- **Editing**: a click on a command opens it, and the field offers what can come next as you type: the commands, then the namespace's agents, an agent's functions, a function's arguments. A call cell uses the [same form as Trace](#a-file-in-the-send-box). Required and populated arguments appear under the command. **More arguments** reveals the remaining optional fields. Editing a field updates the command. File arguments also appear for calls that use `--from`. A text cell opens at a double click, as markdown, and `Shift Enter` draws it again. Running the last cell opens a new one under it, and a line under the sheet adds one too. What a cell showed goes with the cell when it is moved, and stays when a cell is added or taken out beside it. An edit is a draft in this browser until **Save**, and the notebook is marked **Draft** until then, as an agent is. A notebook that came with Cernanto stays as it is: your edit of it is saved as a copy in the namespace. The plus at the top of the list creates a notebook or imports Markdown from files or a public URL.
-- **Clear the results**, the round arrow above the sheet, stops what still runs and clears what the cells show; it undoes nothing that was done, and the agents keep their memory.
+- **Links** appear in blue and underline when you hover. They can open an agent, a tab, the Map with an agent selected, another notebook, a heading, Settings or a notebook file. External sites open in a new tab. Internal links stay in the current namespace. Use Back to return to the notebook with your results intact. A dotted underline marks a link with no destination.
+- **Editing a cell.** Click a command to edit it. As you type, the field suggests commands, agents in this namespace, functions and arguments. A call cell uses the [same form as Trace](#a-file-in-the-send-box). Required and populated arguments appear under the command. **More arguments** reveals the remaining optional fields. Editing a field updates the command. File arguments also appear for calls that use `--from`. Double-click a text cell to edit its Markdown. Press `Shift Enter` to render it again. Run the last cell or click the line below the sheet to add a new one. Results stay with their cells when you move them or add and remove adjacent cells. Changes stay in this browser, marked **Draft**, until you click **Save**. If you edit a notebook that came with Cernanto, the browser saves a copy in your namespace and leaves the original intact. The plus at the top of the list creates a notebook or imports Markdown from files or a public URL.
+- **Copy** on a code block, command, compiled file or expanded **Raw** output copies its text to the system clipboard. The toolbar still copies whole cells for pasting in the notebook.
+- **Clear the results** removes finished outputs. You can also clear just the selected outputs from **Run**. This preserves agent state, pending calls and unresolved outcomes.
 
 A notebook belongs to the namespace it was saved in: the list shows that namespace's own, and in `default` the ones that came with Cernanto before them. A copy saved under the name of one of those stands in its place, and the original is back once the copy is removed. A namespace that is kept in a git repository keeps its notebooks there too, and a cell of a notebook can bring a whole repository into a namespace of its own (`cernanto git clone <address> -n <namespace>`). What a cell did is kept by this browser, and the calls themselves are on the agents' own screens, as every call is. From a terminal: `cernanto notebook ls`, `get`, `put` and `rm`. [Write your own notebook](write/NOTEBOOKS.md#reproduce-a-bug) to share a case with another person.
 
@@ -169,98 +189,115 @@ issued it. Switching assistants starts a fresh session on the next turn.
 A conversation saved without an assistant identifier also starts fresh
 on first use.
 
-The **Coding assistant** button, at the right of the top bar on every screen, opens a pane at the right: a conversation with the plane's coding assistant, the one that compiles here. Write what you want of the plane's agents in plain words: a new agent, a change to one, why a call answered what it did, a failed deploy put right. It does the work by itself, with the `cernanto` command and the skill `cernanto skill` installs, as your own coding assistant does in a terminal. The pane starts closed, and `⌘.` (`Ctrl+.` on Windows and Linux) opens it from anywhere.
+The **Coding assistant** button opens a conversation with the plane's configured assistant. Use `⌘.` or `Ctrl+.` to open the pane. It can inspect a failure, edit a source, deploy changes and call agents using the CLI.
+
+**Check permissions before sending a message.** A turn can run commands and change the plane without asking you. When the selected model supports **Auto**, the UI defaults to it unless you have a saved choice. If the only offered mode is **Bypass permissions**, the UI selects it automatically. Some assistants show no mode selector. Codex operator turns always run in bypass mode with the operator's access. Treat requests and any content the assistant reads as potentially able to trigger actions.
 
 The pane shares its place with **Agent info**, whose button is beside it while an agent is open. Press either button to switch panes. Press the active button again or the mark in the pane's head to close it.
 
 Under **Address**, copy the agent's [MCP or API address](write/MCP-AND-API.md). Choose **Connect to…** under the MCP address for [setup steps for your client](write/CONNECT-MCP.md). The Map's **Namespace** panel offers the same actions for every agent in the namespace together.
 
-- **What a request is about** stands over the box: the agent on the screen, its tab, the call that is open, or the text selected in a source. So "why did it answer this?" needs no id. Take the line off where the request is about something else. **Ask the coding assistant**, in an agent's menu and a call's, and on a call, a compile or an agent that failed, opens the pane on that thing.
-- **The box** takes a message, and text files with it: press **Attach** or drop them on the box, each up to 256 KB. Under Claude Code and a model API a `/` at its start lists the coding assistant's own commands and yours; Codex, Antigravity and Grok Build list none.
-- **The row under the box** is the next message's: the model, the effort, and how a step is let through. `Auto`, where the pane starts, is the coding assistant's own check: it reads each step before the step runs and refuses what it judges risky, and nobody is asked. `Bypass permissions` requests unattended approval and runs only when you choose it. A model API starts at the model set in **Settings**. In `Auto` it refuses a step that would wait for a person. In bypass mode it approves ordinary prompts once and still respects explicit denials and mandatory checks. Under Antigravity and Grok Build, `Auto` is the tool's own check where your account has it and, where it does not, the tool refuses headless any step that would ask a person, so no step runs unchecked. Under Codex nothing checks a step and no model is listed: type a model's name, or leave the field empty for Codex's own. Each coding assistant keeps its own row, so a model chosen under one is never sent to another.
-- **The conversation** folds what it read and thought under one line that counts it, `Read 6 things`, and never folds what it did: every command stands with what it printed, a changed file with its lines added and taken and its **Diff**, a refused step with the reason. **All steps**, in the pane's menu, opens every group and shows every line as it was told. **Stop** asks the turn to end, and it ends once its coding assistant has; a deploy that was under way goes on in the plane, as from a terminal. A turn that does not end can be left: its folder is kept as it lies, and the next message begins a new conversation.
-- **Where it works** is a folder of its own on the plane's machine, one for each conversation: every agent of the namespace as it runs, with your drafts in their places, laid again before each message. It reads and changes the sources there, in place, and deploys from there. What it changed and did not deploy comes back as your drafts when the turn ends; a draft that you changed while it worked stays as you left it, and its version stands beside it on the Source tab, with **Diff** and **Take its version**. A draft whose agent was deployed again since it was made, and one the folder cannot hold, stays out of the folder, and the message says why. To have it work in a folder of yours, where your agents are under git, name the folder to the agent that holds the conversation: `cernanto config cernanto/ui/vibe folder=<path>`; the plane still receives your drafts with each message, and writes none of them into your folder.
-- **A conversation is one window's**: a reload keeps it, a second window holds one of its own, and **New conversation** begins another.
+- **What the assistant can see.** The line above the box identifies the current agent and tab, the open call or the text you selected in a source file. You can ask "why did it answer this?" without typing an ID. If your question is about something else, remove that line. Choose **Ask the coding assistant** in an agent’s menu or a call’s menu to open the pane with that context. The same option appears on a failed call, compile or agent.
+- **The box** accepts a message and text files up to 256 KB each. Press **Attach** or drop the files on the box. With Claude Code or a model API, type `/` at the start of a message to list the assistant’s commands and your own. Codex, Antigravity and Grok Build don’t list commands.
+- **Model, effort and mode** apply to the next turn. Each assistant keeps its own choices. Under Codex you can enter a model name or leave it blank. For a model API, **Auto** refuses a step that would wait for a person. Bypass can approve ordinary prompts while respecting explicit denials and mandatory checks. Other assistants apply their own checks when Auto is available. These checks do not isolate the operator session from your files or the network.
+- **The conversation** groups what the assistant read and thought under a line such as `Read 6 things`. Actions stay visible. You can see each command and its output, the lines added or removed in each changed file, its **Diff** and the reason for any refusal. To expand every group and see every line, choose **All steps** in the pane’s menu.
+- **Stop** asks the coding assistant to end its turn. The turn ends when the assistant stops. A deployment already in progress continues on the plane, just as it does from a terminal. If the turn won’t end, you can leave it. Its folder stays as it is, and your next message starts a new conversation.
+- **Where it works.** Each conversation has a folder on the plane’s machine. Before each message, the plane refreshes the folder with the running version of each agent in the namespace and substitutes your drafts. The assistant reads, edits and deploys the sources from that folder.
+- **Your drafts.** When the turn ends, changes the assistant didn’t deploy come back as drafts. If you edited a draft during the turn, you keep your version. The Source tab shows the assistant’s version alongside yours, with **Diff** and **Use assistant's version**. The plane leaves a draft out of the folder if the agent was redeployed after you started the draft or if the folder can’t hold it. The message explains why.
+- **Using your own folder.** To work in a folder where you keep your agents in Git, run `cernanto config cernanto/ui/vibe folder=<path>`. The plane still receives your drafts with each message. It never writes them into that folder.
+- **Each window has its own conversation.** Reloading the window keeps it. To start another one, choose **New conversation**.
 
-It acts with no approval, as the user the plane runs as: on your own machine that is you, with every file and every command you have. A delete is for good, a call acts on the world, and a text it reads, a trace or a web page, can steer it; `Auto` is a guard and no wall. A turn is a call of `cernanto/ui/vibe`, kept with that agent's traces, which the pane turns on the first time it opens: what you write and what a command prints are in them, so give a setting's value or a login in the agent's Settings tab, never in the box. Every turn is the coding assistant's work under the login the plane compiles with, and every deploy it starts is a compile, as from a terminal.
+The pane can turn on traces for `cernanto/ui/vibe` the first time it opens. Conversation text and command output can appear in those traces. Enter logins and secret settings in **Settings**, outside the conversation. Check [what leaves your machines](inside/SECURITY-MODEL.md#what-leaves-your-machines) before attaching private information.
 
 ## The plane
 
-**Overview** is the whole plane on one screen: the AI cost and the calls active now, what needs a person (a login an agent waits for, an agent that failed), and the agents in the table `cernanto ls` prints, sorted by any column.
+**Overview** shows the plane's AI costs, active calls and items that need attention, such as a failed agent or a pending login. It also shows the agent table from `cernanto ls`. Click any column to sort it.
 
 ![The Overview: the AI cost, the calls active now, and the agents in the table cernanto ls prints](pictures/cernanto-ui-overview-light.webp)
 
-**Settings** holds what belongs to the plane and to no one agent: the plane's kind and your name for it, which stand at the top of every screen so that a call or a delete is not made on the wrong plane; the clock and the look; the coding assistant that compiles here, on its sign-in or a key, or [a model API](RUNTIME-AND-GUARANTEES.md#use-a-model-api) in its place; what answers decisions, the coding assistant or [a decision model](HOW-IT-WORKS.md#decision-models-jev-and-llms); the operator tokens (`cernanto token`); every agent's config and accounts, a list each; the export of all sources; and links to your other planes.
+**Settings** applies to the whole plane. Every screen shows the plane’s kind and the name you gave it. Check both before making a call or deleting anything.
+
+In Settings you can change the clock and appearance, manage operator tokens (`cernanto token`), and link to other planes. You can also review each agent’s configuration and accounts and export all sources.
+
+For compilation, choose a coding assistant with a sign-in or key, or use [a model API](RUNTIME-AND-GUARANTEES.md#use-a-model-api). For decisions, choose the coding assistant or [a decision model](HOW-IT-WORKS.md#decision-models-jev-and-llms).
 
 ## Namespaces
 
-A plane holds its agents in [namespaces](NAMESPACES.md): one project stands on it as staging and as production, each copy under the same ids. The UI shows one namespace at a time, as a `cernanto` command acts in one. The namespace stands in the top bar beside the plane, and a press on it lists the others (`cernanto namespace`): your own, then `cernanto`, the platform's own agents, then **All namespaces**, and at the foot **New namespace** (`cernanto namespace create`).
+Use [namespaces](NAMESPACES.md) to run separate copies of a project, such as staging and production, with the same agent IDs. The UI shows one namespace at a time, just as a `cernanto` command normally acts in one namespace. Select its name beside the plane in the top bar to see the list (`cernanto namespace`). Your namespaces appear first, followed by the platform's `cernanto` namespace, **All namespaces** and **New namespace** (`cernanto namespace create`).
 
-Everything on the screen is of the namespace the bar names: the list, the Overview, an agent's settings and logins, a draft and its deploy, the coding assistant's conversation and the folder it works in. The namespace is part of the page's address, so a link opens the same place for a colleague, and a command the UI writes for a terminal carries `-n` with it. Until you make a namespace the bar says `default` and everything reads as it always did.
+The selected namespace determines what you see in the agent list and Overview, which settings and logins you edit, where you deploy drafts and where the coding assistant keeps its conversation and files. A link includes the namespace so a colleague opens the same view. Terminal commands from the UI include `-n`. You start in `default`.
 
 - **All namespaces** lists the whole plane, a part for each namespace (`cernanto ls -A`). An agent chosen there opens in its own namespace. That page reads and acts in no namespace: it has no coding assistant, which works in one namespace's own folder, and nothing is ever sent to `default` because the page named none.
 - **An address that names no namespace of the plane**, a name mistyped or one removed since the address was kept, opens a page that says so and sends nothing; the bar's list leads on.
 - **A platform agent** your agent called, such as the model agent in a conversation, opens in the namespace `cernanto`, and the browser's Back returns to where you were.
-- **A namespace is deleted** from the bar's list while the page stands in it: **Delete** with its name, above **New namespace**, asks once, on a line of its own that says how many agents go with it, and the delete removes its agents, their settings and their logins, and then the name (`cernanto namespace delete`). `default` and `cernanto` stay on every plane. Disconnect the namespace's repository first, in Settings, where it has one.
+- **Deleting a namespace** removes its agents, their settings and logins, and the namespace name. You can’t delete `default` or `cernanto`. If the namespace has a Git repository, disconnect it in Settings first. Switch to the namespace you want to delete. Open the list in the top bar and choose **Delete** followed by its name, just above **New namespace**. The confirmation shows how many agents you’ll remove. Confirm once. The CLI command is `cernanto namespace delete`.
 - **The plane's kind** is kept for each namespace once you choose one in Settings, so production can ask before a call or a delete while staging does not.
 
 ## Git
 
-A namespace can be kept in a git repository, and the screens here do what the `cernanto git` commands do: [Keep a namespace in git](run/GIT.md) has the whole of it. Git runs on the plane's machine, so the browser needs nothing.
+The Git screen provides the same operations as the `cernanto git` commands. Git runs on the plane's machine, so you don't need to install anything in your browser. See [Deploy a namespace from Git](run/GIT.md).
 
-The rail has a **Git** button, with the count of what is not committed, and the namespace's control in the top bar says the branch under the namespace's name and how many agents wait to be pulled.
+The **Git** button in the sidebar shows the number of uncommitted changes. The namespace menu in the top bar shows the current branch and how many agents are waiting to be pulled.
 
-**With no repository, the Git screen is where one is connected.** It starts as one field, the repository's address, and **Continue** has the plane look at the repository.
+**Connect a repository.** Open Git, enter the repository address and choose **Continue**. The plane checks the repository.
 
-- **A repository that asks for a login** is said so there, with the ways its host offers: a sign-in through the browser, a token, or for an ssh address the plane's own key. The plane's card for the login stands under them. A login that the repository refuses is asked for again, in the repository's own words. **Stop** ends the wait.
-- **Branch** lists the repository's own branches once the plane has read them, the repository's default chosen.
-- **Keep in sync** makes the namespace a mirror of that branch: the plane deploys every new commit by itself, and nothing is committed from the namespace. Leave it unticked for a namespace you work in.
+- **If the repository requires a login**, choose one of the methods its host offers. You can sign in through a browser, use a token or, for an SSH address, use the plane’s own key. The sign-in card appears below the choices. If the repository rejects your login, you’ll see its message and another prompt. Choose **Stop** to end the wait.
+- **Branch** lists the branches once the plane reads them from the repository. It selects the repository’s default branch.
+- **Keep in sync** makes the namespace mirror the branch. The plane automatically deploys every new commit, and you can’t commit from that namespace. If you plan to work in the namespace, leave this option unchecked.
 - **Clone** connects the namespace and deploys what the branch holds, with nothing compiled.
 
-**Connected, the screen is a panel and a main area**, laid out as an editor's source control is. The panel has two tabs, **Changes** with the count of the agents that differ, and **History**.
+Once connected, the Git screen shows a side panel and a main area. The panel has two tabs, **Changes** and **History**. The Changes tab shows the number of agents that differ.
 
-- **Changes** lists what differs, in four groups. **Not committed** is what runs here and the repository does not hold. **To pull** is what the repository holds and the namespace does not run yet. **In both** is an agent changed here and in the repository: a pull leaves it as it runs, and then you say **Ours** or **Theirs**. **Not fit to land** is an agent whose commit holds no package for its source. A line has the sign of its change, new, changed or removed, the lines the change adds and removes, and its tick at the far right.
-- **The main area shows every change at once**, a block for each agent with the diff of its source and the files it names that changed. A press on a line brings its block up. What waits to be pulled is shown before the pull is made, and an agent that is in both is shown from both sides.
-- **At the foot of the panel**, always in sight, are the branch, the button beside it, the commit's message and the commit the namespace is at. The button is **Fetch**, which asks the repository what is new; where the repository's branch has moved on it reads **Pull**, with the count of the agents that wait. It reads Pull with no agent waiting too: an agent that is in both is settled only after a pull, and a commit that changed no agent still has to be pulled before the namespace can commit. An agent that left the repository is removed by the pull only where its `remove` is ticked on its line.
-- **Commit** takes the agents that are shown and ticked, and no other, with your message, and pushes them at once. Command and Enter, or Ctrl and Enter, commits from the message box. The arrow beside the button commits to a new branch. The first commit asks for the name and the email that the commits carry.
-- **Notebooks** are a group of their own under the agents': each notebook of the namespace that is not committed, to pull or changed on both sides, with the diff of its text in the main area. One that is not committed has its tick, and a commit takes it with the agents. **Discard the change** in a line's menu writes the notebook again as the commit holds it.
-- **Deploy**, under Not fit to land, compiles those agents from the source their commit holds, once a pull has left them as they are. It is the one press of the screen that compiles.
-- **History** draws the commits with their branches and tags, and names the namespaces of the plane that are level with each. It opens on the newest commit, and a commit shows what it changed, each agent with its diff. A commit's menu switches the namespace to it, or restores one agent's version from it.
-- **The branch**, at the foot of the panel, lists the branches and the tags. Choosing one shows the plan of the switch before anything changes. **New branch** puts the namespace on a branch of its own, and **Merge a branch** takes another branch into this one.
+- **Changes** groups agents by status. **Not committed** means the version running here differs from the repository. **To pull** means the repository has a version the namespace isn't running yet. **In both** means the agent changed on both sides. Pulling keeps the running version until you choose **Ours** or **Theirs**. **Not fit to land** means the commit lacks a matching package for the source. Each row shows whether the agent is new, changed or removed, the lines added and deleted, and a checkbox on the right.
+- **The main area** shows each agent's changes to its source and files. Select a row to jump to the corresponding diff. You can review incoming changes before pulling. If both sides changed, you'll see both versions.
+- **Fetch** checks the repository for updates. It sits at the bottom of the panel beside the branch, commit message and current commit. When the remote branch advances, the button changes to **Pull** and shows how many agents are waiting. You may still need to pull when the count is zero. This lets you resolve changes on both sides or pick up a commit that changed no agents before you commit. If the repository removed an agent, pulling deletes it locally only when you select `remove` on that row.
+- **Commit** pushes the selected agents with your message. In the message box, press Command and Enter or Ctrl and Enter to commit. Use the arrow beside the button to commit to a new branch. The first time, Git asks for the name and email address to record on your commits.
+- **Notebooks** appear below the agents, grouped by uncommitted, incoming and conflicting changes. Select a notebook to see its text diff. You can commit selected notebooks with the agents. **Discard the change** in the row menu restores the notebook from the commit.
+- **Deploy** under Not fit to land compiles agents that a pull left unchanged. It uses the source in their commit. This is the only action on the Git screen that compiles code.
+- **History** opens on the newest commit. It shows branches, tags and the namespaces that match each commit. Select a commit to see the changes for each agent. From the commit’s menu, you can switch the whole namespace to that commit or restore a single agent from it.
+- **The branch** at the bottom of the panel lists branches and tags. Select one to preview the switch before anything changes. Use **New branch** to give the namespace its own branch. To merge another branch into the current one, choose **Merge a branch**.
 
-**Settings** has a part named **Repository** for a connected namespace: the repository, the branch and the commit, the name and the email that the commits carry, the login with **Log in again**, how the namespace is kept in sync with the webhook's address, and **Disconnect**. Every agent goes on running after a disconnect.
+If the namespace is connected, open **Settings** and find **Repository**. It shows the repository, branch and commit, the name and email on commits, the login, the sync settings and the webhook address. Use **Log in again** to renew the login. If you choose **Disconnect**, all agents keep running.
 
-An agent says where it stands on its own page too. In the list, one that the repository does not hold as it runs says `not committed` on its line. The strip over its Source tab says `level with` the commit, `not committed`, `to pull`, or `changed here and in the repository`. **History**, in the agent's menu, lists the commits that changed it.
+If the running version differs from the repository, the agent list shows `not committed`. On the agent’s page, look above the Source tab for `level with` the commit, `not committed`, `to pull` or `changed here and in the repository`. To see the commits that changed this agent, choose **History** from its menu.
 
 On **All namespaces** the screen is one table: each namespace that has a repository, with its branch, its commit, and what waits.
 
 ## A file in the send box
 
-The Trace tab and notebook call cells share a form. It opens expanded. In Trace, the chevron beside the function description collapses the form. In a notebook, the chevron sits beside the editable command. Use the arrow beside the action button to choose a function. Fill in the fields or use **{}** to edit JSON. **Add item** adds a row to a list. Press **⌘ Enter** or **Ctrl Enter** to run the call.
+The Trace tab and notebook call cells share a form. It opens expanded. In Trace, the chevron beside the function description collapses the form. Use the arrow beside the action button to choose a function, or **{}** to edit the arguments as JSON.
+
+In a notebook, the chevron to the left of the command collapses the form. Edit the fields or the command above them. If the agent offers several functions, use the arrow at the bottom of the form to choose one. In both views, **Add item** adds a row to a list. Press **⌘ Enter** or **Ctrl Enter** to run the call.
 
 On an empty field, click the paperclip and choose **Upload file** or **From URL**. You can also drop a file on the field. Attachment lists accept multiple files. The preview opens inline. Click the filename to collapse or reopen it. The × removes the reference. The [CLI](run/CLI.md#cernanto-call) uses `--file` and the field’s declared type to read text, JSON, bytes or an attachment.
 
-Trace keeps uploads in memory for the current call. A notebook stores uploads beside its Markdown in the workspace. A public HTTP or HTTPS URL stays in the command and the plane reads it when the call runs. When a URL comes from an imported draft, choose **Load preview** to request it.
+A message with an attachment shows the picture or the first PDF page. Click to enlarge it. Open a CSV by its filename to read the table. Trace keeps uploads in memory for the current call. A notebook stores uploads beside its Markdown in the workspace. A public HTTP or HTTPS URL stays in the command and the plane reads it when the call runs. When a URL comes from an imported draft, choose **Load preview** to request it.
 
 To reuse a recorded call in a terminal, open its actions menu and choose **Copy as cernanto call**. To edit it in Trace, choose **Load in send box**. If the trace omitted a value such as a large file, the form asks you to replace or remove it before sending.
 
 ## A module's function
 
-A module runs inside the agents that use it, so its send box has **In** before the function: `by itself`, or one of the tasks, services and jobs that use it. The first call by itself starts the module as one service, listed as `<module>-standalone`, and the module's menu deletes it. [A module and its user](WRITING-AGENTS.md#a-module-and-its-user) has the rules.
+A module runs inside the agents that use it. In the send box, choose where to run it under **In**, before the function. You can select a task, service or job that uses the module, or choose `by itself`. The first call by itself starts a single service listed as `<module>-standalone`. To delete that service, use the module’s menu. See [A module and its user](WRITING-AGENTS.md#a-module-and-its-user).
 
 ## On a server
 
-Every server serves the UI, at the root of the plane's address. The UI sends no token, so it works for a request made on the server itself: from your machine, open a tunnel to a server's own address, `ssh -o ExitOnForwardFailure=yes -L 7435:127.0.0.1:7434 <server>`, then `http://127.0.0.1:7435/` in your browser. The tunnel takes a local port of its own, since 7434 is the port of a plane on your own machine, and with that option `ssh` stops when it cannot take the port: the screen you open is the server's and never your own plane's. Reached any other way, it shows one screen that says it serves the machine the plane runs on. [Reaching the plane from outside](RUNNING-A-PLANE.md#reaching-the-plane-from-outside) has the rules.
+To use a server's plane from the UI on your own computer, select the platform's name in the top bar and choose **Add platform**. Enter the plane's HTTPS address and an operator token. Create the token on the server with `cernanto token create <name>`. It gives full access to that plane, so keep it private.
 
-## What the browser asks outside the plane
+Every server also serves the UI, at the root of the plane's address. Opened there, the UI sends no token, so it works for a request made on the server itself: from your machine, open a tunnel to a server's own address, `ssh -o ExitOnForwardFailure=yes -L 7435:127.0.0.1:7434 <server>`, then `http://127.0.0.1:7435/` in your browser. The tunnel takes a local port of its own, since 7434 is the port of a plane on your own machine, and with that option `ssh` stops when it cannot take the port: the screen you open is the server's and never your own plane's. Reached any other way, it shows one screen that says it serves the machine the plane runs on. [Reaching the plane from outside](RUNNING-A-PLANE.md#reaching-the-plane-from-outside) has the rules.
 
-Four reads, each of a public list and with nothing of the plane in it: the Cernanto registry's packages, at `packages.cernanto.com`, for **From registry** and for the agents a source can name; npm's registry, for the package search in a source's grants, with what was typed there; the MCP Registry, at `registry.modelcontextprotocol.io`, for the search of a server in the same field, with what was typed there; and the list of public OpenAPI documents in Jentic's directory, one file on GitHub at `raw.githubusercontent.com`, read whole and searched in the browser, so nothing typed goes with it. Everything else the UI asks, it asks of the plane it was served by.
+<a id="what-the-browser-asks-outside-the-plane"></a>
 
-The plane asks outside for one thing of its own: the picture that stands for an npm package, an MCP server or an OpenAPI document, wherever a source names one or a search finds one. It looks the package up by its name in npm's registry or in PyPI, and asks for a picture by the name of a site or of whoever publishes the package: of GitHub, of deps.dev, of the icons Google and DuckDuckGo keep by a site's name, and of the site itself. What it finds it keeps, so a thing is looked up once. Nothing of your agents, their calls or their settings goes with it. The name of what a source uses does.
+## Which external services does the browser contact?
 
-## Where it ends
+The browser reads the Cernanto package list from `packages.cernanto.com` for **From registry** and the source editor. It sends your search terms to npm and the MCP Registry when you search those lists. It fetches Jentic's public OpenAPI directory from `raw.githubusercontent.com` and searches it locally. Avoid entering private terms in a public search. The plane handles requests for URL imports.
 
-The UI is a console for one plane, on that plane's machine. A draft is one browser's. A source deployed from here is on the plane until you take it to a folder or commit it from a namespace that has a repository. For a team, git stays the place where agents are written, reviewed and kept. There are two roads to it: a folder in git with `cernanto deploy` from it, which [Writing agents](WRITING-AGENTS.md) has, and [a namespace kept in git](run/GIT.md), where a commit takes what runs and production follows a branch.
+The plane also looks up icons for npm packages, MCP servers and OpenAPI documents that appear in your source or search results. It checks npm or PyPI for the package name and requests a picture using the site or publisher name. Sources include GitHub, deps.dev, the icon services from Google and DuckDuckGo, and the site itself. The plane caches the result. These requests disclose the dependency's name without sending your agents, their calls or their settings.
+
+<a id="where-it-ends"></a>
+
+## Where your changes are saved
+
+The UI works with one plane at a time. Your draft stays in your browser. Once deployed, the source lives on the plane until you copy it to a folder or commit it from a connected namespace. To review changes with your team in Git, you can [deploy from a local folder](WRITING-AGENTS.md) with `cernanto deploy` or [connect a namespace to Git](run/GIT.md), commit what's running and have production follow a branch.
 
 ---
 

@@ -1,0 +1,11 @@
+{
+  "from": "buchhaltung@hafenkaffee.example",
+  "subject": "Invoice A",
+  "body": "Please review the attached bill for PO-1043.",
+  "attachments": [
+    {
+      "name": "A.pdf",
+      "text": "INVOICE A\nSupplier V-101 Hafen Kaffee Roesterei\nBILL TO\nEntity Acme / PO-1043 / GR-2202\nAcme Manufacturing & Distribution\nLine | Description | Quantity | Unit price | Amount\n1 | Espresso beans | 60 | 28.50 | 1710.00\nTotal EUR 1710.00\nACME TRAINING COMPANY / TAX INCLUDED / ALL PRICES IN EUR"
+    }
+  ]
+}

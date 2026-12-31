@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 /** A function exposed by a service or run by a worker. */
-export type AgentFunction = (input: unknown) => Promise<unknown>;
+export type ServedFunction = (input: unknown) => Promise<unknown>;
 
 /** A typed stub for a dependency's function; generated per dependency. */
 export interface AgentStub<TArgs, TResult> {

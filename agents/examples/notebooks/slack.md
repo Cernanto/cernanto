@@ -1,34 +1,49 @@
-# Slack: the team's real chat behind an interface
+# Slack · Which channel gets the message?
 
-The workflows here talk to people through an interface, `interfaces/chat`. In the sandbox a stand-in answers it. This agent answers it on a real Slack workspace, so a workflow moves to Slack by one setting, with no change of its source. It needs a Slack workspace where you can create an app.
+Look up a channel, send a test message and check the destination in Slack. What would happen if a whole workflow used that connection?
 
-Press `Shift Enter` to go down the page: each press runs the command it reaches.
+Use a test Slack workspace where you can create an app. The message will appear in Slack. Keep provider changes in a separate pilot namespace. Press **Shift+Enter** to step through.
 
-## 1. Install it
+## 1. Start Slack
 
 ```
 $ cernanto deploy examples/connections/slack
 ```
 
-## 2. Read its source
+## 2. Read the English
 
-Two lines matter: `Implements: interfaces/chat`, and under `Uses:` the line `npm:@slack/web-api@^8`, Slack's own client library.
+The `Implements: interfaces/chat` line tells you which interface the agent provides. Under `Uses:`, find `npm:@slack/web-api@^8`, Slack’s client library.
 
 ```
 $ cernanto source examples/connections/slack
 ```
 
-## 3. Connect your workspace
+The compiled agent uses Slack’s own npm client to post a message.
 
-The first call that needs the account asks for it, and the ask carries the steps: create a Slack app, give it its scopes, paste the address the ask shows as the app's Request URL, install the app, and paste its bot token and its signing secret. Then invite the bot to a channel. The ask shows on [the agent's Settings tab](#/agents/examples/connections/slack?tab=settings). From a terminal:
-
-```text
-cernanto auth login examples/connections/slack
+```ts
+const res = z.object({ ts: z.string() }).parse(
+  await c.web.chat.postMessage({
+    channel,
+    text: body,
+    ...(threadTs === undefined ? {} : { thread_ts: threadTs }),
+    ...(agent === undefined
+      ? {}
+      : { metadata: { event_type: METADATA_TYPE, event_payload: { agent } } }),
+  }),
+);
 ```
 
-## 4. Use it
+[See the surrounding TypeScript](#/agents/examples/connections/slack?tab=code&file=code/index.ts&line=942)
 
-The first cell lists the channels the bot sees. The second posts in one: put the id of a channel the bot was invited to, which Slack shows at the foot of the channel's About tab.
+---
+
+## 3. Choose a test channel
+
+Run **List channels** below. The [Slack sign-in prompt](#/agents/examples/connections/slack?tab=settings) supplies the callback URL for this workspace. Keep the call open while Slack verifies it. Invite the bot to a private test channel.
+
+## 4. Try the test account
+
+The first cell lists channels the bot can see. The second posts a real message. Before you run it, replace the sample ID with your test channel’s ID.
 
 <!-- lab manual: needs a Slack app of your own, connected in step 3 -->
 
@@ -41,6 +56,10 @@ $ cernanto call examples/connections/slack listChannels
 ```
 $ cernanto call examples/connections/slack send chat=C0123ABCDEF text="Hello from a Cernanto agent."
 ```
+
+Confirm the message appeared in the intended channel. For a file, use the paperclip next to **Attachments** with a synthetic PDF. The bot needs file access. [Practice with simulated files](https://github.com/Cernanto/cernanto/blob/main/agents/interfaces/README.md#attach-a-file).
+
+---
 
 ## 5. Which chat will a workflow use?
 
@@ -58,14 +77,16 @@ $ cernanto config interfaces/chat default
 $ cernanto config interfaces/chat default=examples/connections/slack
 ```
 
-## What this shows
+> A workflow that uses `interfaces/chat` can keep its English when you change the provider. Keep the practice company on simulated chat.
 
-- **One interface, two implementors.** The sandbox's chat and Slack answer the same contract.
-- **The implementor is a setting.** No workflow names Slack in its source.
-- **Messages arrive as events.** Slack posts each message to the agent's own address, and a call that waits for a message is woken by it.
+## Verify an edit
 
-## Where to go next
+**Only if you recompile.** The tests post messages, files and reactions to a channel the bot has joined. Before you deploy the edited source, replace `PILOT` with your test namespace and set the test channel’s ID.
 
-- [Helpdesk](helpdesk.md) and [Chat router](chat-router.md) are workflows that talk through this interface.
-- [Gmail](gmail.md) does the same for mail.
-- [Examples](index.md) is the list of every example, with what each one shows.
+```text
+cernanto config -n PILOT examples/connections/slack/tests chat=CHANNEL_ID
+```
+
+---
+
+**[Build a bot with simulated chat](helpdesk.md)** · [All examples](index.md)

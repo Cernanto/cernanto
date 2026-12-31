@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Cernanto.
 // SPDX-License-Identifier: Apache-2.0
 import type { TraceRecord } from '../gateway/types.gen.js';
-import { callOfRequest, recordKeyOf, recordsAsTheyHappened } from '../server-client.js';
+import { callRoot, recordKeyOf, recordsAsTheyHappened } from '../server-client.js';
 import type { ServerClient } from '../server-client.js';
 import { elapsed } from '../output.js';
 import { pasted } from '../namespace.js';
@@ -163,10 +163,7 @@ export function followWorkerRun(
         for (const index of recordsAsTheyHappened(answer.records)) {
           const record = answer.records[index];
           if (record === undefined) continue;
-          // A record names its request; the run's handle names its call.
-          const call = callOfRequest(record.callId);
-          if ((call.split('~')[0] ?? call) === callOfRequest(callId))
-            emit({ record, lines: answer.lines?.[index] });
+          if (callRoot(record.callId) === callId) emit({ record, lines: answer.lines?.[index] });
         }
       } catch {
         // The stored read is a courtesy; the stream told most of it.
@@ -181,7 +178,7 @@ export function followWorkerRun(
     })();
   };
   const claim = (record: TraceRecord): boolean => {
-    const root = record.callId.split('~')[0] ?? record.callId;
+    const root = callRoot(record.callId);
     if (rootCallId !== undefined) return root === rootCallId;
     if (
       record.kind === 'begin' &&

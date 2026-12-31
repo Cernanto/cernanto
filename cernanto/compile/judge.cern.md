@@ -8,16 +8,20 @@ Uses:
 - cernanto/assistant
 - file:judge/doctrine/
 
-Answer the compiler's own questions with a model: which side a test
-failure lives in (`triage`), whether a previous contract still
-satisfies an edited source (`contractFits`), what a change to
-a source forces in the code that implements it (`changePlan`),
-how an operator gets the credential a granted api needs
-(`onboarding`). The four ride ONE verb, `judge`: a read-only
-session with tools on the compile's own model, opened through the
-sessions module over a root the compile prepared, its verdict read
-off the turn's final text as one JSON line; a judge navigates the
-files its root holds and writes nothing.
+Use the compiler's model to answer four questions.
+
+When a test fails, `triage` identifies what went wrong. After a source
+edit, `contractFits` checks whether the previous contract still meets
+the requirements, and `changePlan` identifies the code changes the
+edit requires. For a granted API, `onboarding` tells the operator
+how to get the right credential.
+
+All four use `judge`. Open a read-only session through the sessions
+module in the directory the compiler prepared. The judge can use
+tools to inspect the files there and writes nothing. Read the verdict
+from a single line of JSON in the turn's final text.
+Keep the prompt and schema out of debug messages about opening or
+resuming the session. Report the session settings and turn results.
 
 ## The doctrine
 
@@ -27,7 +31,8 @@ The granted folder holds six files, each read as utf8 and trimmed:
 (named sections, read as the sessions module reads sections: a line
 matching `^## ([a-z0-9-]+)\s*$` opens the section it names, its body
 the lines until the next heading, trimmed and unwrapped, paragraphs
-joined by a blank line) and `session-judge.md` (the standing text of
+joined by a blank line, with backslashes and punctuation preserved)
+and `session-judge.md` (the standing text of
 every judge). `judgeDoctrine` answers `{triage, compat, change,
 onboarding, verdicts, session}` loaded once per process from the
 module's own folder; a file that is missing fails with `the judge
@@ -37,16 +42,17 @@ judge doctrine is missing the question <name>`.
 
 ## The verb
 
-`judge` takes the site, one record every judgment takes (`assistant`,
-`road`, `root`), then `prompt` and `schema`, then its optional
-settings together (`model`, `effort`, `web`, `maxToolCalls`): the
-compile's coding assistant and session road (the sessions module's), the root
-directory the session opens in, the prompt text, the schema of the
-verdict, the model and effort (the compile's own for every judge,
-handed in by the caller), whether the session may consult the web
-(`web`, for a judgment whose answer lives in the world's
-documentation; off when absent), and the cap on tool calls (30 when
-absent). The schema is `{required: [<names>], properties: {<name>:
+`judge` takes the same site record as every judgment. It identifies
+the compiler's coding assistant (`assistant`), the session road
+(`road`) and the directory where the session starts (`root`).
+Next come the question (`prompt`) and the expected verdict (`schema`).
+
+The caller can supply four settings together. Use the compiler's
+`model` and `effort` as supplied. By default, `web` is off. Enable
+`web` only on request, for example to check a provider's documentation.
+Limit the session to 30 tool calls unless the caller sets `maxToolCalls`.
+
+The schema is `{required: [<names>], properties: {<name>:
 {type: 'string' | 'boolean' | 'number' | 'array', description}}}`, and
 THE SCHEMA WORDS are the prompt's last part: `Answer with exactly one
 JSON object on a line of its own and nothing else, matching this JSON
@@ -69,19 +75,27 @@ schema:` followed by a newline and the schema as JSON. The verb:
    sessions module with the input `Your answer did not fit. ` followed
    by the schema words, read the same way. Still none: the failure
    `the judge answered no verdict`.
-4. Answers `{verdict: <the object>, sessionId, usage}`, the usage the
-   sessions module's usage of each turn, both turns folded, and counts
-   the call on THE USAGE METER.
+4. Return `{verdict: <the object>, sessionId, usage}` with the ID of
+   the turn that supplied the verdict. On a retry, use the second
+   turn's session ID. Add the usage from both turns and count the
+   judgment once.
 
 A turn that fails (a session that cannot open, a cap or a timeout
 that aborted it) is the failure itself, in its words. The reading of
 step 2 is the helper `readVerdict(output, schema)`, plain and
 synchronous: the verdict object, or nothing when no line fits.
 
-THE USAGE METER: `takeJudgmentUsage` answers `{evaluations,
-inputTokens, outputTokens}` (and `costUsd` when any was recorded)
-since the previous take and starts over; `evaluations` counts every
-judge asked.
+`takeJudgmentUsage` returns the totals since the last call and resets
+them. Return `{evaluations,
+inputTokens, outputTokens}` (and `costUsd` only if a turn reported a
+cost). Count both turns' usage but increase `evaluations` only once
+per judgment, even when neither answer fits.
+A failed session raises its error before anything is counted.
+
+For all four prompts, skip optional blocks that are empty or contain
+only whitespace. Keep the supplied order and text of the others.
+Separate blocks by a blank line. Use the exact descriptions below
+in the verdict schemas, including capitalization and punctuation.
 
 ## Triage
 
@@ -108,7 +122,7 @@ contract of <id>:` per implemented interface, `The contract of the
 dependency <id>:` per dependency contract, `The declaration entry of
 <package>:` per npm entry, `The trace of <call>:` per called agent's trace,
 and `The earlier rounds of this compile, their evidence:`. The schema requires
-`analysis` (string: the reasoning in at most 250 words),
+`analysis` (string, "The reasoning, in at most 250 words."),
 `failureInModule` (boolean, the verdicts' `triage-module-at-fault`
 question as its description), `testsAtFault` (boolean,
 `triage-tests-at-fault`: the tests are at fault as well, or alone),
@@ -137,22 +151,26 @@ stands today. The prompt is the doctrine's onboarding text, then `The
 specification:` fenced, `The api:` fenced (the url, the provider word
 and the authentication, one per line), `The server's refusal:` fenced
 when given, and `The scopes the document declares:` fenced when
-given, one per line. The schema requires `helpUrl` (string: the
-signed-in page of the provider's console where the operator gets the
-credential), `instructions` (string: numbered steps an operator who
-has never used that console follows blind, naming the kind of
-credential that fits the specification when the provider offers
-several, the permissions or scopes this agent's work needs, and
-ending with what to paste), `scopes` (array of strings: those scopes
-as the provider names them, empty when the provider has none), `road`
-(string: `token` when the operator pastes a credential the provider
-issues for direct use of the api, `client` when the operator
-registers an OAuth client and the lane runs the browser flow) and
-`credential` (string: the provider's name for what the operator
-pastes on the token road, the words the field is labelled with, such
-as `Service key` or `API key`; `OAuth client` on the client road). The
-verdict is `{helpUrl, instructions, scopes, road, credential}`, with
-the usage beside it.
+given, one per line. Require all five fields in this order. The
+descriptions for `road` and `credential` retain the backticks shown.
+
+`helpUrl` (string) describes the link.
+"The signed-in page of the provider's console where the operator gets the credential."
+
+`instructions` (string) guides the operator.
+"Numbered steps an operator who has never used that console follows blind, naming the kind of credential that fits the specification when the provider offers several, the permissions or scopes this agent's work needs, and ending with what to paste."
+
+`scopes` (array) lists the permissions.
+"Those scopes as the provider names them, empty when the provider has none."
+
+`road` (string) identifies the sign-in flow.
+"`token` when the operator pastes a credential the provider issues for direct use of the api, `client` when the operator registers an OAuth client and the lane runs the browser flow."
+
+`credential` (string) names the field.
+"The provider's name for what the operator pastes on the token road, the words the field is labelled with, such as `Service key` or `API key`; `OAuth client` on the client road."
+
+Return `{helpUrl, instructions, scopes, road, credential}` with the
+usage beside it. Keep only strings in the list of scopes.
 
 ## The compat check
 
@@ -163,7 +181,7 @@ whether the contract still satisfies the source: the prompt is
 the doctrine's compat text, then `The specification:` fenced, `The
 contract:` fenced, `The change since the previous compile:` fenced
 when given, and `The contract of <id>:` per implemented interface
-when given. The schema requires `analysis` (string) and `compatible`
+when given. The schema requires `analysis` (string, `The reasoning.`) and `compatible`
 (boolean, the verdicts' `compat-compatible` question); the verdict
 `{compatible, analysis}`. The root may be an empty directory: this
 judge opens nothing.
@@ -174,31 +192,47 @@ judge opens nothing.
 change under judgment as one record (`previousSource`, `currentSource`,
 `summary`, `diff`, `entries`, `previousContract`, `seed`, `files`, and
 optionally `implementedInterfaces` and `failure`), then its optional
-settings together (`model`, `effort`): the two sources' prose,
-the change record's summary line, the source's unified diff,
-the record's other entries rendered as lines, the previous contract,
-the implemented interface contracts when any, whether the previous
-code passed its live tests (`seed`: `verified`, `unverified` or
-`worker`), the failure's words when unverified, and the coding assistant's files
-by name (on the root's disk under `previous/src`; the current
-contracts, api types and tool listings under `current/`). The prompt
-is the doctrine's change text, then the doctrine's compat text under
-the label `The contract rules:`, then the labeled blocks `The previous
+settings together (`model`, `effort`). The record includes the two
+sources' prose, the change summary, the unified diff, the other
+entries as lines, the previous contract and any implemented interface
+contracts. The `seed` says whether the previous code passed its live
+tests (`verified`, `unverified` or `worker`). Include the failure text
+when available. The coding assistant's files are under `previous/src`
+in the workspace. Current contracts, API types and tool listings are
+under `current/`.
+
+Start the prompt with the doctrine's change text. After a blank line,
+put `The contract rules:` on a line of its own and the doctrine's
+compat text on the next line, without a fence.
+
+Follow with three labeled blocks in order. Use `The previous
 specification:`, `The current specification:`, `The change, summed
-up:` (the summary line, then the diff, then the entries, one fenced
-block), `The previous contract:`, `The contract of <id>:` per
-implemented interface, `The coding assistant's files, under previous/src:` (the
-names joined by `, `), and `The previous code:` with the words `passed
-its live tests`, `did not pass its live tests; the failure:` followed
-by the failure's words fenced, or `is a worker's: its run is its
-proof`. The schema requires `analysis` (string), `changes` (array:
-each `{what, where}`, `what` one sentence and `where` the files and
-functions touched, comma separated), `contractChange` (boolean,
+up:`. Put the summary, diff and entries inside one fence for the
+change. Skip blank parts and separate the rest by a blank line.
+Keep this block even when all
+three parts are blank. Then include `The previous contract:`, each
+`The contract of <id>:` for an implemented interface and
+`The coding assistant's files, under previous/src:` with the names
+joined by `, `.
+
+End with `The previous code:`, one space and the result on the same
+line. For verified and unverified code respectively, use `passed
+its live tests`, `did not pass its live tests; the failure:`.
+For unverified code, put the failure text in a fence on the next line.
+If the text is missing, keep the fence with an empty line inside it.
+
+For a worker, use `is a worker's: its run is its
+proof`. The schema requires `analysis` (string), `changes` (array
+of `{what, where}`), `contractChange` (boolean,
 `change-contract-moves`), `testsChange` (boolean,
 `change-tests-change`) and `absorbable` (boolean, `change-absorbable`);
 the verdict is `{analysis, changes, contractChange, testsChange,
 absorbable}` with `changes` kept to the entries that carry a string
-`what` and a string `where`.
+`what` and a string `where`. Return only `what` and `where` for each
+such entry.
+
+Use `The reasoning.` for the analysis description. Describe the array
+as `The changes the code needs, each an object {what, where}: what is one sentence, where the files and functions touched, comma separated.`
 
 ## Tests
 

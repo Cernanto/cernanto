@@ -3,10 +3,14 @@
 import {
   ArrowDown,
   ArrowUp,
+  ArrowUpRight,
+  ChevronDown,
   ClipboardPaste,
   Copy,
   CopyPlus,
   FastForward,
+  Maximize2,
+  Minimize2,
   Play,
   Plus,
   RotateCw,
@@ -17,7 +21,10 @@ import {
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 
-import { cx, Tip } from '../../components/ui.js';
+import { Button, cx, Menu, MenuItem, Tip } from '../../components/ui.js';
+import { PlatformMark } from '../../app/platform-chooser.js';
+import { standaloneURL } from '../../api/connection.js';
+import type { EmbedDisplay } from './embed.js';
 
 // THE MARKS OF A NOTEBOOK, IN THE ORDER A NOTEBOOK'S READER KNOWS THEM.
 // Above the sheet: save, add a cell, cut, copy, paste, run, stop,
@@ -196,8 +203,12 @@ export interface SheetMarks {
   paste: (() => void) | undefined;
   run: (() => void) | undefined;
   stop: (() => void) | undefined;
-  clear: () => void;
+  clear: (() => void) | undefined;
   runAll: (() => void) | undefined;
+  runAbove: (() => void) | undefined;
+  runBelow: (() => void) | undefined;
+  runSelected: (() => void) | undefined;
+  clearSelected: (() => void) | undefined;
   /** The kind of the selected cell, and the way to change it where it can be changed. */
   kind: CellKind | undefined;
   setKind: ((kind: CellKind) => void) | undefined;
@@ -207,15 +218,86 @@ export interface SheetMarks {
 export function NotebookToolbar({
   marks,
   busy,
+  embed,
   children,
 }: {
   marks: SheetMarks;
+  embed?: (EmbedDisplay & { title: string; progress: string; continueRun: boolean }) | undefined;
   /** Whether a cell is at work; nothing on the page of every namespace, where no cell runs. */
   busy: boolean | undefined;
   /** What stands at the bar's far right: how the notebook is shown, and its menu. */
   children?: ReactNode;
 }): ReactNode {
   const size = 16;
+  if (embed) {
+    const { expanded, toggle, excerpt, title, progress } = embed;
+    const path = '/notebooks/release/' + excerpt.name + (excerpt.at ? '?at=' + excerpt.at : '');
+    const full = embed.continueRun ? standaloneURL(path) : '/ui#' + path;
+    return (
+      <div
+        role="toolbar"
+        aria-label="The notebook"
+        data-embed-toolbar=""
+        className="relative z-20 flex shrink-0 flex-wrap items-center gap-2 border-b bg-surface px-3 py-2 text-xs text-ink-muted"
+      >
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <PlatformMark />
+          <span className="font-semibold text-ink">{title}</span>
+          <span className="figures">{progress}</span>
+        </div>
+        <div
+          className="flex items-center gap-1"
+          onMouseDown={(event) => {
+            event.preventDefault();
+          }}
+        >
+          <Button
+            small
+            look="quiet"
+            disabled={!marks.run}
+            onClick={marks.run}
+            title="Run this cell and move to the next (Shift+Enter)"
+          >
+            <Play size={14} fill="currentColor" /> Run
+          </Button>
+          <Button small look="main" disabled={!marks.runAll} onClick={marks.runAll}>
+            <FastForward size={15} fill="currentColor" /> Run all
+          </Button>
+          <Mark label="Stop what runs" disabled={!marks.stop} onPress={() => marks.stop?.()}>
+            <Square size={13} fill="currentColor" />
+          </Mark>
+          <Mark label="Clear the results" disabled={!marks.clear} onPress={() => marks.clear?.()}>
+            <RotateCw size={size} />
+          </Mark>
+        </div>
+        <div className="ml-auto flex items-center gap-1">
+          {window.frameElement && (
+            <Button
+              small
+              look="quiet"
+              onClick={toggle}
+              aria-label={expanded ? 'Exit full screen' : 'Full screen'}
+              title={expanded ? 'Exit full screen' : 'Full screen'}
+            >
+              {expanded ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+              <span className="max-sm:sr-only">
+                {expanded ? 'Exit full screen' : 'Full screen'}
+              </span>
+            </Button>
+          )}
+          <a
+            href={full}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex h-7 items-center gap-1 rounded-md px-2 font-semibold text-ink-secondary hover:bg-hover"
+            title="Open in Cernanto in a new tab"
+          >
+            <span className="max-sm:sr-only">Open in Cernanto</span> <ArrowUpRight size={15} />
+          </a>
+        </div>
+      </div>
+    );
+  }
   return (
     <div role="toolbar" aria-label="The notebook" className="shrink-0 border-b bg-surface">
       {/* The marks stand over the sheet: as wide as it is, and in the middle as it is. */}
@@ -253,7 +335,7 @@ export function NotebookToolbar({
         </Mark>
         <Mark
           main
-          label="Run this cell and go to the next (Shift Enter)"
+          label="Run this cell and move to the next (Shift+Enter)"
           disabled={marks.run === undefined}
           onPress={() => marks.run?.()}
         >
@@ -266,7 +348,7 @@ export function NotebookToolbar({
         >
           <Square size={size - 2} fill="currentColor" />
         </Mark>
-        <Mark label="Clear the results" onPress={marks.clear}>
+        <Mark label="Clear the results" disabled={!marks.clear} onPress={() => marks.clear?.()}>
           <RotateCw size={size} />
         </Mark>
         <Mark
@@ -276,6 +358,41 @@ export function NotebookToolbar({
         >
           <FastForward size={size} fill="currentColor" />
         </Mark>
+        <Menu
+          align="start"
+          trigger={
+            <button
+              type="button"
+              aria-label="Run options"
+              className="inline-flex h-7 items-center gap-1 rounded-sm px-1.5 text-[13px] text-ink-secondary hover:bg-hover hover:text-ink"
+            >
+              Run <ChevronDown size={14} />
+            </button>
+          }
+        >
+          <MenuItem disabled={!marks.runSelected} onSelect={() => marks.runSelected?.()}>
+            Run selected cells
+          </MenuItem>
+          <MenuItem disabled={!marks.runAll} onSelect={() => marks.runAll?.()}>
+            Run all cells
+          </MenuItem>
+          <MenuItem disabled={!marks.runAbove} onSelect={() => marks.runAbove?.()}>
+            Run all above selected cell
+          </MenuItem>
+          <MenuItem disabled={!marks.runBelow} onSelect={() => marks.runBelow?.()}>
+            Run selected cell and all below
+          </MenuItem>
+          <div className="my-1 border-t" />
+          <MenuItem disabled={!marks.stop} onSelect={() => marks.stop?.()}>
+            Interrupt execution
+          </MenuItem>
+          <MenuItem disabled={!marks.clearSelected} onSelect={() => marks.clearSelected?.()}>
+            Clear selected outputs
+          </MenuItem>
+          <MenuItem disabled={!marks.clear} onSelect={() => marks.clear?.()}>
+            Clear all outputs
+          </MenuItem>
+        </Menu>
         <select
           aria-label="The kind of this cell"
           value={marks.kind ?? 'command'}
@@ -283,8 +400,8 @@ export function NotebookToolbar({
           onChange={(event) => marks.setKind?.(event.target.value === 'text' ? 'text' : 'command')}
           className="ml-2 h-7 rounded-sm border border-line-strong bg-surface px-1.5 text-[13px] text-ink disabled:opacity-50"
         >
-          <option value="command">Command</option>
-          <option value="text">Text</option>
+          <option value="command">Code</option>
+          <option value="text">Markdown</option>
         </select>
         <span className="flex-1" />
         {busy !== undefined && (

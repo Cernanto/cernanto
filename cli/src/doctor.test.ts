@@ -13,8 +13,9 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 
 import { apiPath } from './api-path.fixture.js';
-import { inspectLogin } from './assistant-tools.js';
+import { inspectLogin, inspectLoginAsync } from './assistant-tools.js';
 import { checkAssistant, checkRuntime } from './dev-checks.js';
+import { DevProgress } from './dev-progress.js';
 import { homeEnvironment } from './programs.js';
 import type { ConnectIo } from './terminal.js';
 
@@ -42,9 +43,10 @@ test('doctor does not install, start or save a context, invalid startup combinat
   assert.deepEqual(readdirSync(home), []);
 });
 
-test('missing program, signed out and failed status check are different outcomes', (t) => {
+test('missing program, signed out and failed status check are different outcomes', async (t) => {
   const bin = temporary(t);
   assert.equal(inspectLogin('codex', bin), 'missing');
+  assert.equal(await inspectLoginAsync('codex', bin), 'missing');
   writeFileSync(join(bin, 'codex.cmd'), '@echo off\r\nnode "%~dp0codex" %*\r\n');
   const install = (status: string): void => {
     writeFileSync(
@@ -57,8 +59,10 @@ test('missing program, signed out and failed status check are different outcomes
   };
   install('Not logged in');
   assert.equal(inspectLogin('codex', bin), false);
+  assert.equal(await inspectLoginAsync('codex', bin), false);
   install('Connection failed');
   assert.deepEqual(inspectLogin('codex', bin), { unknown: 'Connection failed' });
+  assert.deepEqual(await inspectLoginAsync('codex', bin), { unknown: 'Connection failed' });
 });
 
 /** A real gateway client and stream, with a controlled provider response. */
@@ -305,6 +309,44 @@ test('a person at the terminal is asked, and a model that answers is kept and ma
       { path: '/v1/assistant', body: { assistant: 'opencode' } },
     ],
   );
+});
+
+test('dev progress leaves the assistant chooser and masked key prompt alone', async (t) => {
+  const { plane } = await fixture(t);
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const output: string[] = [];
+  const progress = new DevProgress(true, {
+    terminal: true,
+    columns: () => 45,
+    write: (text) => {
+      output.push(text);
+    },
+    now: () => performance.now(),
+  });
+  const input = terminal(output, '2', '1', 'test-model', 'sk-private');
+  const ask = input.ask.bind(input);
+  input.ask = (label, secret) => {
+    const before = output.length;
+    t.mock.timers.tick(10_000);
+    assert.equal(output.length, before);
+    return ask(label, secret);
+  };
+  await checkAssistant(
+    plane,
+    (line) => {
+      progress.line(line);
+    },
+    {
+      probe: () => 'missing',
+      io: input,
+      progress,
+    },
+  );
+  const before = output.length;
+  t.mock.timers.tick(10_000);
+  assert.equal(output.length, before);
+  assert.doesNotMatch(output.join(''), /sk-private/);
+  assert.match(output.join(''), /provider quota[\s\S]*✓ Model access verified/);
 });
 
 test('a model that does not answer is not kept, and the words of its provider are not shown', async (t) => {

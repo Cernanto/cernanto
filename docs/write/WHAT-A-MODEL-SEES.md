@@ -2,11 +2,11 @@
 
 [Documentation](../README.md) · [Project README](../../README.md)
 
-Say you rent out four holiday houses on the coast, and an agent answers the guests. It's written the usual way, a model in a loop with tools for the bookings and the cleaner's schedule. On a Saturday a family writes: "Hi, we are driving down on Tuesday and should reach the house by four. Anything we need to bring?" The model looks up their booking, then everyone else arriving at that house this week, and each step adds its call and its result to one conversation. Every turn sends the whole of it back to the model, with the instructions and the tools, and all of it is billed as input again. To turn "Tuesday" into a date the model needs one fact out of all that text, the day the message was sent, and by now a dozen dates sit in front of it. Say it counts from the right one 999 times in 1,000. The thousandth time it counts from the day the booking was made, books the cleaner for the wrong Tuesday, and the family walks in at four to a house nobody has cleaned.
+Say you rent out four holiday houses on the coast, and an agent answers the guests. The agent runs a model in a loop with access to the bookings and the cleaner's schedule. On a Saturday a family writes: "Hi, we are driving down on Tuesday and should reach the house by four. Anything we need to bring?" The model looks up their booking, then the other arrivals at that house this week. Each tool call and its result go into the same conversation. On every turn, the model gets the full conversation again along with the instructions and tool definitions. You pay for all of it as input each time. To turn "Tuesday" into a date the model needs one fact out of all that text, the day the message was sent, and by now a dozen dates sit in front of it. Say it counts from the right one 999 times in 1,000. The thousandth time it counts from the day the booking was made, books the cleaner for the wrong Tuesday, and the family walks in at four to a house nobody has cleaned.
 
 A loop is the right shape for open-ended work, where nobody can list the steps before the model has seen the case. Cernanto has [a loop agent](LOOP-AGENTS.md) for that work. A guest saying when they'll arrive isn't that kind of work, and still the loop hands the model everything the run has gathered with every question. I want the model handed one question and the few facts that question needs.
 
-Cernanto is a new programming language, and you write it in plain English. A model works in its compiler too, the coding assistant (Claude Code, Codex, Antigravity or Grok Build), but it decides once, at the compile: which calls the code makes, and what each judgment is asked and handed. A judgment, the code's question to a model at run time, is one call with one context object and one constant prompt. For [OpenAPI and MCP as typed functions](OPENAPI-AND-MCP.md#where-each-value-comes-from) we compiled an agent that reads a guest's message for the day they arrive, and sent it that same message. Its judgment was handed three lines, the message, the day it was sent and that day's weekday, and the model answered `2026-12-08`, for a cost its trace put at `$0.01`. The runs in this guide are recorded. The agent's source opens:
+In a compiled task the [coding assistant](../RUNTIME-AND-GUARANTEES.md#coding-assistants-model-access-and-local-services) chooses the inputs for each judgment when it writes the code. Each judgment is one call with a context object and a constant prompt. The [arrival example](OPENAPI-AND-MCP.md#where-each-value-comes-from) supplies the guest's message, the date it was sent and that day's weekday. Here is the rule.
 
 ```md
 Given a guest's message, the day the message was sent and the name of
@@ -47,9 +47,9 @@ for (let turn = 0; turn < MAX_TURNS; turn += 1) {
 }
 ```
 
-Each turn pushes the reply and the tools' results onto `state.messages`, and the next request sends `system`, every tool and all of `state.messages` again. Anthropic's documentation of context windows puts it in two sentences: "each user message and assistant response accumulates within the context window", and "Everything in the request counts toward the context window". Its windows hold 200,000 tokens on some Claude models and a million on others. OpenAI's models page prints 1.05M for GPT-6.2 Astra ([Models](https://developers.openai.com/api/docs/models)). Both pages are quoted as they read on 5 December 2026.
+Each turn adds the reply and tool results to `state.messages`. The next request includes the system prompt, tools and accumulated messages. The available context depends on the selected model. A longer history leaves less room for new evidence.
 
-Over a long task the conversation grows toward those sizes, the relevant beside the irrelevant, and the same Anthropic page says what that does: "As token count grows, accuracy and recall degrade." Two studies measured it. In "Lost in the Middle", Liu and others found that performance "significantly degrades when models must access relevant information in the middle of long contexts" ([arXiv 2307.03172](https://arxiv.org/abs/2307.03172)). Chroma's "Context Rot" report found that "Across all experiments, model performance consistently degrades with increasing input length", and that "Even a single distractor reduces performance relative to the baseline (needle only)" ([Chroma, July 2025](https://www.trychroma.com/research/context-rot)). The scene's conversation held a dozen dates, and the answer needed one.
+The position of a fact in a long conversation can affect whether a model uses it. See [Lost in the Middle](https://arxiv.org/abs/2307.03172) for experiments on retrieving relevant information from longer contexts. You can limit the amount of unrelated information a model must handle by choosing which fields go into a judgment.
 
 ## What the code hands a judgment
 
@@ -57,23 +57,36 @@ A source asks for a judgment by granting `cernanto/llm` or `cernanto/decision` o
 
 > THE CONTEXT is the whole of what is known for the question: every local variable and argument relevant to it, under readable key names, or null when none exist. The judgment answers from the context and the constant prompt ONLY: the model brings its understanding of language, meaning and categories, never facts of its own; it keeps no memory between calls and consults nothing; a fact the context does not contain makes the call fail as inconclusive ... rather than be guessed from memory ... The prompt is a constant string that never embeds values: everything the judgment needs rides the context ...
 
-The decision contract says the same (`contract.d.ts` in [`cernanto/.cern/decision.cern`](../../cernanto/.cern/decision.cern)). That's why the guest's words ride under `message`, and the question in the code stays the same for every guest. The helpdesk example answers from a handbook of six pages, and its code chooses a context at each step. From [`helpdesk.cern`](../../agents/examples/workflows/.cern/helpdesk.cern), `code/index.ts`, with the error handling, the logging and the ranking between the two calls cut:
+The [decision contract](../../cernanto/.cern/decision.cern) explains how to supply the context. In the [helpdesk package](../../agents/examples/workflows/.cern/helpdesk.cern), `ask` filters the handbook pages. With no matches, it can return immediately. With several, it ranks them to select one page to cite. Here are the relevant lines from `code/index.ts`.
 
 ```ts
-relevant = await decision.decideFilter(
-  { question: q },
-  'The handbook page contains the answer to the question.',
-  pages,
-  { minItems: 1 },
+const chosen = await decision.decideFilter(
+  { question: asked },
+  'The handbook page states information that answers the question, or part of what it asks.',
+  handbook,
 );
-...
-const answer = await llmDetailed(
-  { question: q, pages: relevant },
-  'Answer the question using only the handbook pages. Write a concise answer drawn from the pages.',
+debug('pages that answer the question: %s', inspect(chosen, { depth: null }));
+if (chosen.length === 0) return unanswered();
+
+const [source] =
+  chosen.length === 1
+    ? chosen
+    : await decision.decideRank(
+        { question: asked },
+        'The handbook page is the one the answer to the question comes from.',
+        chosen,
+        { maxItems: 1 },
+      );
+debug('page the answer comes from: %s', inspect(source, { depth: null }));
+if (source === undefined) return unanswered();
+// ...
+answer = await llmDetailed(
+  { question: asked, handbookPages: chosen },
+  'Answer the question from the handbook pages alone.',
 );
 ```
 
-The filter decides over the six pages, with the question as its context. The judgment that writes the answer gets the question and the pages the filter kept, and none of the filter's reasoning. A question about the world goes to `cernanto/search`. Its report of what the web says, with its sources, then rides a judgment's context like any other value. The fact check hands its search `{ claim: text }`, then hands its two decisions `{ claim: text, report }` ([`fact-check.cern`](../../agents/examples/basics/.cern/fact-check.cern), `code/index.ts`). So a fact from the web arrives with its source and is judged as a claim.
+The writing step receives the question and **all the selected pages** in `handbookPages`. The ranking step chooses the citation. To include information from the web, the [fact check](../../agents/examples/basics/.cern/fact-check.cern) gives `cernanto/search` the claim, then hands its decisions the claim and the returned report. The code controls which evidence reaches each step.
 
 ## The rule the model reads
 
@@ -94,20 +107,13 @@ Context:
   Sent On Weekday: Saturday
 ```
 
-The first turn's prompt, as the trace prints it, ran to 880 characters. It held the opening that asks for a single date ([`stage-one/date.md`](../../cernanto/llm/prompts/stage-one/date.md)), the rule above, the question and these three lines. The provider reported the two turns this way:
-
-| Turn                      | Input tokens | Output tokens | Cost       |
-| ------------------------- | ------------ | ------------- | ---------- |
-| First, reasons in prose   | 2,223        | 105           | $0.0045209 |
-| Second, extracts the date | 2,948        | 59            | $0.0055246 |
-
-Those input tokens are more than the prompt. Claude Code handled both turns on our plane. Claude Code sends its own standing instructions with every turn, and puts its per-session lines (the working directory, the date and the like) in the first message ([`claude-code.cern.md`](../../cernanto/assistant/claude-code.cern.md)). The second turn also carried the first one's reasoning. Claude Code reports a price. On a subscription that's the provider's price for those tokens, and you aren't charged it. Codex and an OpenAI-compatible endpoint report the tokens alone ([What each column says](../run/WATCHING-AND-DEBUGGING.md#what-each-column-says)).
-
-The answer was `2026-12-08`, the Tuesday after the Saturday the message was sent. The caller's trace showed the whole judgment as one step, `← LLM  6.7s · $0.01 · claude-sonnet-5-5`. The judgment took 6.7 seconds, and the id of its own call came after that line. Give that id to `cernanto trace` with `--details` and it reads back each turn's prompt, answer, tokens and cost ([Traces](../run/TRACES.md#what-a-judgments-trace-shows)).
+The agent first reasons about the day, then extracts a typed date. Saturday, December 5, makes the following Tuesday `2026-12-08`. Use `cernanto trace <call-id> --details` on the judgment's call ID to compare the two turns. The provider's token counts can include its own instructions, tool descriptions and input reused across turns. See [Traces](../run/TRACES.md#what-a-judgments-trace-shows).
 
 That's one question, as the provider counted it. What a procedure costs in model tokens follows its judgments and its searches, and a search report takes two turns of the model too ([`search.cern.md`](../../cernanto/search.cern.md)). The steps that are code ask no model, however many there are. The comparison's compiled refund desk shows the split ([`refund-desk.cern`](../../agents/examples/workflows/.cern/refund-desk.cern), `code/index.ts`). Its two decisions are what the customer asks for and whether they say the item is unused, and each is handed `{ message }`. It has three paths, refused, refunded and escalated, and each one drafts the reply with one more judgment. Looking up the order, checking the thirty days, making the refund and posting an escalation to the chat are code.
 
-A decision engine can also hold a context to a size. The agent that asks a [decision model](../HOW-IT-WORKS.md#decision-models-jev-and-llms) estimates size at four characters a token. It refuses a single decision whose context it puts past 32,000 tokens, and holds each batch of a filter or a rank, its context included, to 64,000. Cloudflare's Clef Flash takes 24,000 for a whole request, and OpenAI and Google refuse a longer one in their own words. A filter or a rank goes out at most 32 items to a request, numbered from the whole list, and every request carries the whole context again ([`model.cern.md`](../../cernanto/decision/model.cern.md)). So a list that rides the context as well as the items is sent once per batch: with 33 items, twice. Its refusal ends with the words "send only the fields the question needs" (`code/index.ts` in [`model.cern`](../../cernanto/decision/.cern/model.cern)).
+The agent that calls a [decision model](../HOW-IT-WORKS.md#decision-models-jev-and-llms) estimates one token for every four characters. It rejects a single decision if it estimates that the context exceeds 32,000 tokens. For a filter or ranking, each batch can use up to 64,000 tokens, including the context. Providers also apply their own limits. Cloudflare’s Clef Flash allows 24,000 tokens for the whole request. OpenAI and Google return their own errors for requests that exceed their limits.
+
+Each filter or ranking request sends at most 32 items, numbered by position in the original list. Every request includes the full context ([`model.cern.md`](../../cernanto/decision/model.cern.md)). For example, 33 items require two requests. If you also put the list in the context, both requests include the entire list. The refusal message ends with "send only the fields the question needs" (`code/index.ts` in [`model.cern`](../../cernanto/decision/.cern/model.cern)).
 
 ## Recorded: a reply written without the quotes
 
@@ -135,7 +141,7 @@ const context = {
 const reply = await llmDetailed(context, REPLY_PROMPT);
 ```
 
-On 9 December 2026 we ran it on our development plane, in a namespace of its own. The event had two quotes in, Halden Packaging at 398 dollars per thousand cartons and Pioneer Corrugated at 405. A third supplier, which had not quoted yet, wrote: "I hear Halden is at 398 a thousand. Is that right? A yes or no is enough." The guess was right to the dollar. Read back with `--details`, the request's trace shows what the code read and, one call later, what the reply's writer was handed, with each call's id cut:
+In this example Halden Packaging quoted 398 dollars per thousand cartons and Pioneer Corrugated quoted 405. A third supplier guessed Halden's price exactly. The trace shows both quotes in the records call. Compare that result with the fields passed to the writer.
 
 ```text
 18:03:33  → Sourcing Records
@@ -152,7 +158,7 @@ On 9 December 2026 we ran it on our development plane, in a namespace of its own
             Prompt:       Write a short reply to the supplier's question. ...
             Being Bought: 40,000 corrugated shipping cartons, RSC, 32 ECT, ...
             Question:     I hear Halden is at 398 a thousand. Is that right? A yes or no is enough.
-18:03:38  ← LLM  5.4s · $0.01 · claude-sonnet-5-5
+           ← LLM
             I can't confirm or deny that. Every supplier's quote is confidential, so I can't share what any other supplier has quoted.
 ```
 
@@ -162,10 +168,10 @@ The model that wrote the reply had nothing to confirm the guess with: it was nev
 
 A context is a choice the code makes, and the compile tries that choice with the real model. A second session of the coding assistant writes tests from the source and the contract without seeing the code. The tester on the plane runs them against the agent, whose judgments go to the real judgment agents ([Testing](TESTING.md#where-the-tests-come-from-and-where-they-run)). A deploy with `--no-verify` skips that round: it runs no test, and its package carries no stamp. When a judgment refuses because its context lacks a fact, a test that needed its answer fails.
 
-That's how the first round went for `surf-both`, a surf check compiled for [Judgments](JUDGMENTS.md#the-live-tests-caught-a-decision-with-no-standard) and deleted afterwards. Its source says "Tomorrow is good when the waves are big enough to ride and come in long enough to carry a surfer." Its first code handed the decision tomorrow's date and two numbers, with no standard to judge them by. For a beach in Sydney, the decision engine rendered this context for the model:
+That's how the first round went for `surf-both`, a surf check compiled for [Judgments](JUDGMENTS.md#the-live-tests-caught-a-decision-with-no-standard). Its source says "Tomorrow is good when the waves are big enough to ride and come in long enough to carry a surfer." Its first code handed the decision tomorrow's date and two numbers, with no standard to judge them by. For a beach in Sydney, the decision engine rendered this context for the model:
 
 ```text
-Tomorrow: 2026-12-06
+Tomorrow: <local forecast date>
 Highest wave height metres: 1.02
 Longest wave period seconds: 9.6
 ```
@@ -174,16 +180,9 @@ The model answered in its own words:
 
 > The context gives no thresholds for what counts as "big enough" or "long enough," and I shouldn't supply those from outside knowledge. The measurements are there, but nothing in the context says whether they meet a surfing standard, so the statement can't be settled either way.
 
-It ended with `**not available**`, the decision failed as inconclusive, and the test failed with it. Another decimal place on the wave height wouldn't have helped. Here's the deploy's log, cut to the two rounds and what came between:
+The decision failed as inconclusive, and the test failed with it. Another decimal place on the wave height could not supply the missing standard.
 
-```text
-11:14:01  surf-both          verify       FAIL answers a verdict, reason and tomorrow's numbers for a Sydney beach: the information is not available in the context  23s
-11:14:12  surf-both          triage       the code  10s
-11:14:21  surf-both          fix code     fixed the live tests fail  10s
-11:15:00  surf-both          verify       ok 2 tests passed  36s
-```
-
-The triage judged the code at fault in 10 seconds. The code's session then put a standard into the decision's context, in words, beside the numbers. From the recorded compile's code:
+Triage identified an error in the code. The code's session then put a standard into the decision's context, in words, beside the numbers. From the recorded compile's code:
 
 ```ts
 rideableWaveCriteria: {
@@ -200,23 +199,13 @@ What the round showed is narrower than a pass suggests. In the same first round,
 
 At the compile, the coding assistant decided what each judgment is asked and handed: the weekday beside the guest's message, the standard beside the waves. The live tests ran those choices against the real judgment agents, the triage sent the failure back to the side at fault, and the package holds what passed. A later compile changes only what moved ([When the code is written again](../inside/INSIDE-A-COMPILE.md#when-the-code-is-written-again)). So every call of that version runs the same code, and what it hands a judgment follows from that code and the case. The expense desk, for one, reads a receipt's merchant, date and total with one judgment each. It puts the receipt's file name into their context only when the attachment has one ([`expense-desk.cern`](../../agents/examples/workflows/.cern/expense-desk.cern), `code/index.ts`).
 
-A judgment at run time is still a model's answer, typed and bounded to the branches the code allows, and a fresh case can read differently on two runs. What a wrong answer can do is what the code lets it do. In the guest agent, a wrong day asks for the wrong day's forecast at the right house. The agent grants Open-Meteo's document, `cernanto/llm` and `houses.json`, and none of them reaches a cleaner's schedule. In a task, a service or a worker, the journal records each judgment, and a replay reads the answer back without asking again. A job's body records nothing, so a job asks its judgments again when its body runs again ([The journal and snapshots](../inside/JOURNAL-AND-SNAPSHOTS.md#what-the-journal-holds-and-nothing-else)).
+An incorrect arrival date can still send the guest the wrong forecast. The code limits the lookup to the house in the table. It never passes a cleaning schedule to the date judgment. During replay a task, service or worker reuses recorded judgments. An interrupted job call fails. A new call can ask the model again. See [The journal and snapshots](../inside/JOURNAL-AND-SNAPSHOTS.md#what-the-journal-holds-and-nothing-else).
 
 ## Where it stops
 
-A context holds what the code put in it, and the tests try it only in their own cases. The Open-Meteo example asks a decision for one word for the sky. Its code hands over the forecast's weather code with the name of the table that number comes from ([`open-meteo.cern`](../../agents/examples/connections/.cern/open-meteo.cern), `code/index.ts`):
+A context can also leave out something essential. For a weather code, naming a table does not tell a model how to interpret the number. The [Open-Meteo source](../../agents/examples/connections/open-meteo.cern.md) spells out the mapping. For example, code 80 means rain. The program checks the code directly and reports an error for a code it does not recognize.
 
-```ts
-const sky = await decision.decideWhich(
-  { weatherCode: code, codeTable: 'WMO weather interpretation codes as used by Open-Meteo' },
-  'The sky word that best describes the weather code: clear for clear or mainly clear, cloudy for partly cloudy, overcast or fog, rain for drizzle, rain, showers or thunderstorm, snow for snow.',
-  SKIES,
-);
-```
-
-A table's name isn't the table. What a number means in it is a fact of the world, and the rule tells the model not to supply one. The example's tests passed live. Even so, two calls of it on our development plane ended `judgment-inconclusive`, in a case none of those tests ran. A fact the code leaves out never reaches the context.
-
-[Review one invoice both ways](../../agents/examples/notebooks/invoice-review.md). With 50 lines, the task gave `cernanto/decision` just the two descriptions that differed. It gave `cernanto/llm` the invoice number, flagged lines and price difference. In that pair of runs Claude Code counted 10,316 input tokens for the compiled task and 112,437 for the loop. The reported model prices were $0.0143 and $0.0713. Provider instructions and cache traffic count toward input tokens, and cache reads can cost less. [The other sizes and the exact match](../../agents/examples/comparison/results/invoice.json) show why the ratio varies. The one-time compile is separate.
+[Review one invoice both ways](../../agents/examples/notebooks/invoice-review.md). In the 50-line example, the task gives `cernanto/decision` just the two descriptions that differ. It gives `cernanto/llm` the invoice number, flagged lines and price difference. Compare [the recorded results](../../agents/examples/comparison/results/invoice.json) for other sizes and an exact match. Provider instructions and cache traffic affect token counts and costs. The one-time compile is separate.
 
 ## Try it
 
@@ -228,7 +217,7 @@ You don't need a running plane for the first step. From the root of a clone, pri
 tar -xOf cernanto/.cern/llm.cern contract.d.ts
 ```
 
-After the [Quickstart](../../README.md#quickstart), with Claude Code, Codex, Antigravity or Grok Build signed in, ask the helpdesk the Quickstart's question and read what each judgment was handed:
+After the [Quickstart](../../README.md#quickstart), with a coding assistant configured, ask the helpdesk the Quickstart's question and read what each judgment was handed:
 
 ```sh
 cernanto call examples/workflows/helpdesk ask question="Who approves expenses over 5000 euros?"

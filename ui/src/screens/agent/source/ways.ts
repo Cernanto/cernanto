@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 import type { CompileKind, CompileSwitches } from '../../../state/compiles.js';
 
-/** One way to deploy a source besides the plain one: its words, and what it asks of the compile. */
+/** A deployment option and the compiler settings it enables. */
 export interface DeployWay {
   word: string;
   hint: string;
@@ -10,39 +10,35 @@ export interface DeployWay {
   switches: CompileSwitches;
 }
 
-/**
- * The ways to deploy a source besides the plain one, in the words the
- * page says them. They are offered wherever a source is deployed: under
- * a draft, and in an agent's menu for the source it already runs.
- */
+/** Offer the same deployment options below a draft and in the menu for the deployed source. */
 export const DEPLOY_WAYS: readonly DeployWay[] = [
   {
-    word: 'Without the tests',
-    hint: 'Shipped as compiled, not verified',
+    word: 'Deploy without tests',
+    hint: 'Skip live verification',
     kind: 'deploy',
     switches: { noVerify: true },
   },
   {
-    word: 'Compile and stop before the ship',
-    hint: 'The package is made and nothing runs it',
+    word: 'Compile only',
+    hint: 'Create the package without deploying it',
     kind: 'compile',
     switches: {},
   },
   {
-    word: 'Write the code again from the source',
-    hint: 'The previous compile is set aside',
+    word: 'Recompile from source',
+    hint: 'Ignore the previous compile',
     kind: 'deploy',
     switches: { recompile: true },
   },
   {
-    word: 'With a new contract',
-    hint: 'The agents that use it compile with it where it breaks them',
+    word: 'Generate a new contract',
+    hint: 'Recompile dependent agents if the new contract breaks compatibility',
     kind: 'deploy',
     switches: { newContract: true },
   },
   {
-    word: 'Stop at the first failed round',
-    hint: 'No triage and no fix',
+    word: 'Stop at the first failed test run',
+    hint: 'Skip diagnosis and automatic fixes',
     kind: 'deploy',
     switches: { failFast: true },
   },

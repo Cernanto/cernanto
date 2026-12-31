@@ -1,15 +1,12 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
 
-// WHAT HOLDS A DRAFT'S DEPLOY. A deploy sends a draft to be compiled,
-// and a draft is held back where the plane could not take it as its
-// reader means it. The judgement is one, whoever asks: the line of a
-// draft under its source, and the Map's button that deploys several
-// drafts at once.
+// The Source tab and the Map use the same checks for a single draft and a batch of drafts.
+// Explain why deployment is blocked before sending anything to the plane.
 
-/** What is known of a draft where its deploy is asked. */
+/** State used to decide whether the user can deploy this draft. */
 export interface DeployFacts {
-  /** The id the browser keeps the draft under. */
+  /** The ID used to save the draft in this browser. */
   id: string;
   /** A compile of the agent is under way, in this window or in another. */
   compiling: boolean;
@@ -17,82 +14,75 @@ export interface DeployFacts {
   followed: boolean;
   /** The plane's agents could not be read. */
   unchecked: boolean;
-  /** The Id field shows another id than the draft is kept under. */
+  /** The ID field no longer matches the key of the saved draft. */
   idApart: boolean;
-  /** The draft is a new agent's, and an agent of the plane stands under its id. */
+  /** An agent already uses the ID chosen for the new draft. */
   taken: boolean;
-  /** The draft is a new agent's, and its id is none an agent may take. */
+  /** The new draft's ID doesn't meet the naming rules. */
   invalid: boolean;
   /** The agent was deployed again since the draft was opened. */
   behind: boolean;
-  /** An agent stands under the draft's id, and the package it runs is not at hand. */
+  /** The agent exists, but its deployed package is unavailable. */
   packageUnread: boolean;
-  /** Why the files the source names hold the deploy, in words; nothing where they are at hand. */
+  /** A file problem that prevents deployment, if any. */
   filesWait: string | undefined;
-  /** Whether the source says what its agent does; unknown until the page's reading of it is here. */
+  /** Whether the source describes the agent. Unknown until parsing finishes. */
   says: boolean | undefined;
-  /** That reading did not come. */
+  /** The source couldn't be parsed. */
   unread: boolean;
 }
 
 /**
- * Why a draft's deploy waits, in words; nothing where it may be sent.
+ * Explain what prevents deployment. Return undefined if the draft is ready.
  *
- * @param facts - What is known of the draft.
- * @returns The first thing that holds it, as the draft's own line says it.
- * @example deployWaits({ ...facts, says: false }); // 'The source does not say yet what the agent does: Deploy waits.'
+ * @param facts - The current draft and deployment state.
+ * @returns The first issue the user needs to resolve.
+ * @example deployWaits({ ...facts, says: false }); // 'Describe what the agent does before deploying.'
  */
 export function deployWaits(facts: DeployFacts): string | undefined {
   if (facts.compiling) {
     return facts.followed
-      ? 'A compile of this agent is under way: Deploy waits for its end.'
-      : 'A compile of this agent is under way and is not followed in this window: Deploy waits for its end.';
+      ? 'This agent is compiling. Wait for it to finish before deploying.'
+      : "This window isn't following the active compile. Wait for it to finish before deploying.";
   }
-  if (facts.unchecked) return "The plane's agents could not be read: Deploy waits.";
+  if (facts.unchecked) return "Can't deploy until the agent list loads.";
   if (facts.idApart) {
-    return `The draft is kept under ${facts.id}, not under the id in its field: Deploy waits.`;
+    return `The draft is still saved under ${facts.id}. Resolve the ID change before deploying.`;
   }
-  if (facts.taken) return 'An agent stands under this id on the plane: Deploy waits.';
-  if (facts.invalid) return 'This id is none an agent may take: Deploy waits.';
-  if (facts.packageUnread) return 'The package this agent runs is not known: Deploy waits.';
+  if (facts.taken) return 'An agent already uses this ID. Choose another ID before deploying.';
+  if (facts.invalid) return 'Enter a valid agent ID before deploying.';
+  if (facts.packageUnread) return "Can't deploy until the platform identifies the current package.";
   if (facts.filesWait !== undefined) return facts.filesWait;
   if (facts.unread) {
-    return 'A part of the page did not load, so the source could not be read: Deploy waits.';
+    return "The source didn't load. Try again before deploying.";
   }
-  if (facts.says === false) return 'The source does not say yet what the agent does: Deploy waits.';
-  if (facts.says === undefined) return 'The source is being read: Deploy waits.';
+  if (facts.says === false) return 'Describe what the agent does before deploying.';
+  if (facts.says === undefined) return 'Reading the source before deployment…';
   if (facts.behind) {
-    return 'This agent was deployed again since the draft was opened: Deploy waits until its reader saw the change.';
+    return 'This agent was redeployed after you opened the draft. Review the changes before deploying.';
   }
   return undefined;
 }
 
-/** How a draft stands against what the plane runs under its id. */
+/** Compare the draft with the version deployed under the same ID. */
 export interface DraftStanding {
-  /** No agent of the plane stands under the id: a deploy of the draft makes one. */
+  /** Deploying will create a new agent. */
   fresh: boolean;
-  /** The draft was made as a new agent's, and an agent of the plane stands under its id. */
+  /** An agent already uses the ID of this new draft. */
   taken: boolean;
   /** The agent was deployed again since the draft was opened. */
   behind: boolean;
-  /** An agent stands under the id, and the package it runs is not at hand. */
+  /** The agent exists, but its current package is unavailable. */
   packageUnread: boolean;
   /** The package a deploy of the draft is sent over; none for a new agent. */
   base: string | undefined;
 }
 
 /**
- * HOW A DRAFT STANDS AGAINST THE PLANE, told of two things that say it:
- * the draft's own record of the package it was opened on, and whether
- * an agent stands under its id. A DRAFT THAT WAS OPENED ON NO PACKAGE
- * IS A NEW AGENT'S, and it never goes over an agent of the plane: it
- * waits as soon as one is listed under its id, whatever else is known
- * of that agent. A draft that was opened on a package goes over that
- * package alone: where the agent runs another it is behind, and WHERE
- * THE PACKAGE THE AGENT RUNS COULD NOT BE READ, NOTHING SAYS THE DRAFT IS
- * NOT BEHIND, so it waits. Two things that are both unknown are never
- * taken for two that are the same.
- *
+ * A draft created without a base package is a new agent. Block it as soon as another agent
+ * takes its ID. An existing draft may replace only the package it was based on. A different
+ * package means the draft is stale. If we can't read the deployed package, wait until we can
+ * compare them. Two unknown values don't establish a match.
  * @param draft - The draft: the package it was opened on, none for a new agent's.
  * @param occupied - Whether an agent of the plane stands under its id, by any reading of the plane.
  * @param running - The package that agent runs, where it is at hand.

@@ -9,6 +9,8 @@
 // kit's reader of packages needs Node's hashing and its buffers, so it
 // is not here: a browser asks the plane for what a package holds.
 export * from './naming.js';
+export * from './agent-map.js';
+export * from './agent-selection.js';
 export { deleteNamespace } from './namespace-delete.js';
 export type { NamespaceContents, NamespaceDeletePlane } from './namespace-delete.js';
 export { ensureNamespace } from './namespace-make.js';
@@ -60,6 +62,7 @@ export type { ContractRead, FileSource, GivenFile } from './call-arguments.js';
 export * from './cli-commands.gen.js';
 export * from './walkthrough.js';
 export * from './notebook.js';
+export * from './inline-source.js';
 export * from './import-file.js';
 export { isOmitted, omittedNote, omittedPlaces, placeWords, traceOmissions } from './omitted.js';
 export type { PlaceStep } from './omitted.js';

@@ -17,19 +17,18 @@ export function VersionGone({
 }): ReactNode {
   return (
     <Quiet>
-      Version {version} of this agent is no longer on the plane.
+      Version {version} of this agent is no longer on the platform.
       <span className="mt-1 block text-xs">
-        A version leaves when its agent is deployed again, and what it ran leaves with it.
+        Redeploying the agent replaces the previous version and its code.
       </span>
       <Button small className="mt-4" onClick={onCurrent}>
-        Show what the agent runs now
+        Show the current version
       </Button>
     </Quiet>
   );
 }
 
-/** The version whose package a tab reads: the active one, unless the
- * reader chose another of the agent's history. */
+/** Show the active version unless the user selected an earlier one. */
 export function VersionChoice({
   versions,
   chosen,

@@ -40,7 +40,7 @@ export interface Toolbox {
   shell?: string;
 }
 
-export interface ToolboxOptions {
+interface ToolboxOptions {
   /** The folders the system's own programs are looked for in, in order. */
   systemFolders?: readonly string[] | undefined;
   /** The root of the install the programs are copied from where the

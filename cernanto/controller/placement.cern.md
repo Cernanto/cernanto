@@ -32,7 +32,7 @@ pressure (its live memory over its total memory, zero to one), cpus,
 copies (the copies it holds now, its heartbeat's live copies
 counted), starting (the copies starting on it now), failed ([{port, copy,
 starts, at}], the starts that failed on it within the last ten
-minutes)}`. The live hosts alone are handed in; a host the execution
+minutes), running? ([{port, copy}], the copies listed in this heartbeat)}`. The live hosts alone are handed in; a host the execution
 module hands in as gone is GONE, and for each slot record whose host
 is gone it hands in the moment a pass first found it gone,
 `hostGoneAt`.
@@ -100,9 +100,29 @@ take it. A host may take the slot unless: it is draining; its
 starts; the slot's record
 names a snapshot whose `hostSystem` the host cannot restore (a restore
 needs the same `machineImage`, `kernel`, `criu` and `arch`, and the snapshot's
-`release` among the host's `releases`). A host that may take a slot
-takes it however many copies are starting on it: how many it starts at
-one time is the host's own. Among the hosts that may, rank by: a host that holds no
+`release` among the host's `releases`), or a task would exceed its CPU
+limit on this host. This is in addition to the host's own limit on
+simultaneous launches.
+
+Each host can have at most one OPEN copy per available processor
+for each task VERSION (port). Round `cpus` down, using zero when
+not positive. Versions of the same agent have independent allowances.
+A copy is open when its slot in that version's wanted list has no
+`closed` reason. A version that drains has no open copies. An every-host
+version has one slot per host by its own rule.
+
+Count each open copy number once per host and version, including a
+starting assignment. Use the slot records and the host's `running` list
+together. A parked or stopped record by itself occupies no processor.
+Ignore closed copies even if they are still running or finishing work.
+A closed copy itself consumes no CPU slot when placed for recovery.
+Account for existing copies before new choices, then count each new
+open placement in this answer before choosing the next. A wake or move
+of a slot already counted on that host never counts it twice. When
+full, try the remaining eligible hosts. Keep running work even if
+the limit falls. This rule applies to tasks alone.
+
+Among the hosts that may, rank by: a host that holds no
 copy of the version first (THE SPREAD STEP: a host holds a copy of
 the version when a slot record of the version names it or a slot
 of it was placed on the host in this answer); then the lowest
@@ -118,7 +138,9 @@ slot is UNPLACED with the first reason met in the order above, in the
 execution module's words: `no host` when no live host stands; `the
 copy failed to start here`; `no compatible host
 system` with
-`the copy has a snapshot taken on another host's system`. A slot placed in this
+`the copy has a snapshot taken on another host's system`. Where a
+host otherwise fits but the task is at its CPU limit and none fits,
+answer `unplaced` with reason and message `task CPU limit`. A slot placed in this
 answer counts as a copy of its version on its host and as a copy
 held on its host for the slots decided after it.
 
@@ -187,7 +209,20 @@ are its own.
 ## Tests
 
 Pure, over made-up hosts, versions and records, every rule above a
-case of its own; the same input answers the same placement twice.
+case of its own. The same input answers the same placement twice.
+On a two-processor host three open slots of one task version give two
+creates and one unplaced. A different task fits, and another version of
+the same task fits even when listed first. Check unequal hosts, one slot
+named in both heartbeat and records, a wake and a move.
+Test two older versions of the same task on a two-processor host,
+each still running with a slot closed for `version`. A third version
+gets its open slot on that host. Test a one-processor host with the
+only running copy closed for `trouble`. Its open replacement under
+a new number in the same version is placed on that host. Include
+the closed copies in the heartbeat as well as the slot records in
+both tests. A starting open slot of the same version still counts.
+A host below the limit can take the last slot even when every other
+host has lower pressure.
 
 ## License
 

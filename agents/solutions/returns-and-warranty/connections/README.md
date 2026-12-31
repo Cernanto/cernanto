@@ -1,6 +1,6 @@
 # Connect a test shop
 
-The [walkthrough](../README.md) excludes this directory. These optional
+The [walkthrough](../../notebooks/returns.md) excludes this directory. These optional
 source drafts await individual deployment and account verification. Use a
 separate namespace with synthetic records for each payment route.
 The pilot's full agent ids start with `solutions/returns-and-warranty/connections/`.

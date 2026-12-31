@@ -1,0 +1,47 @@
+{
+  "proposal": {
+    "kind": "bill",
+    "documentNumber": "A",
+    "supplier": "V-101",
+    "currency": "EUR",
+    "orderNumber": "PO-1043",
+    "receiptNumber": "GR-2202",
+    "originalDocumentNumber": "",
+    "lines": [
+      {
+        "item": "Espresso beans",
+        "quantity": 30,
+        "unitPriceCents": 2850,
+        "amountCents": 171000
+      }
+    ],
+    "totalCents": 171000
+  },
+  "documentText": "INVOICE A\nSupplier V-101 Hafen Kaffee Roesterei\nBILL TO\nEntity Acme / PO-1043 / GR-2202\nAcme Manufacturing & Distribution\nLine | Description | Quantity | Unit price | Amount\n1 | Espresso beans | 60 | 28.50 | 1710.00\nTotal EUR 1710.00\nACME TRAINING COMPANY / TAX INCLUDED / ALL PRICES IN EUR",
+  "evidence": {
+    "order": {
+      "orderNumber": "PO-1043",
+      "supplier": "V-101",
+      "currency": "EUR",
+      "lines": [
+        {
+          "item": "Espresso beans",
+          "agreedPriceCents": 2850
+        }
+      ]
+    },
+    "receipts": [
+      {
+        "receiptNumber": "GR-2202",
+        "orderNumber": "PO-1043",
+        "lines": [
+          {
+            "item": "Espresso beans",
+            "quantity": 60
+          }
+        ]
+      }
+    ],
+    "postings": []
+  }
+}

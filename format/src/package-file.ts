@@ -104,34 +104,41 @@ export interface CernPackage {
   code: Record<string, Buffer>;
   tests: Record<string, Buffer>;
   testsLock?: Buffer;
+  /** Opt-in for callers that install the validated dependencies. */
+  parsedLocks?: { agent: NpmLock | undefined; tests: NpmLock | undefined };
   files: Record<string, Buffer>;
   openapi: Record<string, Buffer>;
   mcp: Record<string, Buffer>;
   signature?: Buffer;
 }
 
-interface LockPackages {
-  packages?: Record<string, { version?: string }>;
+export interface NpmLock {
+  name?: string;
+  packages?: Record<
+    string,
+    {
+      name?: string;
+      version?: string;
+      dependencies?: Record<string, string>;
+      devDependencies?: Record<string, string>;
+      optionalDependencies?: Record<string, string>;
+      peerDependencies?: Record<string, string>;
+    }
+  >;
 }
 
-function resolvedVersions(lock: Buffer, where: string): Map<string, string> {
-  let parsed: LockPackages;
+export function parseNpmLock(lock: Buffer, where: string): NpmLock {
+  let parsed: unknown;
   try {
-    parsed = JSON.parse(lock.toString('utf8')) as LockPackages;
+    parsed = JSON.parse(lock.toString('utf8'));
   } catch {
     throw new Error(`${where} is not a JSON lock file`);
   }
-  const versions = new Map<string, string>();
-  for (const [path, entry] of Object.entries(parsed.packages ?? {})) {
-    if (
-      path.startsWith('node_modules/') &&
-      !path.slice('node_modules/'.length).includes('node_modules/')
-    ) {
-      if (typeof entry.version === 'string')
-        versions.set(path.slice('node_modules/'.length), entry.version);
-    }
-  }
-  return versions;
+  expect(
+    typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed),
+    `${where}: the package lock is not an object`,
+  );
+  return parsed;
 }
 
 /** Every npm entry's recorded version must be the lock's resolved one:
@@ -141,18 +148,18 @@ function verifyNpmAgainstLock(
   npm: Readonly<Record<string, { version: string }>>,
   lock: Buffer | undefined,
   where: string,
-): void {
+): NpmLock | undefined {
   const names = Object.keys(npm);
   if (names.length === 0) {
     expect(lock === undefined, `${where}: a lock was given but no npm package is granted`);
     return;
   }
   expect(lock !== undefined, `${where}: npm packages are granted but no lock was given`);
-  const versions = resolvedVersions(lock, where);
+  const parsed = parseNpmLock(lock, where);
   for (const name of names) {
     const entry = npm[name];
     if (entry === undefined) continue;
-    const resolved = versions.get(name);
+    const resolved = parsed.packages?.[`node_modules/${name}`]?.version;
     expect(
       resolved !== undefined,
       `${where}: the manifest records ${name}@${entry.version} but the lock does not resolve ${name}`,
@@ -162,6 +169,7 @@ function verifyNpmAgainstLock(
       `${where}: the manifest records ${name}@${entry.version} but the lock resolved ${resolved}`,
     );
   }
+  return parsed;
 }
 
 function sortedEntries(map: Readonly<Record<string, Bytes>> | undefined): [string, Buffer][] {
@@ -271,7 +279,7 @@ export function writeCernPackage(input: CernPackageInput): Buffer {
  * against its hash and the npm entries against the lock, before
  * anything is answered.
  */
-export function readCernPackage(bytes: Buffer): CernPackage {
+export function readCernPackage(bytes: Buffer, options?: { keepLocks: boolean }): CernPackage {
   const stored = new Map<string, Buffer>();
   for (const entry of readTar(bytes)) {
     if (entry.kind === 'dir') continue;
@@ -370,8 +378,8 @@ export function readCernPackage(bytes: Buffer): CernPackage {
       "the contract does not match the manifest's contractHash; the package is corrupt or edited",
     );
   }
-  verifyNpmAgainstLock(manifest.npm, lock, 'the agent');
-  verifyNpmAgainstLock(manifest.tests?.npm ?? {}, testsLock, 'the tests');
+  const agentLock = verifyNpmAgainstLock(manifest.npm, lock, 'the agent');
+  const testLock = verifyNpmAgainstLock(manifest.tests?.npm ?? {}, testsLock, 'the tests');
   for (const [url, entry] of Object.entries(manifest.openapi)) {
     expect(
       stored.has(entry.file),
@@ -390,6 +398,7 @@ export function readCernPackage(bytes: Buffer): CernPackage {
     packageDigest: sha256DigestOf(manifestBytes),
     contentDigest: manifest.contentDigest,
     fileDigest: sha256DigestOf(bytes),
+    ...(options?.keepLocks ? { parsedLocks: { agent: agentLock, tests: testLock } } : {}),
     source,
     ...(contract === undefined ? {} : { contract }),
     ...(lock === undefined ? {} : { lock }),

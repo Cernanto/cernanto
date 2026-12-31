@@ -25,7 +25,7 @@ import { functionParameters } from './card-view.js';
 import type { TraceRecord } from './gateway/types.gen.js';
 import { asRefusedCall, fail, interactive, outputOf } from './output.js';
 import type { OutputOptions } from './output.js';
-import { ServerClient, callOfRequest, recordKeyOf } from './server-client.js';
+import { ServerClient, callRoot, recordKeyOf } from './server-client.js';
 import type { CallBeside } from './server-client.js';
 import { terminalIo } from './terminal.js';
 import type { ConnectIo } from './terminal.js';
@@ -113,14 +113,14 @@ export async function downloadFile(input: URL, request: typeof fetch = fetch): P
  * contract), so the arguments are read the plain way and the call
  * itself answers. */
 export async function contractOfCall(
-  client: Pick<ServerClient, 'describe'>,
+  client: Pick<ServerClient, 'agentContract'>,
   agentId: string,
   fn: string,
 ): Promise<ContractRead> {
   try {
-    const described = await client.describe(agentId);
+    const described = await client.agentContract(agentId);
     if (described.contract === undefined) return {};
-    const parameters = functionParameters(described.contract, fn, described.agent.functions);
+    const parameters = functionParameters(described.contract, fn, described.functions);
     return {
       ...(parameters === undefined ? {} : { parameters }),
       contractHash: createHash('sha256').update(described.contract).digest('hex'),
@@ -143,14 +143,14 @@ function besideOf(input: CallBeside): CallBeside {
 /** One call as the verb makes it. */
 type CallInput = { agentId: string; function: string; args: unknown } & CallBeside;
 
-/** The line a call prints when it started the module by itself, as the
- * plane said it did: the agent that now runs it, and how that ends.
+/**
+ * Tell the caller how to remove the standalone agent that now runs this module.
  * @param standaloneId - The module's standalone agent, as the plane named it.
  * @returns The line, ended.
  * @example startedAloneWords('billing/price-book-standalone');
  */
 export function startedAloneWords(standaloneId: string): string {
-  return `started by itself as ${standaloneId}; it parks when idle, and this ends it: ${pasted('delete', standaloneId, standaloneId)}\n`;
+  return `Started ${standaloneId} as a standalone agent. It parks when idle. To remove it, run ${pasted('delete', standaloneId, standaloneId)}\n`;
 }
 
 export async function callAgent(
@@ -206,13 +206,10 @@ export function answerText(result: unknown): string {
 }
 
 /**
- * Calls a function and narrates the run while it goes. The one that
- * makes a call is the one that follows it: the plane makes the call,
- * names it once a copy took it, and tells each of its records as the
- * copy makes them, joined with what the store holds, then the answer.
- * Each record is written once, by its key, in the lines the plane
- * rendered it as (the trace view's live reading); a request that ran
- * again and ended again shows each end.
+ * Send and follow a call in one request. The plane returns its ID after a copy accepts it,
+ * combines stored and live records, then returns the result. Print each record once by key
+ * using the lines rendered by the plane. Distinct attempts have distinct end records, so show
+ * each one.
  */
 export async function callAgentWatched(
   client: Pick<ServerClient, 'callAgentStream'>,
@@ -228,15 +225,8 @@ export async function callAgentWatched(
   },
 ): Promise<{ result: unknown; callId?: string; replied: boolean }> {
   const shown = new Set<string>();
-  // The calls this request runs, each by its call's id before a link's
-  // mark: the records name their requests, and a sign-in asked in the
-  // middle of a call names the call by the language's id, which the
-  // request's id is turned into before the two are matched.
+  // Sign-in prompts raised inside linked functions belong to the enclosing call.
   const followed = new Set<string>();
-  const rootOf = (id: string): string => {
-    const call = callOfRequest(id);
-    return call.split('~')[0] ?? call;
-  };
   let request: string | undefined;
   let replied = false;
   // The asks watched: the called agent's own, and any raised under a
@@ -252,7 +242,7 @@ export async function callAgentWatched(
       ? undefined
       : watchAsks({
           plane: attached.plane,
-          accepts: (ask) => ask.agent === input.agentId || followed.has(rootOf(ask.callId)),
+          accepts: (ask) => ask.agent === input.agentId || followed.has(callRoot(ask.callId)),
           answer: async (ask) => {
             held = [];
             try {
@@ -271,7 +261,7 @@ export async function callAgentWatched(
   // successful end is its reply, after which the answer needs no line
   // of its own.
   const show = (record: TraceRecord, lines: string[] | undefined): void => {
-    followed.add(rootOf(record.callId));
+    followed.add(callRoot(record.callId));
     const key = recordKeyOf(record);
     if (shown.has(key)) return;
     shown.add(key);
@@ -291,7 +281,7 @@ export async function callAgentWatched(
         },
         onAccepted: (callId) => {
           request = callId;
-          followed.add(rootOf(callId));
+          followed.add(callRoot(callId));
         },
         onRecord: show,
       })
@@ -321,15 +311,15 @@ export function registerCall(program: Command): void {
     .argument('<function>')
     .argument(
       '[args...]',
-      'key=value pairs naming the arguments, each read by its declared type (key:=<json> for a list or a record), or the values in order',
+      'pass values in order or use key=value for named arguments. Values follow their declared types. Use key:=<json> for a list or record',
     )
     .option(
       '--args <json>',
-      'the arguments as one json document: a record naming them, or a list of them in order',
+      'pass a JSON object of named arguments or an array of positional arguments',
     )
     .option(
       '--from <path-or-url>',
-      'the arguments as one json document read from a file or an HTTP(S) URL, - for standard input: a record naming them, or a list of them in order',
+      'read a JSON object of named arguments or an array of positional arguments from a file or HTTP(S) URL. Use - for standard input',
     );
   command.option(
     '--file <place=path-or-url>',
@@ -342,13 +332,13 @@ export function registerCall(program: Command): void {
   command
     .option(
       '--in <agent-id>',
-      "for a module's function: the agent to run it inside, one of those that link the module (none: the module by itself, which the call starts when it is not started)",
+      'run the function inside an agent that links the module. By default, call the module on its own and start it if needed',
     )
     .option('-o, --output <format>', 'compact or json')
-    .option('-q, --quiet', 'print the result only, without the call as it goes')
-    .option('-d, --details', 'expand the details of the call as it goes')
+    .option('-q, --quiet', 'print only the result')
+    .option('-d, --details', 'show more detail while the call runs')
     .option('--debug', "include the agent's own debug lines")
-    .description("call one of an agent's functions and watch the call; then its answer")
+    .description('call an agent function and show its progress and result')
     .action(
       async (
         agentId: string,
@@ -414,11 +404,9 @@ export function registerCall(program: Command): void {
             write: (text) => process.stdout.write(text),
             asks: { plane: currentPlane(), io: terminalIo() },
           });
-          // The reply message is the answer, in the conversation's own
-          // words; when the stream told no reply record, the answer is
-          // printed in the same form. The call was
-          // just watched whole, so nothing names it again: `cernanto
-          // trace <agent>` reads an agent's latest call.
+          // The reply in the conversation already shows the result. Print the result
+          // ourselves only if the stream omitted that record. There's no need to suggest
+          // `cernanto trace <agent>` after showing the whole call.
           if (!answer.replied) process.stdout.write(`\n${answerText(answer.result)}\n`);
         } catch (error) {
           fail(error);

@@ -142,8 +142,8 @@ function OpenCall({
         <Quiet>
           No call found with this ID.
           <span className="mt-1 block">
-            A call that ended is kept for a day unless this plane is set otherwise, and a link to it
-            is good for that long.
+            By default, the platform keeps completed calls for one day. Links work for as long as
+            the platform keeps the call.
           </span>
           <span className="mono mt-3 block text-xs break-all">{callId}</span>
         </Quiet>
@@ -214,7 +214,7 @@ function OpenCall({
           />
         )}
         <IconButton
-          label={timeline ? 'As a conversation' : 'As a timeline: where the time went'}
+          label={timeline ? 'As a conversation' : 'Show time spent on each step'}
           active={timeline}
           onClick={() => {
             setTimeline(!timeline);
@@ -257,8 +257,8 @@ function OpenCall({
             ) : (
               <Quiet>
                 {call?.status === 'running'
-                  ? 'This call runs, and nothing more of it is recorded yet.'
-                  : 'Nothing of this call is recorded: its function keeps no record, or its records are no longer kept.'}
+                  ? 'This call is still running. No further details have been recorded yet.'
+                  : 'This function may not record calls, or the records may have expired.'}
               </Quiet>
             )
           }
@@ -268,7 +268,7 @@ function OpenCall({
         <div className="max-h-40 shrink-0 overflow-y-auto border-t bg-surface px-6 py-2">
           <div className="w-full">
             <div className="mb-1 text-[11px] font-semibold tracking-wider text-ink-muted uppercase">
-              The calls it caused
+              Calls started by this call
             </div>
             <ul className="flex flex-col">
               {children.map((child) => (
@@ -412,7 +412,7 @@ export function CallsTab({
           }}
           className="h-6 rounded-full border border-line-strong bg-transparent px-2 text-xs text-ink-secondary"
         >
-          <option value="">Every function</option>
+          <option value="">All functions</option>
           {functions.map((name) => (
             <option key={name} value={name}>
               {spoken(name)}
@@ -427,7 +427,7 @@ export function CallsTab({
           }}
           className="h-6 max-w-56 rounded-full border border-line-strong bg-transparent px-2 text-xs text-ink-secondary"
         >
-          <option value="">Every caller</option>
+          <option value="">All callers</option>
           {callers.map((id) => (
             <option key={id} value={id}>
               {partyWord(id)}
@@ -436,7 +436,7 @@ export function CallsTab({
         </select>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {calls.isPending && <Quiet>Asking the plane…</Quiet>}
+        {calls.isPending && <Quiet>Loading calls…</Quiet>}
         {calls.isError && <Quiet>{wordsOf(calls.error)}</Quiet>}
         {calls.data !== undefined && shown.length === 0 && (
           <Quiet>
@@ -445,7 +445,7 @@ export function CallsTab({
             ) : traces === 'off' ? (
               <TracesOffLine agentId={agentId} />
             ) : (
-              'No call of this agent is recorded.'
+              'No calls recorded for this agent.'
             )}
           </Quiet>
         )}
@@ -501,10 +501,7 @@ export function CallsTab({
           })}
         </div>
         {listed.length >= LISTED && (
-          <Quiet className="py-6">
-            These are the {LISTED} newest calls. The plane answers no older page of an agent's calls
-            yet.
-          </Quiet>
+          <Quiet className="py-6">Only the {LISTED} most recent calls are available here.</Quiet>
         )}
       </div>
     </div>

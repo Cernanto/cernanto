@@ -1,6 +1,6 @@
 # cernanto/router
 
-Uses: cernanto/auth, cernanto/config, cernanto/documents, cernanto/naming, cernanto/router/offer, cernanto/router/openapi, cernanto/router/mcp, cernanto/controller/state, cernanto/controller/waits, npm:@prometheus-io/client
+Uses: cernanto/controller, cernanto/controller/reservation, cernanto/auth, cernanto/config, cernanto/documents, cernanto/naming, cernanto/router/offer, cernanto/router/openapi, cernanto/router/mcp, cernanto/controller/state, cernanto/controller/waits, npm:@prometheus-io/client
 
 The plane's one address for the world: every request that comes from
 outside arrives here, is let in or refused, and is passed to the agent
@@ -191,6 +191,28 @@ it carries one, is not `cross-site`.
 A refusal is JSON, `{error: {message}}`, with `kind: 'terminal'`
 beside the message of a 401.
 
+## Browser access to the API
+
+The website console at `https://cernanto.com` and the installed console
+at `http://127.0.0.1:7434` or `http://localhost:7434` can call the
+versioned API at `/api/cernanto/api/v1/` with an operator bearer.
+Match these origins exactly, including when this plane is on another
+machine. For a local preview, allow other loopback HTTP or HTTPS
+origins only at a loopback Host from a loopback peer. Leave the page
+served by the plane itself and requests without Origin on their usual path.
+
+Answer a browser preflight here, without waking an agent. Allow GET,
+POST, PUT and DELETE with Authorization and optionally Accept and
+Content-Type. Require the preflight to name Authorization. An allowed
+preflight answers 204 and may be cached for five minutes. Deny any
+other preflight to this API with 403. Give the allowed origin alone
+in `Access-Control-Allow-Origin` and vary by Origin. Never grant
+credentialed cookie access. For an allowed cross-origin API request,
+include the origin header on errors and streams too. Require a valid
+bearer even over loopback. The operator called local cannot be
+inferred for this request. Continue checking revocation at each call.
+Keep these headers off the UI, MCP and every other agent's own API.
+
 ## Passing a request on
 
 A request goes to one copy of its agent, over http, to the call server
@@ -207,7 +229,8 @@ delete is still ending, and no request is ever its, whatever its copies
 say; a version that names no life, and every version of an entry that
 names none, counts. So a request costs one listing of the ids and one
 read of its agent; they are read again only before a later look, after
-a wait. A COPY SERVES when its record says `ready: true`, names an
+a wait. A COPY SERVES when the shared entry check says its slot record
+has a current entry, the record says `ready: true`, names an
 `address` `{host, port}`, carries none of `state: 'parked'`, `state:
 'stopped'` and `state: 'left'`, carries no `hostGoneAt`, is not CLOSED
 and is not told to leave: it carries no `draining: true`, and no
@@ -223,10 +246,9 @@ any one of them, so the requests of an agent spread evenly over its
 copies. One kind is asked on this router's own host first: the copies
 of an agent that runs on every server, whose records carry `everyHost:
 true`, so a request that came to a server is answered by the plane's
-own agents on that server. THIS ROUTER'S HOST is the `id` of the `machine` object in the
-file `materialized.json` in this copy's working folder, read with the
-file system's own read; a copy's host is its record's `host`. Where
-the file cannot be read or names no host, the copies are one group.
+own agents on that server. THIS ROUTER'S HOST is `machine().host` from
+`./os.js`, read synchronously when selecting copies so a restored
+router uses its current host. A copy's host is its record's `host`.
 
 WHAT GOES ALONG is the request as it came: its method, its path and
 query as `target` hands them, its headers and its body. Of the headers,
@@ -291,13 +313,26 @@ still lists: 404, `agent "<id>" of the namespace <namespace> was
 deleted while this request waited for it`. An entry that named no life
 at the first read holds the request to none.
 
-NO COPY SERVES: take a mark of the
-copies' starts, look at the records once more, since a copy may have
-come between the look and the mark, and with none still, wait for the
-next copy of the agent's namespace to start and look again, a new mark
-before each further look, for twenty seconds from the request's
-arrival at most; then answer 503, `no copy of agent "<id>" is ready`,
-with `retry-after: 1`. THOSE TWENTY SECONDS BOUND EVERYTHING THE ASKING
+NO COPY SERVES. Take a mark of the copies' starts, read the agent
+again and look at the copies once more. A copy may have started
+between the first look and the mark. When none still serves and the
+same deployment is a task implementing an OpenAPI document, tell
+the controller `need` with the agent id and namespace, just as an
+ordinary call awakens a task. This applies to the web UI and other
+routed task endpoints too. A plane still bringing up its first API
+without an agent record keeps the existing wait.
+
+The router asks only while the client still waits within the original
+deadline, never on a refusal from a serving copy or after a copy took
+the request. Concurrent requests for the same agent and life share
+a wake while it is in flight. Forget it when it settles. An error of
+the wake is no answer to the client. Keep the original request,
+method, headers and unread body. Wait for a copy to start in this
+namespace and look again as before, taking a fresh mark each round.
+A controller that does not answer cannot extend or block the wait.
+Allow twenty seconds from arrival at most, then answer 503,
+`no copy of agent "<id>" is ready`, with `retry-after: 1`.
+THOSE TWENTY SECONDS BOUND EVERYTHING THE ASKING
 DOES: the moment is looked at before each copy is asked, the first
 among them and whatever copies are still to ask, and once it has passed
 no copy is asked and the answer is that 503; and a mark, a wait and a
@@ -311,7 +346,7 @@ left where it is at their end is followed by no pause at all.
 
 COPIES SERVE AND NONE TOOK THE REQUEST, each having refused it or not
 taken it: those copies stand, and what such a copy lacked comes back
-by itself, its turn or the room of its queue, with no copy starting. So
+by itself, with no copy starting. So
 no mark is taken and no start is waited for. After a pause of half a
 second the copies that serve under the versions already read are listed
 and asked again, with no new read of the agent, and again after each
@@ -362,16 +397,17 @@ the API below, as a request passed on to a copy of it by the road and
 the rules of Passing a request on:
 `POST /v1/agents/<the agent's id, percent-encoded>/call/<function>/stream?namespace=<namespace>`,
 the operator's name with it, `content-type: application/json`, and the
-body `{args, idempotencyKey, contractHash, in?}`. `args` is the
+body `{args, contractHash, in?}`. `args` is the
 function's input as the plane's calls carry it: one parameter as
 itself, several as one object keyed by their names, left out for a
 function of no parameter and for one whose only parameter the request
-left out. `idempotencyKey` is THE KEY this router makes for the call,
-`<the moment the request came, in milliseconds, in base 36>-<eight
-random hex digits>`. `contractHash` is the agent's, as the offer
-answers it, the contract the arguments were checked against. THE
-CALL'S ID is `<the agent's whole id>::k-<the key>`, and every answer of
-a call carries it in the header `x-cernanto-call`.
+left out. `contractHash` is the hash of the contract the arguments
+were checked against. Only the runtime can assign the id of a call.
+The API's first `accepted.callId` names it. On the external HTTP
+response carry that exact id in `x-cernanto-call` once accepted.
+An answer before acceptance has no such header. Use the same rule
+when a tool makes a call. Never invent a key, predict an id,
+or ask the API to use a caller's id.
 
 A CALL IS OF ONE LIFE, AS A REQUEST PASSED ON IS: the `life` the agent's
 entry named at the read that found the request's agent. The API holds a
@@ -402,10 +438,7 @@ the function's `in`; the query's name is checked against it, one that
 is none of them is refused 400 in the words of the check, and the name
 goes to the API as the body's `in`, never among the `args`. With no
 `in` the module runs by itself.
-Its call's id names the agent it runs inside: `<that agent's whole
-id>::k-<the key>` with an `in`, and the id of the module's own
-standalone agent, `<the module's whole id>-standalone::k-<the key>`,
-with none.
+The accepted call's id comes from the agent it runs inside.
 
 A WORKER'S `run` takes no arguments and is no call. Its arguments are
 checked as any function's are, so a body that names anything is refused
@@ -440,9 +473,9 @@ of two ends the call:
 An event `{accepted}` says a copy took the call, an event `{record}`
 tells a step of it, and an event `{traces: 'off'}` says the agent keeps
 no record of its calls, so this stream is the one place its answer
-comes; all three are passed over here, and so is any event that is
+comes; keep the accepted id for the response header and pass over the records, and so is any event that is
 neither end. A stream that ends with neither end is answered 502, `the answer of the call <the call's id>
-did not come: the call may still run`. An answer of the API that is
+did not come: the call may still run`. Without an accepted id say `the answer did not come: the call may still run`. An answer of the API that is
 no stream, a status other than 200, is the client's as it came, its
 status and its body, with one exception. A 409 says the contract the
 arguments were checked against and the copy that would take the call
@@ -523,7 +556,15 @@ of one text; a refusal and a failure are a result marked as an error.
   arguments here and is checked as it came, against the whole `input`:
   a value that is no text of the list, `null` among them, is refused,
   and only an `in` that was left out runs the module by itself.
-- The call is asked of the API as a call of a function is, and its
+- For an MCP tool that calls a function, use the same API stream with
+  `earlyId=true` in addition to its namespace. Keep the first
+  `{assigned: {callId}}` as the call id even before acceptance. It
+  names the call for the response header and for following it. This
+  event is neither a result nor confirmation that the call started.
+  A subsequent `accepted` carries the very same id and confirms
+  acceptance. A call already assigned an id is never submitted again.
+  The ordinary HTTP function bridge keeps its original query.
+  The call is asked of the API as a call of a function is, and its
   end is awaited FOR TWENTY SECONDS FROM THE MOMENT THE REQUEST CAME:
   the moment its headers reached the listener, taken before the request
   is let in and before its body is read, so the check of a token and a
@@ -560,7 +601,8 @@ of one text; a refusal and a failure are a result marked as an error.
   answer of this call did not come, but the call may still run or may
   still start. Its id is <the call's id>. Call the tool wait_for_call
   with this id. Do not call <the tool's name> again for this: that
-  would start a second call.`
+  would start a second call.` Only include the id and follow instructions if
+  the id was assigned or acceptance was heard.
 - A worker's `run` is started as over `/api`, its arguments checked
   first and its life held as a call's is, read when the tool was found
   and once more before the start is asked, a worker deleted or landed
@@ -588,11 +630,11 @@ of one text; a refusal and a failure are a result marked as an error.
   wait_for_call with this id to wait for it and get its answer. Do not
   call <the tool's name> again for this: that would start a second
   call. To stop it, a person can run: cernanto cancel <the call's
-  id>`. Where none did: `This call has not started yet: its agent is
-  busy or is being deployed, and the call starts as soon as the agent
-  is ready. Its id is <the call's id>. Call the tool wait_for_call with
-  this id. Do not call <the tool's name> again for this: that would
-  start a second call.` THE FIRST TWO SAY WHAT THE CALL IS DOING where
+  id>`. Where the id was assigned but no acceptance was heard after
+  sending the body, say `Acceptance was not confirmed. The call may
+  still run. Its id is <the call's id>. Call the tool wait_for_call
+  with this id. Do not call <the tool's name> again for this.`
+  Only when no id was heard, leave out the id and follow instructions. THE FIRST TWO SAY WHAT THE CALL IS DOING where
   steps were told while it was listened to: after `nothing failed.`
   the text goes on ` The last steps:`, then a line for each of the last
   five, written as Waiting for a long call writes a step and the line
@@ -601,10 +643,7 @@ of one text; a refusal and a failure are a result marked as an error.
 - THE CALL IS ASKED OF THE API from the moment its body was sent to a
   copy of the API that said go on; a start, which has no body, from the
   moment its request was sent. From then on the call may be made
-  and may run, whatever comes back and whenever: the API answers nothing before a copy of the agent took
-  the call, so a busy agent keeps its answer back past the twenty
-  seconds, and that is the text of a call that has not started yet,
-  never this one. Where the twenty seconds pass before that moment,
+  and may run even if the client got only an id or the connection broke. Where the twenty seconds pass before that moment,
   the request is let go and the result is the error `Nothing was
   called: the plane was not ready in time. Call <the tool's name>
   again.` Only where nothing was called does an answer say to call a
@@ -614,10 +653,11 @@ of one text; a refusal and a failure are a result marked as an error.
 
 `wait_for_call` takes the `id` of a call and follows that call for
 twenty seconds from the moment its request came, at most. The id is the
-plane's own, `<an agent's whole id>::k-<the key>`; a text of another
-form is refused as an error, `"<id>" is no id of a call this server
-gave`. The key begins with the moment the call was asked for, in
-milliseconds in base 36, so how long ago that was is read off the id.
+exact id handed back on assignment, `<agent's whole id>:c-<uuid>`,
+a UUID generated by the runtime. It names the same agent across
+versions. The agent's whole id is everything before the first colon. Refuse
+other forms with `"<id>" is no id of a call this server gave`. The
+id encodes no time.
 
 The call is followed through the API, as a request passed on:
 `GET /v1/calls/<the id, percent-encoded>/stream`, a stream of
@@ -652,8 +692,7 @@ stream's own failure.
     was not kept. It may have done its work. Do not call the tool
     again before a person looked at it: cernanto trace <id>`.
 - THE STREAM STILL RUNS AT THE END OF THE TIME: the listening stops and
-  the result, no error, is `The call is still running, <how long since
-  the id's moment> so far.`, then, where steps were told, `The last
+  the result, no error, is `The call is still running.`, then, where steps were told, `The last
   steps:` and a line for each of the last five, then `Call
   wait_for_call again with the same id.` OF THE STEPS TOLD ONLY THE
   LAST FIVE ARE KEPT, here and while a call's own stream is listened
@@ -672,10 +711,10 @@ stream's own failure.
   `running`. How long is said as `<n> seconds` under a minute and `<m>
   minutes and <n> seconds` from there.
 - NO RECORD OF THE CALL: the API answers 404 for the stream. The
-  result is the error `There is no record of this call, <how long>
-  after it was asked for. It may still be waiting to start, or it may
-  have ended without a record being kept. Do not call the tool again
-  by yourself: a person should look at the agent first.`
+  result is the error `There is no record of this call. It may still
+  be waiting to start, or it may have ended without a record being kept.
+  Call wait_for_call again with the same id. Do not call the original
+  tool again.`
 - THE STREAM BROKE before its end, its connection cut or a read of it
   failed, or the copy of the API that took the request is gone: this
   look told nothing of the call, and it is never read as a call that

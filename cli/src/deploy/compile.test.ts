@@ -33,7 +33,7 @@ test('compile takes agent ids, compiles on the plane and writes the packages, no
   const verb = compileVerb();
   assert.equal(
     verb.description(),
-    'compile an agent and write its package beside the source; nothing ships',
+    'compile agents without deploying them. The CLI saves each package beside its source file. If you supply the source on the command line, use --save-package to keep a local copy',
   );
   assert.deepEqual(
     verb.registeredArguments.map((arg) => [arg.name(), arg.required, arg.variadic]),
@@ -54,23 +54,35 @@ test("compile's flags are the design's: the force flag, the contracts and the lo
       '--quiet',
       '--utc',
       '--output',
+      '--instructions',
+      '--title',
+      '--type',
+      '--uses',
+      '--implements',
+      '--tests',
+      '--test-uses',
+      '--mocks',
+      '--copyright',
+      '--license',
+      '--source',
+      '--save-package',
     ],
   );
   const words = new Map(verb.options.map((option) => [option.long ?? '', option.description]));
   assert.match(
     words.get('--no-ask') ?? '',
-    /never wait for a login: when an agent asks for an account, end at once, name the login it needs and exit 3/,
+    /if an agent needs a login, print the account it needs and exit with code 3 without waiting/,
   );
   assert.match(words.get('--recompile') ?? '', /compile again from the source/);
   assert.match(
     words.get('--contract') ?? '',
-    /use this declaration file as the one agent's contract/,
+    /use this declaration file as the contract for one agent/,
   );
   assert.match(
     words.get('--new-contract') ?? '',
-    /the session writes a new contract from the source/,
+    /write a new contract from the source without checking it against the previous contract/,
   );
-  assert.match(words.get('--contracts') ?? '', /a JSON map of agent id to declaration file/);
+  assert.match(words.get('--contracts') ?? '', /a JSON map of agent ID to declaration file/);
   assert.equal(words.has('--dry-run'), false);
 });
 

@@ -16,7 +16,7 @@ test('cluster is a group of three verbs: hosts, upgrade with a release and drain
   registerCluster(program);
   const group = program.commands.find((command) => command.name() === 'cluster');
   assert.ok(group !== undefined, 'cluster registers');
-  assert.equal(group.description(), "the operator's words on a plane of several servers");
+  assert.equal(group.description(), 'manage hosts and releases on a plane with several servers');
   assert.deepEqual(
     group.commands.map((command) => command.name()),
     ['hosts', 'upgrade', 'drain'],
@@ -34,7 +34,7 @@ test('cluster is a group of three verbs: hosts, upgrade with a release and drain
     upgrade.registeredArguments.map((arg) => [arg.name(), arg.required]),
     [['release', true]],
   );
-  assert.equal(upgrade.description(), 'name the release the hosts upgrade to, one host at a time');
+  assert.equal(upgrade.description(), 'upgrade to the specified release, one host at a time');
   assert.deepEqual(upgrade.options, []);
   const drain = group.commands.find((command) => command.name() === 'drain');
   assert.ok(drain !== undefined);
@@ -42,10 +42,7 @@ test('cluster is a group of three verbs: hosts, upgrade with a release and drain
     drain.registeredArguments.map((arg) => [arg.name(), arg.required]),
     [['host', true]],
   );
-  assert.equal(
-    drain.description(),
-    'tell one host to let its copies go for the other hosts to take',
-  );
+  assert.equal(drain.description(), 'drain a host by moving its agent copies to other hosts');
   assert.deepEqual(drain.options, []);
   // The verbs live in the group alone: no root verb duplicates them.
   assert.ok(

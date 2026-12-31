@@ -1,72 +1,70 @@
-# How a release is installed: the runtime from npm names every package of its platform by its hash
+<a id="how-a-release-is-installed-the-runtime-from-npm-names-every-package-of-its-platform-by-its-hash"></a>
+
+# How Cernanto installs and verifies a release
 
 [Documentation](../README.md) · [Project README](../../README.md)
 
-Installing Cernanto takes two commands, and this guide follows what each one lays on the machine and how to check that it's what was released. Picture the machines at a small architecture studio, where one of the architects wants to try Cernanto for the permit paperwork, on the laptop that also holds the client drawings. The [Quickstart](../../README.md#quickstart) asks for Node.js 26 or later, plus `bubblewrap` and `socat` on Linux, and two commands:
+Use Node.js 26 or later. If you use Claude Code on Linux, install `bubblewrap` and `socat` too. The [Quickstart](../../README.md#quickstart) uses two commands.
 
 ```sh
 npm install -g cernanto
 cernanto dev
 ```
 
-Before anyone types them, you want to know what lands on that laptop, and how you'd tell that what arrives is what was released. The first command lays one program from npm. The second pulls the runtime from npm and, for release 0.9.4 on a laptop, 63 packages from the Cernanto registry, so it's the one to read. You can read the list it pulls them by before you run it: `platform-release.json`, a file at the root of the npm package `@cernanto/runtime`.
+The first command installs the CLI from npm. The second fetches its matching runtime and the platform packages that fit the machine. To see which packages are needed before starting, [inspect the release record](#try-it) in the runtime package.
 
-Cernanto is a new programming language whose sources are plain English. You write an agent as `<id>.cern.md`, a compile has a coding assistant write its TypeScript, and a plane runs it, either your laptop under `cernanto dev` or your servers. A release is one version on three things: two packages on npm, the cli `cernanto` and the runtime `@cernanto/runtime`, and the platform's packages in the Cernanto registry, each stamped with that version. The runtime carries the record of its platform, which names every package by its hash, but it carries none of the packages. What an install will pull should be readable before it pulls anything, and here that record is a file in a package npm serves. The cli holds every package it pulls to the record, and a package that doesn't match stops the install with none of the platform written.
+In Cernanto, you write an agent in plain English in a file named `<id>.cern.md`. A coding assistant translates it into TypeScript. The plane runs the agent on your laptop under `cernanto dev` or on your servers.
 
-The [first run](../../cli/README.md#first-run) shows progress as the runtime and its platform start. With Claude Code as the assistant, the checks look like this.
+Each release gives the same version number to the CLI (`cernanto`), the runtime (`@cernanto/runtime`) and the platform packages. The first two come from npm. The runtime includes a list of the platform packages and their hashes, so you can inspect that list before you download them from the Cernanto registry. The CLI checks each package against the list. If any package fails the check, the installation stops before writing the platform.
+
+On the [first run](../../cli/README.md#first-run), the terminal shows the current step, its duration and the total time so far. It counts verified downloads and packages available locally. The controller registers them together, so that step shows time alone. While agents start, you can see which ones are still pending. Here is an example with Claude Code. Counts and timings vary by release and machine.
 
 ```text
 $ cernanto dev
-Starting Cernanto <version>
+Welcome to Cernanto <version>
 
-✓ System requirements (Node.js 26.13.1)
-Installing the runtime and platform packages...
-✓ Runtime installed
-✓ Platform ready
-✓ Claude Code connected
+✓ System requirements (Node.js <version>)
+First setup downloads the runtime and dependencies. Later starts reuse them.
 
-Checking model access (uses a small amount of provider quota)...
+✓ Runtime installed                           4.6s
+✓ Platform packages verified (88/88)          0.8s
+✓ Local services ready                        6.4s
+✓ Platform packages prepared (88/88)          6.1s
+✓ Platform packages registered                10.8s
+✓ Platform agents active (24/24)              8.5s
+✓ Web UI verified                             0.9s
+✓ Welcome notebook available                  0.7s
+✓ Platform ready  38.8s elapsed
+✓ Claude Code connected                       0.3s
+The model check uses a small amount of provider quota.
+✓ Model access verified                       2.0s
 
-✓ Model access verified
-
-Cernanto is ready!
+Cernanto is ready!  41.1s total
 ```
 
-The CLI then lists the commands to compile, deploy and call an agent, open the web UI and stop the runtime. Later starts repeat the checks and show the version, gateway and verified assistant.
+The CLI then lists the commands to compile, deploy and call an agent, open the web UI and stop the runtime. Later starts repeat the checks and show the version, plane address and verified assistant.
 
-## The runtime carries the record
+Pipes and logs get plain lines, including updates every ten seconds during long steps. Local profilers can subscribe to the Node.js diagnostics channel `cernanto.dev.progress` before the CLI runs. Events include the step, status, elapsed and step times in milliseconds (`elapsedMs` and `durationMs`), and a count when available. They contain no model answers or credentials.
 
-`cernanto dev` writes a `package.json` into `~/.cernanto/runtime/<version>` that pins `@cernanto/runtime` at exactly the cli's own version, then runs npm there ([`release.ts`](../../cli/src/release.ts)). The runtime library rides inside that package and the format kit rides inside the cli, so neither is a name on npm. `cernanto dev` is the one command that installs the local runtime. Any other command that finds no plane and no runtime says so and names `cernanto dev`.
+<a id="the-runtime-carries-the-record"></a>
 
-Two files at the runtime's root describe the release. Here's the first, `release.json`, from `@cernanto/runtime@0.9.4` as npm serves it:
+## Where the runtime keeps the release record
 
-```json
-{
-  "version": "0.9.4",
-  "packed": "2026-12-04T12:31:49.886Z",
-  "commit": "fd46c539",
-  "node": "v26.13.1"
-}
-```
+`cernanto dev` writes a `package.json` into `~/.cernanto/runtime/<version>` that pins `@cernanto/runtime` to the CLI version, then runs npm in that folder ([`release.ts`](../../cli/src/release.ts)). The runtime package includes the runtime library, and the CLI includes the format kit. Neither is published separately on npm. Only `cernanto dev` installs the local runtime. If another command finds neither a running plane nor a runtime, it tells you to run `cernanto dev`.
 
-`packed` orders the releases a server holds, and `node` names the Node a server runs the release on. The second file, `platform-release.json`, is the record. It names 66 packages: every platform package of the commit the release was packed from, except the rehearsal coding assistant, `cernanto/assistant/fake`, which "answers a compile's sessions from script files, with no model" ([`platform-release.ts`](../../format/src/platform-release.ts)). Here's the record's entry for the package a laptop binds for `cernanto/documents`, the plane's records:
+The runtime includes two records. Read `release.json` for the version, packing time, source commit and Node version. The launcher uses `packed` to order installed releases. The server runs the version of Node specified by `node`.
 
-```json
-{
-  "blobDigest": "sha256:c37ca7afadaeff8d16e4068da0b10bc3610c2934e30c751cb6e51b71a9dbe210",
-  "id": "cernanto/documents/sqlite",
-  "packageDigest": "sha256:d88dc196f67bb20acd3c587118c3a7567e810dcaea436db63bc75b1ede655819",
-  "version": "0.9.4"
-}
-```
+Open `platform-release.json` to inspect the `packages` list. Each entry names an agent by `id`, gives its `version` and identifies the files to fetch and check. For a local installation, find the entry for `cernanto/documents/sqlite`.
 
 `packageDigest` is the hash of the package's manifest, and it names the package's file in the registry. `blobDigest` is the hash of the file's bytes. The cli holds the bytes it downloads to it, and a plane keeps the package under that name ([The package](../inside/THE-PACKAGE.md#the-same-bytes-from-the-laptop-to-the-servers)).
 
-## The packages that fit come from the registry
+<a id="the-packages-that-fit-come-from-the-registry"></a>
 
-Before it pulls anything, the cli runs `platform-fit.js`, a program of the runtime it installed, to learn which packages this machine leaves out. The program answers `{store, fits, leftOut}` ([`platform-fit.ts`](../../runtime/process/src/platform-fit.ts)). A laptop's store is files and SQLite, so a laptop leaves out the cloud store's three implementors: `cernanto/documents/dynamodb`, `cernanto/objects/s3` and `cernanto/trace/reader/dynamodb`. A server whose store is DynamoDB and S3 leaves out the three laptop implementors instead. On a laptop, that leaves 63 of the 0.9.4 record's 66 packages. The rule belongs to the runtime, whose binds read the same rule, and the cli holds no copy of it ([How the machine picks the store](../inside/THE-STORE.md#how-the-machine-picks-the-store)).
+## How the CLI selects packages from the registry
 
-Each package that fits comes from `https://packages.cernanto.com/blobs/` under its `packageDigest`. The SQLite package, for example, is `blobs/sha256-d88dc196f67bb20acd3c587118c3a7567e810dcaea436db63bc75b1ede655819.cern`. Its bytes are held to the record first ([`platform.ts`](../../cli/src/platform.ts)):
+The CLI runs [`platform-fit.js`](../../runtime/materialize/src/platform-fit.ts) from the installed runtime. It returns `store`, `fits` and `leftOut`. The local file and SQLite store excludes `cernanto/documents/dynamodb`, `cernanto/objects/s3` and `cernanto/trace/reader/dynamodb`. The cloud store excludes the corresponding local implementations. The runtime uses [the same rule](../inside/THE-STORE.md#how-the-machine-picks-the-store) when binding an interface.
+
+The CLI looks up each selected package under `https://packages.cernanto.com/blobs/` by its `packageDigest`, then checks the bytes against `blobDigest` in [`platform.ts`](../../cli/src/platform.ts).
 
 ```ts
 const blobDigest = sha256DigestOf(bytes);
@@ -75,44 +73,52 @@ if (blobDigest !== entry.blobDigest) {
 }
 ```
 
-The package's manifest hash, name and version are checked against the record next. A package that fails any of these checks ends the install with `does not match the platform release: <what>; nothing was installed`. Only after every package has passed does the cli write them all into `platform.part`, along with the workspace marker and the record of what the folder holds, and then rename that folder `platform`. So a pull that failed leaves nothing a start would mistake for a platform. A later `cernanto dev` reads that folder off the disk and doesn't contact the registry.
+The package's manifest hash, name and version are checked against the record next. A package that fails any of these checks ends the install with `does not match the platform release: <what>; nothing was installed`. Once every package passes, the CLI writes the packages, workspace marker and inventory to `platform.part`. It then renames the folder to `platform`. This keeps an incomplete download from looking like a finished installation. On subsequent starts, `cernanto dev` reads the folder from disk without contacting the registry.
 
-Next, the runtime's `release-view.js` lays out `~/.cernanto/release`. It holds links to the runtime and to the platform folder, arranged as in our repository, and a `release.json` that also names the runtime folder the release was laid over. Where the system refuses a link to a file, the platform's record and its workspace marker are copied instead ([`release-view.ts`](../../runtime/process/src/release-view.ts), [`links.ts`](../../runtime/lib/src/kernel/links.ts)).
+Next, the runtime's `release-view.js` lays out `~/.cernanto/release`. It holds links to the runtime and to the platform folder, arranged as in our repository, and a `release.json` that also names the runtime folder the release was laid over. Where the system refuses a link to a file, the platform's record and its workspace marker are copied instead ([`release-view.ts`](../../runtime/materialize/src/release-view.ts), [`links.ts`](../../runtime/lib/src/kernel/links.ts)).
 
-## The plane lands the platform by its record
+<a id="the-plane-lands-the-platform-by-its-record"></a>
 
-The host job, `cernanto/host`, is a package of the platform like the rest. It starts from the view, on the same Node the cli runs on. Once the plane answers, the cli lands the platform folder "by its record: exactly the packages the record names, as the installed packages of the platform's publisher" ([`dev.ts`](../../cli/src/dev.ts)). That publisher is `cernanto`. At every start, the cli reads the folder for this landing, checks each file against the record again, and refuses any package file the record doesn't name ([`landing.ts`](../../cli/src/deploy/landing.ts)). Nothing compiles. Each package already holds the code a compile wrote from its English source in our repository, and that code is what the plane runs ([The platform in its own language](../inside/PLATFORM-IN-ITS-OWN-LANGUAGE.md)). The cli then waits up to five minutes, until every platform agent other than the modules and the interfaces has an active version.
+## How the installer checks the platform packages
 
-Here's where the first start leaves each part. The cli itself lives in npm's global prefix. After `cernanto dev down`, running `npm uninstall -g cernanto` and `rm -rf ~/.cernanto` removes all of it ([Stopping, upgrading, removing](../../cli/README.md#stopping-upgrading-removing)):
+The host job, `cernanto/host`, is a platform package. It starts from the view with the same Node.js version as the CLI. Once the plane responds, the CLI installs the platform folder "by its record: exactly the packages the record names, as the installed packages of the platform's publisher" ([`dev.ts`](../../cli/src/dev.ts)). That publisher is `cernanto`.
+
+At every start, the CLI checks each file against the record again. It refuses any package file the record doesn’t name ([`landing.ts`](../../cli/src/deploy/landing.ts)). The plane runs the code already compiled from the English source in our repository. No compilation happens at startup ([The platform in its own language](../inside/PLATFORM-IN-ITS-OWN-LANGUAGE.md)).
+
+The CLI then waits until all platform agents except modules and interfaces have an active version. It waits up to five minutes in total.
+
+The CLI itself lives in npm's global prefix. The local installation has this layout. Before [removing it](../../cli/README.md#stopping-upgrading-removing), stop the plane and preserve any data you need.
 
 ```text
 ~/.cernanto/
-  runtime/0.9.4/                       npm's folder for the runtime
+  runtime/<version>/                   npm's folder for the runtime
     node_modules/@cernanto/runtime/    release.json and platform-release.json at its root
     platform/                          the packages that fit, under the record of what it holds
   release/                             the view: links to both, and release.json
   dev/                                 the plane's data
 ```
 
-The first start installs none of the examples. The examples and the two interfaces, `interfaces/chat` and `interfaces/email`, are packages of the registry at each release's version. No runtime carries a record of them, and 0.9.4 left out `examples/connections/jira`, which carries no verified stamp. `cernanto registry get examples/` copies the latest version of each example into a folder of yours as source. `cernanto registry get examples/@0.9.4` gets one release's examples, and `cernanto registry get interfaces/` gets the two interfaces ([Taking an agent from the registry](../write/SEARCH-AND-REGISTRY.md#taking-an-agent-from-the-registry)).
+Install examples separately. `cernanto registry get examples/` retrieves the current collection as source with its packages. Use `cernanto registry get examples/@<version>` to select a release, replacing `<version>` with its number. `cernanto registry get interfaces/` gets the chat and email interfaces. See [Taking an agent from the registry](../write/SEARCH-AND-REGISTRY.md#taking-an-agent-from-the-registry).
 
 ## A server takes the same release
 
-There's no separate release archive to download. A server installs a release the way a laptop does, from npm and the registry, under `/opt/cernanto/`. It has to be there, because the runtime reads the server's machine file only for a release installed under that path, and the host's launcher chooses among the folders in `/opt/cernanto/releases` ([Install the release](../RUNNING-A-PLANE.md#install-the-release)). Write `/etc/cernanto/machine.json` first, because the install reads it to decide which packages fit. Then choose the version once and use it on every server. Your laptop's version is the `version` field in `~/.cernanto/release/release.json`, and `npm view cernanto@latest version` prints the newest:
+A server installs the same release from npm and the registry under `/opt/cernanto/`. The launcher looks under `/opt/cernanto/releases/`. Resolve the version once and use that value for `V` on every host. To match an installed CLI, use its `cernanto --version` output instead of looking up the latest release.
 
 ```sh
-V=0.9.4     # your laptop's release, or the one you name
+V=$(npm view cernanto@latest version)
 npm install --prefix /opt/cernanto/npm/$V cernanto@$V @cernanto/runtime@$V
 node /opt/cernanto/npm/$V/node_modules/cernanto/dist/install-release.js /opt/cernanto/npm/$V /opt/cernanto/releases/$V
 ```
 
-In its help's words, `install-release` "pulls the platform's packages the runtime names that fit this server, each held to its digest, lays the release's own Node at bin/node of the release folder, and lays the release folder over the prefix, whole". The help adds: "A release folder that stands is left as it is" ([`install-release.ts`](../../cli/src/install-release.ts)). The Node it lays is the version `release.json` names. For 0.9.4 on an x64 or arm64 server, the Node archive comes from `https://nodejs.org/dist/v26.13.1/` and is checked against that folder's `SHASUMS256.txt` before any file from it is laid ([`release-node.ts`](../../cli/src/release-node.ts)). So every server of a plane runs the same Node, whatever Node the machine has of its own. A snapshot restored on another server finds the same binary at the same path, `/opt/cernanto/releases/0.9.4/bin/node`.
+[`install-release`](../../cli/src/install-release.ts) verifies the platform packages, installs the Node version in `release.json` under `bin/node` and prepares the release directory. An existing release directory is left intact. See [Install the release](../RUNNING-A-PLANE.md#install-the-release) for the host launcher and machine configuration.
 
 You can point the install at a mirror of the registry, or of nodejs.org, instead. The packages a mirror serves are still held to the runtime's record. The host's unit runs the host job on the release's Node. At a fresh plane, the controller lands the release folder's packages by its record, and its compiled code checks each file against its `blobDigest` again. It refuses a file that differs with `<id> in the release folder does not match the release's record` (`code/index.ts` in [`install.cern`](../../cernanto/controller/.cern/install.cern)).
 
-## An upgrade moves all three
+<a id="an-upgrade-moves-all-three"></a>
 
-On a laptop, the cli moves first. A plane that's running keeps the release it runs, because the view is laid out again only while the plane is parked. The newer cli tells you how to move it: `the local plane runs release <running>; cernanto dev down, then cernanto dev brings it up on <own>` ([`dev.ts`](../../cli/src/dev.ts)). So:
+## Upgrading the CLI, runtime and platform together
+
+On a laptop, upgrade the CLI first. The running plane keeps its current release until you stop it. Only then can the CLI update the release view. The new CLI tells you how to restart it with the message `The runtime is running Cernanto <running>. Run cernanto dev down and then cernanto dev to use <own>.` ([`dev.ts`](../../cli/src/dev.ts)). Run these commands in order.
 
 ```sh
 npm install -g cernanto@latest
@@ -120,34 +126,38 @@ cernanto dev down
 cernanto dev
 ```
 
-That start installs the new version's runtime into its own folder, pulls its platform, lays out the view over it and lands the new record, and the plane converges to it. The plane comes back with everything it held. Your agents run on the new runtime from their next start, and none of their generated code changes until you recompile them ([Stopping, upgrading, removing](../../cli/README.md#stopping-upgrading-removing)).
+On restart, the CLI installs the matching runtime in its own folder, fetches the platform packages and updates the release view and record. The plane switches to the new release and keeps its data. Your agents run on the new runtime from their next start, and none of their generated code changes until you recompile them ([Stop, upgrade, uninstall or reset Cernanto](../../cli/README.md#stopping-upgrading-removing)).
 
-On servers, install the next release beside the running one on every server, with the same two commands under the new version's folders. Then tell the plane to upgrade. This example runs from a laptop that logged in to the servers as `prod`, the name the server guide's login uses:
+On a server, [check compatibility and back up the plane](../RUNNING-A-PLANE.md#upgrading) before installing the new release alongside the old one. With one live host, schedule a restart of the host unit. With several live hosts, install the same release on each and then run
 
 ```sh
 cernanto --context prod cluster upgrade <release>
 ```
 
-The hosts go one at a time. Each drains and ends, and its unit starts the launcher again on the highest release installed. Once every host runs the new release, the controller lands its packages and the platform's agents roll to it. Each version of your agent keeps the release it was born with, so its snapshots restore on the binaries they were taken under. A new version of the agent takes the new release ([Upgrading](../RUNNING-A-PLANE.md#upgrading)). The host job doesn't roll at all. A new host job reaches a server by this upgrade and a laptop by `cernanto dev`. On a plane of one server, the controller refuses the upgrade with `this plane is one machine: its release is the host's own` (`code/index.ts` in [`execution.cern`](../../cernanto/controller/.cern/execution.cern)). On such a plane, the host runs the highest release installed each time its unit starts it ([`cernanto-host`](../../runtime/process/bin/cernanto-host)).
+The hosts go one at a time. Each drains and ends, and its unit starts the launcher again on the highest release installed. Once every host runs the new release, the controller lands its packages and the platform's agents roll to it. Each version of your agent keeps the release it was born with, so its snapshots restore on the binaries they were taken under. A new version of the agent takes the new release ([Upgrading](../RUNNING-A-PLANE.md#upgrading)). The host job doesn't roll at all. A new host job reaches a server by this upgrade and a laptop by `cernanto dev`. On a plane of one server, the controller refuses the upgrade with `this plane is one machine: its release is the host's own` (`code/index.ts` in [`execution.cern`](../../cernanto/controller/.cern/execution.cern)). On such a plane, the host runs the highest release installed each time its unit starts it ([`cernanto-host`](../../runtime/materialize/bin/cernanto-host)).
 
 ## Where it stops
 
 During the first start the runtime installs the npm dependencies of the platform agents, including the Claude Code and Codex tools, under `~/.cernanto`. This can take time before `✓ Platform ready` appears. A failed model check leaves the runtime available for configuration. Follow the printed instructions and run `cernanto dev` again.
 
-A release that raises the store's format refuses a plane made before it. The refusal begins `the plane was written in another shape` and names the reset ([`connection.ts`](../../runtime/lib/src/kernel/connection.ts)). On a laptop, the cli may refuse first, in its own words: the plane "was made by another version of cernanto" and "cannot be carried over" ([`dev.ts`](../../cli/src/dev.ts)). On a laptop, `cernanto dev reset` removes the plane's folder, `~/.cernanto/dev`, and starts a fresh plane. Your deployed agents are removed along with their journals and traces. The plane's settings and logins are kept, and `cernanto dev reset --purge` removes them too. The sources and packages in your workspace stay, and `cernanto deploy` lands them again. On servers, recovery is manual. Stop every host, then empty the store (the table's items and the bucket's objects), which deletes every record, journal, package and snapshot the plane kept. Only then start the hosts again ([Installing again over a previous plane](../RUNNING-A-PLANE.md#installing-again-over-a-previous-plane)).
+**Preserve the old store.** A runtime that cannot read the store format refuses to start. Back up the entire stopped plane, including objects, receipts and keys. For an incompatible server installation, configure a fresh store and retain the original for recovery. A replacement server on a compatible plane rejoins the existing store. See [Installing again over a previous plane](../RUNNING-A-PLANE.md#installing-again-over-a-previous-plane).
 
-Both npm packages ask for some of their third-party dependencies by range. Each asks for `zod` at `^4.6.6`, for example. So two servers installed at different times can resolve different versions of those dependencies under the same release. Also, a plane upgraded from one release keeps any package the next release dropped. The rest of the limits are in [Guarantees and limits](../RUNTIME-AND-GUARANTEES.md#guarantees-and-limits).
+On a laptop, `cernanto dev reset` removes deployed agents, journals and traces. It keeps settings and logins unless you add `--purge`. Your workspace files stay on disk, but deploying them again starts new agent lives.
+
+Third-party dependencies specified by range can resolve to different versions when installed at different times. An upgrade can also retain a previously installed package that the new release omits. See [Guarantees and limits](../RUNTIME-AND-GUARANTEES.md#guarantees-and-limits).
 
 ## Try it
 
-You can read a release's record before installing it on any machine:
+To check a local installation against the matching npm package, run these commands in a temporary folder. For an inspection before installation, set `V` to the release number you plan to install.
 
 ```sh
-npm pack @cernanto/runtime@0.9.4
-tar -xOf cernanto-runtime-0.9.4.tgz package/platform-release.json
+V=$(cernanto --version)
+archive=$(npm pack --silent "@cernanto/runtime@$V")
+tar -xOf "$archive" package/release.json
+tar -xOf "$archive" package/platform-release.json
 ```
 
-Back at the studio, once the plane is up, follow the SQLite package from the record to its file on disk:
+Once the plane is up, follow the SQLite package from the record to its file on disk.
 
 ```sh
 cat ~/.cernanto/release/release.json
@@ -156,9 +166,9 @@ grep -B 1 -A 2 '"cernanto/documents/sqlite"' ~/.cernanto/release/platform-releas
 shasum -a 256 ~/.cernanto/release/cernanto/documents/.cern/sqlite.cern
 ```
 
-The first command prints the release your plane runs, with the runtime folder it was laid over under `runtime`. The second lists `sqlite.cern` and no `dynamodb.cern`, which is the fit on your own machine. The third prints the package's entry in the record. The fourth prints the hash of the file's bytes (`sha256sum` does the same on Linux). That hash is the entry's `blobDigest` without the `sha256:` prefix, `c37ca7af…` on 0.9.4, because the cli refuses any other bytes. Then `cernanto contract cernanto/documents/sqlite` prints the plane's card for the package, and its `installed` line names the version and says `published by cernanto`.
+Check that the installed release version matches the one you inspected. A local install lists `sqlite.cern` in the documents directory. Compare the last command's hex output with the SQLite entry's `blobDigest` after the `sha256:` prefix. On Linux you can use `sha256sum` for the file hash.
 
-Before you install any tool that downloads more at its first start, find the list it downloads from, and check whether it verifies each piece against that list.
+If a tool downloads more software on its first start, look for its download list before you install it. Check whether the tool verifies each download against that list.
 
 ## Where to go next
 
@@ -167,7 +177,7 @@ Before you install any tool that downloads more at its first start, find the lis
 - [The package](../inside/THE-PACKAGE.md#the-same-bytes-from-the-laptop-to-the-servers): the four hashes a package goes by.
 - [The platform in its own language](../inside/PLATFORM-IN-ITS-OWN-LANGUAGE.md): the agents a release installs, read from their sources.
 - [From your laptop to your servers](FROM-LAPTOP-TO-SERVERS.md): deploying your own packages onto a plane of servers.
-- [The cli's commands](CLI.md#cernanto-dev): every option of the commands above.
+- [CLI reference](CLI.md#cernanto-dev): every option of the commands above.
 
 ---
 

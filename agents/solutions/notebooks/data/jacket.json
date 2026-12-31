@@ -1,0 +1,11 @@
+{
+  "request": {
+    "customer": "mira",
+    "order": "A-1100",
+    "message": "Please refund return 42.",
+    "reading": {
+      "category": "new-return",
+      "returnReference": "42"
+    }
+  }
+}

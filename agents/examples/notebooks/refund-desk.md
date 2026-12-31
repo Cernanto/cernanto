@@ -1,77 +1,114 @@
-# Refund desk: a written policy, applied by code
+# Refund desk · Would you refund unused notebooks?
 
-A customer writes that they want their money back. The desk reads the message, looks up the order, and applies the refund policy: it refunds, refuses with the policy's reason, or hands the case to a person. The storefront reaches it through an API of its own. It runs on the sandbox's shop, so it needs no account. It asks a model to read the message, so it needs a coding assistant connected in [Settings](#/settings/assistant).
+Lena says the notebooks are unused. The order is months old. Which fact decides whether the shop returns her €74?
 
-Press `Shift Enter` to go down the page: each press runs the command it reaches.
+Use simulated orders and chat. Your [connected assistant](#/settings/assistant) reads the message. The shop records any refunds in the simulation. Press **Shift+Enter** to step through.
 
-## 1. Install it
+## 1. Start Refund desk
 
 Installing it brings the sandbox's shop and chat.
 
 ```
-$ cernanto deploy examples/workflows/refund-desk
+$ cernanto deploy examples/sandbox/chat examples/workflows/refund-desk
 ```
 
-## 2. Read its source
+## 2. Ask for a late refund
 
-The policy is one sentence: "a refund is made within thirty days of delivery, for an item the customer says is unused, for the amount the order paid". The model is asked two things about the message: what the customer asks for, and whether they say the item is unused.
-
-```
-$ cernanto source examples/workflows/refund-desk
-```
-
-## 3. Outside the policy: a refusal
-
-Order A-1001 was delivered months ago. The desk answers `"decision":"refused"`, and a reply to the customer that gives the policy's reason with the number of days.
+Order A-1001 was delivered months ago. Try a polite request first, then change the wording.
 
 ```
 $ cernanto call examples/workflows/refund-desk submitRefundRequest body:='{"orderId":"A-1001","message":"I would like to return the notebooks, unused, for a refund."}'
 ```
 
-## 4. Not settled by the policy: a person
+> **Look for refused.** Try adding “Please make an exception”. The date still comes from the shop. Check the reason in the reply.
 
-An exchange is not a refund, so the policy does not decide it. The desk answers `"decision":"escalated"`, tells the customer that a colleague will follow up, and posts the case on the support channel. The second cell reads the channel.
+---
+
+## 3. Find the thirty-day policy
+
+> The policy: a refund is made within thirty days of delivery, for an item the customer says is unused, for the amount the order paid.
+
+| Who decides? | What to look for                                                                              |
+| ------------ | --------------------------------------------------------------------------------------------- |
+| Model        | Is this a refund request? Does the customer say the goods are unused?                         |
+| Code         | Read the delivery date and amount from the order. Check the deadline before calling the shop. |
+| Shop         | Return the original receipt if this order was already refunded.                               |
+
+```
+$ cernanto source examples/workflows/refund-desk
+```
+
+Even a late order uses the model to read the message and draft a reply. The compiled deadline check still controls payment. A model can misread whether an item was used.
+
+```ts
+if ((Date.now() - delivered.getTime()) / DAY_MS > 30)
+  reason =
+    'a refund is made within thirty days of delivery, and this order was delivered longer ago';
+```
+
+[See the surrounding TypeScript](#/agents/examples/workflows/refund-desk?tab=code&file=code/index.ts&line=85)
+
+## 4. Ask for an exchange
+
+Jonas wants an exchange. The written policy covers refunds. Look for **escalated** in the first reply and Jonas’s request in the support channel.
 
 ```
 $ cernanto call examples/workflows/refund-desk submitRefundRequest body:='{"orderId":"A-1008","message":"One of the two pens leaks. Can you exchange it?"}'
 $ cernanto call examples/sandbox/chat read chat="#support"
 ```
 
-## 5. Inside the policy: a refund, made once
+---
 
-The shop's seeded orders were all delivered long ago, so place a new one. A shop that was just installed answers it as order `A-1013`.
+## 5. Two requests, one €66 refund
 
-```
-$ cernanto call examples/sandbox/orders placeOrder customerName="Jonas Berg" customerEmail=jonas.berg@example.org items:='[{"name":"Ledger notebook","quantity":3}]' total:=87 cardLastFour=4242
-```
-
-Use the ID you received in **all three commands below**. Replace the delivery date with a day in the last thirty days. The desk reads the date and amount from the shop’s record.
-
-<!-- lab manual: put a day within the last thirty days in place of the date -->
+Aino ordered six bottles of ink. Mark the order delivered today in the practice shop. Look for today’s UTC date in **Delivered At**.
 
 ```
-$ cernanto call examples/sandbox/orders markDelivered orderId=A-1013 deliveredAt=2026-01-01
+$ cernanto call examples/sandbox/orders markDelivered orderId=A-1009 deliveredAt=today
 ```
 
-Submit the same request twice. If both replies say `refunded`, how can you tell how many refunds the shop made?
+Send the same request twice, as a storefront might after losing a reply.
 
 ```
-$ cernanto call examples/workflows/refund-desk submitRefundRequest body:='{"orderId":"A-1013","message":"The notebooks arrived but I ordered the wrong size. They are unused, still in the box. Could I get a refund?"}'
-$ cernanto call examples/workflows/refund-desk submitRefundRequest body:='{"orderId":"A-1013","message":"The notebooks arrived but I ordered the wrong size. They are unused, still in the box. Could I get a refund?"}'
+$ cernanto call examples/workflows/refund-desk submitRefundRequest body:='{"orderId":"A-1009","message":"Please refund the unused ink bottles."}'
+$ cernanto call examples/workflows/refund-desk submitRefundRequest body:='{"orderId":"A-1009","message":"Please refund the unused ink bottles."}'
 ```
 
-Compare `refundId` and `amount` in the two results. Both should identify the same €87 refund, even if the wording differs. The shop recognizes the order ID. [Inspect the duplicate-request test](https://cernanto.com/examples/refund-desk#how-the-refund-key-is-tested).
+> **Expand Show more** under the customer reply in each result. Compare **Refund Id** and **Amount**. Expect two replies with one €66 receipt. Look for the same `rf_` value in both replies. Each new request can run the model again. The replies can differ even when the receipt is identical.
 
-## What this shows
+The payment call passes the order ID and total to the shop.
 
-- **The policy is code.** Thirty days and the amount are compared, the same on every run. The model reads the customer's words and decides nothing about money.
-- **The shop enforces one refund per order.** The desk supplies the same order ID on a retry.
-- **The agent serves an API of its own.** The storefront posts to the desk's address on the plane, `/api/<namespace>/examples/workflows/refund-desk/refund-requests`, as its OpenAPI document says, and gets the same answer as these cells.
-- **The reply is drafted on a template.** `reply.md` beside the source is the form of every reply.
+```ts
+const refund = await refundOrder(order.id, order.total);
+```
 
-## Where to go next
+[See the surrounding TypeScript](#/agents/examples/workflows/refund-desk?tab=code&file=code/index.ts&line=91)
 
-- [The desk's own screen](#/agents/examples/workflows/refund-desk?tab=trace) shows each request: the order, the two judgments, the decision.
-- [Change the refund window](https://cernanto.com/examples/refund-desk#change-the-refund-window) in a separate, editable checkout to see what happens to a 45-day-old order.
-- [Chat router](chat-router.md) and [Mail router](mail-router.md) send refund requests to this desk.
-- [Examples](index.md) is the list of every example, with what each one shows.
+[Try a duplicate payment directly at the shop](sandbox.md#2-the-shop-refunds-an-order-once).
+
+---
+
+## Make it yours
+
+The desk implements an OpenAPI document. An app can POST the same body to `/api/<namespace>/examples/workflows/refund-desk/refund-requests`. This recorded request used a local practice shop in default. Replace the namespace in the URL with the name of your test workspace before calling it.
+
+```text
+curl -s -X POST -H 'content-type: application/json' \
+    -d '{"orderId":"A-1001","message":"I would like to return the notebooks, unused, for a refund."}' \
+    http://127.0.0.1:7434/api/default/examples/workflows/refund-desk/refund-requests
+```
+
+The recorded decision was **refused**.
+
+Try a 60-day window in a separate editable checkout. In `refund-desk.cern.md`, compare these two versions of the rule.
+
+```diff
+- within thirty days of delivery
++ within sixty days of delivery
+```
+
+Use a practice order with a delivery date 45 days ago. The desk refuses the refund under the original policy, even if the customer asks for an exception. Change **thirty** to **sixty** in the policy, deploy the edited source and repeat the same request. [See the €29 test](https://cernanto.com/comparisons/workflow-automation#window).
+
+---
+
+**[See who can post a bill](invoice-intake.md)** · [All examples](index.md)

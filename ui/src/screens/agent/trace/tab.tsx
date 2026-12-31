@@ -58,10 +58,10 @@ function Others({ ids, planeAgents }: { ids: string[]; planeAgents: PlaneAgents 
   );
 }
 
-/** A worker is run by the plane and not called by hand: in the box's
- * place stands the one thing a reader does with it, drawn as the box
- * draws a call: the same frame, and at its end the same button in the
- * accent, with its word. */
+/**
+ * Workers run on the plane and have no callable functions. Show the Run button in place of the
+ * call form.
+ */
 function WorkerFoot({ agentId }: { agentId: string }): ReactNode {
   const askAgain = useAskAgain();
   const [busy, setBusy] = useState(false);
@@ -71,12 +71,12 @@ function WorkerFoot({ agentId }: { agentId: string }): ReactNode {
       <div className={FOOT_FRAME}>
         <div className="flex items-center gap-2">
           <p className={cx(FOOT_WORDS, 'py-1.5')}>
-            The plane runs a worker's program; nobody calls it.
+            The platform runs this worker automatically. You can run its program again here.
           </p>
           <button
             type="button"
             disabled={busy}
-            title={`Runs the program of ${agentId} again, from the top`}
+            title={`Run ${agentId} again from the beginning`}
             className={cx(FOOT_BUTTON, 'shrink-0 rounded-md')}
             onClick={() => {
               setBusy(true);
@@ -304,12 +304,12 @@ export function TraceTab({
       <div className="flex min-h-0 flex-1 flex-col">
         <div className="min-h-0 flex-1 overflow-y-auto">
           <Quiet>
-            An interface keeps no records of its own.{' '}
+            Interfaces have no traces of their own.{' '}
             {!settingsRead
-              ? 'A call made of it is answered by one of the agents that implement it:'
+              ? 'Open an agent that implements this interface to see its calls.'
               : typeof bound === 'string'
-                ? `A call made of it is answered by ${bound}, the implementor the plane binds to it. The agents that implement it:`
-                : 'The plane binds no implementor to it yet, so a call made of it is refused: choose one under Settings. The agents that implement it:'}
+                ? `The platform routes calls to ${bound}. These agents implement the interface.`
+                : 'Choose a default implementor in Settings before calling this interface. These agents implement it.'}
             <Others ids={implementors} planeAgents={planeAgents} />
           </Quiet>
         </div>
@@ -364,13 +364,13 @@ export function TraceTab({
             </Quiet>
           ) : line.type === 'module' ? (
             <Quiet>
-              A module runs inside the agents that use it, and nothing of it is recorded here yet.
+              This module runs inside the agents that use it. No calls have been recorded here yet.
               <Others ids={linkedInto} planeAgents={planeAgents} />
             </Quiet>
           ) : (
             <Quiet>
-              No call of this agent is recorded.
-              {cards.length > 0 && ' Call one of its functions from the box below.'}
+              No calls recorded for this agent.
+              {cards.length > 0 && ' Call a function below to get started.'}
             </Quiet>
           )
         }
@@ -383,8 +383,8 @@ export function TraceTab({
               </div>
             ) : followed.dropped > 0 ? (
               <div className="shrink-0 border-b px-6 py-1.5 text-center text-xs text-ink-muted">
-                The oldest {followed.dropped} messages were let go. Earlier calls are in the Calls
-                tab.
+                The oldest {followed.dropped} messages were removed from this view. Find earlier
+                calls in the Calls tab.
               </div>
             ) : null}
           </>

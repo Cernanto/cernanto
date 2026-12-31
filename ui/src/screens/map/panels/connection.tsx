@@ -120,7 +120,9 @@ function Contract({
         </span>
       </PartHead>
       {digest === undefined ? (
-        <div className="text-[13px] text-ink-muted">The plane names no package for this agent.</div>
+        <div className="text-[13px] text-ink-muted">
+          The platform didn't report a package for this agent.
+        </div>
       ) : contract.isPending ? (
         <div className="text-[13px] text-ink-muted">Reading the contract…</div>
       ) : contract.isError ? (
@@ -299,8 +301,8 @@ export function ConnectionPanel({
                 />
               ))}
               <div className="ml-[38px] text-xs leading-snug text-ink-muted">
-                Worked out: a call names who called and who answered, and not the interface between
-                them.
+                The Map infers this connection. A call records the caller and the agent that
+                answered, but omits the interface between them.
               </div>
             </>
           )}
@@ -309,7 +311,7 @@ export function ConnectionPanel({
           <div className="flex items-start gap-2">
             <Tag>Draft</Tag>
             <span className="min-w-0 flex-1 text-xs leading-snug text-ink-muted">
-              Not on the plane yet. It comes with the next deploy of {nameOf(line.owner)}.
+              This draft adds the connection on the next deployment of {nameOf(line.owner)}.
             </span>
             {writes && (
               <Button small onClick={onRemove}>
@@ -321,8 +323,8 @@ export function ConnectionPanel({
           <div className="flex items-start gap-2">
             <Tag>Draft</Tag>
             <span className="min-w-0 flex-1 text-xs leading-snug text-ink-muted">
-              Removed in the draft. The plane keeps it until the next deploy of {nameOf(line.owner)}
-              .
+              Removed from the draft. The connection stays active until you deploy{' '}
+              {nameOf(line.owner)}.
             </span>
             {writes && (
               <Button small onClick={onPutBack}>
@@ -333,7 +335,7 @@ export function ConnectionPanel({
           </div>
         ) : line.standing === 'discarded' ? (
           <div className="text-xs leading-snug text-ink-muted">
-            Of a draft that was discarded. It is there again once the draft is put back.
+            This connection belonged to a discarded draft. Restore the draft to bring it back.
           </div>
         ) : (
           <div className="flex items-center gap-2 text-[13px] text-ink">
@@ -341,13 +343,13 @@ export function ConnectionPanel({
             <span className="min-w-0 flex-1">
               {ofTests ? (
                 <span className="text-ink-muted">
-                  The tests call it when they run, at a deploy of {nameOf(line.owner)}.
+                  Tests use this connection when you deploy {nameOf(line.owner)}.
                 </span>
               ) : calls.length === 0 ? (
                 <span className="text-ink-muted">
                   {sample.read === undefined
                     ? 'The calls are being read.'
-                    : `None of the ${String(sample.size)} calls read ran on this connection.`}
+                    : `None of the ${String(sample.size)} calls checked used this connection.`}
                 </span>
               ) : (
                 <>
@@ -377,8 +379,8 @@ export function ConnectionPanel({
             {offer?.offered === true && writes ? (
               <div className="flex items-center gap-2">
                 <span className="min-w-0 flex-1 text-xs leading-snug text-ink-muted">
-                  It acts on the plane at once: from the next call on, a caller of{' '}
-                  {nameOf(line.from)} that names no implementor is served by {nameOf(line.to)}.
+                  This change takes effect immediately. Calls to {nameOf(line.from)} that don't
+                  specify an implementor will use {nameOf(line.to)}.
                 </span>
                 <Button
                   small
@@ -436,9 +438,9 @@ export function ConnectionPanel({
               )}{' '}
               ran on this connection{facts?.worked === true ? ', worked out' : ''}.
               {(facts?.either ?? 0) > 0 &&
-                ` ${String(facts?.either ?? 0)} more ran between these two agents on this line or another: a call does not say which, so they count on neither.`}
+                ` Calls between these agents with an unclear route (${String(facts?.either ?? 0)}) are excluded from all connection counts.`}
               {(facts?.before ?? 0) > 0 &&
-                ` ${String(facts?.before ?? 0)} more ran before the versions that run now, and count on no line.`}
+                ` Calls from previous versions (${String(facts?.before ?? 0)}) are excluded from connection counts.`}
             </div>
             <div className="-mx-2 flex flex-col">
               {shown.map((call) => (
@@ -489,7 +491,9 @@ function MockLine({
         }}
       />
       <span>Tests mock this agent</span>
-      {mock === 'draft' && <span className="text-xs text-ink-muted">· not on the plane yet</span>}
+      {mock === 'draft' && (
+        <span className="text-xs text-ink-muted">· not on the platform yet</span>
+      )}
     </label>
   );
 }
@@ -510,25 +514,25 @@ export function thingWords(thing: MapThing): string {
   const rest = thing.entry.slice(thing.entry.indexOf(':') + 1);
   const tests = thing.part === 'tests';
   if (thing.part === 'serves') {
-    return `An OpenAPI document the agent implements: it answers the document's operations for itself. ${rest}`;
+    return `This agent implements the operations defined in the OpenAPI document ${rest}.`;
   }
   switch (thing.kind) {
     case 'npm':
-      return `An npm package, by the name and the range the source asks: ${rest}.`;
+      return `Requested npm package and version range: ${rest}.`;
     case 'mcp':
       return /^https?:\/\//.test(rest)
-        ? `An MCP server, reached at ${rest}.`
-        : `A local MCP server, run by the command ${rest}.`;
+        ? `MCP server at ${rest}.`
+        : `Local MCP server started with ${rest}.`;
     case 'openapi':
-      return `An OpenAPI document: ${rest}.`;
+      return `OpenAPI document: ${rest}.`;
     case 'file':
       return rest.endsWith('/')
-        ? `A folder of files the ${tests ? 'tests are' : 'agent is'} given: ${rest}.`
-        : `A file the ${tests ? 'tests are' : 'agent is'} given: ${rest}.`;
+        ? `The ${tests ? 'tests have' : 'agent has'} access to this folder: ${rest}.`
+        : `The ${tests ? 'tests have' : 'agent has'} access to this file: ${rest}.`;
     case 'platform':
-      return 'A platform agent, which every namespace reaches by the same id.';
+      return 'A platform agent with the same ID in every namespace.';
     case 'agent':
-      return 'An agent of the namespace, outside the prefixes the Map is narrowed to.';
+      return 'An agent in this namespace outside the current prefix filter.';
   }
 }
 
@@ -621,7 +625,7 @@ export function ThingPanel({
             <div className="flex items-start gap-2">
               <Tag>Draft</Tag>
               <span className="min-w-0 flex-1 text-xs leading-snug text-ink-muted">
-                Not on the plane yet. It comes with the next deploy of {thing.owner}.
+                This draft adds the connection on the next deployment of {thing.owner}.
               </span>
             </div>
           )}

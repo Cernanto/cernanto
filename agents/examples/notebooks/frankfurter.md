@@ -1,24 +1,16 @@
-# Frankfurter: a public address, named in a sentence
+# Frankfurter · What’s the exchange rate on a Saturday?
 
-The simplest connection is a sentence. This agent's source names a public address and says what to ask it, and that is all: no key, no client library, no line of setup. It answers the euro rate of a currency on a date, from the European Central Bank's reference rates. It needs no model and no account, and it reaches the internet.
+Your expense is dated Saturday, January 6. Ask for that day’s dollar rate and check the date you get back.
 
-Press `Shift Enter` to go down the page: each press runs the command it reaches.
+This call reaches a public service. You don’t need a Cernanto model connection or an account. Press **Shift+Enter** to step through.
 
-## 1. Install it
+## 1. Start Frankfurter
 
 ```
 $ cernanto deploy examples/connections/frankfurter
 ```
 
-## 2. Read its source
-
-The address is in the middle of the sentence, with how to ask it: "the date in the path, the currency as the base". One rule is written out too: "a weekend or a holiday answers the last rate before it".
-
-```
-$ cernanto source examples/connections/frankfurter
-```
-
-## 3. Ask for a Saturday
+## 2. Ask for a Saturday
 
 6 January 2024 was a Saturday. The bank publishes no weekend rate. Which date will the agent put beside the rate?
 
@@ -29,22 +21,34 @@ $ cernanto call examples/connections/frankfurter euroRate currency=USD date=2024
 
 Try `2024-01-05` in the date field. Both calls should give Friday’s date and rate. The returned date tells you which published rate the agent actually used.
 
+---
+
+## 3. Where does the rate come from?
+
+Find the API address in the source. The request uses "the date in the path, the currency as the base". The rule that explains Saturday’s result says "a weekend or a holiday answers the last rate before it".
+
+```
+$ cernanto source examples/connections/frankfurter
+```
+
 ## 4. See its compiled code
 
-The request and the reading of its answer were written by the compile from that one sentence, and its tests ran against the real service before it shipped.
+From that sentence, the compiler generated the code that sends the request and reads the response. The tests ran against the live service before deployment.
 
 ```
 $ cernanto compiled examples/connections/frankfurter
 ```
 
-## What this shows
+The service expects the date in its path. The requested currency becomes the base.
 
-- **A public service needs one sentence.** The address, and what to ask it.
-- **A caller can reuse a recorded rate.** Once a task records the answer, recovery uses that value. [Which operations can run again after a crash?](https://cernanto.com/docs/writing-agents#reaching-the-outside-world)
-- **It is an agent of its own.** Any workflow grants it by its id. Invoice approval uses it for an invoice in another currency.
+```ts
+const url = `${BASE}/${day}?base=${code}&symbols=EUR`;
+```
 
-## Where to go next
+[See the surrounding TypeScript](#/agents/examples/connections/frankfurter?tab=code&file=code/index.ts&line=47)
 
-- [Open-Meteo](open-meteo.md) connects through a service's OpenAPI document.
-- [Invoice approval](invoice-approval.md) uses this agent.
-- [Examples](index.md) is the list of every example, with what each one shows.
+> Use the returned date on an expense report. A Saturday purchase can use Friday’s published rate. A new call can fetch a fresh result, while recovery reuses a recorded reply.
+
+---
+
+**[Follow a rate into a supplier payment](invoice-approval.md)** · [All examples](index.md)

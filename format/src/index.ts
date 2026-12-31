@@ -3,6 +3,8 @@
 export * from './wire.js';
 export * from './errors.js';
 export * from './naming.js';
+export * from './agent-map.js';
+export * from './agent-selection.js';
 export { deleteNamespace } from './namespace-delete.js';
 export type { NamespaceContents, NamespaceDeletePlane } from './namespace-delete.js';
 export { ensureNamespace } from './namespace-make.js';
@@ -24,11 +26,12 @@ export type { ReadTarEntry } from './tar-reader.js';
 export {
   assertPackagePath,
   readCernPackage,
+  parseNpmLock,
   renderPackageText,
   stampCernPackage,
   writeCernPackage,
 } from './package-file.js';
-export type { CernPackage, PackageContent } from './package-file.js';
+export type { CernPackage, PackageContent, NpmLock } from './package-file.js';
 export { composePackageManifest } from './compose.js';
 export { describeSource } from './describe.js';
 export * from './argument-files.js';
@@ -36,6 +39,7 @@ export * from './call-arguments.js';
 export * from './cli-commands.gen.js';
 export * from './walkthrough.js';
 export * from './notebook.js';
+export * from './inline-source.js';
 export * from './import-file.js';
 export * from './omitted.js';
 export { parseSourceLabels } from './source-labels.js';

@@ -213,7 +213,7 @@ number), finished? (a boolean, a worker whose run is over), failed?
 (a boolean, a finished worker whose run ended in failure),
 composition? (a map of module agent ids to package digests), life?
 (text, the life it runs under), lives? (a map of module agent ids to
-their lives), release? (text), slots? (a number),
+their lives), release? (text),
 createdAt (text, ISO)}`: a port-addressed immutable version of one
 agent, keeping what it was born with whatever the `agents` entries say by now. `status` is `{conditions: [{type, status
 ('True'|'False'), reason, message}], agentCount (a number),

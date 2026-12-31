@@ -74,3 +74,30 @@ export function planeLabel(plane: Plane, address: string): string {
 export function planeWhere(plane: Plane, address: string): string {
   return plane.name === '' ? address : `${plane.name} (${address})`;
 }
+
+/** A server is one API origin. Only loopback can carry a token over HTTP. */
+export function serverAddress(input: string): string | undefined {
+  const text = input.trim();
+  if (!text || /[\s\\?#@]/.test(text)) return undefined;
+  const host = /^(?:[\w.-]+|\[[0-9a-f:]+\])(?::\d+)?\/?$/i.test(text);
+  if (!host && !/^https?:\/\/[^/]/i.test(text)) return undefined;
+  try {
+    const url = new URL(
+      host ? (ownMachine(text.replace(/\/$/, '')) ? 'http://' : 'https://') + text : text,
+    );
+    if (url.username || url.password || url.port === '0' || url.pathname !== '/') return undefined;
+    if (url.protocol === 'http:' && !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))
+      return undefined;
+    if (
+      host &&
+      !ownMachine(url.host) &&
+      !url.hostname.includes('.') &&
+      !url.port &&
+      !url.hostname.includes(':')
+    )
+      return undefined;
+    return url.origin;
+  } catch {
+    return undefined;
+  }
+}

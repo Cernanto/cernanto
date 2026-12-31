@@ -18,6 +18,7 @@ import type { CopyRecord, SnapshotNamed } from './seam.js';
  * it started, with the start and boot identities the process table gave
  * it, so a recycled pid or a later boot never passes for it). */
 export interface ProcessRecord {
+  epoch?: number | undefined;
   attempt?: string | undefined;
   restores?: string | undefined;
   /** The grant the launcher issued from the copy's log for this
@@ -36,7 +37,7 @@ export interface CopyRead extends CopyRecord {
   process?: ProcessRecord;
   /** The agent the copy serves, as its own entry says it. */
   agentId?: string;
-  /** Absent on copies predating the receiver's prepared-call check. */
+  /** The receiving copy reports the contract it actually serves. */
   contractHash?: string;
   /** The life the copy runs under, as its own entry says it. */
   life?: string;
@@ -105,6 +106,7 @@ function processOf(value: unknown): ProcessRecord | undefined {
   if (fields === undefined) return undefined;
   return {
     ...read('attempt', textOf(fields['attempt'])),
+    ...read('epoch', numberOf(fields['epoch'])),
     ...read('restores', textOf(fields['restores'])),
     ...read('launch', numberOf(fields['launch'])),
     ...read('at', numberOf(fields['at'])),
@@ -147,7 +149,6 @@ export function copyRecordOf(fields: Fields): CopyRead {
         ? undefined
         : {
             ...read('agentId', textOf(launch['agentId'])),
-            ...read('digest', textOf(launch['digest'])),
             ...read('life', textOf(launch['life'])),
           },
     ),
@@ -193,9 +194,22 @@ export function saysLive(record: CopyRead): boolean {
   return record.process !== undefined || record.ready;
 }
 
+// An old entry and its reservation can still agree after the controller
+// moves the slot. Only the reservation for this placement may publish.
+export function currentEntry(record: CopyRead): boolean {
+  if (record.process === undefined)
+    return record.launch === undefined || record.epoch === undefined;
+  return (
+    record.epoch !== undefined &&
+    record.process.epoch === record.epoch &&
+    record.attempt !== undefined &&
+    record.attempt === record.process.attempt
+  );
+}
+
 /** Whether a record says its copy serves now: ready, and live. */
 export function saysServing(record: CopyRead): boolean {
-  return record.ready && saysLive(record);
+  return record.ready && currentEntry(record) && saysLive(record);
 }
 
 /** Whether a record's host was found gone by the plane: a word of the

@@ -6,44 +6,36 @@ import { everyNamespace, namespaceHeader } from './namespace.js';
 import { fail } from './output.js';
 import { ServerClient } from './server-client.js';
 
-// `cernanto config`: the plane's configuration, server-side and live
-// for every host (the client's own settings are its contexts, kept by
-// `context`). A setting stands under the agent that reads it, which
-// reads it by its name alone, and an interface's one setting is its
-// `default`, the implementor a consumer gets when it names none. The
-// verb takes the agent first, then a name, and a write always carries
-// an `=`:
+// `cernanto config` changes live settings for all hosts. Use `context` for the CLI's
+// local connection settings. Each setting belongs to the agent that reads it. For an interface, `default`
+// selects the implementor for calls that don't name one. Put the agent first and include an `=`
+// for writes.
 //
 //   cernanto config                          the whole configuration
 //   cernanto config <agent>                  that agent's settings
 //   cernanto config <agent> <name>           one value
-//   cernanto config <agent> <name>=<value>   set it; name=null removes it
+//   cernanto config <agent> <name>=<value>   set a value or use name=null to remove it
 //
-// Several name=value words set several, in the order given: a model and
-// its key are one act. On the wire a key is one path, `<agent id>/<name>`,
-// and the verb joins its words into it: a thin verb over the gateway's three
-// config operations onto cernanto/config, which owns every rule. The
-// whole configuration is secret: the three operations and the config
-// agent's asks carry the mark, so no record on the plane keeps a key, a
-// value or the listing, and a write echoes its key alone.
+// Apply `name=value` arguments in order so the operator can set a model and key together. The
+// CLI sends each key as `<agent id>/<name>`. `cernanto/config` enforces the rules.
+// Configuration keys, values and listings stay out of plane records because all three API
+// operations and the corresponding agent calls are secret. Echo only the key after a write.
 
-/** The slice of the plane client this verb needs: the gateway's three
- * config operations, as the operator. */
+/** `config` uses `=` for writes. Reads need only the agent ID and optional setting name. */
 export interface ConfigClient {
   configGet(key: string): Promise<{ value?: unknown }>;
   configSet(key: string, value: unknown): Promise<{ present: boolean }>;
   configList(place?: string, of?: { all?: boolean }): Promise<{ configuration?: unknown }>;
 }
 
-/** The verb's form, as a refusal shows it. */
+/** Include the command syntax in validation errors. */
 const FORM =
-  'cernanto config [<agent> [<name> | <name>=<value> ...]]: no words show the whole configuration, an agent its settings, a name one value, and each name=value sets one (name=null removes it)';
+  'Usage: cernanto config [<agent> [<name> | <name>=<value> ...]]. Omit the agent to see all settings. Use name=null to remove a setting.';
 
-/** A value arrives as part of a word on a command line: JSON when it
- * parses as JSON (numbers, booleans, null, quoted strings, objects),
- * the plain string otherwise, so `model=o3` needs no quoting,
- * `retention-minutes=60` stores a number and nothing after the `=` is
- * the empty string. */
+/**
+ * Parse JSON values such as `retention-minutes=60`. Other values are strings, so `model=o3`
+ * needs no quotes and `prefix=` stores an empty string.
+ */
 export function parseConfigValue(word: string): unknown {
   try {
     return JSON.parse(word) as unknown;
@@ -52,23 +44,23 @@ export function parseConfigValue(word: string): unknown {
   }
 }
 
-/** What the words after `config` ask for. */
+/** The four operations supported by the `config` command. */
 export type ConfigAsk =
   | { ask: 'all' }
   | { ask: 'place'; place: string }
   | { ask: 'read'; key: string }
   | { ask: 'write'; settings: { key: string; value: unknown }[] };
 
-/** A setting's name under an agent, refused when it is empty or
- * carries a slash: the verb joins its two words into the key and the
- * plane splits a key at its last slash, so a name with a slash would
- * name a setting of another agent. */
+/**
+ * The plane splits a setting key at its last slash. Allowing a slash in the setting name would
+ * silently target a different agent.
+ */
 function nameUnder(agent: string, name: string): string {
-  if (name === '') throw new Error(`a setting's name is not empty. ${FORM}`);
+  if (name === '') throw new Error(`A setting name cannot be empty. ${FORM}`);
   const slash = name.lastIndexOf('/');
   if (slash !== -1) {
     throw new Error(
-      `a setting's name carries no slash: "${name}" under ${agent} is the setting "${name.slice(slash + 1)}" of the agent ${agent}/${name.slice(0, slash)}; name that agent first`,
+      `Setting names cannot contain a slash. To access "${name.slice(slash + 1)}" on ${agent}/${name.slice(0, slash)}, enter the full agent ID first instead of "${name}".`,
     );
   }
   return name;
@@ -80,7 +72,7 @@ function nameUnder(agent: string, name: string): string {
 export function readConfigWords(words: readonly string[]): ConfigAsk {
   const [agent, ...rest] = words;
   if (agent === undefined) return { ask: 'all' };
-  if (agent.includes('=')) throw new Error(`the agent comes first. ${FORM}`);
+  if (agent.includes('=')) throw new Error(`Enter the agent ID first. ${FORM}`);
   const [first] = rest;
   if (first === undefined) return { ask: 'place', place: agent };
   if (rest.length === 1 && !first.includes('=')) {
@@ -92,7 +84,7 @@ export function readConfigWords(words: readonly string[]): ConfigAsk {
       const equals = word.indexOf('=');
       if (equals === -1) {
         throw new Error(
-          `"${word}" sets nothing: one name is read by itself, and name=value is one word with no space around the "=". ${FORM}`,
+          `Invalid argument "${word}". To read a setting, give its name alone. To set one, write name=value as one word without spaces. ${FORM}`,
         );
       }
       return {
@@ -177,14 +169,12 @@ export async function config(
 export function registerConfig(program: Command): void {
   program
     .command('config')
-    .argument('[agent]', "an agent's id: that agent's settings; none: the whole configuration")
+    .argument('[agent]', 'show settings for this agent. Omit the ID to see the full configuration')
     .argument(
       '[settings...]',
-      "a setting's name reads it; each name=value writes one, plane-wide, no restart needed: json when the value parses as json, the plain word otherwise, and name=null removes it",
+      'use a name to read one setting or name=value to set one or more. Changes apply across the plane without a restart. Values are parsed as JSON when possible and as text otherwise. Use name=null to remove a setting',
     )
-    .description(
-      "the plane's configuration, a setting under the agent that reads it: show it all, one agent's, one value, or set one or several with name=value",
-    )
+    .description("view the plane's configuration or change settings for an agent")
     .action(async (_agent: unknown, _settings: unknown, _options: unknown, command: Command) => {
       try {
         process.stdout.write(

@@ -8,6 +8,7 @@
 <p align="center"><b>AI agents that run your logic as code and survive a crash.</b></p>
 
 <p align="center">
+  <a href="https://cernanto.com/ui#/notebooks/release/index">Try in browser</a> ·
   <a href="#quickstart">Quickstart</a> ·
   <a href="#change-the-english">Change the English</a> ·
   <a href="#examples">Examples</a> ·
@@ -15,11 +16,11 @@
   <a href="#license">License</a>
 </p>
 
-A standard AI agent lets a model choose every step, so it can skip one. **Cernanto is a programming language for AI agents and workflows.** Write a `.cern.md` file in plain English. Cernanto compiles it into tested TypeScript and runs it with crash recovery, scaling and tracing. When the work changes, edit the English file your team reviews in Git.
+When a model chooses every step, it can skip one. **Cernanto is a programming language for AI agents and workflows.** Describe your procedure in a `.cern.md` file using plain English. Cernanto compiles it into tested TypeScript. The runtime handles crash recovery, scaling and tracing. When the work changes, edit the same English file your team reviews in Git.
 
 ## An agent in English
 
-**English is the source code.** This is the entire program in `ops/reminder.cern.md`.
+**English is the source code.** Here’s the entire reminder agent in `ops/reminder.cern.md`.
 
 ```md
 # Reminder
@@ -29,38 +30,44 @@ of minutes, wait that long,
 then answer the message.
 ```
 
-Give it “Check the order” and a one-minute wait. A minute later you get “Check the order” back. Cernanto uses a coding assistant to compile this program. The running agent makes no model calls. [Run the reminder](#run-the-reminder).
+Send it “Check the order” with a one-minute wait. A minute later you get “Check the order” back. A coding assistant helps compile the reminder. Once compiled, it runs without calling a model. [Run the reminder](#run-the-reminder).
 
-What if the reminder should sound friendlier? [Change the sentence and add `Uses: cernanto/llm`](docs/RUNTIME-AND-GUARANTEES.md#give-it-a-judgment). Code still keeps time. A model now rewrites the message.
+What if the reminder should sound friendlier? [Change the sentence and add `Uses: cernanto/llm`](docs/RUNTIME-AND-GUARANTEES.md#give-it-a-judgment). The code still handles the wait. Now a model rewrites the message.
 
-In a **compiled agent**, code decides when to act. In a **loop agent**, a model can choose the next tool as new evidence comes in. [A compiled agent can call a loop to investigate](#compiled-agents-and-loop-agents). The runtime records progress so interrupted calls can resume.
+In a **compiled agent**, code decides when to act. In a **loop agent**, a model can choose the next tool as new evidence comes in. [A compiled agent can call a loop to investigate](#compiled-agents-and-loop-agents). The runtime records progress so an interrupted task can resume.
 
 ## Quickstart
 
-Use a trusted machine with **Node.js 26 or later** on macOS, Linux or Windows. Run as an ordinary user. The local runtime refuses to start as root. Claude Code on Linux also needs `bubblewrap` and `socat`.
+[Run the refund demo in your browser](https://cernanto.com/ui#/notebooks/release/damages). You don’t need to install anything, create an account or supply an API key. In the notebook toolbar, choose **Run → Run all cells**. The final **Status** reply shows one payment request for €24, even after the agent crashes. The demo runs compiled examples and simulates model replies and payments.
 
-[Connect a coding assistant](docs/RUNTIME-AND-GUARANTEES.md#coding-assistants-model-access-and-local-services). Use Claude Code, Codex, Antigravity or Grok Build, or [a model API](docs/RUNTIME-AND-GUARANTEES.md#use-a-model-api) with your own key or a local Ollama model. Startup sends a short test prompt that can use provider quota.
+### Install locally
+
+To run the notebooks with your own model or write an agent, [install Cernanto locally](https://cernanto.com/install).
+
+You need **Node.js 26 or later** on macOS, Linux or Windows. Use a regular user account. The local runtime refuses to start as root. Claude Code on Linux also needs `bubblewrap` and `socat`.
+
+If you already use Claude Code, Codex, Antigravity or Grok Build, Cernanto can use your existing sign-in. On the first start, `cernanto dev` looks for Claude Code, then Codex. For Antigravity, use `cernanto dev --assistant agy` as the second command. For Grok Build, use `cernanto dev --assistant grok`. [See all model options](docs/RUNTIME-AND-GUARANTEES.md#coding-assistants-model-access-and-local-services), including model APIs and Ollama.
 
 ```bash
 npm install -g cernanto
 cernanto dev
 ```
 
-The first download can be quiet. Wait for `Cernanto is ready!` and the shell prompt. The runtime stays in the background, so you can continue in the same terminal.
+On the first run, Cernanto shows what it’s downloading or starting and how long each step takes. Wait until you see `Cernanto is ready!` and the shell prompt returns. The runtime stays in the background, so you can continue in the same terminal.
 
 If setup fails, follow the printed instructions and run `cernanto dev` again. Use `cernanto doctor` to repeat the checks. [First start help](https://cernanto.com/install#first-start-help)
 
 The runtime listens on port `7434` on all network interfaces by default. Local requests can connect without a token. Remote requests require one. [Network and access details](docs/write/MCP-AND-API.md)
 
-**For a quick check, start with the precompiled counter.** Choose the browser or terminal path. The numbers below assume a fresh counter with no other callers.
+**Try the precompiled counter** in your browser or terminal. The numbers below assume you’re the only person using a fresh counter.
 
-- [Browser](#start-in-the-browser) · Get a number without cloning the repository.
+- [Installed web UI](#start-in-the-browser) · Get a number without cloning the repository.
 - [Terminal](#start-in-the-terminal) · Run the counter, then edit the helpdesk in the same checkout.
 - [Your own agent](#run-the-reminder) · Compile the reminder from the opening example.
 
 ### Start in the browser
 
-No checkout is needed. Before deploying anything, open the interface.
+After you start Cernanto, run this command to open the local UI. The browser demo and your local installation use separate workspaces.
 
 <!-- lab manual: opens the browser on the reader's computer -->
 
@@ -68,7 +75,7 @@ No checkout is needed. Before deploying anything, open the interface.
 cernanto ui
 ```
 
-In **default → Notebooks → Welcome**, press **Shift+Enter** to run each cell. Call `next` twice. You should see `1`, then `2`. [Crash this demo counter](agents/notebooks/counter.md#crash-the-counter) and call it again. The next number is `3`.
+In **default → Notebooks → Welcome**, press **Shift+Enter** to run each cell. Call `next` twice. You should see `1`, then `2`. [Crash this demo counter](agents/notebooks/index.md#3-crash-the-ticket-machine) and call it again. The next number is `3`.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/cernanto-ui-notebook-welcome-dark.webp" />
@@ -77,7 +84,7 @@ In **default → Notebooks → Welcome**, press **Shift+Enter** to run each cell
 
 ### Start in the terminal
 
-Fetch the examples and deploy the collection once. If you already cloned this repository, start in its `agents/` directory and skip the first two lines.
+If you already cloned this repository, open a terminal in its `agents/` directory and skip the first two commands. Otherwise, run all four commands. You only need to deploy the collection once. If you already ran Welcome, first remove its counter with `cernanto delete examples/basics/counter`.
 
 ```bash
 git clone https://github.com/cernanto/cernanto
@@ -86,7 +93,7 @@ cernanto deploy examples/basics/ examples/sandbox/ examples/workflows/
 cernanto call examples/basics/counter next
 ```
 
-Expect `1`. Run `cernanto crash examples/basics/counter` on this demo, then repeat the last call. The new process returns `2`. Use `cernanto trace examples/basics/counter` to inspect the calls.
+The first call should return `1`. To test recovery, run `cernanto crash examples/basics/counter` on this demo and repeat the last call. The new process returns `2`. Use `cernanto trace examples/basics/counter` to inspect the calls.
 
 [Get examples without Git](docs/RUNTIME-AND-GUARANTEES.md#get-the-examples-without-git) · [Write your own agent](https://cernanto.com/install#write)
 
@@ -98,7 +105,7 @@ Continue in `agents/` from the [terminal quickstart](#start-in-the-terminal). Th
 cernanto call examples/workflows/helpdesk ask question="Who approves expenses over 5000 euros?"
 ```
 
-One answer from the included handbook follows. The wording can vary.
+You should get an answer like this. The wording can vary.
 
 <!-- lab output -->
 
@@ -118,7 +125,7 @@ the answer from those pages, in at most two sentences, and name that page
 cernanto deploy examples/workflows/helpdesk
 ```
 
-Ask the expense question again. Check the length and the citation. Then ask for the Berlin office’s Wi-Fi password. The handbook has no answer, and the helpdesk should say so. Keep both cases in a [notebook](docs/write/NOTEBOOKS.md) for the next change.
+Ask the expense question again. Check that the reply fits in two sentences and still cites the handbook. Then ask for the Berlin office’s Wi-Fi password. The handbook has no answer, and the helpdesk should say so. Keep both cases in a [notebook](docs/write/NOTEBOOKS.md) for the next change.
 
 ### Call it from your coding assistant or your app
 
@@ -130,7 +137,7 @@ curl -s -X POST http://127.0.0.1:7434/api/default/examples/workflows/helpdesk/as
   -d '{"question":"Who approves expenses over 5000 euros?"}'
 ```
 
-The response is the function's JSON result. To give Claude Code the same tool, register its MCP address.
+The API returns the function’s result as JSON. To let Claude Code ask the same question, register the helpdesk’s MCP address.
 
 <!-- lab manual: adds a server to the reader's own Claude Code -->
 
@@ -142,7 +149,7 @@ Ask Claude Code to use the helpdesk to answer the expense question. For other cl
 
 ## Run the reminder
 
-After [setup](#quickstart), start in a new folder outside any checkout. Create `ops/` and save [the program above](#an-agent-in-english) as `ops/reminder.cern.md`. Run this from the folder containing `ops/`.
+After [setup](#quickstart), open a terminal in a new folder outside any checkout. Create an `ops/` folder and save [the program above](#an-agent-in-english) as `ops/reminder.cern.md`. Run this command from the parent folder of `ops/`.
 
 <!-- lab manual: the reader creates this workspace and the setup guide tests both versions -->
 
@@ -150,7 +157,7 @@ After [setup](#quickstart), start in a new folder outside any checkout. Create `
 cernanto ops/reminder.cern.md
 ```
 
-The first compile can take a few minutes. Use the call command it prints with the message `Check the order` and a wait of one minute. You should get those exact words back.
+The first compile can take a few minutes. When it finishes, Cernanto prints a command to call the reminder. Use it with the message `Check the order` and a wait of one minute. You should get those exact words back.
 
 Try [the version that rewrites the message](docs/RUNTIME-AND-GUARANTEES.md#give-it-a-judgment) with the same input. You can inspect the generated TypeScript and tests in `ops/.cern/reminder.cern`. Keep that package with the English source in Git.
 
@@ -158,19 +165,19 @@ Try [the version that rewrites the message](docs/RUNTIME-AND-GUARANTEES.md#give-
 
 You could write a reminder in TypeScript. Six months later, the support lead wants triage notified whenever the team gets a reminder. Which file does the next engineer change?
 
-In the [support walkthrough](agents/examples/workflows/support-follow-up/README.md), the author adds eleven words to the English program.
+In the [support walkthrough](agents/examples/notebooks/support-follow-up.md), the author adds eleven words to the English program.
 
 > If nobody responds within the response window, send the team one reminder on the same channel **and tell the triage channel that the ticket is still open**.
 
-The result still says `reminder`. You would miss the change by checking only that field. Look in the simulated `#triage` channel.
+The result still says `reminder`. To see what changed, look in the simulated `#triage` channel.
 
 ```text
 Ticket T-7005 is still open: Engineering was reminded on #engineering.
 ```
 
-1. **Edit the English.** The compiler reads the program and its dependencies. For a change, it can update the TypeScript it previously tested.
+1. **Edit the English.** The compiler reads the program and its dependencies. When you change a rule, it can update the TypeScript it previously tested.
 2. **Check the translation.** A separate session writes tests from the English and the typed contract without seeing the implementation. The compiler checks the generated code and runs the tests.
-3. **Keep what passed.** Commit the source and the `.cern` package beside it in `.cern/`. The package contains the source, implementation, tests, contract and manifest. Deploying it unchanged can reuse the tested code.
+3. **Keep what passed.** Commit the English file and the tested `.cern` package together. Keep the package in the `.cern/` folder beside the source. The package contains the source, implementation, tests, contract and manifest. Deploying it unchanged can reuse the tested code.
 
 You can inspect the TypeScript when debugging. The next edit goes in the English file. [The compiler itself is written in Cernanto](cernanto/compile.cern.md).
 
@@ -180,13 +187,13 @@ You can inspect the TypeScript when debugging. The next edit goes in the English
 
 A user can open a support ticket but cannot attach a screenshot. Is the file too big, has a network setting changed, or is the project out of storage?
 
-The [IT desk](agents/examples/workflows/it-desk.cern.md) checks the published size limit in code. If the file fits and the failure is unexplained, the desk calls a [read-only investigator](agents/examples/workflows/incident-investigation.cern.md). The investigator uses `Type: loop`. A model chooses which records to inspect next and returns its findings, evidence IDs and remaining doubts. It cannot change the network settings.
+The [IT desk](agents/examples/workflows/it-desk.cern.md) checks the published size limit in code. If the file fits and the failure is unexplained, the desk calls a [read-only investigator](agents/examples/workflows/incident-investigation.cern.md). The investigator uses `Type: loop`. A model chooses which records to inspect next. Its report lists what it found, the IDs of the supporting records and any questions it couldn’t answer. It cannot change the network settings.
 
 The [investigation notebook](agents/examples/notebooks/loop-finds-out.md) follows two fictional tickets with the same symptom. One leads to a shared gateway, the other to a storage quota. A third ticket has missing logs. What can the investigator still conclude?
 
 ## Safe by construction
 
-In a compiled agent, a model can propose an action. Code can require a check before the agent acts.
+A model can propose an action. In a compiled agent, you can require the code to check that proposal before it acts.
 
 A buyer orders 40 packs of BX12, twelve units per pack. We simulate a model reading BX24, twice as many units per pack. Both products are in stock. Should the desk reserve 480 units or 960?
 
@@ -197,25 +204,27 @@ if (!joined.includes(l.partNumber))
   problems.push(`Line ${l.partNumber}: the part code is not in the literal line.`);
 ```
 
-The desk asks for clarification and reserves **nothing**. A genuine BX24 order reserves all 960 units. [Inspect all three orders](agents/solutions/notebooks/solutions/sales-orders.md).
+The desk asks for clarification and reserves **nothing**. When the buyer orders BX24, the desk reserves all 960 units. [Inspect all three orders](agents/solutions/notebooks/sales-orders.md).
 
 ### What changes when the model chooses the next step?
 
-- **Authority.** The refund window is 30 days. In a [scripted test](agents/examples/notebooks/loop-with-a-wrong-model.md), the model asked the shop to pay on day 40. The loop issued €74. The compiled desk checked the delivery date and paid €0. This tests the consequence of a forced mistake. It does not measure how often a model makes one.
-- **Model cost.** In a [50-line invoice review](agents/examples/notebooks/invoice-review.md), both agents caught the same €150 discrepancy. The loop used $0.0713 in model calls and the compiled agent $0.0143. These are individual Claude Sonnet 5.5 runs with cache effects. They exclude compilation and hosting.
+- **Authority.** The refund window is 30 days. In a [scripted test](agents/examples/comparison/README.md#recorded-policy-checks), the model asked the shop to pay on day 40. The loop agent refunded €74. The compiled desk checked the delivery date and paid €0. We forced the mistake to see what would happen. This test can’t tell us how often a model would make it.
+- **Model cost.** In a [50-line invoice review](agents/examples/notebooks/invoice-review.md), both agents caught the same €150 discrepancy. Model calls cost $0.0713 for the loop and $0.0143 for the compiled agent. We measured one run of each on Claude Sonnet 5.5. The figures include cache effects and exclude compilation and hosting.
 
 ## Work that survives a restart
 
-The [support agent](agents/examples/workflows/support-follow-up.cern.md) classifies a ticket, tells the team and waits. Its [walkthrough](agents/examples/workflows/support-follow-up/README.md#5-interrupt-a-waiting-call) interrupts the process during that wait. The runtime recovers the call and reuses the recorded classification.
+The [support agent](agents/examples/workflows/support-follow-up.cern.md) classifies a ticket, tells the team and waits. Its [walkthrough](agents/examples/notebooks/support-follow-up.md#2-interrupt-the-desk) interrupts the process during that wait. The runtime recovers the call and reuses the recorded classification.
 
-### What the runtime gives your agents
+<a id="what-the-runtime-gives-your-agents"></a>
 
-- **Durable execution.** Every call, timer and model answer is journaled. After a crash the agent resumes where it stopped. [The journal and snapshots](docs/inside/JOURNAL-AND-SNAPSHOTS.md)
+### What the runtime handles for you
+
+- **Durable execution.** The runtime records calls, timers and model answers in a journal. After a crash, a task resumes where it stopped. An interrupted job call fails. [The journal and snapshots](docs/inside/JOURNAL-AND-SNAPSHOTS.md)
 - **Fast recovery.** On supported Linux servers, CRIU snapshots shorten replay for long-running work.
-- **High availability.** [Several Linux servers](docs/run/SEVERAL-SERVERS.md) in one availability zone run plain processes under systemd over one shared store. When one dies, its agents come back on the others.
-- **Scalability.** [Agents that keep no memory](docs/write/AGENT-TYPES.md) between calls scale out across your servers by load, and to zero when idle.
-- **Change an agent while it runs.** A new version takes the new calls while the old one finishes those it holds. An agent that keeps memory starts its new version with fresh memory. [Versions side by side](docs/inside/VERSIONS-SIDE-BY-SIDE.md)
-- **Observability.** Every call, judgment and failure is [traced](docs/run/TRACES.md) with nothing added to your source.
+- **High availability.** [Several Linux servers](docs/run/SEVERAL-SERVERS.md) in one availability zone share a store and run agents as plain processes under systemd. If one server fails, its agents restart on the others.
+- **Scalability.** [Agents that keep no memory](docs/write/AGENT-TYPES.md) between calls scale out across your servers as demand grows. When idle, they can scale down to zero copies.
+- **Change an agent while it runs.** A new task version takes new calls while the old one finishes calls in progress. A new service version starts with fresh memory. [Versions side by side](docs/inside/VERSIONS-SIDE-BY-SIDE.md)
+- **Observability.** By default the runtime [traces](docs/run/TRACES.md) your agents’ calls, judgments and failures without extra code.
 
 ### Guarantees and limits
 
@@ -247,23 +256,25 @@ The desk waits for Lior. In the [recorded sandbox run](docs/write/THE-MAP.md), i
 
 Use `cernanto/decision` to classify or rank, `cernanto/llm` to read or write text and `cernanto/search` for research. A decision can use a language model or a decision model such as Jev. [Decision models, certainty and provider settings](docs/HOW-IT-WORKS.md#decision-models-jev-and-llms)
 
-### No catalog decides what you can reach
+<a id="no-catalog-decides-what-you-can-reach"></a>
 
-Connect an existing service through [OpenAPI, MCP or npm](docs/write/OPENAPI-AND-MCP.md). The agent can call a typed interface while each workspace chooses its provider. [See the invoice desk with Gmail, Slack and PostgreSQL](agents/examples/workflows/invoice-approval/README.md#the-real-form).
+### Connect to services beyond the catalog
+
+Connect an existing service through [OpenAPI, MCP or npm](docs/write/OPENAPI-AND-MCP.md). Use the same typed interface in each workspace and choose a provider for each one. [See the invoice desk with Gmail, Slack and PostgreSQL](agents/examples/workflows/PROVIDERS.md#invoice-approval).
 
 ## Examples
 
 - [Welcome](agents/notebooks/index.md) walks through the counter. [Examples](agents/examples/notebooks/index.md) includes approvals, retries, loop investigations and calls to real services.
-- [Business solutions](agents/solutions/notebooks/index.md) use simulated companies. [Replay 1,000 advertising campaigns](agents/solutions/campaign-optimization/README.md) and see which 400 budgets move when one instruction changes. Try [returns and warranty](agents/solutions/notebooks/solutions/returns.md), [commercial lease audits](https://cernanto.com/solutions/lease-recovery) or [supplier invoices](https://cernanto.com/solutions/supplier-invoices).
-- [Browse by problem](https://cernanto.com/examples) or [explore the examples in the repository](agents/README.md).
+- [Business solutions](agents/solutions/notebooks/index.md) use simulated companies. [Replay 1,000 advertising campaigns](agents/solutions/notebooks/campaign-optimization.md) and see which 400 proposed budgets change when you edit one instruction. Try [returns and warranty](agents/solutions/notebooks/returns.md), [commercial lease audits](https://cernanto.com/solutions/lease-recovery) or [supplier invoices](https://cernanto.com/solutions/supplier-invoices).
+- [Browse by problem](https://cernanto.com/notebooks#workflows) or [explore the examples in the repository](agents/README.md).
 
 ## Comparing Cernanto
 
-Start with one process you already run. Identify who chooses the next action, what survives a crash and what you would have to change to move it.
+Pick a process your team runs today. Who chooses the next action? What survives a crash? Compare the work it would take to move that process to each platform.
 
-- [Enterprise agent platforms](https://cernanto.com/comparisons/enterprise-agents) covers IBM watsonx Orchestrate, Salesforce Agentforce, Microsoft Copilot Studio, UiPath and Camunda.
-- [Agent frameworks](https://cernanto.com/comparisons/agent-frameworks) covers LangGraph, CrewAI and agent SDKs. [Durable execution](https://cernanto.com/comparisons/durable-execution) covers Temporal, Inngest and Restate.
-- [Workflow automation](https://cernanto.com/comparisons/workflow-automation) covers n8n, Zapier and Make. [Specification-driven development](https://cernanto.com/comparisons/spec-driven-development) covers Spec Kit and Kiro.
+- Compare [enterprise agent platforms](https://cernanto.com/comparisons/enterprise-agents) including IBM watsonx Orchestrate, Salesforce Agentforce, Microsoft Copilot Studio, UiPath and Camunda.
+- Compare [agent frameworks](https://cernanto.com/comparisons/agent-frameworks) such as LangGraph, CrewAI and agent SDKs, or see how [durable execution](https://cernanto.com/comparisons/durable-execution) works in Temporal, Inngest and Restate.
+- Explore [workflow automation](https://cernanto.com/comparisons/workflow-automation) with n8n, Zapier and Make, or [specification-driven development](https://cernanto.com/comparisons/spec-driven-development) with Spec Kit and Kiro.
 
 [Compare with Python or TypeScript](docs/COMPARISONS.md) · [Review the measured runs](https://cernanto.com/comparisons)
 

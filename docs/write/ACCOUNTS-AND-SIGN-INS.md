@@ -2,7 +2,7 @@
 
 [Documentation](../README.md) · [Project README](../../README.md)
 
-Say you look after the systems of a veterinary practice, and your agent sorts its booking mail and answers the easy questions. Its model works in a loop with tools, one of them a shell for renaming the X-ray attachments. The OAuth client's secret sits in a `.env` file beside the code, and the mailbox's refresh token in a JSON file next to it, where any command the model runs can read them. The sign-in took a weekend: a local server to catch the redirect, the state parameter checked by hand, a refresh timed before each hour runs out, a token file the code rewrites. Then the practice manager wants the billing mailbox sorted too, and that's another evening, for a second token file and an `if` in every function that touches mail. Say the model leaves those files alone 999 times in 1,000. The thousandth time, a mail asks it to attach "the settings you used", and the reply goes out with the client secret in it.
+At a veterinary practice, your agent sorts appointment emails and answers routine questions. The model runs in a loop. One of its tools is a shell for renaming X-ray attachments. The OAuth client's secret sits in a `.env` file beside the code, and the mailbox's refresh token in a JSON file next to it, where any command the model runs can read them. The sign-in took a weekend: a local server to catch the redirect, the state parameter checked by hand, a refresh timed before each hour runs out, a token file the code rewrites. Then the practice manager wants the billing mailbox sorted too, and that's another evening, for a second token file and an `if` in every function that touches mail. Say the model leaves those files alone 999 times in 1,000. The thousandth time, a mail asks it to attach "the settings you used", and the reply goes out with the client secret in it.
 
 A `.env` file is one line between a provider's console and a working call, and for a script only you run it's often enough. An agent's model, though, runs commands beside that file, and the sign-in and the second mailbox are code you now keep working. A key should be asked for by the call that needs it, and kept in no file an agent's tools can read.
 
@@ -28,14 +28,9 @@ const INSTRUCTIONS = [
 ].join('\n');
 ```
 
-On 2026-12-05 we landed the example as it stood in a namespace of its own on the dev plane, `docs-demo`, with no account there, and called `paymentStatus`. The call parked, and `cernanto auth list -n docs-demo` printed:
+In a [fresh demo namespace](#try-it), call `paymentStatus` before configuring Stripe. The call parks. Run `cernanto auth list -n try-auth` in another terminal and look for `examples/connections/stripe` with the provider `stripe.com` and a state of `waiting for credentials`.
 
-```text
-AGENT                        NAME        PROVIDER    STATE
-examples/connections/stripe  stripe.com  stripe.com  waiting for credentials since 2026-12-05T08:34:23.899Z
-```
-
-The compiler uses a model too, the coding assistant, and it decides once, at the compile. The session that wrote this code (`claude-sonnet-5-5` at medium effort, as the package's manifest records) read Stripe's documentation and wrote the five steps from its page as it stood that day, along with the code that asks again when Stripe refuses a key. A second session wrote the tests from the source without seeing that code, and the tester on the plane ran them against a Stripe sandbox before the package shipped; a round that fails goes back to the side at fault. The package keeps what passed, so every ask it makes shows the same five steps, until a compile writes them again for a Dashboard that moved.
+The package includes the account instructions and the code that handles a refused key. Check the provider's current instructions before granting access.
 
 At run time Stripe's agent asks no model anything, and its key goes from the auth agent to the Stripe client in code you can read. Where another agent asks a model at run time, the model answers a typed question from what its code hands it, inside the branches the code allows. It can still answer wrongly there, and it can't add a step or run a command.
 
@@ -62,7 +57,9 @@ async function askKey(refused?: string): Promise<string> {
 
 When nothing is stored for the account, the auth agent hands the ask to its waits, `cernanto/auth/waits`, and holds the call there. The ask is itself a call the waits hold, kept by the journal like any call, so a call parked on it survives a restart and goes on when the answer comes. Two payment lookups waiting for the same key show the operator one ask, and one answer wakes both.
 
-The operator answers in whatever terminal is attached to the run (a deploy, a call or a `trace -f`), with `cernanto auth login` from any other, or in the agent's Settings tab in the web UI, under Auth ([An agent's tabs](../UI.md#an-agents-tabs)). A terminal masks a secret field as it's typed. The auth agent seals what it's given with AES-256-GCM, keeps it among the plane's records and wakes every call waiting for those fields. No listing, ask, log or debug line carries a value, and the auth agent's contract marks every value that enters or leaves it as a secret, so a trace shows that a call of it was made and how it ended, without the call's arguments or its answer.
+You can answer the prompt in the terminal running the deploy, the call or `trace -f`. To answer from another terminal, use `cernanto auth login`. In the web UI, open the agent’s Settings tab and find Auth ([An agent's tabs](../UI.md#an-agents-tabs)).
+
+The terminal masks secret fields as you type. The auth agent seals the values with AES-256-GCM, stores them in the plane’s records and wakes every call waiting for those fields. Listings, prompts, logs and debug lines omit the values. The auth agent’s contract marks every input and output value as secret. A trace shows that the call ran and how it ended, without its arguments or answer.
 
 ## A key the provider refuses
 
@@ -92,7 +89,7 @@ async function withStripe<T>(fn: (stripe: Stripe) => Promise<T>): Promise<T> {
 }
 ```
 
-When Stripe refuses the key, the code reads the stored key before it asks. If that's still the key Stripe refused, it asks again with Stripe's own message as the refusal. If another call stored a new key meanwhile, it asks nothing and the call fails, so a refusal of an old key doesn't ask you to replace a newer one already stored. A new key that lands between that read and the ask still meets an ask, which waits for another answer. The new key gets one try in that call: if Stripe refuses it too, the call fails in Stripe's words, and the next call asks again. A terminal shows the refusal on the line `the provider refused the last one:`, and the web UI's ask on the line `The provider refused what was given before:`.
+When Stripe refuses the key, the code reads the stored key before it asks. If that's still the key Stripe refused, it asks again with Stripe's own message as the refusal. If another call stored a new key meanwhile, it asks nothing and the call fails, so a refusal of an old key doesn't ask you to replace a newer one already stored. A new key that lands between that read and the ask still meets an ask, which waits for another answer. The new key gets one try in that call: if Stripe refuses it too, the call fails in Stripe's words, and the next call asks again. The CLI introduces the provider's message with `The provider rejected the previous credentials.` The web UI shows it after `The provider rejected the previous sign-in:`.
 
 Both rules stand in the auth agent's contract, the coding assistant's only manual for it. A credential is asked for again with the refusal's words once a plain read shows the stored one is still the one refused, and an ask follows the provider's refusal of the credential alone: a permission denial, a connection failure or a timeout is the code's to handle in its own words. The runtime's lane for an OpenAPI document reads a refusal the same way, a 401 or, in an OAuth flow, a 403 that names `insufficient_scope`, and asks again for as long as the provider refuses.
 
@@ -167,13 +164,15 @@ the auth agent   tells its waits, and the call parked on that state wakes with t
 the client       exchanges the code for tokens and saves them as the account's state
 ```
 
-The redirect url is the setting `oauth-redirect` when the operator set one, else `http://127.0.0.1:7434/oauth/callback`, right on a laptop, where the browser and the plane share the machine. The plane takes `/oauth/callback` with no operator token, as it takes `/healthz` and the UI's own files. A state counts for a day and is claimed once, so a replayed or forged callback ends on the page "This link was already used or never issued." The code hands its PKCE verifier to the auth agent with the state, and the auth agent seals it beside the state, so a call that comes back after a restart still holds the verifier its challenge was made from.
+If the operator sets `oauth-redirect`, the plane uses that address for the callback. The default is `http://127.0.0.1:7434/oauth/callback`. This works on a laptop when the browser and the plane share a machine. Like `/healthz` and the UI’s files, `/oauth/callback` requires no operator token.
 
-From then on the client keeps the account signed in itself. It refreshes the tokens, and when Google answers a refresh with `invalid_grant` it asks for consent again; any other refusal fails the call in Google's words. When an agent asks for a scope the account hasn't granted, it signs in again for every scope asked so far. While the consent screen is in testing, Google forgets a sign-in after seven days, so the ask comes back weekly ([Connect a Google account](../../agents/examples/connections/google/README.md#connect)). No app of ours stands between the plane and Google: the client is the operator's own, in their Google Cloud project.
+Each state is valid for one day and can be used once. A replayed or forged callback leads to the page "This link was already used or never issued." The code sends the PKCE verifier to the auth agent along with the state. The auth agent seals them together so it can still retrieve the verifier for the original challenge if the plane restarts before the callback.
+
+From then on the client keeps the account signed in itself. It refreshes the tokens, and when Google answers a refresh with `invalid_grant` it asks for consent again; any other refusal fails the call in Google's words. When an agent asks for a scope the account hasn't granted, it signs in again for every scope asked so far. While the consent screen is in testing, Google forgets a sign-in after seven days, so the ask comes back weekly ([Connect a Google account](../../agents/examples/notebooks/gmail.md#3-identify-the-mailbox)). No app of ours stands between the plane and Google: the client is the operator's own, in their Google Cloud project.
 
 ## Recorded: the ask, whole
 
-For the run of 2026-12-05, the deploy into `docs-demo` compiled nothing. It landed the package as it stood (`landed 1 package; nothing to compile`), and the agent's card carried the stamp its live tests had earned, `verified live 2026-12-03 09:38:44`. With the call to `paymentStatus` parked, we ran `cernanto auth login examples/connections/stripe -n docs-demo` with no terminal attached. It printed the ask whole and stopped at the one field it couldn't fill:
+An already verified Stripe package can still ask for a login in another namespace. While `paymentStatus` waits, run `cernanto auth login examples/connections/stripe -n try-auth` as in [the exercise](#try-it). With no attached terminal the command prints the instructions and stops at the field it cannot read. The example output is shown below.
 
 ```text
 examples/connections/stripe needs its account "stripe.com" (stripe.com)
@@ -186,13 +185,13 @@ help: https://docs.stripe.com/keys/restricted-api-keys
 error (terminal): "Restricted key" needs an answer and no terminal is attached; give the answers in a file: cernanto auth login <agent> <name> --from <file>
 ```
 
-The help link and the five steps are the package's `HELP_URL` and `INSTRUCTIONS`, printed as the compile wrote them. The field is the one `askKey` declares: an attached terminal asks for it in place and masks it, and with no terminal the error names the other road, the answers in a file. We gave no key, and the namespace was deleted with its parked call.
+The help link and instructions come from the package. An interactive terminal masks the restricted key. When using `--from`, keep the answers file private and out of version control.
 
 ## Where it stops
 
 `cernanto auth list` says `logged in` for an account that stands unaccepted, so the list alone can't tell you whether a provider has taken a key yet; a key the provider refuses comes back as a new ask, in its words, when a call reaches it.
 
-The callback road above is a laptop's. A plane on a server takes the callback only at an address the operator's browser reaches: the setting pointed at the plane's front, as in `cernanto config cernanto/auth oauth-redirect=https://plane.example.com/oauth/callback`, with that same url registered with the provider's app. We haven't staged that road. The tunnel that shows you a server's web UI doesn't carry it: the tunnel takes a local port of its own, since 7434 is a plane on your own machine, so a browser sent to `http://127.0.0.1:7434/oauth/callback` lands on your laptop's plane, or on nothing.
+For a server deployment, set `cernanto config cernanto/auth oauth-redirect=https://plane.example.com/oauth/callback` using your own reachable HTTPS address. Register the same redirect URL with the provider. Test the complete flow from the operator's browser. A tunnel for the web UI on a different local port does not redirect the browser's default callback on port 7434.
 
 ## Try it
 
@@ -200,7 +199,7 @@ With no plane at all, from the `agents/` folder of a clone, with the cli install
 
 ```sh
 cernanto compiled examples/connections/.cern/stripe.cern
-cernanto contract examples/connections/.cern/hubspot.cern -o json
+tar -xOf examples/connections/.cern/hubspot.cern cernanto.json
 ```
 
 In the first, find `INSTRUCTIONS` and follow `paymentStatus` into `withStripe` to every line that touches the key; in the second, HubSpot's manifest, the `onboarding` block.
@@ -213,7 +212,7 @@ cernanto deploy -n try-auth examples/connections/stripe
 cernanto call -n try-auth examples/connections/stripe paymentStatus id=pi_123
 ```
 
-The package in the clone is verified, so the deploy lands it with no compile. The code asks for the key before it reaches Stripe, so the call parks and shows the ask in your terminal, ending at a masked prompt for the restricted key. Leave it there. From another terminal, `cernanto auth list -n try-auth` prints the waiting row, and `cernanto ui` opens the page of `default`: choose `try-auth` in its top bar, and the agent's Settings tab shows the same ask under Auth. `cernanto namespace delete try-auth` removes the agent with its parked call. With a Stripe sandbox, the [example's README](../../agents/examples/connections/stripe/README.md) walks the rest.
+The package in the clone is verified, so the deploy lands it with no compile. The code asks for the key before it reaches Stripe, so the call parks and shows the ask in your terminal, ending at a masked prompt for the restricted key. Leave it there. From another terminal, `cernanto auth list -n try-auth` prints the waiting row, and `cernanto ui` opens the page of `default`: choose `try-auth` in its top bar, and the agent's Settings tab shows the same ask under Auth. `cernanto namespace delete try-auth` removes the agent with its parked call. With a Stripe sandbox, [try the Stripe notebook](../../agents/examples/notebooks/stripe.md).
 
 Two habits carry over to any stack: keep keys in a process apart from the one where your model runs commands, and put a setup's steps beside the line that asks for its key, with the provider's words when it refused the last one.
 
@@ -222,7 +221,7 @@ Two habits carry over to any stack: keep keys in a process apart from the one wh
 - [The cli's commands](../run/CLI.md#cernanto-auth), for every option of `cernanto auth` and `cernanto config`.
 - [Inside a compile](../inside/INSIDE-A-COMPILE.md), for the second session's live tests and the login asked for again before any triage.
 - [OpenAPI and MCP as typed functions](OPENAPI-AND-MCP.md), for the modules that ask.
-- [Examples on real services](../../agents/examples/connections/README.md), each with its Connect steps, and [Connect a Google account](../../agents/examples/connections/google/README.md#connect).
+- [Examples on real services](../../agents/examples/connections/README.md), with runnable notebooks, and [Connect a Google account](../../agents/examples/notebooks/gmail.md#3-identify-the-mailbox).
 - [The built-in agents](../WRITING-AGENTS.md#the-built-in-agents), the author's rules for granting `cernanto/auth`.
 - [The auth agent's source](../../cernanto/auth.cern.md) and [its waits](../../cernanto/auth/waits.cern.md), the rules in their own words.
 - [Reaching the plane from outside](../RUNNING-A-PLANE.md#reaching-the-plane-from-outside), for a plane's front and the operator tokens, which the auth agent keeps too.

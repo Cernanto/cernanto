@@ -1,20 +1,13 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
 
-// TWO GRAPHS OVER THE SAME SOURCES. A compile reads what an agent
-// depends on: the agents it uses, the interfaces it implements and the
-// agents its tests use, and it refuses a set of sources in which that
-// leads back to where it began. The Map draws another graph of the same
-// sources: a use points down, and an interface stands OVER the agents
-// that implement it, against the way that dependency points. So the
-// picture may hold a loop where the compile reads none (an agent that
-// implements an interface and uses something that leads back to it).
-// What an agent's tests use is a line of the picture too, so a circle
-// that only tests close is seen on it. Whether something may be
-// deployed is asked of the first graph, and how it is drawn of the
-// second.
+// The compiler follows dependencies from each agent to the agents it uses, interfaces it
+// implements and agents its tests use. A cycle in that graph blocks deployment. The Map also
+// shows test dependencies but reverses the implementation links to put each interface above its
+// implementors. That can create a visual loop in a valid deployment. Use the compiler's graph
+// for validation and the Map's graph for layout.
 
-/** A line of the picture, as far as its loops are read. */
+/** Only these fields matter when tracing a loop on the Map. */
 export interface DrawnLine {
   id: string;
   from: string;
@@ -24,8 +17,7 @@ export interface DrawnLine {
 }
 
 /**
- * The circle one more dependency would close in what a compile reads.
- *
+ * Find the dependency cycle that adding this link would create.
  * @param from - The agent that would depend: the one that would use, or implement.
  * @param to - The agent it would depend on.
  * @param needs - What a compile reads an agent as depending on, as its source stands now.
@@ -81,14 +73,12 @@ export function circleThrough(
 }
 
 /**
- * A circle in the words a reader is told it by, in the form a compile
- * gives one: its agents joined by arrows.
- *
+ * Show the dependency cycle in the same order as the compiler, with arrows between agents.
  * @param circle - The agents of the circle, the first again at its end.
  * @param name - The name an agent goes by where the words are shown.
  */
 export function circleWords(circle: readonly string[], name: (agentId: string) => string): string {
-  return `This would close a circle, and the compile refuses one: ${circle.map(name).join(' -> ')}.`;
+  return `Can't compile a circular dependency: ${circle.map(name).join(' -> ')}.`;
 }
 
 /**

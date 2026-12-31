@@ -140,7 +140,7 @@ function Out({ out }: { out: DrawnOut }): ReactNode {
 function Held({ word }: { word: string }): ReactNode {
   return (
     <span
-      aria-label={`Holds ${word} ${word === '1' ? 'call' : 'calls'} now`}
+      aria-label={`${word} active ${word === '1' ? 'call' : 'calls'}`}
       className="figures inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-accent px-1 text-[11px] leading-none font-bold text-on-accent"
     >
       {word}
@@ -823,7 +823,7 @@ export function AbsentBlock({ id, data }: NodeProps<AbsentNode>): ReactNode {
   const pulled = useConnection();
   return (
     <div
-      title={`${id}: the plane does not have this agent`}
+      title={`${id} is not on this platform`}
       style={{ width: absent.box.width, height: absent.box.height }}
       className={cx(
         'flex flex-col justify-center rounded-lg border border-dashed border-line-strong bg-ground px-2.5 font-sans',
@@ -841,7 +841,7 @@ export function AbsentBlock({ id, data }: NodeProps<AbsentNode>): ReactNode {
         {view.names.get(id) ?? id}
       </span>
       <span className="truncate text-[10.5px] leading-[14px] text-ink-muted">
-        The plane does not have it
+        Not on this platform
       </span>
     </div>
   );

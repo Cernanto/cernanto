@@ -22,6 +22,7 @@ import {
   isSecretFailure,
   markRoadAnswer,
   markSecretFailure,
+  ERROR_KINDS,
 } from '../language/errors.js';
 import { wallElapsedMs, wallNowMs } from './clock.js';
 import { repeatsAttempt, planeStore, storeTrouble } from './connection.js';
@@ -36,21 +37,18 @@ import { readingOf } from './json.js';
 import { attemptEnded, sleepMs } from './lifetime.js';
 import {
   LogHolding,
+  unposted,
   applyEntry,
   cancelledOutcome,
-  callIdOfRequest,
   callParametersOf,
   commandKey,
   knownOf,
-  unconfirmedTakings,
   openOf,
-  owedResponses,
   requestUnacked,
   responseOwed,
   saysAgain,
   serviceOfLog,
   stateOf,
-  unackedRequests,
 } from './log.js';
 import type {
   CallParameters,
@@ -67,9 +65,8 @@ import type {
   Sent,
   Taken,
 } from './log.js';
-import { logRefused } from './store.js';
+import { LifeEnded, logRefused } from './store.js';
 import type { LogHead, Logs, Store } from './store.js';
-import { kernelSay } from '../traces/observe.js';
 
 export type { RecordedError } from './log.js';
 
@@ -95,21 +92,15 @@ export function recordedError(error: unknown): RecordedError {
     ...(answer ? { said: kind } : {}),
     ...(typeof status === 'number' ? { status } : {}),
     ...(body === undefined ? {} : { body }),
-    ...(error instanceof Error && error.stack !== undefined ? { stack: error.stack } : {}),
     ...(isSecretFailure(error) ? { secret: true as const } : {}),
   };
 }
 
+const kinds = new Set<string>(ERROR_KINDS);
+
 /** A recorded failure back as an error the code can catch, with its
  * kind and its declared answer on it. */
 export function errorFromRecord(recorded: RecordedError): Error {
-  const kinds = new Set([
-    'terminal',
-    'retryable',
-    'judgment-inconclusive',
-    'contract-violation',
-    'target-unavailable',
-  ]);
   // An answer of the road reads to the code as the road said it.
   const said = recorded.said !== undefined && kinds.has(recorded.said) ? recorded.said : undefined;
   const error = new CernantoError({
@@ -145,16 +136,15 @@ function unconfirmedPatienceMs(): number {
   return UNCONFIRMED_PATIENCE_LEASES * (processFacts().holder?.leaseMs ?? LEASE_MS);
 }
 
-/** How many records every journal of this process appended so far,
- * and their bytes: the bound's units. */
-let appendsCount = 0;
+// Bytes appended by this process since boot.
 let appendsBytes = 0;
 
-export function journalAppendBytes(): number {
-  return appendsBytes;
+let bytesAtMark = 0;
+export function noteMarkTaken(): void {
+  bytesAtMark = appendsBytes;
 }
-export function journalAppends(): number {
-  return appendsCount;
+export function journalBytesSinceMark(): number {
+  return Math.max(0, appendsBytes - bytesAtMark);
 }
 
 /** What an append to a journal that ended fails with: the log is no
@@ -313,14 +303,11 @@ export interface JournalCommand<Done> {
 
 /** What the facade's backend needs of a journal: one lane of it. */
 export interface CommandJournal {
-  readonly log: string;
   readonly lane: string;
   command<Done>(asked: JournalCommand<Done>): Promise<Settled<Done>>;
-  /** The call id of the lane's command at an ordinal: the body's own
-   * call id and the ordinal, replay-stable. */
-  callIdFor(ordinal: number): string;
   isReplaying(): boolean;
   requireSent(): void | Promise<void>;
+  requestUnacked(request: string, sent?: RequestSent): boolean;
   unconfirmed(cause: string): Error;
   /** A synchronous observation shares the call's next operation number. */
   observe<T extends string | number>(live: () => T, site?: string): T;
@@ -405,6 +392,7 @@ export interface ClosedRequest {
 /** One record's place in the engine: its key (the lane and the ordinal
  * there), whether it is a creation, and the request it is of. */
 interface Placed {
+  live?: true;
   key: string;
   lane: string;
   ordinal: number;
@@ -434,10 +422,6 @@ function synchronous(entry: Entry): boolean {
   return entry.type === 'observed' && (entry.data.kind === 'clock' || entry.data.kind === 'random');
 }
 
-function laneKey(lane: string, ordinal: number): string {
-  return `${lane}#${String(ordinal)}`;
-}
-
 /** The root lane: the program's own takes. */
 export const ROOT_LANE = '';
 
@@ -453,7 +437,7 @@ function answeredKey(request: string): string {
 function keyOfPending(pending: Pending): string {
   return pending.command.kind === 'answered'
     ? answeredKey(pending.lane)
-    : laneKey(pending.lane, pending.ordinal);
+    : commandKey(pending.lane, pending.ordinal);
 }
 
 /** The scope of a replay: the lanes replayed together under one
@@ -503,7 +487,8 @@ class Scope {
    * or took in, which new work waits behind (`historyLeft` counts
    * those). One that landed live is handed by the line all the same, a
    * turn after it was written, and holds nothing back. */
-  private lineRecords = new Map<Entry, boolean>();
+  private readonly lineRecords = new Map<Entry, Placed>();
+  private pendingCut: ((entry: Entry) => boolean) | undefined;
   /** The line's count of the turns it has waited through: a
    * command asked in the turn the line is in is handed nothing in it. */
   private lineTurn = 0;
@@ -552,9 +537,9 @@ class Scope {
           request: entry.data.request,
         };
       case 'observed': {
-        const lane = laneOfRelease(entry);
+        const lane = entry.data.parent;
         return {
-          key: laneKey(lane, entry.data.ordinal),
+          key: commandKey(lane, entry.data.ordinal),
           lane,
           ordinal: entry.data.ordinal,
           creation: isCreation(entry),
@@ -565,11 +550,10 @@ class Scope {
         // own ack as nothing to release. A pointer (the request taken as
         // its own by a sibling while this slot was gone, program.ts) is
         // no take of this program's: nothing of it runs here.
-        if (this.name !== ROOT_LANE || entry.data.takenBy !== undefined) return undefined;
+        if (this.name !== ROOT_LANE) return undefined;
         count.takes += 1;
-        noteTakeOrdinal(entry, count.takes);
         return {
-          key: laneKey(ROOT_LANE, count.takes),
+          key: commandKey(ROOT_LANE, count.takes),
           lane: ROOT_LANE,
           ordinal: count.takes,
           creation: false,
@@ -613,6 +597,7 @@ class Scope {
     this.releaseIndex = 0;
     this.byOrdinal = new Map();
     this.releases = [];
+    this.lineRecords.clear();
     this.closedRequests = new Map();
     this.takes = 0;
     this.drawn = Promise.resolve();
@@ -634,10 +619,9 @@ class Scope {
       // What the code had asked has its place in the line: the
       // line tells the code nothing that was written after an ask until
       // the code has asked it again.
-      if (placed.creation) this.releases.push(entry);
+      if (placed.creation) this.enqueue(entry, placed);
     }
     this.takes = count.takes;
-    this.lineRecords = new Map(this.releases.map((entry) => [entry, true]));
     this.historyLeft = this.lineRecords.size;
   }
 
@@ -650,7 +634,7 @@ class Scope {
     const { lane, ordinal, key } = placed;
     // A subscription is part of its call, not a second command.
     if (entry.type === 'observed' && entry.data.kind === 'accepted') {
-      if (atReset) this.releases.push(entry);
+      if (atReset) this.enqueue(entry, placed);
       return true;
     }
     let last = ordinal;
@@ -731,7 +715,7 @@ class Scope {
     // The command at this place has its end: the request of its own
     // that the road closed before it is of use to nobody any more.
     this.closedRequests.delete(placed.key);
-    if (atReset) this.releases.push(entry);
+    if (atReset) this.enqueue(entry, placed);
     return true;
   }
 
@@ -758,14 +742,14 @@ class Scope {
       entry.type === 'observed' &&
       (entry.data.kind === 'cancelled' || entry.data.kind === 'accepted')
     ) {
-      this.release(entry, imported);
+      this.release(entry, placed, imported);
       return;
     }
     if (synchronous(entry) && !imported) return;
     if (!completion) {
       if (placed.creation && imported && waiting !== undefined && !this.meets(waiting, placed))
         return;
-      if (placed.creation && imported) this.release(entry);
+      if (placed.creation && imported) this.release(entry, placed);
       if (
         waiting?.activated === true &&
         entry.type === 'response ack' &&
@@ -786,7 +770,7 @@ class Scope {
         // releases and its attempt asks anew, the pair closed.
         if (imported) {
           waiting.own.abort();
-          this.release(entry);
+          this.release(entry, placed);
         }
       }
       return;
@@ -805,8 +789,9 @@ class Scope {
     // A record nobody can take (its body is over, or its command was
     // asked and waits no more) has no place in the line: nothing waits
     // behind it, not for a turn.
-    const nobodys = pending === undefined && (!this.bodyInHand(entry) || this.askedAlready(entry));
-    this.release(entry, !live, !nobodys);
+    const nobodys =
+      pending === undefined && (!this.bodyInHand(placed) || this.askedAlready(placed));
+    this.release(entry, placed, !live, !nobodys);
   }
 
   /** A record that lands
@@ -831,22 +816,26 @@ class Scope {
 
   /** Queues a recorded completion for the pump, which hands it to its
    * command in the recorded order. */
-  private release(entry: Entry, history = true, taken = true): void {
+  private enqueue(entry: Entry, placed: Placed): void {
     this.releases.push(entry);
+    this.lineRecords.set(entry, placed);
+  }
+
+  private release(entry: Entry, placed: Placed, history = true, taken = true): void {
     if (taken) {
-      this.lineRecords.set(entry, history);
-      if (history) this.historyLeft += 1;
+      if (history) this.historyLeft++;
+      else placed.live = true;
+      this.enqueue(entry, placed);
     }
     this.pump();
   }
 
-  /** The line is past a record: handed, passed by or passed on. */
   private past(entry: Entry): void {
     this.releaseIndex += 1;
-    const history = this.lineRecords.get(entry);
-    if (history === undefined) return;
+    const place = this.lineRecords.get(entry);
+    if (place === undefined) return;
     this.lineRecords.delete(entry);
-    if (history) this.historyLeft -= 1;
+    if (!place.live) this.historyLeft--;
   }
 
   isReplaying(): boolean {
@@ -857,12 +846,12 @@ class Scope {
     // eslint-disable-next-line @typescript-eslint/no-this-alias
     const scope = this;
     return {
-      log: scope.journal.log,
       lane: name,
       command: (asked) => scope.command(asked, name),
-      callIdFor: (ordinal) => scope.journal.callIdFor(name, ordinal),
+
       isReplaying: () => scope.isReplaying(),
       requireSent: () => scope.requireSent(name),
+      requestUnacked: (request, sent) => scope.journal.requestUnacked(request, sent),
       unconfirmed: (cause) => scope.journal.noteUnsure(cause),
       observe: (live, site) => scope.observe(live, name, site),
       clock: (live, site) => scope.clock(live, name, site),
@@ -884,9 +873,17 @@ class Scope {
    * being released: a replay's commands are answered from the records
    * the attempt began with, whatever the journal dropped meanwhile. */
   dropRecords(gone: (entry: Entry) => boolean): void {
-    if (this.historyLeft > 0 || this.deferred.length > 0 || this.lineRecords.size > 0) return;
+    // A cut can complete while the line is handing over an earlier
+    // completion. Retire its slots as soon as that reader lets go.
+    if (this.deferred.length > 0 || this.lineRecords.size > 0) {
+      this.pendingCut = gone;
+      return;
+    }
+    this.pendingCut = undefined;
     this.releases = [];
     this.releaseIndex = 0;
+    this.lineRecords.clear();
+    this.pendingCut = undefined;
     const ended = new Set<string>();
     for (const [key, slot] of this.byOrdinal) {
       if (this.pending.has(key) || slot.observation !== undefined) continue;
@@ -951,22 +948,11 @@ class Scope {
     return count;
   }
 
-  /** What each main lane has pending, for the idle report: the
-   * journaled waits (a call's response awaited, a timer armed) and the
-   * work (a lane operation to the world, an answer on its way out); the
-   * kernel's own commands count as neither. */
-  pendingByLane(): Map<string, { waits: number; work: number }> {
-    const lanes = new Map<string, { waits: number; work: number }>();
-    for (const pending of this.pending.values()) {
-      const main = pending.lane;
-      const kind = pending.command.kind;
-      if (kind === 'take' || kind === 'cancel' || kind === 'answered') continue;
-      const lane = lanes.get(main) ?? { waits: 0, work: 0 };
-      if (kind === 'call' || kind === 'timer' || !pending.activated) lane.waits += 1;
-      else lane.work += 1;
-      lanes.set(main, lane);
-    }
-    return lanes;
+  /** A started provider operation prevents a quiet snapshot. */
+  hasActiveOperation(): boolean {
+    for (const pending of this.pending.values())
+      if (pending.activated && pending.command.kind === 'lane') return true;
+    return false;
   }
 
   /** Reserve positions synchronously, before any operation can yield.
@@ -976,7 +962,7 @@ class Scope {
     const ordinal = (this.counters.get(lane) ?? 0) + 1;
     this.heldWithinPath(ordinal, operation, lane);
     this.counters.set(lane, ordinal);
-    const key = laneKey(lane, ordinal);
+    const key = commandKey(lane, ordinal);
     const slot = this.byOrdinal.get(key);
     const closed = this.closedRequests.get(key);
     if (slot !== undefined || closed !== undefined) {
@@ -995,7 +981,7 @@ class Scope {
   observe<T extends string | number>(live: () => T, lane: string, site = 'draw'): T {
     this.endBatch();
     const ordinal = this.next(lane, { kind: 'random', label: site });
-    const entry = this.byOrdinal.get(laneKey(lane, ordinal))?.completion;
+    const entry = this.byOrdinal.get(commandKey(lane, ordinal))?.completion;
     if (entry?.type === 'observed') {
       this.pump();
       return entry.data.answer as T;
@@ -1041,7 +1027,7 @@ class Scope {
     }
     this.endBatch();
     const ordinal = this.next(lane, { kind: 'clock', label: site });
-    const entry = this.byOrdinal.get(laneKey(lane, ordinal))?.completion;
+    const entry = this.byOrdinal.get(commandKey(lane, ordinal))?.completion;
     if (entry?.type === 'observed') {
       const values = entry.data.answer as number[];
       this.batch = { lane, site, values, index: 1, live: false };
@@ -1067,7 +1053,7 @@ class Scope {
     if (this.answeredInHistory(lane))
       throw this.offPath(`the code read an extra ${record.data.kind} after its recorded answer`);
     const attempt = this.attempt;
-    const key = laneKey(lane, record.data.ordinal);
+    const key = commandKey(lane, record.data.ordinal);
     const slot: Slot = { observation: record };
     this.byOrdinal.set(key, slot);
     const landed = this.journal
@@ -1111,7 +1097,7 @@ class Scope {
     if (ends?.aborted === true) this.ended(lane);
     this.endBatch();
     const ordinal = asked.kind === 'answered' ? 0 : this.next(lane, asked);
-    const key = asked.kind === 'answered' ? answeredKey(lane) : laneKey(lane, ordinal);
+    const key = asked.kind === 'answered' ? answeredKey(lane) : commandKey(lane, ordinal);
     if (asked.kind === 'answered') {
       this.ended(lane);
       this.bodies.delete(lane);
@@ -1264,7 +1250,7 @@ class Scope {
     const asked = this.askedOnPath(lane);
     const recorded = this.recordedCount(lane);
     if (!finished && recorded !== undefined && asked > recorded) {
-      const extra = this.pending.get(laneKey(lane, recorded + 1));
+      const extra = this.pending.get(commandKey(lane, recorded + 1));
       if (extra !== undefined) {
         return this.offPath(
           `the code's operation ${String(extra.ordinal)} is ${saidOf(extra.command.kind, extra.command.label)} ` +
@@ -1278,7 +1264,7 @@ class Scope {
           `recorded its body's answer after ${operations(recorded)}`,
       );
     if (finished && (this.lastPlace.get(lane) ?? 0) > asked) {
-      const next = this.byOrdinal.get(laneKey(lane, asked + 1));
+      const next = this.byOrdinal.get(commandKey(lane, asked + 1));
       const held = next?.creation ?? next?.completion;
       return this.offPath(
         `the code answered after ${operations(asked)} but the journal recorded ` +
@@ -1401,13 +1387,9 @@ class Scope {
           if (this.diverged !== undefined) return;
           this.startDeferred();
           const next = this.releases[this.releaseIndex];
-          if (next !== undefined && !this.lineRecords.has(next)) {
-            this.past(next);
-            continue;
-          }
           if (next === undefined) break;
-          // Cancellation is an external input. Its position in the WAL
-          // determines which earlier continuations run, even on a live copy.
+          const placed = this.lineRecords.get(next);
+          if (placed === undefined) throw new Error('release missing its command position');
           if (next.type === 'observed' && next.data.kind === 'cancelled') {
             this.past(next);
             this.journal.onCancellation?.(next.data.parent);
@@ -1415,12 +1397,12 @@ class Scope {
             this.lineTurn += 1;
             continue;
           }
-          const key = keyOfRelease(next);
-          if (isCreation(next) || synchronous(next)) {
+          const { key } = placed;
+          if (placed.creation || synchronous(next)) {
             // AN ASK IN ITS PLACE. The code asked this command
             // before anything written after it was told: the line goes on
             // once the code has asked it again, or can no longer.
-            if (this.pending.has(key) || this.askedAlready(next) || !this.bodyInHand(next)) {
+            if (this.pending.has(key) || this.askedAlready(placed) || !this.bodyInHand(placed)) {
               this.past(next);
               continue;
             }
@@ -1441,7 +1423,7 @@ class Scope {
           }
           const pending = this.pending.get(key);
           if (pending === undefined) {
-            if (!this.bodyInHand(next) || this.askedAlready(next)) {
+            if (!this.bodyInHand(placed) || this.askedAlready(placed)) {
               debug(
                 '%s: passing by %s (%s): its command is over',
                 this.journal.log,
@@ -1480,7 +1462,7 @@ class Scope {
             continue;
           }
           debug('%s: releasing %s (%s)', this.journal.log, key, next.type);
-          const live = this.lineRecords.get(next) === false;
+          const live = placed.live === true;
           this.past(next);
           if (next.type === 'observed' && next.data.kind === 'accepted') {
             try {
@@ -1498,6 +1480,8 @@ class Scope {
           this.lineTurn += 1;
         }
         this.startDeferred();
+        if (this.pendingCut !== undefined && this.lineRecords.size === 0)
+          this.dropRecords(this.pendingCut);
       } finally {
         this.pumping = false;
       }
@@ -1506,7 +1490,8 @@ class Scope {
         return;
       }
       const waitingFor = this.releases[this.releaseIndex];
-      if (waitingFor !== undefined && this.pending.has(keyOfRelease(waitingFor))) this.pump();
+      const next = waitingFor && this.lineRecords.get(waitingFor);
+      if (next !== undefined && this.pending.has(next.key)) this.pump();
     })();
   }
 
@@ -1518,10 +1503,8 @@ class Scope {
     for (const pending of waiting) void this.activate(pending, keyOfPending(pending));
   }
 
-  private askedAlready(completion: Entry): boolean {
-    const place = placeOfRelease(completion);
-    if (place === undefined) return false;
-    return (this.counters.get(laneOfRelease(completion)) ?? 0) >= place;
+  private askedAlready({ lane, ordinal }: Placed): boolean {
+    return ordinal > 0 && (this.counters.get(lane) ?? 0) >= ordinal;
   }
 
   /** Whether this attempt has a body in hand for the lane of a recorded
@@ -1529,9 +1512,8 @@ class Scope {
    * own lane is the program's, in hand for as long as the attempt
    * runs; a body's own scope is that body's, and so is everything it
    * owns. */
-  private bodyInHand(completion: Entry): boolean {
+  private bodyInHand({ lane }: Placed): boolean {
     if (this.name !== ROOT_LANE) return true;
-    const lane = laneOfRelease(completion);
     return lane === ROOT_LANE || this.bodies.has(lane);
   }
 
@@ -1876,59 +1858,6 @@ function isCreation(entry: Entry): boolean {
   );
 }
 
-/** The lane of a release record. */
-function laneOfRelease(entry: Entry): string {
-  switch (entry.type) {
-    case 'request sent':
-    case 'response ack':
-      return entry.data.parent;
-    case 'observed':
-      return entry.data.parent;
-    case 'request ack':
-      return ROOT_LANE;
-    case 'response sent':
-      return entry.data.request;
-    default:
-      return ROOT_LANE;
-  }
-}
-
-/** The key of a release record: the takes are keyed by their order,
- * which the engine notes on the entry as it places it. */
-const takeOrdinals = new WeakMap<Entry, number>();
-
-function keyOfRelease(entry: Entry): string {
-  switch (entry.type) {
-    case 'request sent':
-    case 'response ack':
-      return commandKey(entry.data.parent, entry.data.ordinal);
-    case 'observed':
-      return laneKey(laneOfRelease(entry), entry.data.ordinal);
-    case 'request ack':
-      return laneKey(ROOT_LANE, takeOrdinals.get(entry) ?? 0);
-    case 'response sent':
-      return answeredKey(entry.data.request);
-    default:
-      return '';
-  }
-}
-
-/** The place of a release record in its lane's count of commands: the
- * ordinal the command was asked under. None for a body's answer, which
- * its lane counts nowhere. */
-function placeOfRelease(entry: Entry): number | undefined {
-  switch (entry.type) {
-    case 'request sent':
-    case 'response ack':
-    case 'observed':
-      return entry.data.ordinal;
-    case 'request ack':
-      return takeOrdinals.get(entry);
-    default:
-      return undefined;
-  }
-}
-
 function kindOfEntry(entry: Entry): string {
   switch (entry.type) {
     case 'request sent':
@@ -1964,7 +1893,7 @@ type AnsweredInHistory = (entry: Entry, scope: string) => boolean;
 export class Journal {
   readonly log: string;
   /** The attempt this process owns the log under. */
-  readonly attempt: string;
+  attempt: string;
   /** The life the log is kept under: its agent's life, whose logs a new
    * life never reads. */
   readonly life: string;
@@ -2007,7 +1936,7 @@ export class Journal {
   /** The response acks on their way, by request: two deliveries of one
    * response await one write, so the log holds one completion of the
    * command, which a replay then meets once. */
-  private readonly acking = new Map<string, Promise<Entry | undefined>>();
+  private readonly acking = new Map<Sent, Promise<Entry | undefined>>();
   /** The store the journal writes through: the process's own, or
    * one handed for a resume with every other reach held. */
   private handles: Store | undefined;
@@ -2019,8 +1948,6 @@ export class Journal {
    * the body was ended with the record, in which case the command
    * never runs. */
   onOpenCommandPastAnswer: AnsweredInHistory | undefined;
-  /** What ends with this journal (its registration at the desk). */
-  onEnd: (() => void) | undefined;
   /** Who hears every entry appended, for the sets outside the journal. */
   private readonly listeners = new Set<(entry: Entry) => void>();
 
@@ -2153,7 +2080,7 @@ export class Journal {
       if (logRefused(error, 'grant')) throw fencedByOwner(this.log, error.message);
       throw error;
     }
-    (this as { attempt: string }).attempt = attempt;
+    this.attempt = attempt;
     this.launch = launch;
   }
 
@@ -2186,27 +2113,9 @@ export class Journal {
     this.scopes.delete(name);
   }
 
-  /** Every scope's pending commands by lane, for the idle report. */
-  pendingByLane(): Map<string, { waits: number; work: number }> {
-    const lanes = new Map<string, { waits: number; work: number }>();
-    for (const scope of this.scopes.values()) {
-      for (const [lane, counts] of scope.pendingByLane()) {
-        const known = lanes.get(lane) ?? { waits: 0, work: 0 };
-        known.waits += counts.waits;
-        known.work += counts.work;
-        lanes.set(lane, known);
-      }
-    }
-    return lanes;
-  }
-
-  /** A call id minted for a lane's command: the lane's own call and
-   * the ordinal, replay-stable (a lane is a request id, and its
-   * children are named by its call). The root lane's begin with the
-   * log's name. */
-  callIdFor(lane: string, ordinal: number): string {
-    const base = lane === ROOT_LANE ? this.log : callIdOfRequest(lane);
-    return `${base}-${String(ordinal)}`;
+  hasActiveOperation(): boolean {
+    for (const scope of this.scopes.values()) if (scope.hasActiveOperation()) return true;
+    return false;
   }
 
   // --- The sets ------------------------------------------------------
@@ -2223,23 +2132,32 @@ export class Journal {
    * answered, the answers and takings nobody confirmed, and the
    * requests sent that nobody acknowledged. */
   holding(): { taken: number; unconfirmed: number; sent: number } {
-    return this.held.holding(this.state);
+    return this.held.holding();
+  }
+
+  activeCalls(): { incoming: RequestAck[]; outgoing: RequestSent[] } {
+    return this.held.activeCalls(this.state);
   }
 
   /** THE UNACKED: what the resend posts now. */
   unacked(): { requests: RequestSent[]; responses: ResponseSent[] } {
     return {
-      requests: unackedRequests(this.state).filter((sent) => {
+      requests: this.held.requests().filter((sent) => {
         const parent = this.state.taken.get(sent.parent)?.ack;
         return parent === undefined || supportedShape(parent.shape);
       }),
-      responses: owedResponses(this.state, this.acked),
+      responses: this.held.responses(this.state),
     };
   }
 
   /** Whether a request is still among the unacked, read at the moment
    * of its post: one answered since the round began is posted no more. */
-  requestUnacked(request: string): boolean {
+  requestUnacked(request: string, sent?: RequestSent): boolean {
+    if (sent) {
+      const current = this.sentOf(request)?.sent;
+      if (!current || current.to.version !== sent.to.version || current.to.copy !== sent.to.copy)
+        return false;
+    }
     return requestUnacked(this.state, request);
   }
 
@@ -2262,17 +2180,14 @@ export class Journal {
    * requests nobody waits for whose sender has not confirmed that it
    * knows they were taken. */
   takingsToConfirm(): { request: string; sender: string }[] {
-    return unconfirmedTakings(this.state, this.acked);
+    return this.held.confirmations(this.state);
   }
 
   /** A confirmation can arrive before the publish finishes, or after
    * a checkpoint has replaced its answer with the id alone. */
   notePublishConfirmed(request: string): void {
     const take = this.state.taken.get(request)?.ack;
-    if (
-      (take && take.replyTo === undefined && !take.takenBy) ||
-      this.state.closed.get(request) === null
-    ) {
+    if ((take && take.replyTo === undefined) || this.state.closed.get(request) === null) {
       if (!this.acked.has(request)) {
         this.acked.set(request, wallNowMs());
         this.held.heard(this.state, this.acked, request);
@@ -2295,10 +2210,7 @@ export class Journal {
     try {
       return await this.append(() => {
         // Intake may have waited behind a restore or a competing post.
-        // A pointer may still be resolved to a real take by the service.
-        const known = this.knows(ack.request);
-        if (known && (known.as !== 'pointer' || known.takenBy === ack.takenBy))
-          throw ackedMeanwhile();
+        if (this.knows(ack.request)) throw ackedMeanwhile();
         return { type: 'request ack', data: ack };
       });
     } catch (error) {
@@ -2367,14 +2279,14 @@ export class Journal {
   async ackResponse(request: string, outcome: ResponseAck['outcome']): Promise<Entry | undefined> {
     const sent = this.state.sent.get(request);
     if (sent === undefined || sent.ack !== undefined) return undefined;
-    const pending = this.acking.get(request);
+    const pending = this.acking.get(sent);
     if (pending !== undefined) return pending;
     const write = this.append(() => {
       // Read again in the chain's turn: a delivery that landed meanwhile
       // acked it, and a second completion of the command would hold a
       // replay waiting for a command that never comes again.
       const standing = this.state.sent.get(request);
-      if (standing === undefined || standing.ack !== undefined) throw ackedMeanwhile();
+      if (standing !== sent || standing.ack !== undefined) throw ackedMeanwhile();
       return {
         type: 'response ack',
         data: {
@@ -2394,9 +2306,9 @@ export class Journal {
         },
       )
       .finally(() => {
-        this.acking.delete(request);
+        this.acking.delete(sent);
       });
-    this.acking.set(request, write);
+    this.acking.set(sent, write);
     return write;
   }
 
@@ -2405,18 +2317,14 @@ export class Journal {
   /** The records since the newest mark: the bound's unit. */
   sinceMark(): number {
     const mark = this.state.mark;
-    if (mark === undefined) return this.entries.length;
-    let since = 0;
-    for (const entry of this.entries) if (entry.seq > mark.seq) since += 1;
-    return since;
+    // Appends advance by one and a cut only removes older records.
+    // Active bodies may still retain entries from before the mark.
+    return mark === undefined ? this.entries.length : this.last - mark.seq;
   }
 
   /** Whether a body is active: a request taken and not answered. */
   bodiesActive(): number {
-    let active = 0;
-    for (const taken of this.state.taken.values())
-      if (taken.ack !== undefined && taken.response === undefined) active += 1;
-    return active;
+    return this.held.holding().taken;
   }
 
   /** The mark: the open state written at the quiet moment, through
@@ -2428,8 +2336,8 @@ export class Journal {
   async mark(options: { unlessBodiesActive?: boolean } = {}): Promise<number> {
     const entry = await this.append(
       () => {
-        if (options.unlessBodiesActive === true && this.bodiesActive() > 0)
-          throw markDeclined(this.bodiesActive());
+        const active = this.bodiesActive();
+        if (options.unlessBodiesActive && active > 0) throw markDeclined(active);
         const at = wallNowMs();
         const started: CheckpointStarted = { at, open: openOf(this.state, this.acked, at) };
         return { type: 'checkpoint started', data: started };
@@ -2544,8 +2452,7 @@ export class Journal {
     }
   }
 
-  /** Ends this journal for good: nothing queued lands after, and the
-   * bodies of its log are cut here, never retried. */
+  /** Tests can end a journal without terminating its process. */
   end(): void {
     this.ended = true;
     this.endedBy ??=
@@ -2637,6 +2544,11 @@ export class Journal {
         await logs.append(this.log, this.attempt, seq, row.type, row.text, shape);
         break;
       } catch (error) {
+        if (error instanceof LifeEnded) {
+          this.ended = true;
+          this.endedBy = error.message;
+          throw journalEnded(this.log, error.message);
+        }
         if (logRefused(error, 'owner')) {
           this.ended = true;
           this.endedBy = `another process owns it: ${error.message}`;
@@ -2677,15 +2589,18 @@ export class Journal {
     // the object its writer handed over, which the writer's code may
     // go on changing.
     const entry = this.rows.read({ seq, type: row.type, text: row.text });
+    if (entry.type === 'request sent') unposted.add(entry.data);
+    if (entry.type === 'response sent' && entry.data.forward) unposted.add(entry.data.forward);
     this.keep(entry);
     this.last = seq;
     this.head.last = seq;
     this.head.shape = shape;
     this.apply(entry);
-    appendsCount += 1;
     appendsBytes += Buffer.byteLength(row.text);
     noteIdleChange();
-    for (const scope of this.scopes.values()) scope.noticed(entry);
+    this.scopes.get(ROOT_LANE)?.noticed(entry);
+    const lane = laneOfBody(entry);
+    if (lane !== undefined && lane !== ROOT_LANE) this.scopes.get(lane)?.noticed(entry);
     for (const listener of this.listeners) listener(entry);
     crashAt(after);
     return entry;
@@ -2731,9 +2646,6 @@ function laneOfBody(entry: Entry): string | undefined {
   }
 }
 
-/** A write of unknown outcome: the store never said whether it took
- * the record. The journal that asked stops, and the log is read again
- * by whoever holds it next. */
 /** Whether a failure is a write the log did not confirm: the record
  * may be stored, and the process leaves for the log to be read again. */
 export function unconfirmedWrite(error: unknown): boolean {
@@ -2747,11 +2659,3 @@ function unconfirmed(log: string, cause: string): CernantoError {
     details: { fenced: true, unconfirmed: true },
   });
 }
-
-/** Places the take ordinals on the entries as a scope meets them: the
- * engine keys a take by its order among the takes. */
-function noteTakeOrdinal(entry: Entry, ordinal: number): void {
-  takeOrdinals.set(entry, ordinal);
-}
-
-export { kernelSay };

@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
+import { storagePrefix } from '../api/connection.js';
 import { DEFAULT_NAMESPACE } from '@cernanto/package-format/browser';
 import { useQuery } from '@tanstack/react-query';
 import type { UseQueryResult } from '@tanstack/react-query';
@@ -16,7 +17,7 @@ import type {
   AssistantTurnRef,
   TraceRecord,
 } from '../gateway/types.gen.js';
-import { BESIDE, columnShown, SIDE_PANEL_FROM } from '../model/layout.js';
+import { BESIDE, columnShown, MAP_PANEL_FROM, SIDE_PANEL_FROM } from '../model/layout.js';
 import type { ColumnShown } from '../model/layout.js';
 import { PANE_BESIDE_FROM, TURN_FUNCTION, VIBE_AGENT } from '../model/vibe.js';
 import type { About, Offered, OfferedCommand, RowChoice } from '../model/vibe.js';
@@ -35,19 +36,14 @@ import {
 } from './workspace.js';
 import type { Gathered, Taken, TakenResult } from './workspace.js';
 
-// The coding assistant's pane as this browser holds it. A CONVERSATION
-// IS ONE WINDOW'S: the window holds the browser's lock named by it for
-// as long as it is open, and keeps its id in the window's own storage,
-// which a reload keeps; a window that opens with none takes the newest
-// conversation of the namespace that no open window holds, and a copied
-// tab begins one of its own. Each conversation is kept under a key of
-// its own, which its one window writes.
+// One window owns a conversation at a time. It holds a browser lock and keeps the conversation
+// ID in session storage so a reload can resume it. A new window picks the newest unclaimed
+// conversation in the namespace. A duplicate tab starts its own. Only the owner writes the
+// conversation's record.
 //
-// A MESSAGE IS THREE CALLS OF ONE TURN: the fill, which makes the
-// conversation's folder ready with the browser's drafts in it; the ask,
-// which runs the coding assistant there; and the changes, which answer
-// what it left, taken back into the drafts. The fill is what tells
-// whether the conversation is free, and a stop is first the window's.
+// Each turn has three calls. The first prepares the conversation folder with the browser's
+// drafts and checks that the conversation is free. The second runs the assistant there. The
+// third reads its changes back into the drafts. A stop request starts in the window.
 
 /** Where a turn stands. */
 export type TurnState = 'sending' | 'working' | 'done' | 'failed' | 'stopped' | 'lost';
@@ -254,12 +250,12 @@ function turnOf(turnId: string): VibeTurn | undefined {
 
 /** The name of the browser's lock a conversation's window holds. */
 function lockName(id: string): string {
-  return `cernanto.${keptIn(keyOf(id))}`;
+  return `${storagePrefix}${keptIn(keyOf(id))}`;
 }
 
 /** Where the window keeps the id of its conversation, which a reload keeps. */
 function windowKey(): string {
-  return `cernanto.${keptIn('vibe.window')}`;
+  return `${storagePrefix}${keptIn('vibe.window')}`;
 }
 
 function windowConversation(): string | undefined {
@@ -734,11 +730,11 @@ export async function takeOffer(one: Offer): Promise<void> {
     return;
   }
   if (done.settled === 'running') {
-    offerTrouble(one.turn, 'Its turn still runs on the plane.');
+    offerTrouble(one.turn, 'Its turn still runs on the platform.');
     return;
   }
   if (done.settled === 'offered') {
-    offerTrouble(one.turn, 'Some of its files could not be read: take them again later.');
+    offerTrouble(one.turn, "Some files couldn't be read. Try applying the changes again later.");
     return;
   }
   unoffer(one.turn);
@@ -962,7 +958,7 @@ async function fill(turnId: string): Promise<boolean> {
       );
       return true;
     }
-    endedHere(turnId, 'failed', 'The folder could not be made ready: send the message again.');
+    endedHere(turnId, 'failed', "Couldn't prepare the folder. Send the message again.");
     return false;
   } catch (error) {
     if (stopped()) return false;
@@ -975,7 +971,7 @@ async function fill(turnId: string): Promise<boolean> {
 
 /** The words of a message held back because an earlier result could not be read. */
 function notRead(number: number, words: string): string {
-  return `Not sent: the changes of message ${String(number)} could not be read (${words}). Send this again; they are asked for first.`;
+  return `Message not sent. The browser couldn’t load the changes from message ${String(number)} (${words}). Send your message again to retry. The browser will try to load those changes first.`;
 }
 
 /** What a fill answered `held` with: what the pane does before it fills again, if it does. */
@@ -1059,7 +1055,7 @@ async function whenHeld(turnId: string, held: AssistantHeld): Promise<'again' | 
   endedHere(
     turnId,
     'failed',
-    'Not sent: the coding assistant still works on an earlier message of this conversation. Stop it, or send this again once it ends.',
+    'Message not sent. The coding assistant is still working on an earlier message in this conversation. Stop it or wait for it to finish, then send your message again.',
   );
   return 'ended';
 }
@@ -1405,11 +1401,11 @@ const COLUMN = 'column.shown';
  * or closed: opening one thing takes the other's place, and closing
  * what is open leaves the column closed.
  */
-export function useColumn(): [ColumnShown, (next: ColumnShown) => void] {
+export function useColumn(minWidth = SIDE_PANEL_FROM): [ColumnShown, (next: ColumnShown) => void] {
   const [chosen, setChosen] = usePref<ColumnShown | null>(COLUMN, null);
   // What a reader chose with the info's button while it was the column's one thing.
   const [info] = usePref<boolean | null>('panel.shown', null);
-  const wide = useMedia(`(min-width: ${String(SIDE_PANEL_FROM)}px)`);
+  const wide = useMedia(`(min-width: ${String(minWidth)}px)`);
   return [columnShown(chosen, info, wide), setChosen];
 }
 
@@ -1439,8 +1435,8 @@ export function useListBeside(): boolean {
 }
 
 /** Whether the open agent's info stands open, and the way to open and close it. */
-export function useAgentPanel(): [boolean, (shown: boolean) => void] {
-  const [shown, show] = useColumn();
+export function useAgentPanel(mapSelection = false): [boolean, (shown: boolean) => void] {
+  const [shown, show] = useColumn(mapSelection ? MAP_PANEL_FROM : SIDE_PANEL_FROM);
   const set = useCallback(
     (open: boolean): void => {
       show(open ? 'info' : 'none');

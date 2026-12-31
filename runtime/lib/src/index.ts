@@ -13,20 +13,20 @@ export {
   digest,
   composition,
   storeUrl,
+  machine,
   caller,
   callId,
+  // The generated OS module calls an agent by name.
   callNamed as call,
   cancel,
   usage,
   secretFunction,
 } from './language/core.js';
-export type { AgentFunction, Definition, CallAnswer } from './language/core.js';
-export { reviveWire, wiredFunction } from './language/shapes.js';
+export type { Definition } from './language/core.js';
+export { reviveWire, wiredFunction, spreadFunction } from './language/shapes.js';
 export type { WireShape } from './language/shapes.js';
 // A transient operation may retry. An exception that escapes a
 // function is the final answer to that call, whatever kind it carries.
-export { CernantoError, isCernantoError } from './language/errors.js';
-export type { ErrorKind, ErrorEnvelope } from './language/errors.js';
+export { isCernantoError } from './language/errors.js';
 
 export { operation } from './language/operation.js';
-export type { OperationValue } from './language/operation.js';

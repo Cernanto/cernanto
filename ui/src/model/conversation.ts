@@ -5,6 +5,8 @@ import { agentNamedIn } from '@cernanto/package-format/browser';
 import type { CallSummary, TraceRecord } from '../gateway/types.gen.js';
 import { spoken } from './agent.js';
 import { humanMs } from './figures.js';
+import { withFiles } from './message-files.js';
+import type { SaidFile } from './message-files.js';
 
 // A call's records read as the conversation it was. WHO speaks, to
 // whom, when and for how long is read from each record; WHAT is said is
@@ -22,9 +24,6 @@ export const PLANE = '#plane';
 
 /** What a record becomes in a conversation. */
 export type MessageKind = 'arrival' | 'ask' | 'reply' | 'answer' | 'step' | 'sleep' | 'log';
-
-/** Whose side of a conversation the reader stands on: the agent's, on the agent's own screen, or its caller's, where the reader is the one who asked. */
-export type Stand = 'agent' | 'caller';
 
 /** The request a reply or an answer quotes. */
 export interface Quote {
@@ -51,8 +50,10 @@ export interface Message {
   to?: string;
   /** The function, as spoken, on an arrival and an ask. */
   fn?: string;
-  /** What is said, as the trace view reads it. */
+  /** What is said, as the trace view reads it, a file's bytes said as the file's words. */
   body: string[];
+  /** The files it carries, each by the line of `body` that says it. */
+  files?: ReadonlyMap<number, SaidFile>;
   quote?: Quote;
   durationMs?: number;
   error?: string;
@@ -103,26 +104,12 @@ function pairKey(record: TraceRecord): string {
 }
 
 /**
- * A short mark of a call, to tell two calls of one function apart: the
- * first letters of its request's own part. A worker's program has none:
- * the plane names its run by the function itself, and one runs at a time.
- *
- * @example
- * callMark('examples/basics/welcome:20078:c-1866e383:baa10b8454e24304'); // 'baa1'
- * callMark('examples/basics/clock:20079:k-worker=003aclock:run'); // ''
+ * The first four hex digits of a call's UUID. Worker runs have no UUID.
+ * @example callMark('examples/basics/welcome:20078:c-1866e383-4b8c-40da-8a67-9342b02ab835'); // '1866'
  */
 export function callMark(callId: string): string {
-  const head = callId.split('~')[0] ?? callId;
-  const parts = head.split(':');
-  const last = parts.length >= 4 ? (parts[3] ?? '') : (parts.at(-1) ?? '');
-  const own = last.replace(/^[ck]-/, '');
-  return /^[0-9a-f]{8,}$/.test(own) ? own.slice(0, 4) : '';
-}
-
-/** The version a call ran in, read from its id; undefined when the id names none. */
-export function versionOf(callId: string): number | undefined {
-  const version = Number(callId.split(':')[1]);
-  return Number.isInteger(version) && version > 0 ? version : undefined;
+  const head = callId.split('~', 1)[0] ?? callId;
+  return /(?:^|:)c-([a-f0-9]{4})[a-f0-9]{4}(?:-|$)/.exec(head)?.[1] ?? '';
 }
 
 /** The view writes what is said under a head line, twelve spaces in. */
@@ -141,6 +128,12 @@ function bodyOf(lines: string[]): string[] {
 /** A body without its first line when that line is the function's own name. */
 function withoutFunction(body: string[], fn: string): string[] {
   return body[0]?.trim() === fn ? body.slice(1) : body;
+}
+
+/** What a message says of a value, with the files the value holds told apart. */
+function saidOf(lines: string[], value: unknown): Pick<Message, 'body' | 'files'> {
+  const said = withFiles(lines, value);
+  return said.files.size === 0 ? { body: said.lines } : { body: said.lines, files: said.files };
 }
 
 /** How many lines of a request a quote shows. */
@@ -170,16 +163,14 @@ export function withItsEnd(told: CallSummary, read: CallState | undefined): Call
 }
 
 /**
- * HOW A CALL STANDS, WHILE ITS STREAM TELLS IT AND AFTER. While the
- * stream tells it: as the stream said when it opened, with the end its
- * own last record brought, so a call that ended under the reader's eyes
- * is said to have ended and its cancel leaves with its run. Once the
- * stream closed, the plane's own word of the call stands over what the
- * stream opened with. Whoever shows one call goes by this, so the same
- * call is never said to run on one screen and to have ended on another.
+ * While the stream is open, use its initial call status and any later end record. Remove the
+ * cancel action as soon as the call finishes. After the stream closes, prefer the plane's
+ * status over the initial one. Use the same rule on every screen so they agree about whether
+ * a call is running.
  *
- * @param parts - Whether the call's stream closed; the plane's own word of the call, as it was last read; what the stream said when it opened; the call as a list holds it, where one does; and the call as the stream's records leave it.
- * @returns The call as it stands, or nothing where nobody told of it.
+ * @param parts - The stream's open or closed state, initial and final records, the latest
+ *   call summary from the plane and any summary from the list.
+ * @returns The current call summary, or undefined if no summary is available.
  */
 export function callAsItStands(parts: {
   closed: boolean;
@@ -456,7 +447,7 @@ export class Conversation {
             author: record.callerAgentId ?? PLANE,
             to: record.agentId,
             fn,
-            body: withoutFunction(bodyOf(lines), fn),
+            ...saidOf(withoutFunction(bodyOf(lines), fn), record.input),
             open: this.calls.get(record.callId)?.status === 'running',
           };
           this.arrivals.set(record.callId, message);
@@ -470,7 +461,7 @@ export class Conversation {
             author: record.agentId,
             to: record.target ?? '',
             fn,
-            body: withoutFunction(bodyOf(lines), fn),
+            ...saidOf(withoutFunction(bodyOf(lines), fn), record.args),
             open: true,
           };
           this.asks.set(pairKey(record), message);
@@ -490,7 +481,7 @@ export class Conversation {
           kind: 'reply',
           author: record.target,
           to: record.agentId,
-          body: record.error === undefined ? bodyOf(lines) : [],
+          ...(record.error === undefined ? saidOf(bodyOf(lines), record.result) : { body: [] }),
           quote: {
             key: ask?.key ?? '',
             fn,
@@ -512,7 +503,7 @@ export class Conversation {
           kind: 'answer',
           author: record.agentId,
           to,
-          body: record.error === undefined ? bodyOf(lines) : [],
+          ...(record.error === undefined ? saidOf(bodyOf(lines), record.output) : { body: [] }),
           quote: {
             key: arrival?.key ?? '',
             fn: spoken(record.function),
@@ -775,46 +766,24 @@ export function valueLines(value: unknown): string[] {
 export type Side = 'left' | 'right' | 'line';
 
 /**
- * The side a message stands on, by whose conversation it is: THE AGENT
- * WHOSE CONVERSATION IT IS ON THE RIGHT, what it asks of another and
- * what it answers, where a chat sets the messages of the one whose chat
- * it is; WHOEVER TALKS WITH IT ON THE LEFT, the request that arrives
- * from an operator, from another agent or from the plane, and another
- * agent's reply to what it asked. A step, a wait and a log line are the
- * agent's own thin lines, on neither side.
+ * Place the selected agent's outgoing requests and replies on the right. Incoming requests
+ * and replies from other agents go on the left. Steps, waits and logs have no side. Position
+ * messages by kind so that a self-call still shows both sides.
  *
- * It goes by what a message is and not by who is named in it, so an
- * agent that calls itself keeps its two sides.
- *
- * WHERE THE READER IS THE ONE WHO ASKED, a cell of a notebook, the
- * sides are a chat's own: the request on the right, as one's own words
- * stand, and everything the agent says and hears on the left.
- *
- * @example sideOf('arrival', 'caller'); // 'right'
+ * @example sideOf('arrival'); // 'left'
  */
-export function sideOf(kind: MessageKind, stand: Stand = 'agent'): Side {
+export function sideOf(kind: MessageKind): Side {
   if (kind === 'step' || kind === 'sleep' || kind === 'log') return 'line';
-  // Seen from the one who asked, the request is the reader's own and stands on the right, as one's own words
-  // do in a chat; what the agent answers, asks of others and hears from them is the other side.
-  if (stand === 'caller') return kind === 'arrival' ? 'right' : 'left';
   return kind === 'ask' || kind === 'answer' ? 'right' : 'left';
 }
 
 /**
- * The items of a conversation's column: a line between the days, a head
- * line where a call of the open agent begins, and each message with
- * whether it opens a run of its sender's, whether it follows another
- * call's, and whether it shows the request it answers.
+ * Group messages by day, call and sender. Show the original request with a reply only when
+ * another exchange separates them. This can happen when calls overlap or an agent makes
+ * another call before replying. Ignore day separators and the call's own status lines when
+ * checking whether a reply follows its request.
  *
- * AN ANSWER SHOWS ITS REQUEST ONLY WHERE IT DOES NOT STAND RIGHT UNDER
- * IT, as a chat's reply does. One call, its request and then its answer,
- * repeats nothing. Calls that run at once fall between each other, and
- * an agent that asks another before it answers has that exchange above
- * its own answer: there the answer says what it answers. A call's own
- * thin lines between a request and its answer are not between them, and
- * a line between two days is not either.
- *
- * @param dayOf - The day a moment falls on in the reader's clock.
+ * @param dayOf - Calendar day in the user's selected time zone.
  * @param debug - Whether the agent's own debug lines are shown.
  */
 export function itemsOf(
@@ -825,8 +794,7 @@ export function itemsOf(
   const items: Item[] = [];
   let day = '';
   let previous: Message | undefined;
-  // The request or the answer a message laid now would stand right under:
-  // the last one laid, for as long as only its own call's thin lines followed it.
+  // Keep the previous request or reply across status lines from the same call.
   let above: Message | undefined;
   for (const message of conversation.messages) {
     if (message.kind === 'log' && message.level === 'debug' && !debug) continue;

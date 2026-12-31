@@ -2,11 +2,11 @@
 
 [Documentation](../README.md) · [Project README](../../README.md)
 
-Say you run a surf school, and every evening an agent answers the question your students ask: is tomorrow's lesson on? It's written the usual way, a model in a loop with a tool for the marine forecast, and the model drives. It decides when to call the tool and with which values (the beach's coordinates and the day), reads what comes back, decides whether the waves will do, writes the answer and decides when it's done. Every turn sends the instructions and the tool's definition back to the model with the whole conversation so far, and you pay for every turn. Say it gets all of that right 999 evenings in 1,000. On the thousandth evening it asks for today's forecast instead of tomorrow's, reads a gentle swell, and tells twelve beginners the lesson is on. Nobody looked at tomorrow's sea.
+Say you run a surf school, and every evening an agent answers the question your students ask: is tomorrow's lesson on? In this version, a model in a loop decides when to check the marine forecast. It supplies the beach's coordinates and the date, reads the forecast, judges the waves, writes the answer and decides when to stop. Every turn sends the instructions and the tool's definition back to the model with the whole conversation so far, and you pay for every turn. Say it gets all of that right 999 evenings in 1,000. On the thousandth evening it asks for today's forecast instead of tomorrow's, reads a gentle swell, and tells twelve beginners the lesson is on. Nobody looked at tomorrow's sea.
 
 Why that conversation grows with every turn is the subject of the guide _What a model sees_; this one is about who decides the steps. A loop is the right shape for open-ended work, where nobody can list the steps before the model has seen the case. Cernanto has [a loop agent](LOOP-AGENTS.md) for that work. Tomorrow's lesson isn't that kind of work. Its steps were known the day you wrote the agent, and the one part that might need a model is a question in the middle: will these waves do? I'd rather a model answer that question than drive the whole evening.
 
-Cernanto is a new programming language whose sources are plain English. Its compiler uses a model too, the coding assistant, but it decides once, at the compile: which calls the code makes, in what order and with what data, and what each judgment is asked. Where the work needs a model at run time, the compiled code asks it one typed question and takes the branch the answer picks. The model can't add a step or call a tool. For this guide we wrote one source, a surf check, and compiled it four times with nothing changed but its grants. Granted no model, its code compared the waves with two numbers of its own. Granted a decision, it asked `decideIf`, and the live tests caught its first code handing that decision numbers with no standard. In all four, the day is chosen by code. Here's the one granted both, with its other lines cut:
+In Cernanto you write the procedure in plain English. At compile time, your coding assistant writes code that specifies which calls to make, in what order, what data to send and what questions to ask. When a step needs judgment at run time, the code asks a model one typed question and branches on the answer. The model can't add a step or call a tool. For this guide we wrote one source, a surf check, and compiled it four times with nothing changed but its grants. Without access to a model, the generated code used two thresholds of its own. With permission to ask for a decision, it called `decideIf`. The live tests caught a problem in the first version. The code supplied wave measurements without saying what counted as good conditions. In all four, the day is chosen by code. Here's the one granted both, with its other lines cut:
 
 ```ts
 const forecast = await getV1Marine({
@@ -29,7 +29,7 @@ const good = await decision.decideIf(
 );
 ```
 
-It asks for two days of forecast in the beach's own time zone and reads the second. One of its tests asked about a beach in Hawaii and got 5 December as tomorrow. In the same minute, the code read the 6th for a beach in Sydney. The surf check's compiles, tests and calls below are recorded.
+The code requests two days of forecasts in the beach's own time zone and reads the second day. At the same instant, tomorrow can be a different calendar date in Hawaii and Sydney. Use the forecast's local date when interpreting the following examples.
 
 ## What a model can be asked
 
@@ -70,13 +70,24 @@ If a ticket describes uploads failing at only two offices, the right question co
 3. A second turn extracts the typed value under a JSON schema whose one field, `final_answer`, may be null. A null is the model's word that the information isn't available. A choice, a level, a filter and a rank come back as positions in the list the code passed, and the agent maps those positions back to the code's own values.
 4. A null where a value is due, or a value that doesn't fit the type, fails the call with an error of kind `judgment-inconclusive`, which the calling code handles.
 
-There are exceptions. A filter or a rank over no items runs no turn at all. A filter or a list with no minimum reads a null as the empty list. `llmNumber` also accepts a finite number given as a string. Whatever the engine, a judgment is a call. In a task, a service or a worker, the agent's journal records it, so a replay reads the recorded answer and never asks again. A job's body records nothing, so a judgment a job asks is traced, and it's asked again when the job's body runs again from the start ([How the agent lives](../WRITING-AGENTS.md#how-the-agent-lives)).
+A filter or rank with no items needs no model turn. A filter or list with no minimum treats a null result as an empty list. `llmNumber` also accepts a string representing a finite number. Tasks, services and workers reuse the recorded judgment during replay. A job runs live. An interrupted job call fails, and a new call can ask the model again. [How the agent lives](../WRITING-AGENTS.md#how-the-agent-lives) explains these differences.
 
 Which engine decides is a setting of the plane. A source grants `cernanto/decision` and names an engine only to pin one. A test may bind one by name, as [the search agent's](../../cernanto/search.cern.md) tests bind `cernanto/decision/llm`. To see the binding on your plane, run `cernanto config cernanto/decision`. The language-model engine answers with a single pick, so `certainty` changes nothing on it.
 
-`cernanto/decision/model` sends each decision to a decision model, a kind of model made to judge and to answer in probabilities. Its `model` and `api-key` settings name the model and carry the provider's key: `typesafe/jev-latest` is TypeSafe's Jev, and OpenAI, Google, Cloudflare's Clef, a local Ollama and others are set the same way. It "reads text alone", and it logs each answer's probabilities as a debug line of its own trace, which is stored once that agent's traces are set to `debug` (`cernanto traces cernanto/decision/model debug`). On a decision model, `certainty` defaults to 0.7 unless the call or the engine's setting names another value. It's the probability a yes or no, or a chosen option, must reach. For a level, the engine adds the probability on the nearest level to the probabilities on the levels beside it. A filter keeps the items whose probability reaches it, and a rank always answers, with no cutoff. A yes or no or a chosen option that falls short is inconclusive. One setting moves every decision that names no engine to it: `cernanto config cernanto/decision default=cernanto/decision/model`. A consumer's code stays the same whichever engine serves ([the providers and their settings](../HOW-IT-WORKS.md#configuring-a-compatible-decision-endpoint)).
+`cernanto/decision/model` sends each decision to a model that answers in probabilities. Set `model` to the model name and `api-key` to the provider’s key. For example, `typesafe/jev-latest` selects TypeSafe’s Jev. You can configure OpenAI, Google, Cloudflare’s Clef, a local Ollama and other providers the same way.
 
-TypeSafe, the lab behind Jev, which it calls a System One model, puts the division of labor in one line: ["Jev makes judgments, code makes decisions."](https://typesafe.ai/blog/dont-call-it-a-decision-model) A source can also pin the engine for one agent with a sentence: "The desk's decisions are made by the implementor `cernanto/decision/model`." On 9 December 2026 we compiled a freight broker's desk twice, the second time with that sentence and Jev as the model. (The agent was called `cernanto/decision/jev` that day.) The code carries the id as a constant. We sent both desks the same four carrier messages, one run each on one machine, and the outcomes were the same. Each of the five decisions took between 7.0 and 11.4 seconds on the plane's default engine, a language model answered through the coding assistant, and between 0.2 and 0.4 seconds on Jev. The desk's four live tests took 2 minutes 10 seconds on the first engine and 45 seconds on the second. Reading the rate out of a carrier's message stayed with `cernanto/llm` in both runs, 5.1 to 9.4 seconds a reading: Jev picks among the answers a decision offers, and reading a value out of text and writing text are a language model's.
+The agent "reads text alone". It logs each answer’s probabilities in a debug line in its own trace. To store those lines, set tracing to `debug` with `cernanto traces cernanto/decision/model debug`.
+
+Unless the call or engine specifies another value, `certainty` defaults to 0.7. How the engine uses that threshold depends on the question.
+
+- For yes, no or a choice among options, the answer must reach the threshold. Otherwise the decision is inconclusive.
+- For a level, the engine adds the probability of the nearest level to the probabilities of the adjacent levels.
+- A filter keeps items whose probability reaches the threshold.
+- A ranking always returns an answer. It has no cutoff.
+
+To use this engine for every decision that doesn’t name one, run `cernanto config cernanto/decision default=cernanto/decision/model`. The caller’s code stays the same whichever engine answers. See [the providers and their settings](../HOW-IT-WORKS.md#configuring-a-compatible-decision-endpoint).
+
+To choose an engine for one agent, put the instruction in the source. For example, “The desk's decisions are made by the implementor `cernanto/decision/model`.” This selects the configured decision provider. Extracting a value from a message still uses `cernanto/llm`. To compare providers, run the same representative cases and compare accuracy, timing and costs in the traces.
 
 ## One source, four compiles
 
@@ -98,14 +109,14 @@ height and their longest period. Tomorrow is good when the waves are
 big enough to ride and come in long enough to carry a surfer.
 ```
 
-`surf-plain` grants Open-Meteo's marine document alone, `surf-llm` adds `cernanto/llm` and `surf-decision` adds `cernanto/decision`. The prose names neither agent, so the grants are the only thing that changed. We compiled all four from scratch in one deploy, in their own namespace on the dev plane, `docs-demo`, and deleted them afterwards. For each one, a second session of the coding assistant wrote the tests from the source and the contract without seeing the code. The tester on the plane then ran them live, against the real forecast:
+`surf-plain` grants only the Open-Meteo marine document. `surf-llm` adds `cernanto/llm` and `surf-decision` adds `cernanto/decision`. `surf-both` grants all three. The prose stays the same. In this example, independent test sessions used the source and contract, then the tester ran the tests against the live forecast service.
 
-| Grants beside the forecast | What decides "good"                           | Code attempts | Verified live in |
-| -------------------------- | --------------------------------------------- | ------------- | ---------------- |
-| none                       | two constants in the code                     | 1             | 38s              |
-| `cernanto/llm`             | `llmConcise`, its text read as yes or no      | 1             | 1m11s            |
-| `cernanto/decision`        | `decideIf`                                    | 2             | 1m34s            |
-| both                       | `decideIf`, with `llmDetailed` for the reason | 2             | 2m07s            |
+| Grants beside the forecast | What determines the answer                    |
+| -------------------------- | --------------------------------------------- |
+| None                       | Two constants in the code                     |
+| `cernanto/llm`             | `llmConcise`, interpreted as yes or no        |
+| `cernanto/decision`        | `decideIf`                                    |
+| Both                       | `decideIf`, with `llmDetailed` for the reason |
 
 **No model granted.** The coding assistant turned "big enough to ride" and "long enough to carry a surfer" into two numbers, and the agent asks no model when it runs:
 
@@ -144,7 +155,7 @@ It passed both its tests on the first attempt, but its verdict depends on how a 
 Both compiles that granted a decision first handed `decideIf` the forecast's numbers with no standard to judge them by. In `surf-both`'s first round of live tests, this is the context its decision read for a beach in Sydney, as the decision engine rendered it for the model:
 
 ```text
-Tomorrow: 2026-12-06
+Tomorrow: <local forecast date>
 Highest wave height metres: 1.02
 Longest wave period seconds: 9.6
 ```
@@ -153,18 +164,7 @@ The model answered, in its own words:
 
 > The context gives no thresholds for what counts as "big enough" or "long enough," and I shouldn't supply those from outside knowledge. The measurements are there, but nothing in the context says whether they meet a surfing standard, so the statement can't be settled either way.
 
-It ended its answer with `**not available**`, and the decision failed as inconclusive. That's the contract doing what it says: "A fact the context lacks fails the call as inconclusive rather than being guessed." The test failed with it. Here's the deploy's log, with the second round cut down to its result:
-
-```text
-11:14:01  surf-both          verify       FAIL answers a verdict, reason and tomorrow's numbers for a Sydney beach: the information is not available in the context  23s
-11:14:01  surf-both          triage       who is at fault
-11:14:12  surf-both          triage       the code  10s
-11:14:12  surf-both          triage       the code finished
-11:14:12  surf-both          fix code     the live tests fail
-11:14:21  surf-both          fix code     fixed the live tests fail  10s
-11:15:00  surf-both          verify       ok 2 tests passed  36s
-11:15:00  surf-both          done         verified live  2m07s
-```
+The decision failed as inconclusive, and the test failed with it. The code supplied measurements but no standard to apply to them.
 
 The triage found the code at fault and sent the failure back to the code session. Its repair gave the decision a standard in words, and the next round passed both tests. `surf-decision` failed its first round the same way and passed after the same kind of repair. Its repaired code hands `decideIf` the beach, tomorrow's date, the two numbers and the standard. The reason comes from a template, picked by the boolean:
 
@@ -198,46 +198,16 @@ const reason = await llmDetailed(
 
 ## The same beach, asked four times
 
-We asked all four about one beach, latitude 43.66 and longitude -1.44, for 2026-12-06. Every one answered `"good":true`, from waves up to 1.68 m with a period of 13.95 s, and gave these reasons (wrapped, with the `cernanto/llm` one cut after its first sentence):
+To compare the variants, use the same beach, forecast date and measurements. In the example, waves reached 1.68 m with a period of 13.95 seconds. All four variants answered yes. Their traces tell different stories.
 
-```text
-plain     Waves up to 1.68 m with a period of 13.95 s: big enough to ride and
-          long enough to carry a surfer.
-llm       Yes, tomorrow (2026-12-06) looks like a good day to surf. ...
-decision  Tomorrow (2026-12-06) waves reach 1.68 m with a period up to 13.95 s:
-          big enough to ride and long enough to carry a surfer.
-both      Tomorrow (2026-12-06) is a good day to surf: the highest wave height
-          of 1.68 m comfortably exceeds the ~0.7 m needed to be rideable, and the
-          longest wave period of 13.95 s is well above the ~7 s needed to carry a
-          surfer. Verdict: good day to surf.
-```
+| Variant         | How it reached the answer                                                |
+| --------------- | ------------------------------------------------------------------------ |
+| `surf-plain`    | The code applied its numeric thresholds directly.                        |
+| `surf-llm`      | A language model interpreted the description and supplied the answer.    |
+| `surf-decision` | A typed judgment determined whether the waves met the standard.          |
+| `surf-both`     | The decision supplied a boolean. A second judgment explained the result. |
 
-The trace of the call to `surf-both` shows where its 14.1 seconds went. Cut from it: the trace's opening lines and the answer at its end, the call ids after each agent's name, and most of the reason:
-
-```text
-11:20:02  · openapi raw/getV1Marine  280ms
-
-11:20:03  → Config
-            Default of
-11:20:03  ← Config  6ms
-            Done
-
-11:20:03  → Decision
-            Decide if
-            Prompt:   Tomorrow is a good day to surf: the waves are big enough to ride and come in long enough in period to carry a surfer.
-            Settings:
-              Certainty: 0.5
-11:20:09  ← Decision  6.9s · $0.01 · claude-sonnet-5-5  cernanto/decision/llm
-            true
-
-11:20:09  → LLM
-            Llm detailed
-            Prompt: In one or two sentences, explain why tomorrow is or is not a good day to surf, given the highest wave height and the longest wave period, and the verdict.
-11:20:16  ← LLM  6.9s · $0.01 · claude-sonnet-5-5  cernanto/llm
-            Tomorrow (2026-12-06) is a good day to surf: the highest wave height ...
-```
-
-The forecast took 280 ms. The `Config` call, which took 6 ms, is the runtime asking which engine the plane binds for `cernanto/decision`, and the decision came back from `cernanto/decision/llm`. Both judgments ran on the same model, `claude-sonnet-5-5`, through two different agents, and each call took 6.9 seconds and cost $0.01. The `Certainty: 0.5` the code passed changes nothing on this engine. `surf-plain` asks no model, and in its live test its whole call took 309 ms.
+Use `cernanto trace surf-both --details` and compare the inputs to the two judgments. The `Config` call looks up the binding for `cernanto/decision`. Here `cernanto/decision/llm` answered the decision and `cernanto/llm` wrote the explanation. The `certainty` option applies to engines that return probabilities. A fresh forecast or judgment can change the result.
 
 ## The model decided once
 
@@ -245,7 +215,7 @@ At the compile, the coding assistant decided which day reaches the decision, whe
 
 So `surf-plain`, which asks no model, takes the same path for the same forecast on every call, where the loop in the scene chose its path again every evening. Where a judgment chooses the branch, every call takes one of the paths the code wrote, and a fresh judgment can choose a different one of them on two calls. A recorded judgment is reused on a replay and never asked again. In the comparison example's words, "What the language records and reuses, it never re-asks; what it computes, it never asks at all." The tests prove only the cases they ran, and a judgment at run time is still the model's answer, typed and limited to the branches the code allows.
 
-Granting an agent makes a judgment available, but it doesn't guarantee one. The Open-Meteo example's package asks `decideWhich` for its word for the sky, and its source names the agent for that: "one word for the sky (clear, cloudy, rain or snow), chosen with cernanto/decision". An earlier compile worked from that sentence reworded so that it no longer named the agent. Compiled from scratch, it wrote a table of the weather codes instead and asked no model, with `cernanto/decision` still on the `Uses:` line. The surf code above is what these four compiles wrote, and a compile of yours may write different code.
+A `Uses:` entry gives permission to ask for a judgment. It does not require one. The [Open-Meteo example](../../agents/examples/connections/open-meteo.cern.md) grants only its API document and specifies the mapping from weather codes to sky labels directly. Inspect **Compiled** to see the rule in code.
 
 ## Where it stops
 
@@ -265,7 +235,7 @@ const LIMIT_EUROS = 200;
 if (total <= LIMIT_EUROS) {
 ```
 
-A judgment can still answer wrongly inside its branch, and no measured rate says how often. The comparison example's measurement of its two desks, fifty cases run eight times, hasn't been run yet. The full list of limits is in [Guarantees and limits](../RUNTIME-AND-GUARANTEES.md#guarantees-and-limits).
+A judgment can still give a wrong answer within a permitted branch. Test the boundary conditions and the cost of mistakes on your own cases. See [Guarantees and limits](../RUNTIME-AND-GUARANTEES.md#guarantees-and-limits).
 
 ## Try it
 
@@ -279,7 +249,7 @@ cernanto compiled examples/workflows/.cern/helpdesk.cern
 
 From the repository's root, `tar -xOf cernanto/.cern/decision.cern contract.d.ts` prints the decision contract, with each function's rules and an example.
 
-To see the grants change the code, start `cernanto dev` with Claude Code, Codex, Antigravity or Grok Build signed in. In a new folder, save the source above four times, as `surf-plain.cern.md`, `surf-llm.cern.md`, `surf-decision.cern.md` and `surf-both.cern.md`. Give each its own title and the grants from its row of the table, and run `cernanto deploy` there. On a plane that has never held them, each compiles from scratch, as ours did, and the deploy prints the command that calls each. A plane that holds them from an earlier try hands their packages back with no compile, so to write them from their sources again, deploy with `--recompile`. `cernanto compiled surf-decision` then shows where its verdict comes from. Your results may differ from ours. Taking a grant off a source that's already compiled and deploying it again makes an amend of its code, which may keep more of the first code than a fresh compile would write.
+To see the grants change the code, start `cernanto dev` with a coding assistant configured. In a new folder, save the source above four times, as `surf-plain.cern.md`, `surf-llm.cern.md`, `surf-decision.cern.md` and `surf-both.cern.md`. Give each its own title and the grants from its row of the table, and run `cernanto deploy` there. On a plane that has never held them, each compiles from scratch, as ours did, and the deploy prints the command that calls each. A plane that holds them from an earlier try hands their packages back with no compile, so to write them from their sources again, deploy with `--recompile`. `cernanto compiled surf-decision` then shows where its verdict comes from. Your results may differ from ours. Taking a grant off a source that's already compiled and deploying it again makes an amend of its code, which may keep more of the first code than a fresh compile would write.
 
 Without Cernanto, take an agent you run and list each choice its model makes on every run: which tool, which values, which branch, when to stop. Then ask of each one whether it needs the case read, like what a customer's message asks for, or already has a rule you could compute, like a total against a limit or which day is tomorrow at a beach.
 

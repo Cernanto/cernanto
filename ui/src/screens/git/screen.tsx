@@ -163,7 +163,7 @@ function PlanSheet({
         if (!open) onClose();
       }}
       title={what === 'switch' ? `Switch to ${to ?? ''}` : `Merge ${to ?? ''} into this branch`}
-      description={`On ${planeWhere(standing, PLANE_ADDRESS)}, in the namespace ${NAMESPACE}.`}
+      description={`Namespace ${NAMESPACE} on ${planeWhere(standing, PLANE_ADDRESS)}.`}
       width={520}
     >
       <div className="flex flex-col gap-3">
@@ -174,7 +174,7 @@ function PlanSheet({
             <PlanLines plan={plan.data} removals={removals} onRemovals={setRemovals} />
             {careful && removals.size > 0 && (
               <label className="flex flex-col gap-1 text-[13px] text-ink-secondary">
-                Type the namespace's name to confirm the removals
+                Type the namespace name to confirm these removals
                 <Field
                   value={typed}
                   placeholder={NAMESPACE}
@@ -237,7 +237,7 @@ function BranchDropdown({
         <button
           type="button"
           disabled={busy}
-          aria-label={`On ${on}. Choose a branch or a tag`}
+          aria-label={`Choose a branch or tag. Currently on ${on}.`}
           className="flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-md px-1.5 text-left text-xs text-ink hover:bg-hover disabled:opacity-50"
         >
           <GitBranch size={14} className="shrink-0 text-ink-muted" />
@@ -253,7 +253,7 @@ function BranchDropdown({
         <Field
           value={filter}
           placeholder="Filter"
-          aria-label="Filter the branches and the tags"
+          aria-label="Filter branches and tags"
           spellCheck={false}
           onChange={(event) => {
             setFilter(event.target.value);
@@ -315,7 +315,8 @@ function EveryNamespace({ statuses }: { statuses: GitStatus[] }): ReactNode {
   if (statuses.length === 0) {
     return (
       <Quiet className="flex-1">
-        No namespace of this plane has a repository. Choose a namespace in the bar to connect one.
+        No namespaces are connected to Git. Choose a namespace in the top bar to connect a
+        repository.
       </Quiet>
     );
   }
@@ -323,7 +324,7 @@ function EveryNamespace({ statuses }: { statuses: GitStatus[] }): ReactNode {
     <div className="min-w-0 flex-1 overflow-auto p-6">
       <h1 className="text-[17px] font-bold tracking-tight text-ink">Git</h1>
       <p className="mt-1 text-[13px] text-ink-muted">
-        Which commit each namespace is at. Choose a line to open that namespace.
+        See the current commit for each namespace. Select a row to open that namespace.
       </p>
       <table className="mt-4 w-full max-w-[980px] text-left text-[13px]">
         <thead className="text-[11px] tracking-wider text-ink-muted uppercase">
@@ -424,7 +425,7 @@ export function GitScreen(): ReactNode {
 
   if (!ASKS_GIT) {
     return (
-      <Quiet className="flex-1">The namespace {NAMESPACE} takes no repository of its own.</Quiet>
+      <Quiet className="flex-1">The namespace {NAMESPACE} cannot have its own repository.</Quiet>
     );
   }
   if (ALL_NAMESPACES) {
@@ -440,8 +441,8 @@ export function GitScreen(): ReactNode {
         <section className="max-w-[560px]">
           <h1 className="text-[17px] font-bold tracking-tight text-ink">Connect a repository</h1>
           <p className="mt-1 text-[13px] text-ink-muted">
-            The namespace {NAMESPACE} has no repository yet. With one, a commit takes its agents as
-            they run, and a pull deploys what the repository holds.
+            The namespace {NAMESPACE} has no repository yet. Connect one to commit the running
+            agents and deploy changes by pulling from Git.
           </p>
           <div className="mt-4">
             <Connect />
@@ -557,7 +558,7 @@ export function GitScreen(): ReactNode {
         open={merging}
         onOpenChange={setMerging}
         title={`Merge a branch into ${standsOn(data)}`}
-        description="Choose the branch to take. What the merge deploys, removes and leaves is shown before anything is changed."
+        description="Choose a branch to merge. You can review which agents will change, stay as they are or be removed before applying the merge."
         width={440}
       >
         <div className="flex max-h-[50vh] flex-col gap-0.5 overflow-y-auto">
@@ -585,8 +586,8 @@ export function GitScreen(): ReactNode {
         title="New branch"
         description={
           committing
-            ? `From ${standsOn(data)}, at the commit the namespace is level with. The repository holds it from the first commit that is pushed to it.`
-            : 'The namespace goes to the new branch, at the commit it stands at.'
+            ? `Create a branch from ${standsOn(data)} at the namespace's current commit. It will appear in the repository on your first push.`
+            : 'Switch to the new branch at the current commit.'
         }
         width={440}
       >

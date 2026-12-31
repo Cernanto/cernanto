@@ -232,7 +232,7 @@ export function SidePanel({
               ['Status', line.status],
               ...(runs
                 ? ([
-                    ['Copies', `${ready ?? '0'} ready of ${wanted ?? '0'}`],
+                    ['Copies', `${ready ?? '0'} of ${wanted ?? '0'} ready`],
                     [
                       'Version',
                       active === undefined ? (
@@ -282,8 +282,8 @@ export function SidePanel({
           )}
           {partial && (
             <p className="mt-1 text-xs text-ink-muted">
-              {line.copiesAnswered ?? 0} of {line.copiesAsked ?? 0} copies answered for what they
-              hold now, so the two active figures are partial.
+              {line.copiesAnswered ?? 0} of {line.copiesAsked ?? 0} copies reported their active
+              calls. Both active call counts are incomplete.
             </p>
           )}
         </Part>
@@ -306,7 +306,7 @@ export function SidePanel({
         {runs && (
           <Part name="versions" title="Versions" count={versions.length}>
             {versions.length === 0 ? (
-              <div className="text-[13px] text-ink-muted">No version runs.</div>
+              <div className="text-[13px] text-ink-muted">No version is running.</div>
             ) : (
               <ul className="flex flex-col gap-2">
                 {versions.map((entry) => (
@@ -344,7 +344,7 @@ export function SidePanel({
         <Part name="history" title="History" count={history.data?.length}>
           {history.data === undefined || history.data.length === 0 ? (
             <div className="text-[13px] text-ink-muted">
-              {history.isError ? wordsOf(history.error) : 'No version is recorded.'}
+              {history.isError ? wordsOf(history.error) : 'No version recorded.'}
             </div>
           ) : (
             <ul className="flex flex-col gap-1 text-[13px]">
@@ -375,7 +375,7 @@ export function SidePanel({
               [
                 'Live tests',
                 shownTypeOf(agent) === 'loop' ? (
-                  "A loop agent's tests are not run"
+                  'Loop agents skip tests'
                 ) : shipped?.verified === undefined ? (
                   'Not run on this package'
                 ) : (

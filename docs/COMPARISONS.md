@@ -2,43 +2,45 @@
 
 [Documentation](README.md) · [Project README](../README.md)
 
-Cernanto is a programming language and runtime for AI agents and workflow automation. The main choice is what you want to maintain: a visual workflow, application code, or a specification in natural language compiled into a program.
+Cernanto is a programming language and runtime for AI agents and workflow automation. When a rule changes, what do you want to edit? You can change the steps on a canvas, update application code or revise a specification in plain English that compiles into a program.
 
-The alternatives below overlap. LangGraph supports both predefined workflows and dynamic agents, and Mastra has an explicit workflow engine. Durable execution is also a core feature of several workflow engines. Cernanto's distinction is the maintained source and the compilation, contracts and testing around it.
+The alternatives below overlap. LangGraph supports both predefined workflows and dynamic agents, and Mastra has an explicit workflow engine. Durable execution is also a core feature of several workflow engines. In Cernanto, you keep the English specification as your source. The compiler checks the implementation against contracts and tests.
 
 - [LangGraph: workflows and agents](https://docs.langchain.com/oss/python/langgraph/workflows-agents)
 - [Mastra: workflows](https://mastra.ai/docs/workflows/overview)
 
 ## Comparing with n8n, Make, Zapier or Power Automate
 
-A procedure drawn on a visual canvas becomes plain English, as in the [support follow-up](../agents/examples/workflows/support-follow-up/README.md). The differences to evaluate are the authoring model, the runtime behavior and the integrations you need:
+Compare your current workflow with the [support follow-up](../agents/examples/notebooks/support-follow-up.md). In Cernanto, you describe the steps in English. Check how you would edit the workflow, recover from a failure and connect the services you use.
 
-- **A crash in the middle of a run.** The runtime journals agent calls, supported operations, timers and judgments. A restarted process recovers from that journal. External writes still need idempotency at the action/record boundary; [execution guarantees](RUNTIME-AND-GUARANTEES.md#guarantees-and-limits) describes the limits.
-- **Git and review.** The source lives in git and is reviewed as a diff, where an exported JSON was.
-- **Your coding assistant.** Claude Code, Codex, Antigravity or Grok Build writes and changes the source from a sentence, and code you already have rides as an npm package.
-- **Triggers.** A webhook the agent waits on, a worker that keeps its own time, or a call from your application over HTTP.
+- **A crash in the middle of a run.** The runtime journals agent calls, supported operations, timers and judgments. A restarted process recovers from that journal. If an external service accepts a write just before a crash, the service needs a way to recognize a retry. See [execution guarantees](RUNTIME-AND-GUARANTEES.md#guarantees-and-limits).
+- **Git and review.** Review the English changes directly in Git, without exporting the workflow as JSON.
+- **Your coding assistant.** Ask your preferred editor or the [assistant in the web UI](UI.md#the-coding-assistant) to draft and revise the source. Existing code can be exposed through an npm package.
+- **Triggers.** An agent can wait for a webhook, a worker can run on a schedule and your application can call an agent over HTTP.
 - **Parallel steps.** Steps that do not depend on each other run at the same time.
 - **Retries.** How to retry is a sentence of the source, such as "on a rate_limited error, wait the Retry-After seconds and try again".
-- **Debugging.** One trace shows the whole call, read as a conversation in the terminal or in the plane's web UI, with the debug lines of the compiled code when you turn them on.
+- **Debugging.** Read a call as a conversation in the terminal or web UI. Turn on debug tracing to see the lines the compiled code writes as it runs.
 - **Before it ships.** The compiled code is tested against the real services.
-- **Connections.** A service is connected by naming its OpenAPI document, an MCP server or an npm package, so no catalog decides what you can reach.
+- **Connections.** Name an OpenAPI document, an MCP server or an npm package to connect a service, even if it isn't in a catalog.
 - **Cost and custody.** It runs on your own machines under your own credentials, with no fee per task.
 
 After installation you can work entirely in the browser. On [the Map](write/THE-MAP.md#make-a-system-on-it), draw a line from the support desk to chat. That adds chat to the desk’s `Uses:` list. Open the desk to say when to send a reminder. The blocks are agents, the lines show dependencies and the sentences inside each agent decide what happens next.
 
 Run the [support notebook](../agents/examples/notebooks/support-follow-up.md) against the sandbox. Answer one ticket and leave another waiting. Compare the two conversations in [Trace](UI.md#an-agents-tabs). You can keep those calls in Git alongside the same source a colleague edits in an IDE.
 
-It can also stand beside the tool you have. An agent can [serve an HTTP API](write/SERVING-AN-API.md), so a workflow you keep in n8n or Make calls it from one HTTP step, for the part that needs a judgment and a policy that holds, and the rest of the workflow stays where it is.
+You can keep your existing workflow in n8n or Make. A Cernanto agent can [serve an HTTP API](write/SERVING-AN-API.md), so you can call it from a single HTTP step when you need a model's judgment and a policy check.
 
-Choose a visual tool when its canvas of steps, its catalog of ready-made app connections or its hosted service fits your team: Cernanto has none of them, and no import of a workflow. The right choice depends on those requirements, not on whether the workflow is important enough for production.
+If you need a visual canvas, a catalog of ready-made connections or a hosted service, a visual tool may fit better. Cernanto doesn't offer those features or import existing workflows. Either approach can run in production.
 
 ## The next stop: Temporal, Inngest, Restate or AWS Step Functions
 
-A common next stop is the code-first road: a durable workflow engine, with a coding assistant writing the TypeScript. The guarantee here is the same kind, durable execution: every call, timer and judgment is journaled, a crash or a restart resumes where it stopped, and a replay answers the calls already made from the journal, so a retry repeats one operation, never the sequence before it. The difference is what you keep. There you write and maintain the workflow yourself, as code held deterministic by the engine's rules or as a state machine definition; here the English stays the source, the compiler writes the code, a gate checks its determinism, and a second session tests it live before it ships. Keep an engine when you want that code in your own hands and in your own language. DBOS, Hatchet and Trigger.dev stand on the same road: with each, the workflow or the task is code you write and keep.
+A durable workflow engine lets you write and maintain workflow code or a state-machine definition. In Cernanto you maintain English source and its package. Tasks, services and workers replay recorded steps after interruption. A job runs live and fails if interrupted. A raw external action can repeat during replay. See [recovery guarantees](RUNTIME-AND-GUARANTEES.md#guarantees-and-limits).
 
-Changing a workflow that has runs in progress is where the daily work differs. With Temporal, for one, a change to workflow code has to stay safe for the runs that replay it, so you add branches to the code for the old path and the new one, or you tag your workers and roll them out as versioned deployments, keeping the older version until its workflows have drained. Here a deploy is the whole of it: a task's new version starts beside the old one and takes the new calls, and the old one takes no new call and stays up to finish the ones it holds. Two limits apply: when the old version's process is lost before it finishes, the newest version takes its calls over, a task's replayed from its journal and a job's answered to its caller as an error, and a service's new version starts with fresh memory. [Deploying over running work](RUNTIME-AND-GUARANTEES.md#deploying-over-running-work) has each kind.
+What happens to calls already in progress when you deploy a change? In Temporal, old workflows need to be able to replay their history. You can keep branches for the old and new paths, or use versioned deployments and keep the old workers until their workflows finish.
 
-Long runs differ too. An engine that recovers by replay alone has to bound what it replays: Temporal warns once a workflow's history passes 10,240 events, ends the execution past 51,200, and has you carry the state into a fresh run with Continue-As-New. Here the runtime does that work, on Linux servers: once a copy's journal has grown it takes a snapshot of the process's memory and cuts the journal at the snapshot, so a recovery loads the snapshot and replays the short journal after it, and you write nothing for it. A laptop takes no snapshot: a task's journal is still cut there, at a moment no call is running, and a service's grows for the life of its version.
+In Cernanto, the new task version accepts new calls while the old one finishes its existing calls. If the old process dies, the newest version can replay an interrupted task from its journal. An interrupted job returns an error to its caller. A new service version starts with fresh memory. [Deploying over running work](RUNTIME-AND-GUARANTEES.md#deploying-over-running-work) explains what happens for each agent type.
+
+For long-running workflows, compare how the engine bounds replay. On eligible Linux servers with CRIU and the snapshot key configured, Cernanto can save process memory and cut the journal at that point. Recovery restores the snapshot and replays later records. A local plane takes no process snapshots. Idle tasks can still cut their logs, while services keep a journal for the life of the version. See [The journal and snapshots](inside/JOURNAL-AND-SNAPSHOTS.md).
 
 ## Coming from an agent framework: LangGraph, CrewAI, Mastra or an agent SDK
 
@@ -46,19 +48,19 @@ With many frameworks you maintain the orchestration in Python or TypeScript. The
 
 In Cernanto you maintain the procedure in English. The compiler generates TypeScript and tests. The code can ask a model a typed question or call a [loop agent](write/LOOP-AGENTS.md) for an investigation. The loop exposes named, typed functions and the caller decides what to do with the answer. Change a compatible loop to a task and redeploy under the same contract. Both run on the same infrastructure, with durable calls and traces.
 
-The agent SDKs stand on the same side of this comparison: the OpenAI Agents SDK, the Claude Agent SDK, Google's Agent Development Kit (ADK) and the Microsoft Agent Framework, the successor of AutoGen and Semantic Kernel. With each, the orchestration is code you write and keep, in the languages its SDK offers.
+With an agent SDK, you write and maintain the orchestration code in a language the SDK supports. Examples include the OpenAI Agents SDK, the Claude Agent SDK, Google's Agent Development Kit (ADK) and the Microsoft Agent Framework, the successor to AutoGen and Semantic Kernel.
 
 ## Coming from spec-driven development: Spec Kit, Kiro or a coding assistant with a spec file
 
-These approaches use specifications to guide a coding assistant. Compare how each keeps the specification and implementation aligned, and what it supplies for testing, packaging and execution. Cernanto is a compiler and a runtime around that step: the English stays the source, the code may reach only what it names, gates and independent live tests decide whether it ships, and a change to a sentence edits the code it wrote. It drives the same assistants, Claude Code, Codex, Antigravity or Grok Build.
+These approaches use specifications to guide a coding assistant. Compare how each keeps the specification and implementation aligned and what it supplies for testing, packaging and execution. In Cernanto the English stays the source. The compiler checks imports and normally runs independent live tests for compiled procedures. Choose a provider CLI or a model API in [assistant setup](RUNTIME-AND-GUARANTEES.md#coding-assistants-model-access-and-local-services).
 
 ## Coming from Python or TypeScript
 
-What you keep of your existing stack:
+You can keep using the services and packages your application already depends on.
 
-- **An existing Python or TypeScript service** is one `Uses:` line that names its OpenAPI document, and it stays where it runs.
-- **Python packages** do not run inside an agent; expose the logic as a service with an OpenAPI document, or as an MCP server, and name it.
-- **TypeScript logic** rides as an npm package, published or private, and is named like any other.
+- **An existing Python or TypeScript service** can stay where it runs. Name its OpenAPI document on a `Uses:` line.
+- **Python packages** run outside the agent. Expose the logic through a service with an OpenAPI document or an MCP server, then name that dependency.
+- **TypeScript libraries** can be public or private npm packages. Add them like any other dependency.
 - **Your application calls a deployed agent** over HTTP. The refund desk implements an OpenAPI document and listens for itself on the port its source names, so any client calls it:
 
 ```python
@@ -84,7 +86,7 @@ const r = await fetch(
 console.log(await r.json());
 ```
 
-And the shape of what you write instead:
+If you already write Python or TypeScript, these are the Cernanto equivalents.
 
 | You write today                                                                   | Here                                                                                                                                                              |
 | --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -101,9 +103,13 @@ And the shape of what you write instead:
 | a fan-out over a list, then a join                                                | "at the same time": calls and judgments that do not depend on each other run in parallel                                                                          |
 | tool calling, function calling                                                    | a `Uses:` line that names the tool: its operations become typed functions the code calls, and the model answers without acting                                    |
 
-Microservices without the infrastructure: a call to a service is a function call, in process or across servers, and no Dockerfile, queue, retry loop, cron table, service discovery or client stub is yours to write. You never write TypeScript and never need to read it; when you want to, it is plain Node with the packages you named, and `cernanto compiled <agent>` prints it. State lives in a service's memory across calls and restarts; a redeploy starts a fresh version with fresh memory, in which its waiting calls start again from their first line, so what must outlive a version goes to a database, as the Postgres example shows.
+You call a service through a function, whether it runs in the same process or on another server. You don't need to write a Dockerfile, set up a queue or cron table, or implement retries, service discovery or client stubs for these calls. You can work entirely in English. To inspect the generated TypeScript and the Node packages it uses, run `cernanto compiled <agent>`.
 
-## The architectural choices
+A service keeps its memory across calls and restarts of the same version. A new version starts with fresh memory. Calls waiting on the old memory start again from the beginning. Use a database for state that needs to survive a version change, as in the Postgres example.
+
+<a id="the-architectural-choices"></a>
+
+## How the approaches compare
 
 The same library can support more than one architecture. In particular, a framework does not require a model to choose every step.
 
@@ -119,7 +125,9 @@ To inspect Cernanto's claims, read an agent's source and package, inspect its ge
 
 The [comparison examples](../agents/examples/comparison/README.md) put a refund policy beside a prompt-driven implementation and a compiled workflow. Consult that guide for the test setup and available measurements.
 
-## Choosing before you have an existing stack
+<a id="choosing-before-you-have-an-existing-stack"></a>
+
+## Choosing a tool for a new project
 
 Cernanto fits services, integrations, AI workflows, approval chains and other programs whose policy can be described and tested. Examples include document assistants, support desks, refund APIs and scheduled conversations.
 

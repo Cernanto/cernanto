@@ -24,6 +24,7 @@ export function NotebookCall({
   helps,
   acts,
   files,
+  compact,
 }: {
   line: string;
   call: Call;
@@ -31,6 +32,7 @@ export function NotebookCall({
   helps: NotebookHelps;
   acts: CommandCellActs;
   files: readonly string[];
+  compact: boolean;
 }): ReactNode {
   const functions = helps.functionsOf(call.agent);
   const askFor = helps.askFor;
@@ -56,9 +58,9 @@ export function NotebookCall({
         line={line}
         pending={functions === undefined}
         commandHeader={header}
+        compact={compact}
         card={card}
         cards={cards}
-        run={acts.run}
         edit={acts.commit}
         upload={acts.upload}
         beginAttachment={acts.beginAttachment}

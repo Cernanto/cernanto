@@ -1,0 +1,8 @@
+{
+  "mailbox": "billing",
+  "reference": "bill-h",
+  "sender": "buchhaltung@hafenkaffee.example",
+  "subject": "Invoice H",
+  "text": "Please review the attached bill for PO-1043.",
+  "filename": "H.pdf"
+}

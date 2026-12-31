@@ -4,7 +4,7 @@ import { z } from 'zod';
 
 // One call envelope: the request as the wire carries it, decoded
 // and validated at the boundary. The message that carries it names the
-// request (its id), the call and the inbox its caller waits in; the
+// call and the inbox its caller waits in; the
 // body names the logical destination the caller chose before its first
 // send and keeps through every resend.
 
@@ -42,10 +42,8 @@ const destinationSchema = z.object({
 
 const callEnvelopeSchema = z.object({
   v: z.literal(1),
-  /** The request's own id: the call and sixteen hex digits, minted
-   * once by the caller. */
+  /** The runtime-assigned call id. */
   request: z.string().min(1),
-  callId: z.string().min(1),
   function: z.string().min(1),
   /** The function's one argument; absent when the caller passed nothing
    * (JSON carries no undefined). */

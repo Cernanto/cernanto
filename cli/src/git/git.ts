@@ -30,7 +30,7 @@ import {
 } from '../namespace.js';
 import { fail, interactive, outputOf } from '../output.js';
 import type { OutputOptions } from '../output.js';
-import { ServerClient, callOfRequest } from '../server-client.js';
+import { ServerClient, callRoot } from '../server-client.js';
 import { pipeIo, terminalIo } from '../terminal.js';
 import { GitClient } from './client.js';
 import type { GitActHeard } from './client.js';
@@ -55,15 +55,10 @@ import {
   wasLeft,
 } from './print.js';
 
-// `cernanto git`: a namespace of the plane connected to a git
-// repository. A pull deploys what the repository's commits hold, with
-// nothing compiled; a commit takes agents as they run; and a status
-// says which commit a namespace is level with. EVERYTHING OF GIT RUNS
-// ON THE PLANE: a command here sends one request to the gateway, shows
-// the lines that come back and prints the answer. It reads no
-// workspace and no package. Two things are this machine's own: a login
-// is typed at its prompt, and `restore --merge --to` writes the merged
-// texts into a folder here.
+// `cernanto git` runs Git operations on the plane. A pull deploys committed packages without compiling them. A
+// commit captures running agents. Status reports the current commit. Stream progress and the
+// result from the API without reading a local workspace. This machine handles login prompts and
+// writes merged files for `restore --merge --to`.
 
 /** The agent whose calls the acts are, and the agents that ask for a login. */
 const GIT_AGENT = 'cernanto/git';
@@ -71,13 +66,6 @@ const LOGIN_PROVIDERS = 'cernanto/git/provider/';
 
 /** What an act left for a person: the exit a script reads it by. */
 const LEFT_FOR_A_PERSON = 3;
-
-/** A call's id before a link's mark, so that an ask raised inside a
- * linked call is matched with the call that the act runs as. */
-function rootOf(id: string): string {
-  const call = callOfRequest(id);
-  return call.split('~')[0] ?? call;
-}
 
 /** What a run of an act shows and remembers. */
 interface ActScreen {
@@ -89,10 +77,8 @@ interface ActScreen {
 }
 
 /**
- * A watch on the asks that a login of a repository waits on, for the
- * life of one act: each ask the act raised is answered in this
- * terminal, one after another. After `stop` no answer begins, and
- * `settled` resolves once the answer in flight is done.
+ * Handle one login request at a time for this Git operation. After `stop`, don't start any
+ * more. `settled` resolves after the active prompt finishes.
  * @param git - The group's client, which lists the asks where they are.
  * @param accepts - Whether an ask is this act's own.
  * @param answer - Answers one ask.
@@ -139,11 +125,9 @@ function watchLoginAsks(
 }
 
 /**
- * The screen of one act: each line the git agent tells is printed as it
- * comes, and, for an act that may ask for a login, the ask is answered
- * in this terminal, or from the fields a file gave. A login's ask is of
- * the platform's namespace, where its provider is, so it is looked for
- * there, among the asks that this act's own call raised.
+ * Print progress as it arrives. For operations that can request a login, watch the platform
+ * namespace where the provider runs. Answer only requests from this operation, using the
+ * terminal or fields supplied in a file.
  * @param git - The group's client.
  * @param asks - Present for an act that may ask for a login; `given` holds a file's fields.
  * @returns The screen.
@@ -152,9 +136,7 @@ function actScreen(
   git: GitClient,
   asks?: {
     given?: Record<string, string> | undefined;
-    /** True where the command's own answer is json: what the act
-     * tells, and a login's own lines, are then written beside it, on
-     * the error stream, so the answer is the whole of what is printed. */
+    /** Send progress and login prompts to stderr so stdout contains only the JSON response. */
     aside?: boolean;
   },
 ): ActScreen {
@@ -177,7 +159,7 @@ function actScreen(
           git,
           (ask) =>
             ask.agent.startsWith(LOGIN_PROVIDERS) &&
-            (followed.has(rootOf(ask.callId)) || ask.name.startsWith(`${namespace}@`)),
+            (followed.has(callRoot(ask.callId)) || ask.name.startsWith(`${namespace}@`)),
           async (ask) => {
             held = [];
             try {
@@ -201,10 +183,10 @@ function actScreen(
     told,
     heard: {
       onAccepted: (callId: string) => {
-        followed.add(rootOf(callId));
+        followed.add(callRoot(callId));
       },
       onRecord: (record: TraceRecord) => {
-        followed.add(rootOf(record.callId));
+        followed.add(callRoot(record.callId));
         if (record.kind !== 'log' || record.level === 'debug') return;
         told.add(record.message);
         write(`${record.message}\n`);
@@ -285,7 +267,7 @@ function refuseLoginInAddress(address: string): void {
     throw new CernantoError({
       kind: 'terminal',
       message:
-        'the address carries a login: give it without one, and the plane asks for the login; a token that came this far is to be revoked where it was made',
+        'Remove credentials from the repository address. The plane will ask you to sign in separately. If you pasted a token, revoke it with the provider.',
     });
   }
 }
@@ -312,11 +294,11 @@ function syncLines(remote: GitRemote): string {
   if (sync === undefined || sync.policy === 'none') return 'sync policy   none\n';
   return [
     `sync policy   ${sync.policy}, ${intervalWords(sync.interval)}`,
-    '              what leaves the branch is removed here, and a change made here by hand is brought back',
+    '              Sync removes agents deleted from the branch and overwrites local changes.',
     ...(remote.webhook === undefined
       ? []
       : [
-          'webhook       optional, for a sync at once: add this address at the provider, for pushes',
+          "webhook       To sync immediately, add this URL to your provider's push events.",
           `              ${remote.webhook}`,
         ]),
     '',
@@ -440,7 +422,7 @@ export function followCompile(
 function underANamespacedVerb(command: Command): void {
   command.option(
     '-n, --namespace <name>',
-    "the namespace to act in (the context's own, else default)",
+    "use this namespace for the command. Defaults to the context's namespace or, if unset, default",
   );
   command.hook('preAction', (thisCommand) => {
     const said = thisCommand.optsWithGlobals<{ namespace?: string }>();
@@ -461,38 +443,37 @@ interface OutputFlags {
 export function registerGit(program: Command): Command {
   const git = program
     .command('git')
-    .description(
-      'a namespace connected to a git repository: clone, pull and commit, and the commit each namespace is at',
-    );
+    .description('connect a namespace to a Git repository, inspect changes and sync commits');
 
   git
     .command('clone')
     .argument(
       '<address>',
-      'an https or ssh address with no login in it, or a folder of the plane machine',
+      'an HTTPS or SSH URL without credentials, or a directory on the machine running the plane',
     )
-    .option('--branch <name>', "the branch to be on (the repository's own, else main)")
-    .option('--follow', 'the namespace follows: it never writes the repository')
+    .option(
+      '--branch <name>',
+      "branch to use. Defaults to the repository's default branch, or main if it has none",
+    )
+    .option('--follow', 'follow the repository without pushing changes back')
     .option(
       '--provider <word>',
-      'sign in through the browser instead of a token: github, gitlab or bitbucket',
+      'sign in through a browser with github, gitlab or bitbucket instead of supplying a token',
     )
     .option(
       '--from <file>',
-      "a login's fields from a json file, - for stdin, with no person at the terminal",
+      'read login fields from a JSON file without prompting. Use - for standard input',
     )
     .option(
       '--sync-policy <policy>',
-      'automated keeps the namespace a mirror of the branch, which makes it follow',
+      'set to automated to follow the branch and keep the namespace in sync with it',
     )
     .option(
       '--sync-interval <time>',
-      'how often the plane looks at the branch: 3m, 90s, 1h, or 0 for no timer',
+      'how often to check the branch (3m, 90s or 1h, for example). Use 0 to disable the timer',
     )
-    .option('--allow-empty', 'a sync may take the last agent out')
-    .description(
-      'connect a repository to the namespace, and deploy what the namespace does not hold',
-    )
+    .option('--allow-empty', 'allow a sync to remove the last agent from the namespace')
+    .description('connect the repository and deploy agents missing from the namespace')
     .action(
       async (
         address: string,
@@ -512,9 +493,8 @@ export function registerGit(program: Command): Command {
           const given = options.from === undefined ? undefined : answersFromFile(options.from);
           const client = new GitClient();
           process.stdout.write(namespaceHeader());
-          // ONE COMMAND BRINGS A REPOSITORY INTO A NAMESPACE: the one it
-          // names is made first where the plane has none of that name,
-          // by the client, with the operations a person has.
+          // Create the requested namespace if needed before cloning into it. Use the same API
+          // available to an operator.
           const plane = new ServerClient();
           if ((await ensureNamespace(plane, commandNamespace())).made) {
             process.stdout.write(`made the namespace ${commandNamespace()}\n`);
@@ -552,19 +532,19 @@ export function registerGit(program: Command): Command {
     .command('ls-remote')
     .argument(
       '<address>',
-      'an https or ssh address with no login in it, or a folder of the plane machine',
+      'an HTTPS or SSH URL without credentials, or a directory on the machine running the plane',
     )
     .option(
       '--provider <word>',
-      'sign in through the browser instead of a token: github, gitlab or bitbucket',
+      'sign in through a browser with github, gitlab or bitbucket instead of supplying a token',
     )
     .option(
       '--from <file>',
-      "a login's fields from a json file, - for stdin, with no person at the terminal",
+      'read login fields from a JSON file without prompting. Use - for standard input',
     )
     .option('-o, --output <format>', 'table or json')
     .description(
-      'the branches of a repository before a clone, the one that is its own marked; connects nothing',
+      'list remote branches and mark the default branch without connecting the namespace',
     )
     .action(
       async (address: string, options: OutputFlags & { provider?: string; from?: string }) => {
@@ -595,7 +575,7 @@ export function registerGit(program: Command): Command {
     .command('remote')
     .option('-o, --output <format>', 'table or json')
     .description(
-      'the repository the namespace is connected to; set what its commits carry, log in anew, or disconnect',
+      'show the connected repository, configure commits and sync, change logins or disconnect',
     )
     .action(async (options: OutputFlags) => {
       try {
@@ -608,19 +588,19 @@ export function registerGit(program: Command): Command {
     });
   remote
     .command('set')
-    .option('--name <name>', "the name the namespace's commits carry")
-    .option('--email <email>', "the email the namespace's commits carry")
+    .option('--name <name>', 'author name for commits from this namespace')
+    .option('--email <email>', 'author email for commits from this namespace')
     .option(
       '--sync-policy <policy>',
-      'automated keeps the namespace in sync from now on; none stops it',
+      'set to automated to keep the namespace in sync or none to stop automatic sync',
     )
     .option(
       '--sync-interval <time>',
-      'how often the plane looks: 3m, 90s, 1h, one minute at the least, or 0 for no timer',
+      'check the branch at this interval (3m, 90s or 1h, for example). Minimum 1 minute. Use 0 to disable the timer',
     )
-    .option('--allow-empty', 'a sync may take the last agent out')
-    .option('--no-allow-empty', 'a sync refuses to take the last agent out')
-    .description('set what the commits carry, and how the namespace is kept in sync')
+    .option('--allow-empty', 'allow a sync to remove the last agent from the namespace')
+    .option('--no-allow-empty', 'prevent a sync from removing the last agent')
+    .description('configure the commit author and automatic sync for this namespace')
     .action(
       async (options: {
         name?: string;
@@ -657,10 +637,10 @@ export function registerGit(program: Command): Command {
     .command('login')
     .option(
       '--provider <word>',
-      'the way of the new login: token, ssh, github, gitlab or bitbucket',
+      'sign-in method for the new login (token, ssh, github, gitlab or bitbucket)',
     )
-    .option('--from <file>', "the login's fields from a json file, - for stdin")
-    .description("forget the repository's login and give a new one")
+    .option('--from <file>', 'read login fields from a JSON file. Use - for standard input')
+    .description('replace the saved login for this repository')
     .action(async (options: { provider?: string; from?: string }) => {
       try {
         const given = options.from === undefined ? undefined : answersFromFile(options.from);
@@ -683,7 +663,7 @@ export function registerGit(program: Command): Command {
     });
   remote
     .command('remove')
-    .description('disconnect the namespace from its repository; every agent goes on running')
+    .description('disconnect from the repository and leave all agents running')
     .action(async () => {
       try {
         const client = new GitClient();
@@ -691,19 +671,19 @@ export function registerGit(program: Command): Command {
         if (!connected.connected || connected.connection === undefined) {
           throw new CernantoError({
             kind: 'terminal',
-            message: `${commandNamespace()} is connected to no repository`,
+            message: `${commandNamespace()} is not connected to a repository`,
           });
         }
         process.stdout.write(namespaceHeader());
         // What a disconnect cannot stop is said before anything is retired.
         if (status.undecided !== undefined) {
           process.stdout.write(
-            `the commit ${short(status.undecided.commit)} may still reach ${status.undecided.branch}, in the repository that is left\n`,
+            `Commit ${short(status.undecided.commit)} may still reach ${status.undecided.branch} after you disconnect.\n`,
           );
         }
         for (const one of status.deploying ?? []) {
           process.stdout.write(
-            `the deploy from source ${one.id} has not ended here: its compiles may still land in this namespace\n`,
+            `Deployment ${one.id} hasn't reported a result yet. It may still deploy agents to this namespace.\n`,
           );
         }
         const screen = actScreen(client);
@@ -712,9 +692,7 @@ export function registerGit(program: Command): Command {
           `disconnected ${connected.place ?? 'the repository'}; every agent goes on running\n`,
         );
         if (connected.webhook !== undefined) {
-          process.stdout.write(
-            'its webhook at the provider leads nowhere now, and can be taken out there\n',
-          );
+          process.stdout.write('The webhook no longer works. Remove it at the provider.\n');
         }
       } catch (error) {
         fail(error);
@@ -725,9 +703,7 @@ export function registerGit(program: Command): Command {
     .command('status')
     .option('-o, --output <format>', 'table or json')
     .option('--no-headers', 'omit the header row')
-    .description(
-      'where the namespace stands: its commit, what is not committed, what waits to be pulled',
-    )
+    .description('show the current commit, uncommitted changes and incoming changes')
     .action(async (options: OutputFlags & { allNamespaces?: boolean }) => {
       try {
         const client = new GitClient();
@@ -743,7 +719,7 @@ export function registerGit(program: Command): Command {
 
   git
     .command('fetch')
-    .description('ask the repository what is new; nothing is deployed')
+    .description('check the repository for changes without deploying anything')
     .action(async () => {
       try {
         const status = await new GitClient().fetch();
@@ -755,12 +731,12 @@ export function registerGit(program: Command): Command {
 
   git
     .command('pull')
-    .option('--prune', 'remove the agents that are gone from the repository')
+    .option('--prune', 'remove agents that the repository no longer contains')
     .option(
       '--dry-run',
-      'print what the pull would do, and make none of it (a command that was cut here is finished first)',
+      'preview the pull without applying it. Any interrupted operation finishes first',
     )
-    .description('make the namespace level with the newest commit of its branch')
+    .description('update the namespace to the latest commit on its branch')
     .action(async (options: { prune?: boolean; dryRun?: boolean }) => {
       try {
         const client = new GitClient();
@@ -787,9 +763,9 @@ export function registerGit(program: Command): Command {
     .command('sync')
     .option(
       '--dry-run',
-      'print what the sync would do, and make none of it (a command that was cut here is finished first)',
+      'preview the sync without applying it. Any interrupted operation finishes first',
     )
-    .description('make a namespace that follows a mirror of the newest commit of its branch, now')
+    .description('sync a read-only namespace now to mirror the latest commit on its branch')
     .action(async (options: { dryRun?: boolean }) => {
       try {
         const client = new GitClient();
@@ -813,12 +789,12 @@ export function registerGit(program: Command): Command {
   git
     .command('switch')
     .argument('<branch-tag-or-commit>')
-    .option('--prune', 'remove the agents that the other version does not hold')
+    .option('--prune', 'remove agents missing from the target version')
     .option(
       '--dry-run',
-      'print what the switch would do, and make none of it (a command that was cut here is finished first)',
+      'preview the switch without applying it. Any interrupted operation finishes first',
     )
-    .description('make the namespace level with a branch, a tag or a commit')
+    .description('switch the namespace to a branch, tag or commit')
     .action(async (to: string, options: { prune?: boolean; dryRun?: boolean }) => {
       try {
         const client = new GitClient();
@@ -845,20 +821,21 @@ export function registerGit(program: Command): Command {
 
   git
     .command('commit')
-    .argument('[agents...]', 'the agents to commit (every agent that is not committed)')
-    .requiredOption('-m, --message <message>', "the commit's message")
-    .option('--prune', 'take out of the repository the files that no agent names any more')
+    .argument(
+      '[agents...]',
+      'agents to commit. Defaults to all uncommitted agents unless you use --notebook',
+    )
+    .requiredOption('-m, --message <message>', 'commit message')
+    .option('--prune', 'remove files from the repository if no agent uses them anymore')
     .option(
       '--replace <path...>',
-      "let an agent's file take the place of one the repository holds there",
+      "allow an agent's file to overwrite the file at this path in the repository",
     )
     .option(
       '--notebook <name...>',
-      'a notebook name or independent file:<workspace-path> to commit. With no agent named, only these entries are committed',
+      'commit a notebook by name or a workspace file as file:<workspace-path>. Omit agent IDs to commit only these entries',
     )
-    .description(
-      'one commit of agents as they run and of notebooks as the namespace holds them, pushed at once',
-    )
+    .description('commit the deployed agents and saved notebooks you select, then push immediately')
     .action(
       async (
         agents: string[],
@@ -892,9 +869,9 @@ export function registerGit(program: Command): Command {
 
   git
     .command('branch')
-    .argument('[name]', 'a new branch, which the next commit goes to')
+    .argument('[name]', 'create a branch for subsequent commits')
     .option('-o, --output <format>', 'table or json')
-    .description('the branches and the tags; with a name, a new branch')
+    .description('list branches and tags, or give a name to create a branch')
     .action(async (name: string | undefined, options: OutputFlags) => {
       try {
         const client = new GitClient();
@@ -914,15 +891,15 @@ export function registerGit(program: Command): Command {
 
   git
     .command('merge')
-    .argument('[branch]', 'the branch to take into this one')
-    .option('--prune', 'remove the agents that the other branch took out')
-    .option('--abort', 'drop the merge that waits, and bring back what it changed')
-    .option('-m, --message <message>', 'the message of the commit the merge makes itself')
+    .argument('[branch]', 'branch to merge into the current branch')
+    .option('--prune', 'remove agents deleted on the other branch')
+    .option('--abort', 'cancel the pending merge and undo its changes')
+    .option('-m, --message <message>', 'message for the automatic merge commit')
     .option(
       '--dry-run',
-      'print what the merge would do, and make none of it (a command that was cut here is finished first)',
+      'preview the merge without applying it. Any interrupted operation finishes first',
     )
-    .description('take another branch into the one the namespace is on')
+    .description('merge another branch into the current branch')
     .action(
       async (
         branch: string | undefined,
@@ -937,7 +914,8 @@ export function registerGit(program: Command): Command {
             process.stdout.write(`the merge is dropped\n${threeAnswers(dropped.status)}\n`);
             return;
           }
-          if (branch === undefined) throw new Error('merge names a branch, or --abort');
+          if (branch === undefined)
+            throw new Error('specify a branch to merge or use --abort to cancel the current merge');
           const plan = await client.plan({ act: 'merge', to: branch });
           if (options.dryRun === true) {
             process.stdout.write(planText(plan, {}));
@@ -991,17 +969,18 @@ export function registerGit(program: Command): Command {
     .argument('[agent]')
     .option(
       '--notebook <name>',
-      'throw away what was changed here of a notebook, in the place of an agent',
+      'discard changes to a notebook and restore its committed version. Omit the agent ID',
     )
-    .option('--source <commit>', 'deploy what that commit held of the agent')
-    .option('--discard', 'throw away a change made here')
-    .option('--ours', 'settle an agent changed here and in the repository: what runs stands')
-    .option('--theirs', "settle it the other way: the repository's version is deployed")
-    .option('--merge', "merge the agent's text three ways, and settle nothing")
-    .option('--to <folder>', 'with --merge: the folder the merged texts are laid in')
-    .description(
-      'bring one agent to another version, settle one changed here and in the repository, or bring a notebook back to what the commit holds',
+    .option('--source <commit>', 'deploy the agent from this commit')
+    .option('--discard', 'discard changes to the agent in this namespace')
+    .option('--ours', 'resolve a conflict by keeping the deployed version')
+    .option('--theirs', "resolve a conflict by deploying the repository's version")
+    .option(
+      '--merge',
+      "preview a three-way merge of the agent's text without resolving the conflict",
     )
+    .option('--to <folder>', 'write the merged files to this folder when using --merge')
+    .description('restore an agent or notebook from Git, or resolve a conflict in an agent')
     .action(
       async (
         named: string | undefined,
@@ -1028,7 +1007,7 @@ export function registerGit(program: Command): Command {
               options.merge === true
             ) {
               throw new Error(
-                '--notebook NAME brings one notebook back to what the commit holds: it names no agent and takes no way',
+                'Use --notebook NAME on its own to restore the notebook from the current commit. Omit the agent ID and agent options.',
               );
             }
             process.stdout.write(namespaceHeader());
@@ -1039,7 +1018,7 @@ export function registerGit(program: Command): Command {
             return;
           }
           if (named === undefined) {
-            throw new Error('restore names an agent, or a notebook with --notebook NAME');
+            throw new Error('specify an agent ID or use --notebook NAME to restore a notebook');
           }
           const agentId = named;
           const ways = [
@@ -1051,25 +1030,25 @@ export function registerGit(program: Command): Command {
           ];
           if (ways.length !== 1) {
             throw new Error(
-              'restore takes one way: --source COMMIT, --discard, --ours, --theirs or --merge --to FOLDER',
+              'choose one restore option: --source COMMIT, --discard, --ours, --theirs or --merge --to FOLDER',
             );
           }
           const way = ways[0] ?? '';
           const client = new GitClient();
           if (way === 'merge') {
             if (options.to === undefined)
-              throw new Error('--merge lays the merged texts in a folder: --to FOLDER');
+              throw new Error('specify where to save the merged files with --merge --to FOLDER');
             const screen = actScreen(client);
             const answer = await onScreen(screen, (heard) =>
               client.restore({ agentId, way }, heard),
             );
             if (answer.merged === undefined)
-              throw new Error(`the plane answered no merged text for ${agentId}`);
+              throw new Error(`The plane returned no merged text for ${agentId}`);
             const laid = layMerged(agentId, answer.merged, options.to);
             for (const path of laid.paths) process.stdout.write(`${path}\n`);
             for (const path of laid.binary) {
               process.stdout.write(
-                `${path} is no text and was not merged: say --ours or --theirs for the agent\n`,
+                `Skipped ${path} because it isn't a text file. Choose --ours or --theirs for the agent.\n`,
               );
             }
             const conflicts = answer.conflicts ?? 0;
@@ -1106,10 +1085,13 @@ export function registerGit(program: Command): Command {
 
   git
     .command('deploy')
-    .argument('[agents...]', 'the agents to compile (every agent that is not fit to land)')
-    .option('--again', 'begin where the last deploy from source has not ended here')
-    .option('--forget <id>', 'take one deploy whose end never came back off the list')
-    .description("deploy agents from the source the namespace's commit holds; it compiles")
+    .argument(
+      '[agents...]',
+      'agents to compile. By default, compile agents that cannot be deployed as they are',
+    )
+    .option('--again', 'resume the last unfinished deployment from source in this namespace')
+    .option('--forget <id>', 'remove a deployment with an unknown outcome from the list by ID')
+    .description("compile and deploy agents from the namespace's current Git commit")
     .action(async (agents: string[], options: { again?: boolean; forget?: string }) => {
       try {
         const client = new GitClient();
@@ -1130,7 +1112,7 @@ export function registerGit(program: Command): Command {
         ) {
           throw new CernantoError({
             kind: 'terminal',
-            message: `${commandNamespace()} is level with no commit of a repository: there is no source to deploy from`,
+            message: `${commandNamespace()} has no current Git commit to deploy from`,
           });
         }
         const id = `d-${randomUUID().slice(0, 8)}`;
@@ -1177,13 +1159,13 @@ export function registerGit(program: Command): Command {
 
   git
     .command('log')
-    .argument('[agent]', "one agent's commits")
-    .option('--graph', 'draw the history as git does')
-    .option('--all', 'every branch and tag')
+    .argument('[agent]', 'limit the history to one agent')
+    .option('--graph', 'draw the commit graph')
+    .option('--all', 'include every branch and tag')
     .option('-o, --output <format>', 'table or json')
     .option('--no-headers', 'omit the header row')
     .description(
-      "the commits of the namespace's branch, with the namespaces of the plane that are at each",
+      'show the commit history of the current branch and which namespaces use each commit',
     )
     .action(
       async (
@@ -1206,11 +1188,14 @@ export function registerGit(program: Command): Command {
   git
     .command('diff')
     .argument('[agent]')
-    .option('--to-pull', 'what waits to be pulled, in the place of what was changed here')
-    .option('--commit <commit>', 'what one commit changed: a branch, a tag or a commit')
-    .option('--notebook <name>', "one notebook's change alone, in the place of the agents'")
+    .option('--to-pull', 'show incoming changes instead of changes in this namespace')
+    .option(
+      '--commit <commit>',
+      'show what changed in one commit, specified by branch, tag or commit ID',
+    )
+    .option('--notebook <name>', 'show changes to one notebook instead of changes to agents')
     .option('-o, --output <format>', 'text or json')
-    .description('what was changed here, as git prints a diff of each source and of each notebook')
+    .description('show a Git diff for each changed source and notebook in this namespace')
     .action(
       async (
         agentId: string | undefined,

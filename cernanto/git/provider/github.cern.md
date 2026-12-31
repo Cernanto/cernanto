@@ -5,52 +5,66 @@ Type: module
 Implements: cernanto/git/provider
 Uses: cernanto/auth, npm:@octokit/oauth-methods, npm:@octokit/request
 
-A login to GitHub by a sign-in through the browser, with an OAuth app
-of the plane's own at that host: a person approves in their browser,
-and nobody ever sees the token. The login of a namespace at a host is
-this agent's account `<namespace>@<host>`, signed in under the host
-as its provider. It serves `github.com`, and a company's own GitHub
-at its own host.
+Let a person sign a namespace in to GitHub through their browser
+without handling a token. Support both `github.com` and a company's
+own GitHub host. Never show or log a token or client secret.
 
-THE APP is asked for once for a host, as this agent's account that
-is named for the host alone, `<host>`: its client id, and its client
-secret, hidden. Every namespace that signs in at that host uses that
-one app. The ask opens `Signing in through the browser takes an OAuth
-app of your own at GitHub, once for this plane.` Its steps: on
-GitHub's page of OAuth apps, in the organization's settings or in the
-person's own, register a new one; give it the plane's own address for
-a sign-in as its Authorization callback URL, the address written out
-in the step; copy its Client ID, generate a client secret, and paste
-the two. The page its steps start at is `<the address's scheme and
-host>/settings/developers`.
+Require a repository URL with a host. Use its lowercase host, including
+any nondefault port, as the provider. Each namespace has its own
+account `<namespace>@<host>`. All namespaces on that host share
+the plane's OAuth app under the account `<host>`.
+Keep the existing app fields `clientId` and `clientSecret`. Hide
+the secret. Ask for the app only if the host has no saved fields.
+If either field is missing from the saved or supplied app, raise the
+error `the OAuth app of <host> lacks its Client ID or its client secret`.
+Only an unattended login can return a refusal instead of raising an error.
 
-THE SIGN-IN is for the scope `repo`. GitHub's API is at
-`https://api.github.com` for `github.com`, and at `<the address's
-scheme and host>/api/v3` for any other host: the granted packages are
-told that address, and reach GitHub's sign-in page and its exchange of
-a code from it. WHO SIGNED IN is asked of GitHub once, with the app
-and the new token, and kept with the token: the login's name there.
+Open the setup instructions with `Signing in through the browser takes an OAuth app of your own at GitHub, once for this plane.`
+Start at `<the address's scheme and host>/settings/developers`.
+Walk the person through registering a new OAuth app in their own or
+their organization's settings. Show the host account's exact sign-in address
+for the Authorization callback URL. Explain how to copy the Client ID,
+generate a client secret and paste both into the fields.
 
-`login` signs in only where a person is there. With `attended` it
-signs the account in, and answers `given` true once the token is
-kept, in three cases: none is kept; the repository refused the one
-that is kept, which `refused` says, whether that login was ever taken
-or not; and `renew` is true for a login that was taken. A login that
-is kept and falls under none of the three stands as it is, and it
-answers `given` true with nobody asked. Without `attended` it asks
-nobody: where a login is kept that the repository has not refused it
-answers `given` true, and otherwise `given` false with exactly `<host>
-asks for a login, and nobody is here to give one`.
+Request the `repo` scope. Use `https://api.github.com` for `github.com`
+and `<the address's scheme and host>/api/v3` elsewhere. Keep HTTP for
+an HTTP address and use HTTPS otherwise. Give the granted packages
+the API address for browser sign-in, code exchange and token checking.
+Allow 20 seconds per request. Use the namespace account's callback
+and state for sign-in. Exchange the code directly with GitHub through
+the granted packages. Ask GitHub once, with the app and new token,
+who signed in. Require a nonempty login name before saving the token.
+Let errors reach the caller.
 
-`credentials` answers `basic`, with the user name `x-access-token`
-and the token, and `none` where no login is kept. GitHub's token has
-no end of its own, so it never answers `expired`. `taken` says that
-the provider took the login. `describe` answers the way `sign-in` and
-the line `signed in with GitHub as <the login's name>, <when>`, the
-moment as an ISO date and time, followed by `, not taken by <host>
-yet` until `taken` was said. `forget` forgets the namespace's account
-and leaves the app, as this agent's own: the account of
-`cernanto/git/provider/github` in the namespace `cernanto`.
+Keep the token only in the namespace account. Leave no separate
+record of the exchange and leave the host app's acceptance unchanged.
+Keep the existing `sign-in` record as JSON with `token`, `login`, `at`
+(the ISO sign-in time) and `taken` (initially false). Treat a missing
+or malformed record as no login.
+
+With `attended`, `login` opens the browser if there's no saved login,
+if the repository refused it, or if `renew` is true and the repository
+previously accepted it. The presence of `refused` counts even for a
+login the repository never accepted. Return `given` true once the new
+token is saved. If no sign-in is needed, reuse the login and return
+`given` true without prompting.
+
+Without `attended`, never prompt. Return `given` true for a saved
+login unless the repository refused it. Otherwise return `given`
+false with exactly `<host> asks for a login, and nobody is here to give one`.
+
+`credentials` returns `basic` with username `x-access-token` and the
+token, or `none` without a login. It never returns `expired`. Use
+`taken` to mark a saved login as accepted. Return false if none exists.
+
+If there's no login, `describe` reports `none`, `no login is kept`
+and `taken` false. For a saved login, return `sign-in` and the line
+`signed in with GitHub as <the login's name>, <when>` with the ISO
+time. Append `, not taken by <host>
+yet` until `taken` was said. `forget` removes just the namespace's
+account under `cernanto/git/provider/github` in the namespace `cernanto`.
+Leave the host's app in place. Return the logout result's `forgotten`
+value, or false if there's no result.
 
 The token and the app's secret are secrets: never record one, never
 log one, and no answer but `credentials` carries the token.

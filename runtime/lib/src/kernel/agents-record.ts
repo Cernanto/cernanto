@@ -1,45 +1,34 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
 
-// The agents record, read: one agent's entry and its contract's text,
-// off the names, the agent's part and its contract, for the two places
-// of the runtime that read a deployed agent's facts. The controller
-// keeps the record in parts, and the seam says their keys and their
-// shapes.
+// Both runtime readers use this lookup for a deployed agent's entry and optional contract. The
+// controller splits the agents record into parts. The key and record definitions live in
+// seam.ts.
 
 import { CernantoError } from '../language/errors.js';
 import { AGENTS_RECORD, agentContractKey, agentPartKey } from './seam.js';
 import type { AgentContract, AgentEntry, AgentNames, AgentPart } from './seam.js';
 
-/** The reads of the plane's records this file makes: a record by its
- * key. */
+/** Look up a record by key. */
 interface RecordsRead {
   read(key: string): Promise<{ value: string | null }>;
 }
 
-/** How many times an agent is read again from the names when its part
- * or its contract was replaced under the read. */
+/** Retry from the names index if a concurrent deployment replaces the part or contract. */
 const ROUNDS = 3;
 
-/** A deployed agent as the agents record keeps it: its entry, and its
- * contract's text when it was asked for and the entry has one. */
-export interface DeployedAgent {
+/** A deployed entry and, if requested and available, its contract text. */
+interface DeployedAgent {
   entry: AgentEntry;
   contract?: string;
 }
 
-/** An agent as the agents record keeps it, or nothing when the record
- * names no entry of it: the agent's line in the names, then the part
- * the line names, and the contract it names when the text is asked
- * for. The part and the contract are the ones one text of the names
- * names, so they are of one moment. One gone under the read was
- * replaced by a change that landed meanwhile, and the agent is read
- * again from the names. NOTHING IS ANSWERED FOR AN AGENT THAT COULD NOT
- * BE READ: nothing means that the record names no entry of the agent,
- * and nothing else. A read the store failed fails as the store did,
- * and an agent whose part was replaced under every one of the reads
- * fails as a read to be made again: whoever asked would otherwise take
- * a deployed agent for one that is not there. */
+/**
+ * Read the entry and contract from the same revision of the names index. If either referenced
+ * record disappears during the read, start over. Only a missing index or an absent agent means
+ * the agent isn't deployed. Propagate store errors and report repeated replacements as
+ * retryable errors so callers never mistake an incomplete read for a missing agent.
+ */
 export async function deployedAgent(
   records: RecordsRead,
   agentId: string,
@@ -64,14 +53,50 @@ export async function deployedAgent(
   }
   throw new CernantoError({
     kind: 'retryable',
-    message: `the agents record's part of ${agentId} was replaced under ${String(ROUNDS)} reads in a row; read it again`,
+    message: `The entry for ${agentId} changed during ${String(ROUNDS)} consecutive reads. Try again.`,
   });
 }
 
-/** The entry of an agent, or nothing when the record names none. */
+/** Return the agent's entry if the names index lists it. */
 export async function entryOfAgent(
   records: RecordsRead,
   agentId: string,
 ): Promise<AgentEntry | undefined> {
   return (await deployedAgent(records, agentId))?.entry;
+}
+
+// A normal version is published in its agent's part before it can serve.
+// Bootstrap copies may precede the controller. Missing or replaced parts
+// require discovery from the actual assignments for this batch.
+export async function portsOfAgents(
+  records: RecordsRead,
+  wanted: ReadonlySet<string>,
+): Promise<Map<string, number[]> | undefined> {
+  const names = await records.read(AGENTS_RECORD);
+  if (!names.value) return undefined;
+  const lines = (JSON.parse(names.value) as AgentNames).agents?.filter((line) =>
+    wanted.has(line.agentId),
+  );
+  if (!lines || lines.length !== wanted.size) return undefined;
+  const parts = await Promise.all(
+    lines.map((line) => records.read(agentPartKey(line.agentId, line.part))),
+  );
+  const ports = new Map<string, number[]>();
+  for (const [i, line] of lines.entries()) {
+    const raw = parts[i]?.value;
+    if (!raw) return undefined;
+    const { versions } = JSON.parse(raw) as AgentPart;
+    if (
+      !versions?.length ||
+      versions.some(
+        (v) => v.agentId !== line.agentId || !Number.isSafeInteger(v.port) || v.port < 1,
+      )
+    )
+      return undefined;
+    ports.set(
+      line.agentId,
+      versions.map((v) => v.port),
+    );
+  }
+  return ports;
 }

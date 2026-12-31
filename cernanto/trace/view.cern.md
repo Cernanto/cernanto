@@ -32,17 +32,11 @@ A trace record carries `agentId`, `callId`, optional `attemptId`, `seq`
   `callerAgentId`;
 - `log`: `level` (`debug`, `info`, `warn` or `error`), `message`;
 
-A call can be asked more than once, and each ask is a request with
-records of its own: `callId` is the request's id, the call's handle
-`<service>:<version>:<call>` with the request's own part after one
-more `:`; a call a linked module ran inside another call has the id of
-that call's request with a mark after it: `~`, then the attempt and a
-`:` when it has one, then the link's number
-(`ops_bank:20001:c-7:5f2a9c1e0b3d4a6f~2`). A process's boot call rides
-no request, and its `callId` is the call's id alone. `callOfRequest`
-answers the call's id of a request's id: the part before the first
-`~`, when it is four parts joined by `:`, loses its last part, and the
-mark after it stays; any other id is answered as it is.
+The runtime assigns one `callId`. Both an operation and its
+records use that entire id. A linked call appends `~` and a link
+mark to the containing call id. The link mark is the attempt and
+a colon when it has one, followed by the link's number. Never
+shorten a call id or derive a second id from it.
 
 `run` is the run that made the record, `<grant>.<count>`, two whole
 numbers: a run is one execution of a call's body by one process, and

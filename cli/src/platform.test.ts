@@ -127,9 +127,20 @@ test("the platform install pulls every package the runtime's record names from t
   const prefix = scratchPrefix();
   const said: string[] = [];
   assert.equal(installedPlatform(prefix, registry.platform), undefined);
-  const folder = await installPlatform(prefix, registry.platform, registry.client, (line) =>
-    said.push(line),
+  const counts: number[][] = [];
+  const folder = await installPlatform(
+    prefix,
+    registry.platform,
+    registry.client,
+    (line) => said.push(line),
+    [],
+    (completed, total) => counts.push([completed, total]),
   );
+  assert.deepEqual(counts, [
+    [0, 2],
+    [1, 2],
+    [2, 2],
+  ]);
   assert.equal(folder, platformFolderOf(prefix));
   assert.equal(installedPlatform(prefix, registry.platform), folder);
   assert.deepEqual(said, [

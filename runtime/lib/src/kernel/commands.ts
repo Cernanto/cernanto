@@ -43,7 +43,7 @@ export { asRuntimeCommand } from './own-commands.js';
 const CALL_WORD = 'CERNANTO_CALL_NONCE';
 /** The word of the copy's launch, handed on to every command the copy
  * runs: by it the host job has what a launch left ended. */
-const LAUNCH_WORD = 'CERNANTO_PROCESS_GROUP_NONCE';
+export const LAUNCH_WORD = 'CERNANTO_PROCESS_GROUP_NONCE';
 const commandOwners = new WeakSet<CallLifetime>();
 let installed = false;
 let serving = false;
@@ -218,7 +218,7 @@ export function installCommandOwnership(servingProcess = false): void {
       if (typeof loose.pid === 'number') endThroughTheStop(loose);
       return started;
     }
-    if (execution.kind === 'service' || execution.kind === 'worker')
+    if (execution.commands === false)
       throw new CernantoError({
         kind: 'terminal',
         message:
@@ -265,7 +265,7 @@ export function installCommandOwnership(servingProcess = false): void {
       if (serving || currentExecution() !== undefined)
         throw new CernantoError({
           kind: 'terminal',
-          message: `the synchronous command ${name} blocks the serving process and its probes; use its asynchronous form: exec, execFile or spawn`,
+          message: `the synchronous command ${name} blocks the serving process; use its asynchronous form: exec, execFile or spawn`,
         });
       return real(...args);
     };

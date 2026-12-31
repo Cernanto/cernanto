@@ -91,13 +91,28 @@ export function handedContracts(
   return out;
 }
 
-export function packWorkspace(agentsRoot: string): Record<string, string> {
+export function packWorkspace(
+  agentsRoot: string,
+  only?: readonly string[],
+): Record<string, string> {
   const files: Record<string, string> = {};
+  if (only?.length === 0) return files;
   let total = 0;
   const walk = (dir: string): void => {
     for (const entry of entriesOf(agentsRoot, dir)) {
       if (excludedFromUpload(entry.name)) continue;
       const path = join(dir, entry.name);
+      const place = relative(agentsRoot, path).split('\\').join('/');
+      if (
+        only &&
+        !only.some(
+          (grant) =>
+            grant === place ||
+            place.startsWith(grant + '/') ||
+            (entry.isDirectory() && grant.startsWith(place + '/')),
+        )
+      )
+        continue;
       if (entry.isDirectory()) {
         if (!isNestedWorkspace(path, agentsRoot)) walk(path);
         continue;
@@ -112,9 +127,7 @@ export function packWorkspace(agentsRoot: string): Record<string, string> {
           message: `the workspace under ${agentsRoot} exceeds ${String(MAX_UPLOAD_BYTES / (1024 * 1024))}MB; a workspace holds sources and the files they grant, not the compiler's output: ${rootTaken(agentsRoot)}`,
         });
       }
-      files[relative(agentsRoot, path).split('\\').join('/')] = readOf(agentsRoot, path, () =>
-        readFileSync(path),
-      ).toString('base64');
+      files[place] = readOf(agentsRoot, path, () => readFileSync(path)).toString('base64');
     }
   };
   if (!existsSync(agentsRoot)) {
@@ -122,6 +135,11 @@ export function packWorkspace(agentsRoot: string): Record<string, string> {
   }
   for (const folder of workspaceFolders(agentsRoot)) {
     if (existsSync(folder)) walk(folder);
+  }
+  for (const grant of only ?? []) {
+    if (!Object.keys(files).some((path) => path === grant || path.startsWith(grant + '/'))) {
+      throw new Error(`No workspace files match ${grant}.`);
+    }
   }
   return files;
 }
@@ -155,8 +173,10 @@ export interface PlaneCompileOptions {
   /** Called for every package written back beside its source. */
   onPackageWritten?: (written: { agentId: string; path: string; digest: string }) => void;
   agentsRoot?: string;
-  /** URL sources have no local files or packages to write back. */
+  /** URL and inline sources have no workspace packages to write back. */
   importedSources?: ReadonlyMap<string, string>;
+  /** Only an inline command can request local files alongside its in-memory source. */
+  inlineGrants?: readonly string[];
   /** The compile's own id, the identity its progress records carry and
    * the plane's idempotency key; minted here when absent (a test, or a
    * re-run of the same compile, names one). */
@@ -294,7 +314,7 @@ export async function planeCompile(
   const tree: ReturnType<typeof treePackages> = remoteOnly
     ? { packages: {}, orphans: [] }
     : treePackages(agentsRoot);
-  const files = remoteOnly ? ({} as Record<string, string>) : packWorkspace(agentsRoot);
+  const files = packWorkspace(agentsRoot, remoteOnly ? (options.inlineGrants ?? []) : undefined);
   for (const [id, text] of options.importedSources ?? []) {
     const path = sourceFileNameOf(id);
     if (Object.hasOwn(files, path) || Object.hasOwn(tree.packages, id))
@@ -536,7 +556,7 @@ export async function planeCompile(
     } catch (error) {
       if (!gonePackage(error)) throw error;
       options.onLine?.(
-        `${agent.agentId}: the plane kept no package of it, since its tests never ran; the next deploy compiles it again\n`,
+        `${agent.agentId}: the tests never ran, so the plane kept no package. The next deploy will compile this agent again.\n`,
       );
     }
   }
@@ -547,7 +567,7 @@ export async function planeCompile(
     const named = [...unverified].map(([agentId, words]) => `${agentId} (${words})`);
     throw new CernantoError({
       kind: 'terminal',
-      message: `the plane answered other bytes than the digest the compile named for ${named.join(', ')}; the tree keeps what it had. The compile itself ended ${response.status} on the plane, and its document stays there as compile ${compileId}: run the command again`,
+      message: `The downloaded package data did not match the expected digest for ${named.join(', ')}. The local files for these agents are unchanged. The compile ended with status ${response.status} on the plane. The plane still has the record for compile ${compileId}. Run the command again.`,
     });
   }
   // The afterword's read: the document lives like an answer and leaves

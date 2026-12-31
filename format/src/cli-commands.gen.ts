@@ -34,7 +34,7 @@ export const CLI_OPTIONS: Readonly<Record<string, boolean>> = {
 /** Every command, by the words that name it after `cernanto`. */
 export const CLI_COMMANDS: Readonly<Record<string, CliCommand>> = {
   deploy: {
-    description: 'compile an agent from its source, prove it live, and run it on the plane',
+    description: 'deploy an agent on the plane, compiling and testing it as needed',
     arguments: [{ name: 'targets', required: false, variadic: true }],
     options: {
       '--no-verify': false,
@@ -51,12 +51,23 @@ export const CLI_COMMANDS: Readonly<Record<string, CliCommand>> = {
       '--no-deps': false,
       '-o': true,
       '--output': true,
+      '--instructions': true,
+      '--title': true,
+      '--type': true,
+      '--uses': true,
+      '--implements': true,
+      '--tests': true,
+      '--test-uses': true,
+      '--mocks': true,
+      '--copyright': true,
+      '--license': true,
+      '--source': true,
       '-n': true,
       '--namespace': true,
     },
   },
   call: {
-    description: "call one of an agent's functions and watch the call; then its answer",
+    description: 'call an agent function and show its progress and result',
     arguments: [
       { name: 'agent-id', required: true, variadic: false },
       { name: 'function', required: true, variadic: false },
@@ -79,7 +90,7 @@ export const CLI_COMMANDS: Readonly<Record<string, CliCommand>> = {
     },
   },
   trace: {
-    description: "an agent's conversation, or one call's; -f follows it live",
+    description: "inspect a call or follow an agent's calls live with -f",
     arguments: [{ name: 'call-id-or-agent', required: true, variadic: false }],
     options: {
       '-f': false,
@@ -96,9 +107,8 @@ export const CLI_COMMANDS: Readonly<Record<string, CliCommand>> = {
     },
   },
   ls: {
-    description:
-      'every agent of a namespace: status, cpu, ram, snapshot, journal, calls, active calls, ai usage',
-    arguments: [{ name: 'agent-id', required: false, variadic: false }],
+    description: 'list agents with their status, CPU, memory, storage, calls, AI tokens and cost',
+    arguments: [{ name: 'targets', required: false, variadic: true }],
     options: {
       '-o': true,
       '--output': true,
@@ -112,9 +122,13 @@ export const CLI_COMMANDS: Readonly<Record<string, CliCommand>> = {
     },
   },
   contract: {
-    description:
-      'what an agent does and how to call it: its functions, what it uses and who uses it',
+    description: 'show the functions, inputs, results and example calls for an agent',
     arguments: [{ name: 'agent-id-or-package', required: true, variadic: false }],
+    options: { '-o': true, '--output': true, '-n': true, '--namespace': true },
+  },
+  map: {
+    description: 'show agent dependencies, callers and interfaces',
+    arguments: [{ name: 'targets', required: false, variadic: true }],
     options: { '-o': true, '--output': true, '-n': true, '--namespace': true },
   },
   mcp: {
@@ -123,23 +137,23 @@ export const CLI_COMMANDS: Readonly<Record<string, CliCommand>> = {
     options: { '--client': true, '-n': true, '--namespace': true },
   },
   compiled: {
-    description: 'the code the compile wrote for an agent, every file under its name',
+    description: 'show the generated code for an agent, grouped by file',
     arguments: [{ name: 'agent-id-or-package', required: true, variadic: false }],
     options: { '-o': true, '--output': true, '-n': true, '--namespace': true },
   },
   tests: {
-    description: 'the tests the compile wrote for an agent, every file under its name',
+    description: "show an agent's generated tests, grouped by file",
     arguments: [{ name: 'agent-id-or-package', required: true, variadic: false }],
     options: { '-o': true, '--output': true, '-n': true, '--namespace': true },
   },
   source: {
     description:
-      'the source an agent was compiled from, as its package holds it, and with --to the files it names',
+      "show the original source from an agent's package. Use --to to save it with the files it uses",
     arguments: [{ name: 'agent-id-or-package', required: true, variadic: false }],
     options: { '-o': true, '--output': true, '--to': true, '-n': true, '--namespace': true },
   },
   calls: {
-    description: "the recent calls, newest first: a namespace's, or one agent's",
+    description: 'list recent calls for a namespace or agent, newest first',
     arguments: [{ name: 'agent-id', required: false, variadic: false }],
     options: {
       '--limit': true,
@@ -153,13 +167,13 @@ export const CLI_COMMANDS: Readonly<Record<string, CliCommand>> = {
     },
   },
   delete: {
-    description: 'delete an agent from the plane; what depends on it blocks it unless forced',
+    description:
+      'delete an agent from the plane. Use --force if other deployed agents depend on it',
     arguments: [{ name: 'agent-id', required: true, variadic: false }],
     options: { '--force': false, '-n': true, '--namespace': true },
   },
   restart: {
-    description:
-      "run a service's, a worker's or a job's program again from the top, with an empty memory",
+    description: 'restart a service, worker or job with empty memory',
     arguments: [{ name: 'agent-id', required: true, variadic: false }],
     options: { '-n': true, '--namespace': true },
   },
@@ -169,13 +183,14 @@ export const CLI_COMMANDS: Readonly<Record<string, CliCommand>> = {
     options: { '-n': true, '--namespace': true },
   },
   skill: {
-    description: "install the author's skill for your coding assistant into this workspace",
+    description:
+      'install the Cernanto agent writing skill for your coding assistant in this workspace',
     arguments: [],
     options: { '--global': false },
   },
   search: {
     description:
-      "find what a source can use: the plane's agents, the registry's, MCP servers, OpenAPI documents and npm packages, each as the entry to write on Uses:",
+      'find agents on the plane or in the registry, MCP servers, OpenAPI documents and npm packages. Results show what to put under Uses:',
     arguments: [{ name: 'text', required: true, variadic: true }],
     options: {
       '-o': true,
@@ -186,7 +201,7 @@ export const CLI_COMMANDS: Readonly<Record<string, CliCommand>> = {
     },
   },
   'auth list': {
-    description: 'the accounts the agents hold and the asks they are waiting on, never a value',
+    description: 'list signed-in accounts and pending login requests without showing credentials',
     arguments: [{ name: 'agent', required: false, variadic: false }],
     options: {
       '-o': true,
@@ -199,8 +214,7 @@ export const CLI_COMMANDS: Readonly<Record<string, CliCommand>> = {
     },
   },
   'auth login': {
-    description:
-      "log an agent's account in: answer the ask it is waiting on, in this terminal or from a file",
+    description: 'sign in to an account an agent requested, in this terminal or from a file',
     arguments: [
       { name: 'agent', required: false, variadic: false },
       { name: 'name', required: false, variadic: false },
@@ -208,7 +222,8 @@ export const CLI_COMMANDS: Readonly<Record<string, CliCommand>> = {
     options: { '--all': false, '--from': true, '-n': true, '--namespace': true },
   },
   'auth logout': {
-    description: "forget an agent's account whole; the next call that needs it asks again",
+    description:
+      'remove the saved login from the plane. The next call that needs it will ask you to sign in again',
     arguments: [
       { name: 'agent', required: true, variadic: false },
       { name: 'name', required: true, variadic: false },
@@ -216,8 +231,7 @@ export const CLI_COMMANDS: Readonly<Record<string, CliCommand>> = {
     options: { '-n': true, '--namespace': true },
   },
   config: {
-    description:
-      "the plane's configuration, a setting under the agent that reads it: show it all, one agent's, one value, or set one or several with name=value",
+    description: "view the plane's configuration or change settings for an agent",
     arguments: [
       { name: 'agent', required: false, variadic: false },
       { name: 'settings', required: false, variadic: true },
@@ -226,7 +240,7 @@ export const CLI_COMMANDS: Readonly<Record<string, CliCommand>> = {
   },
   traces: {
     description:
-      "what an agent's traces stand at, and the write that sets it: on stores its calls, debug adds its debug lines, off stores nothing",
+      'view or change trace settings. Use on to record calls, debug to include debug output or off to store nothing',
     arguments: [
       { name: 'agent-id', required: false, variadic: false },
       { name: 'setting', required: false, variadic: false },
@@ -242,8 +256,7 @@ export const CLI_COMMANDS: Readonly<Record<string, CliCommand>> = {
     },
   },
   'git clone': {
-    description:
-      'connect a repository to the namespace, and deploy what the namespace does not hold',
+    description: 'connect the repository and deploy agents missing from the namespace',
     arguments: [{ name: 'address', required: true, variadic: false }],
     options: {
       '--branch': true,
@@ -259,7 +272,7 @@ export const CLI_COMMANDS: Readonly<Record<string, CliCommand>> = {
   },
   'git ls-remote': {
     description:
-      'the branches of a repository before a clone, the one that is its own marked; connects nothing',
+      'list remote branches and mark the default branch without connecting the namespace',
     arguments: [{ name: 'address', required: true, variadic: false }],
     options: {
       '--provider': true,
@@ -271,7 +284,7 @@ export const CLI_COMMANDS: Readonly<Record<string, CliCommand>> = {
     },
   },
   'git remote set': {
-    description: 'set what the commits carry, and how the namespace is kept in sync',
+    description: 'configure the commit author and automatic sync for this namespace',
     arguments: [],
     options: {
       '--name': true,
@@ -285,18 +298,17 @@ export const CLI_COMMANDS: Readonly<Record<string, CliCommand>> = {
     },
   },
   'git remote login': {
-    description: "forget the repository's login and give a new one",
+    description: 'replace the saved login for this repository',
     arguments: [],
     options: { '--provider': true, '--from': true, '-n': true, '--namespace': true },
   },
   'git remote remove': {
-    description: 'disconnect the namespace from its repository; every agent goes on running',
+    description: 'disconnect from the repository and leave all agents running',
     arguments: [],
     options: { '-n': true, '--namespace': true },
   },
   'git status': {
-    description:
-      'where the namespace stands: its commit, what is not committed, what waits to be pulled',
+    description: 'show the current commit, uncommitted changes and incoming changes',
     arguments: [],
     options: {
       '-o': true,
@@ -309,28 +321,27 @@ export const CLI_COMMANDS: Readonly<Record<string, CliCommand>> = {
     },
   },
   'git fetch': {
-    description: 'ask the repository what is new; nothing is deployed',
+    description: 'check the repository for changes without deploying anything',
     arguments: [],
     options: { '-n': true, '--namespace': true },
   },
   'git pull': {
-    description: 'make the namespace level with the newest commit of its branch',
+    description: 'update the namespace to the latest commit on its branch',
     arguments: [],
     options: { '--prune': false, '--dry-run': false, '-n': true, '--namespace': true },
   },
   'git sync': {
-    description: 'make a namespace that follows a mirror of the newest commit of its branch, now',
+    description: 'sync a read-only namespace now to mirror the latest commit on its branch',
     arguments: [],
     options: { '--dry-run': false, '-n': true, '--namespace': true },
   },
   'git switch': {
-    description: 'make the namespace level with a branch, a tag or a commit',
+    description: 'switch the namespace to a branch, tag or commit',
     arguments: [{ name: 'branch-tag-or-commit', required: true, variadic: false }],
     options: { '--prune': false, '--dry-run': false, '-n': true, '--namespace': true },
   },
   'git commit': {
-    description:
-      'one commit of agents as they run and of notebooks as the namespace holds them, pushed at once',
+    description: 'commit the deployed agents and saved notebooks you select, then push immediately',
     arguments: [{ name: 'agents', required: false, variadic: true }],
     options: {
       '-m': true,
@@ -343,12 +354,12 @@ export const CLI_COMMANDS: Readonly<Record<string, CliCommand>> = {
     },
   },
   'git branch': {
-    description: 'the branches and the tags; with a name, a new branch',
+    description: 'list branches and tags, or give a name to create a branch',
     arguments: [{ name: 'name', required: false, variadic: false }],
     options: { '-o': true, '--output': true, '-n': true, '--namespace': true },
   },
   'git merge': {
-    description: 'take another branch into the one the namespace is on',
+    description: 'merge another branch into the current branch',
     arguments: [{ name: 'branch', required: false, variadic: false }],
     options: {
       '--prune': false,
@@ -361,8 +372,7 @@ export const CLI_COMMANDS: Readonly<Record<string, CliCommand>> = {
     },
   },
   'git restore': {
-    description:
-      'bring one agent to another version, settle one changed here and in the repository, or bring a notebook back to what the commit holds',
+    description: 'restore an agent or notebook from Git, or resolve a conflict in an agent',
     arguments: [{ name: 'agent', required: false, variadic: false }],
     options: {
       '--notebook': true,
@@ -377,13 +387,13 @@ export const CLI_COMMANDS: Readonly<Record<string, CliCommand>> = {
     },
   },
   'git deploy': {
-    description: "deploy agents from the source the namespace's commit holds; it compiles",
+    description: "compile and deploy agents from the namespace's current Git commit",
     arguments: [{ name: 'agents', required: false, variadic: true }],
     options: { '--again': false, '--forget': true, '-n': true, '--namespace': true },
   },
   'git log': {
     description:
-      "the commits of the namespace's branch, with the namespaces of the plane that are at each",
+      'show the commit history of the current branch and which namespaces use each commit',
     arguments: [{ name: 'agent', required: false, variadic: false }],
     options: {
       '--graph': false,
@@ -396,7 +406,7 @@ export const CLI_COMMANDS: Readonly<Record<string, CliCommand>> = {
     },
   },
   'git diff': {
-    description: 'what was changed here, as git prints a diff of each source and of each notebook',
+    description: 'show a Git diff for each changed source and notebook in this namespace',
     arguments: [{ name: 'agent', required: false, variadic: false }],
     options: {
       '--to-pull': false,
@@ -422,32 +432,35 @@ export const CLI_COMMANDS: Readonly<Record<string, CliCommand>> = {
   },
   ui: { description: "open the plane's UI in your browser", arguments: [], options: {} },
   login: {
-    description: 'a plane you did not start: save it and make it current',
+    description: 'save a connection to an existing plane and make it the current context',
     arguments: [{ name: 'url', required: true, variadic: false }],
     options: { '--token': true, '--name': true },
   },
   context: {
-    description: 'the planes this machine knows; switch the current one, or keep a namespace in it',
+    description: "list saved planes, switch contexts or set a context's default namespace",
     arguments: [{ name: 'name', required: false, variadic: false }],
     options: { '-n': true, '--namespace': true },
   },
   'token create': {
-    description: 'mint a token and print the login command to paste (shown once)',
+    description: 'create a token and print the login command once. Save it now',
     arguments: [{ name: 'name', required: true, variadic: false }],
     options: {},
   },
   'token list': {
-    description: 'every operator token: name, state, created, last used (never the token itself)',
+    description:
+      'list operator tokens by name, status, creation date and last use. Token values stay hidden',
     arguments: [],
     options: { '-o': true, '--output': true, '--no-headers': false },
   },
   'token revoke': {
-    description: 'end a token: its next request is refused by name',
+    description:
+      'revoke a token. The next request using it will fail and identify the token by name',
     arguments: [{ name: 'name', required: true, variadic: false }],
     options: {},
   },
   compile: {
-    description: 'compile an agent and write its package beside the source; nothing ships',
+    description:
+      'compile agents without deploying them. The CLI saves each package beside its source file. If you supply the source on the command line, use --save-package to keep a local copy',
     arguments: [{ name: 'agent-ids', required: false, variadic: true }],
     options: {
       '--recompile': false,
@@ -460,33 +473,45 @@ export const CLI_COMMANDS: Readonly<Record<string, CliCommand>> = {
       '--utc': false,
       '-o': true,
       '--output': true,
+      '--instructions': true,
+      '--title': true,
+      '--type': true,
+      '--uses': true,
+      '--implements': true,
+      '--tests': true,
+      '--test-uses': true,
+      '--mocks': true,
+      '--copyright': true,
+      '--license': true,
+      '--source': true,
+      '--save-package': true,
       '-n': true,
       '--namespace': true,
     },
   },
   'registry login': {
-    description: 'sign in to the registry with github; the token lands in ~/.cernanto',
+    description: 'sign in to the registry with GitHub and save the token in ~/.cernanto',
     arguments: [],
     options: { '--token-stdin': false },
   },
-  'registry logout': {
-    description: 'forget the saved registry sign-in',
+  'registry logout': { description: 'remove the saved registry login', arguments: [], options: {} },
+  'registry whoami': {
+    description: "show which account you're signed in to on the registry",
     arguments: [],
     options: {},
   },
-  'registry whoami': { description: 'who the registry thinks you are', arguments: [], options: {} },
   'registry publish': {
-    description: 'publish a package to the registry: begin, upload, commit through the gate',
+    description: 'upload a package and submit it to the registry gate for publication',
     arguments: [{ name: 'agent-id@version-or-file', required: true, variadic: false }],
     options: { '--publisher': true, '--unverified': false },
   },
   'registry yank': {
-    description: 'mark a published version as not-to-install; bytes are never deleted',
+    description: 'mark a version as yanked so installers skip it. The registry keeps the package',
     arguments: [{ name: 'ref', required: true, variadic: false }],
     options: { '--reason': true },
   },
   'registry deprecate': {
-    description: 'mark a package deprecated; deploys print the message',
+    description: 'deprecate a package and show this message during deployment',
     arguments: [
       { name: 'name', required: true, variadic: false },
       { name: 'message', required: true, variadic: true },
@@ -494,28 +519,28 @@ export const CLI_COMMANDS: Readonly<Record<string, CliCommand>> = {
     options: {},
   },
   'registry token create': {
-    description: 'mint a scoped token; it is shown once',
+    description: 'create a scoped token and display it once',
     arguments: [{ name: 'name', required: true, variadic: false }],
     options: { '--namespace': true, '--days': true },
   },
-  'registry token list': { description: 'your tokens', arguments: [], options: {} },
+  'registry token list': { description: 'list your registry tokens', arguments: [], options: {} },
   'registry token revoke': {
-    description: 'revoke a token, effective immediately',
+    description: 'revoke a token immediately',
     arguments: [{ name: 'token-id', required: true, variadic: false }],
     options: {},
   },
   'registry namespace claim': {
-    description: 'claim a namespace, first come first served',
+    description: 'claim an available namespace on a first-come, first-served basis',
     arguments: [{ name: 'namespace', required: true, variadic: false }],
     options: {},
   },
   'registry namespace list': {
-    description: 'namespaces you belong to',
+    description: 'list the namespaces you belong to',
     arguments: [],
     options: {},
   },
   'registry namespace add': {
-    description: 'add a member; they may be added before their first sign-in',
+    description: 'add a member, even before they sign in for the first time',
     arguments: [
       { name: 'namespace', required: true, variadic: false },
       { name: 'login', required: true, variadic: false },
@@ -532,43 +557,44 @@ export const CLI_COMMANDS: Readonly<Record<string, CliCommand>> = {
   },
   'registry get': {
     description:
-      'bring a registry package, or a folder of them, into this workspace as source: the source file, the package, the granted files',
+      'download a registry package or folder into this workspace, including the source, package and files the source uses',
     arguments: [{ name: 'name-or-folder', required: true, variadic: false }],
     options: {},
   },
   cancel: {
-    description: 'end a call: the agent stops at its next step',
+    description: 'ask the running call to stop at its next runtime operation',
     arguments: [{ name: 'call-id', required: true, variadic: false }],
     options: {},
   },
   'cluster hosts': {
-    description: "the plane's hosts: whether each is live, its cpu and memory, its release",
+    description: "list each host's status, CPU, memory and release",
     arguments: [],
     options: { '-o': true, '--output': true, '--no-headers': false },
   },
   'cluster upgrade': {
-    description: 'name the release the hosts upgrade to, one host at a time',
+    description: 'upgrade to the specified release, one host at a time',
     arguments: [{ name: 'release', required: true, variadic: false }],
     options: {},
   },
   'cluster drain': {
-    description: 'tell one host to let its copies go for the other hosts to take',
+    description: 'drain a host by moving its agent copies to other hosts',
     arguments: [{ name: 'host', required: true, variadic: false }],
     options: {},
   },
   'namespace create': {
-    description: 'make a namespace',
+    description: 'create a namespace',
     arguments: [{ name: 'name', required: true, variadic: false }],
     options: {},
   },
   'namespace delete': {
     description:
-      'delete a namespace and everything in it: its agents, notebooks, workspace files, settings and its logins',
+      'delete the namespace and all its agents, notebooks, workspace files, settings and logins',
     arguments: [{ name: 'name', required: true, variadic: false }],
     options: {},
   },
   'notebook ls': {
-    description: "the notebooks of a namespace: its own, and in default the release's before them",
+    description:
+      'list notebooks in this namespace. In the default namespace, show release notebooks first',
     arguments: [],
     options: {
       '-o': true,
@@ -580,24 +606,24 @@ export const CLI_COMMANDS: Readonly<Record<string, CliCommand>> = {
   },
   'notebook get': {
     description:
-      'bring a notebook into this workspace, as notebooks/<name>.md and print the revision that was read',
+      'save the notebook as notebooks/<name>.md in this workspace and print its revision',
     arguments: [{ name: 'name', required: true, variadic: false }],
     options: { '--release': false, '-n': true, '--namespace': true },
   },
   'notebook put': {
     description:
-      'save Markdown in this namespace. A URL imports one notebook using its filename. Without --over the save creates',
+      'save Markdown as a new notebook or use --over to update one. A URL imports one notebook under its filename',
     arguments: [{ name: 'target', required: true, variadic: false }],
     options: { '--over': true, '-n': true, '--namespace': true },
   },
   'notebook rm': {
-    description: "remove a notebook of the namespace's own; what its cells did stays done",
+    description: 'delete a notebook from the namespace. This does not undo commands you ran',
     arguments: [{ name: 'name', required: true, variadic: false }],
     options: { '-n': true, '--namespace': true },
   },
   completion: {
-    description: 'a completion script for your shell: eval "$(cernanto completion zsh)"',
-    arguments: [{ name: 'shell', required: true, variadic: false }],
-    options: {},
+    description: 'print a shell completion script. For zsh, run eval "$(cernanto completion zsh)"',
+    arguments: [{ name: 'target', required: true, variadic: false }],
+    options: { '-n': true, '--namespace': true },
   },
 };

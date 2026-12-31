@@ -186,7 +186,7 @@ test("a verb's former name is answered with the verb that has its job, before an
   assert.equal(former.stdout, '');
   assert.equal(
     former.stderr,
-    "error: unknown command 'code'; cernanto compiled <agent> prints the code the compile wrote\nsee: cernanto --help\n",
+    "error: unknown command 'code'; cernanto compiled <agent> prints the generated code\nsee: cernanto --help\n",
   );
   assert.deepEqual(production.asked, []);
   assert.deepEqual(development.asked, []);
@@ -205,7 +205,7 @@ test('a current context the file does not hold is refused before any request, an
   forget();
   const refused = await cernantoUnder(dangling, 'token', 'list');
   assert.equal(refused.code, 1);
-  assert.match(refused.stderr, /the current context "production" names no plane in /);
+  assert.match(refused.stderr, /The current context "production" has no plane in /);
   assert.deepEqual(development.asked, []);
   assert.deepEqual(production.asked, []);
 

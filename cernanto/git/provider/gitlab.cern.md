@@ -5,66 +5,82 @@ Type: module
 Implements: cernanto/git/provider
 Uses: cernanto/auth, npm:simple-oauth2
 
-A login to GitLab by a sign-in through the browser, with an
-application of the plane's own at that host: a person approves in
-their browser, and nobody ever sees the token. The login of a
-namespace at a host is this agent's account `<namespace>@<host>`,
-signed in under the host as its provider. It serves `gitlab.com`, and
-a company's own GitLab at its own host.
+Let a person sign a namespace in to GitLab through their browser
+without handling a token. Support both `gitlab.com` and a company's
+own GitLab host.
 
-THE APPLICATION is asked for once for a host, as this agent's account
-that is named for the host alone, `<host>`: its application id, and
-its secret, hidden. Every namespace that signs in at that host uses
-that one application. The ask opens `Signing in through the browser
-takes an application of your own at GitLab, once for this plane.` Its
-steps: on GitLab's page of applications, a person's, a group's or the
-whole server's, add a new one; give it the plane's own address for a
-sign-in as its redirect URI, the address written out in the step;
-tick the scopes `read_user`, `read_repository` and `write_repository`;
-copy its Application ID and its Secret, and paste the two. The page
-its steps start at is `<the address's scheme and
-host>/-/user_settings/applications`.
+Use the URL's lowercase host, including any nondefault port, as the
+provider. Each namespace has its own account `<namespace>@<host>`.
+All namespaces on the host share one application under the account
+`<host>`. Keep its fields `id` and `secret`, with the secret hidden.
+Ask for the application during sign-in only if either field is missing.
 
-THE SIGN-IN is GitLab's own, at the address's own scheme and host:
-its page at `/oauth/authorize` and the exchange of the code at
-`/oauth/token`, for the scopes `read_user` and `read_repository`, and
-`write_repository` as well where the namespace commits. WHO SIGNED IN
-is asked of GitLab once with the new token, at `/api/v4/user`, and
-kept with the token: the `username` there.
+Open the setup instructions with `Signing in through the browser takes an application of your own at GitLab, once for this plane.`
+Start at `<the address's scheme and host>/-/user_settings/applications`.
+Walk the person through adding an application for their own account,
+a group or the server. Show the host account's exact sign-in address
+as the redirect URI. Ask them to select `read_user`, `read_repository`
+and `write_repository`, then copy the Application ID and Secret into
+the two fields.
 
-THE TOKEN RUNS OUT IN TWO HOURS AND IS RENEWED, and a renewal ends
-the token before it. So `credentials` renews nothing by itself: where
-the token that is kept has run out, or runs out within a minute, it
-answers `expired`, unless `held` is true. With `held` it renews the
-token at `/oauth/token`, keeps the new token with what renews it and
-the moment it runs out, and answers with the new one. A renewal that
-GitLab refuses forgets nothing and answers `expired`.
+Sign in at the URL's own scheme and host. Use the namespace account's
+callback and state at `/oauth/authorize`. Request `read_user` and
+`read_repository` for every login. Add `write_repository` only when the
+namespace commits. Request the same scopes when exchanging the code
+directly at `/oauth/token`. Send the application credentials in the
+request body. Ask `/api/v4/user` once for the `username` using the new
+token. Allow 20 seconds per request. Leave the host application's
+acceptance unchanged. Let errors from application setup reach the
+caller. If sign-in itself fails, return `given` false and explain why.
 
-`login` signs in only where a person is there. With `attended` it
-signs the account in, and answers `given` true once the token is
-kept, in three cases: none is kept; the repository refused the one
-that is kept, which `refused` says, whether that login was ever taken
-or not; and `renew` is true for a login that was taken. A login that
-is kept and falls under none of the three stands as it is, and it
-answers `given` true with nobody asked. Without `attended` it asks
-nobody: where a login is kept that the repository has not refused it
-answers `given` true, and otherwise `given` false with exactly `<host>
-asks for a login, and nobody is here to give one`.
+Keep the namespace's `sign-in` record in its existing JSON format.
+Save `accessToken`, optional `refreshToken`, `expiresAt` in epoch
+milliseconds, `username`, `signedInAt` in ISO format and `taken`
+(initially false). Use GitLab's numeric lifetime in seconds, even
+zero, which means immediate expiry. Default to two hours if GitLab
+omits the number. Treat a missing or malformed record as no login.
 
-`credentials` answers `basic`, with the user name `oauth2` and the
-token, and `none` where no login is kept. It asks a person nothing:
-where a renewal needs the application and none is kept, it answers
-`expired`. `taken` says that the
-provider took the login. `describe` answers the way `sign-in` and the
-line `signed in with GitLab as <the username>, <when>`, the moment as
-an ISO date and time, followed by `, not taken by <host> yet` until
-`taken` was said. `forget` forgets the namespace's account and leaves
-the application, as this agent's own: the account of
-`cernanto/git/provider/gitlab` in the namespace `cernanto`.
+With `attended`, `login` opens the browser if there's no saved login,
+if the repository refused it, or if `renew` is true and the repository
+previously accepted it. The presence of `refused` counts even for a
+login the repository never accepted. Return `given` true once the new
+token is saved. Otherwise reuse the login and return `given` true.
 
-The token, what renews it and the application's secret are secrets:
-never record one, never log one, and no answer but `credentials`
-carries the token.
+Without `attended`, never prompt. Return `given` true for a saved
+login unless the repository refused it. Otherwise return `given`
+false with exactly `<host> asks for a login, and nobody is here to give one`.
+
+`credentials` never prompts. It returns `none` without a saved login,
+or `basic` with username `oauth2` and the token if it has more than
+a minute left.
+
+Renewal invalidates the previous token. For a token that has expired
+or has a minute or less left, return `expired` unless `held` is true.
+With `held`, the caller holds the repository record and can safely
+replace the token. If the refresh token or application details are
+missing, `credentials` returns `expired` without asking anyone.
+If any part of renewal fails, keep the login and return `expired`.
+This includes reading the application, refreshing at `/oauth/token`
+and saving the replacement.
+On success, save the new access token and expiry. Replace the refresh
+token only if GitLab supplies another. Keep the rest of the record
+and return the new credentials.
+
+`taken` marks the saved login as accepted and returns false if none
+exists. Without a login, `describe` reports `none`, `no login is kept`
+and `taken` false. Otherwise return `sign-in` and the line
+`signed in with GitLab as <the username>, <when>` with the ISO sign-in
+time. Append `, not taken by <host> yet` until the first acceptance.
+
+`forget` removes just the namespace's account under
+`cernanto/git/provider/gitlab` in the namespace `cernanto`. Leave
+the host's application in place. Return the logout result's
+`forgotten` value, or false if there's no result.
+
+Keep both tokens and the application secret in their accounts only.
+Never log them or make a separate record of the exchange. Keep the
+authorization URL and state out of debug logs. Only `credentials`
+can return the access token.
 
 ## Tests
 

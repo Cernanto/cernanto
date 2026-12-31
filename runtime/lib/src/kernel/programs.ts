@@ -11,6 +11,7 @@ import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 import crossSpawn from 'cross-spawn';
+import { stopCommand } from './commands.js';
 
 /** A command to run: a file and its arguments. */
 export interface Command {
@@ -46,6 +47,8 @@ export class ExecutionFailure extends Error {
 }
 
 export interface ExecuteOptions {
+  /** A single request on stdin. End the stream after sending it. */
+  input?: string;
   cwd?: string | undefined;
   env?: NodeJS.ProcessEnv | undefined;
   /** How long the run may take before it is killed; none for no limit. */
@@ -67,9 +70,14 @@ export function execute(
     const child = crossSpawn(file, [...args], {
       cwd: options.cwd,
       env: options.env,
-      stdio: ['ignore', 'pipe', 'pipe'],
+      stdio: [options.input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
       windowsHide: true,
     });
+    if (options.input !== undefined) {
+      // If the child refused before reading, report its exit and stderr.
+      child.stdin?.on('error', () => undefined);
+      child.stdin?.end(options.input);
+    }
     let stdout = '';
     let stderr = '';
     let timedOut = false;
@@ -77,8 +85,25 @@ export function execute(
       options.timeoutMs === undefined
         ? undefined
         : setTimeout(() => {
+            // The caller must not remove the working folder while an installer
+            // is still writing to it. End the verified tree, then report.
             timedOut = true;
-            child.kill('SIGKILL');
+            void stopCommand(child, 'SIGKILL').then(() => {
+              failed(
+                new ExecutionFailure(file, {
+                  code: child.exitCode,
+                  signal: child.signalCode,
+                  stdout,
+                  stderr:
+                    stderr +
+                    '\n' +
+                    file +
+                    ' did not end within ' +
+                    String(options.timeoutMs) +
+                    'ms',
+                }),
+              );
+            }, failed);
           }, options.timeoutMs);
     child.stdout?.setEncoding('utf8').on('data', (chunk: string) => {
       if (stdout.length < limit) stdout += chunk;
@@ -88,28 +113,18 @@ export function execute(
     });
     child.once('error', (error) => {
       if (timer !== undefined) clearTimeout(timer);
-      failed(error);
+      if (!timedOut) failed(error);
     });
     child.once('close', (code, signal) => {
       if (timer !== undefined) clearTimeout(timer);
-      if (timedOut) {
-        failed(
-          new ExecutionFailure(file, {
-            code,
-            signal,
-            stdout,
-            stderr: `${stderr}\n${file} did not end within ${String(options.timeoutMs)}ms`,
-          }),
-        );
-        return;
-      }
+      if (timedOut) return;
       if (code === 0) done({ stdout, stderr });
       else failed(new ExecutionFailure(file, { code, signal, stdout, stderr }));
     });
   });
 }
 
-export interface ProgramOptions {
+interface ProgramOptions {
   env: NodeJS.ProcessEnv;
   cwd?: string | undefined;
   /** Whether the program leads a process group of its own, so a stop

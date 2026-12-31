@@ -10,7 +10,6 @@
 // started by a launch that names no life runs under the life its name
 // stands under.
 
-import { serviceNameOf } from '../language/naming.js';
 import { processFacts, setProcessFacts } from './facts.js';
 import { lifeOf } from './lives.js';
 import { TRACE_RETENTION_RECORD } from './seam.js';
@@ -39,14 +38,14 @@ export function setOwnLog(log: string, grant: () => number): void {
 export function ownLife(): LifeOf | undefined {
   const { agentId, life } = processFacts();
   if (agentId === undefined || life === undefined) return undefined;
-  return { service: serviceNameOf(agentId), life };
+  return { service: agentId, life };
 }
 
 /** The copy that writes, as the totals name it (its own life and its
  * log), and the grant its saves are numbered by. */
 export function writerNow(): { writer: string; grant: number } {
   const { life, agentId } = processFacts();
-  const log = ownLog ?? serviceNameOf(agentId ?? 'process');
+  const log = ownLog ?? agentId ?? 'process';
   return { writer: `${life ?? 'none'}:${log}`, grant: grantOf() };
 }
 
@@ -54,21 +53,20 @@ export function writerNow(): { writer: string; grant: number } {
  * agent's, or a composed module's; nothing for any other. */
 export function lifeOfAgent(agentId: string): LifeOf | undefined {
   const facts = processFacts();
-  const service = serviceNameOf(agentId);
-  if (facts.agentId !== undefined && serviceNameOf(facts.agentId) === service) return ownLife();
+  if (facts.agentId === agentId) return ownLife();
   const life = facts.lives?.[agentId];
-  return life === undefined ? undefined : { service, life };
+  return life === undefined ? undefined : { service: agentId, life };
 }
 
 /** Whether an agent is one of the release's own. */
-export function isReleaseAgent(agentId: string): boolean {
+function isReleaseAgent(agentId: string): boolean {
   return processFacts().releaseAgents?.includes(agentId) === true;
 }
 
 /** What an agent's traces stand at: `on`, its calls with their details
  * and the console's lines; `debug`, the same with its debug lines;
  * `off`, nothing stored. */
-export type TracesSetting = 'on' | 'debug' | 'off';
+type TracesSetting = 'on' | 'debug' | 'off';
 
 /** What the traces of an agent stand at in this process: `debug` for
  * the process's own agent in a verification form, whose debug section
@@ -77,8 +75,7 @@ export type TracesSetting = 'on' | 'debug' | 'off';
  * release and on for any other. */
 export function tracesOf(agentId: string): TracesSetting {
   const facts = processFacts();
-  const own =
-    facts.agentId !== undefined && serviceNameOf(facts.agentId) === serviceNameOf(agentId);
+  const own = facts.agentId === agentId;
   if (own && facts.form !== undefined) return 'debug';
   const named = own ? facts.traces : facts.moduleTraces?.[agentId];
   return named ?? (isReleaseAgent(agentId) ? 'off' : 'on');
@@ -114,7 +111,7 @@ export function chargedIn(
 ): LifeOf | undefined {
   if (context === undefined) return ownLife();
   const charge = outgoingCharge(context);
-  if (charge !== undefined) return { service: serviceNameOf(charge.agentId), life: charge.life };
+  if (charge !== undefined) return { service: charge.agentId, life: charge.life };
   return lifeOfAgent(context.agentId);
 }
 
@@ -162,10 +159,10 @@ export async function resolveTraceFacts(handles: Store): Promise<void> {
   const facts = processFacts();
   const agentId = facts.agentId;
   if (agentId === undefined) return;
-  const life = facts.life ?? (await lifeOf(handles, serviceNameOf(agentId)));
+  const life = facts.life ?? (await lifeOf(handles, agentId));
   const lives: Record<string, string> = { ...facts.lives };
   for (const moduleId of Object.keys(facts.composition ?? {})) {
-    lives[moduleId] ??= await lifeOf(handles, serviceNameOf(moduleId));
+    lives[moduleId] ??= await lifeOf(handles, moduleId);
   }
   const minutes = await retentionSetting(handles).catch((): unknown => undefined);
   setProcessFacts({

@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
+import { request as sendRequest } from './transport.js';
 import {
   packageIndexSchema,
   packagesSummarySchema,
@@ -31,7 +32,7 @@ export class RegistryError extends Error {
 async function read(path: string, what: string, signal: AbortSignal | undefined): Promise<unknown> {
   let response: Response;
   try {
-    response = await fetch(`${REGISTRY_INDEX_DEFAULT}${path}`, {
+    response = await sendRequest(`${REGISTRY_INDEX_DEFAULT}${path}`, {
       ...(signal === undefined ? {} : { signal }),
       credentials: 'omit',
     });
@@ -39,20 +40,18 @@ async function read(path: string, what: string, signal: AbortSignal | undefined)
     if (signal?.aborted === true) throw error;
     // A browser says no more than that the read failed: no network, or
     // a host that lets no page read it.
-    throw new RegistryError(
-      `The registry at ${REGISTRY_HOST} could not be read from this browser.`,
-    );
+    throw new RegistryError(`This browser couldn't reach the registry at ${REGISTRY_HOST}.`);
   }
   if (response.status === 404 || response.status === 403) {
-    throw new RegistryError(`The registry holds no ${what}.`);
+    throw new RegistryError(`The registry couldn't find ${what} or grant access to it.`);
   }
   if (!response.ok) {
-    throw new RegistryError(`The registry answered ${String(response.status)} for ${what}.`);
+    throw new RegistryError(`The registry returned HTTP ${String(response.status)} for ${what}.`);
   }
   try {
     return (await response.json()) as unknown;
   } catch {
-    throw new RegistryError(`The registry answered ${what} in a form this screen does not read.`);
+    throw new RegistryError(`The registry returned an unreadable response for ${what}.`);
   }
 }
 
@@ -62,7 +61,7 @@ export async function readRegistry(signal?: AbortSignal): Promise<PackagesSummar
     await read(REGISTRY_SUMMARY_PATH, 'list of packages', signal),
   );
   if (!parsed.success) {
-    throw new RegistryError('The registry answered its list in a form this screen does not read.');
+    throw new RegistryError('The registry returned an invalid package list.');
   }
   return parsed.data;
 }
@@ -76,7 +75,7 @@ export async function readRegistryPackage(
     await read(registryIndexPath(name), `package ${name}`, signal),
   );
   if (!parsed.success) {
-    throw new RegistryError(`The registry answered ${name} in a form this screen does not read.`);
+    throw new RegistryError(`The registry returned an invalid entry for ${name}.`);
   }
   return parsed.data;
 }

@@ -3,7 +3,7 @@
 import {
   isNotebookCell,
   parseNotebook,
-  commandOfLine,
+  quotedWord,
   notebookNameTrouble,
   notebookPath,
   notebookRevisionSubject,
@@ -19,7 +19,7 @@ import {
 import type { NotebookCell, SheetCell } from '@cernanto/package-format/browser';
 import { useQueries } from '@tanstack/react-query';
 import { useNavigate, useRouter } from '@tanstack/react-router';
-import { Download, MoreHorizontal, Trash2, Undo2 } from 'lucide-react';
+import { Download, MoreHorizontal, PanelLeftOpen, Trash2, Undo2 } from 'lucide-react';
 import {
   useCallback,
   useEffect,
@@ -31,10 +31,12 @@ import {
 } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 
-import { plane, unwrap, wordsOf } from '../../api/plane.js';
+import { standaloneURL, framed, keepContext } from '../../api/connection.js';
+import { wordsOf } from '../../api/plane.js';
 import { useStanding } from '../../app/standing.js';
-import { useAskAgain, notebookKeys } from '../../api/queries.js';
+import { contractQuery, useAskAgain } from '../../api/queries.js';
 import { ImportedNotebook } from '../../components/call-form/input-file.js';
+import { NotebookMaps } from './map-activity.js';
 import { NotebookImport } from './import.js';
 import { getPref } from '../../state/prefs.js';
 import { headingAnchor, linkOf, linkedNotebookURL } from '../../app/notebook-links.js';
@@ -53,10 +55,9 @@ import {
   Tag,
 } from '../../components/ui.js';
 import { useFileView, ViewSwitch } from '../../components/view-switch.js';
-import * as gateway from '../../gateway/sdk.gen.js';
 import { functionCards } from '../../model/contract.js';
 import {
-  haltWords,
+  emptyCommand,
   isOpen,
   notebookPlace,
   placesWithOneAdded,
@@ -64,6 +65,9 @@ import {
   placesWithOneRemoved,
 } from '../../model/notebook.js';
 import type { Origin, PlaceMap, ReadNotebook } from '../../model/notebook.js';
+import { mergeCells, mergedRange, splitCell } from '../../model/notebook-edit.js';
+import { validEmbed } from '../../shared/notebook-embed.js';
+import type { EmbedDisplay } from './embed.js';
 import { helpFor } from '../../model/call-form.js';
 import type { HelpFunction } from '../../model/notebook-help.js';
 import { useNamedAgents, usePlaneAgents } from '../../model/plane-agents.js';
@@ -78,14 +82,13 @@ import {
   useWorkspaceFiles,
   drawId,
   useNotebookDraftKept,
-  giveRunAllWord,
   removeNotebook,
-  runAllWord,
   publishDraft,
   useAskNotebooks,
   useNotebook,
   useNotebookDraft,
   useNotebookDrafts,
+  useNotebookListHidden,
   useNotebooks,
 } from '../../state/notebooks.js';
 import type { NotebookDraft } from '../../state/notebooks.js';
@@ -94,8 +97,11 @@ import { saveFile } from '../../state/save.js';
 import { sha256Hex } from '../../state/sha256.js';
 import type { PendingEditor } from '../../components/call-form/command-field.js';
 import type { NotebookHelps } from './form.js';
+import { CopyButton } from '../agent/trace/body.js';
 import { RawAnswer } from './results.js';
 import { CommandCell, TextCell } from './sheet-cell.js';
+import { followSheet, useSheetPosition } from './position.js';
+import { ReplySummary } from './run-summary.js';
 import { NotebookToolbar } from './toolbar.js';
 import type { CellKind, CellMarks } from './toolbar.js';
 
@@ -131,6 +137,7 @@ const NO_RUN: RunSnapshot = {
   readings: new Map(),
   views: new Map(),
   all: undefined,
+  queued: new Set(),
   step: undefined,
   trouble: undefined,
 };
@@ -199,33 +206,27 @@ function useRunner(
 function useHelps(planeAgents: NotebookHelps['planeAgents']): NotebookHelps {
   const [asked, setAsked] = useState<readonly string[]>([]);
   const read = useQueries({
-    queries: asked.map((agent) => ({
-      queryKey: [...notebookKeys.contracts, agent] as const,
-      queryFn: async (): Promise<HelpFunction[]> => {
-        const described = unwrap(
-          await gateway.describe({ client: plane, path: { agentId: agent } }),
-          `the contract of ${agent}`,
-        );
-        if (described.contract === undefined) return [];
-        return functionCards(described.contract, described.agent.functions).map(helpFor);
-      },
-      staleTime: 60_000,
-      retry: false,
-    })),
+    queries: asked.map(contractQuery),
   });
   const agents = useMemo(
     () =>
       planeAgents.agents
         .filter((agent) => !agent.pair)
-        .map((agent) => ({ id: agent.id, description: agent.entry?.description })),
+        .map((agent) => ({
+          id: agent.id,
+          type: agent.ls.type,
+          description: agent.entry?.description,
+        })),
     [planeAgents.agents],
   );
   const known = useMemo(() => {
     const out = new Map<string, readonly HelpFunction[]>();
     asked.forEach((agent, index) => {
       const answer = read[index];
-      if (answer?.data !== undefined) out.set(agent, answer.data);
-      else if (answer?.isError === true) out.set(agent, []);
+      if (answer?.data !== undefined) {
+        const { contract, functions } = answer.data;
+        out.set(agent, contract ? functionCards(contract, functions).map(helpFor) : []);
+      } else if (answer?.isError === true) out.set(agent, []);
     });
     return out;
     // The answers are told by how many of them stand.
@@ -303,12 +304,15 @@ export function NotebookView({
   origin,
   name,
   at,
+  embed,
 }: {
   origin: Origin;
   name: string;
+  embed?: EmbedDisplay;
   /** The heading the address names, for the notebook to open at. */
   at?: string | undefined;
 }): ReactNode {
+  const [listHidden, hideList] = useNotebookListHidden();
   const navigate = useNavigate();
   const router = useRouter();
   const listed = useNotebooks();
@@ -345,15 +349,16 @@ export function NotebookView({
   const planeAgents = usePlaneAgents();
   const agents = useNamedAgents(planeAgents);
   const helps = useHelps(planeAgents);
-  const [view, setView] = useFileView('notebook.view');
+  const [preferredView, setView] = useFileView('notebook.view');
+  const view = embed ? 'rendered' : preferredView;
   const [trouble, setTrouble] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const pendingAttachments = useRef(new Set<symbol>());
   const [attaching, setAttaching] = useState(false);
   const workspace = useWorkspaceFiles();
-  const [asking, setAsking] = useState<'run-all' | 'save-as' | 'remove' | undefined>(undefined);
+  const [asking, setAsking] = useState<'save-as' | 'remove' | undefined>(undefined);
   const [saveName, setSaveName] = useState(name);
-  const confirmingRevision = useRef<string | undefined>(undefined);
+  const [anchor, setAnchor] = useState<number>();
   const [selected, setSelected] = useState<Selected>(0);
   const [mode, setMode] = useState<'command' | 'edit'>('command');
   const [fresh, setFresh] = useState<Fresh>(NO_NEW_CELL);
@@ -405,6 +410,21 @@ export function NotebookView({
   );
   const parsed = useMemo(() => parseNotebook(text ?? ''), [text]);
   const { parts, sheet, commands } = parsed;
+  // Keep one document, one runner and the original cell keys at both sizes.
+  // Full screen changes the space available, never what Run all executes.
+  const excerpt = embed?.excerpt;
+  const limited = excerpt;
+  const first = limited?.from ?? 0;
+  const untilPlace = limited?.until ?? commands.length;
+  const firstRow =
+    first || limited?.commandsOnly
+      ? sheet.findIndex((c) => c.kind === 'cell' && c.place === first)
+      : 0;
+  const lastRow =
+    limited?.until === undefined && !limited?.commandsOnly
+      ? sheet.length - 1
+      : sheet.findIndex((c) => c.kind === 'cell' && c.place === untilPlace - 1);
+  const inline = embed && !embed.expanded && window.frameElement !== null;
   const notebook = useMemo(
     () =>
       text === undefined || revision === undefined
@@ -415,14 +435,16 @@ export function NotebookView({
   // Edits can be committed and run by the same key. A queued dispatch
   // names the exact document to prevent a later edit taking its place.
   const changing = useRef<string | undefined>(undefined);
-  const runWhenOpen = useRef<{ place: number; text: string } | undefined>(undefined);
+  const runWhenOpen = useRef<{ text: string; execute: (open: NotebookRunner) => void } | undefined>(
+    undefined,
+  );
   const edit = useRef<Edit | undefined>(undefined);
   const opened = useCallback((open: NotebookRunner) => {
     changing.current = undefined;
     const queued = runWhenOpen.current;
     runWhenOpen.current = undefined;
     if (queued && !pendingAttachments.current.size && open.matches(queued.text))
-      open.start(queued.place);
+      queued.execute(open);
   }, []);
   const { runner, shot } = useRunner(notebook, askAgain, opened, edit);
   useLayoutEffect(() => {
@@ -431,12 +453,12 @@ export function NotebookView({
   useLayoutEffect(() => {
     typedNow.current.clear();
     setTypedOwn((before) => (before.size ? new Map() : before));
-    if (parsed.error) {
+    if (parsed.error && !excerpt) {
       runWhenOpen.current = undefined;
       changing.current = undefined;
       setView('raw');
     }
-  }, [parsed, setView]);
+  }, [parsed, setView, excerpt]);
   // What the new cell became is for the keys of the press that wrote it: it is no word once the text was drawn again.
   useEffect(() => {
     taken.current = undefined;
@@ -444,30 +466,59 @@ export function NotebookView({
   // The sheet of a notebook that was just opened takes the keys.
   const sheetOf = `${origin}/${name}`;
   const read = text !== undefined;
+  const halt = shot.step?.do === 'halt' ? shot.step : undefined;
+  const running = shot.all !== undefined && !halt && shot.step?.do !== 'done';
+  // Let a same-origin host avoid navigating away from a running batch.
+  useLayoutEffect(() => {
+    if (!framed) return;
+    const frame = window.frameElement;
+    if (!frame) return;
+    frame.setAttribute('data-notebook', NAMESPACE + '#' + notebookPlace(origin, name));
+    frame.toggleAttribute('data-notebook-running', running);
+    const clear = () => {
+      frame.removeAttribute('data-notebook');
+      frame.removeAttribute('data-notebook-running');
+    };
+    window.addEventListener('pagehide', clear);
+    return () => {
+      window.removeEventListener('pagehide', clear);
+      clear();
+    };
+  }, [name, origin, running]);
+  const reveal = useSheetPosition(
+    sheetBox,
+    sheetOf,
+    read && view === 'rendered' && at === undefined ? (held.data?.revision ?? sheetOf) : undefined,
+    selected === 'new' ? 0 : selected,
+    setSelected,
+    running && shot.all?.direct === true,
+  );
   useEffect(() => {
-    sheetBox.current?.focus({ preventScroll: true });
-  }, [sheetOf, read]);
-  // An address that names a heading opens the notebook at it, once the heading is drawn.
+    if (!excerpt) sheetBox.current?.focus({ preventScroll: true });
+  }, [sheetOf, read, excerpt]);
+  const revealed = useRef<typeof halt>(undefined);
+  useLayoutEffect(() => {
+    if (!halt || halt === revealed.current) return;
+    const index = sheet.findIndex((part) => part.kind === 'cell' && part.place === halt.place);
+    if (index < 0) return;
+    if (view !== 'rendered') {
+      setView('rendered');
+      return;
+    }
+    revealed.current = halt;
+    setAnchor(undefined);
+    setSelected(index);
+    setMode('command');
+    reveal(index);
+  }, [halt, sheet, view, setView, reveal]);
+  // A file preview above a linked heading can grow after the heading
+  // appears. Keep the target in view until the reader takes control.
   useEffect(() => {
     const sheet = sheetBox.current;
-    if (at === undefined || !read || sheet === null) return undefined;
-    const reach = (): boolean => {
-      const heading = headingOnSheet(sheet, at);
-      heading?.scrollIntoView({ block: 'start' });
-      return heading !== undefined;
-    };
-    if (reach()) return undefined;
-    const watch = new MutationObserver(() => {
-      if (reach()) watch.disconnect();
+    if (at === undefined || !read || sheet === null) return;
+    return followSheet(sheet, () => {
+      headingOnSheet(sheet, at)?.scrollIntoView({ block: 'start' });
     });
-    watch.observe(sheet, { childList: true, subtree: true });
-    const stop = window.setTimeout(() => {
-      watch.disconnect();
-    }, 5000);
-    return () => {
-      watch.disconnect();
-      window.clearTimeout(stop);
-    };
   }, [at, sheetOf, read]);
   const paths = useMemo(
     () => [
@@ -518,6 +569,14 @@ export function NotebookView({
             },
           };
         }
+        if (excerpt) {
+          return {
+            href: standaloneURL(link.place),
+            press: () => {
+              window.open(standaloneURL(link.place), '_blank', 'noopener,noreferrer');
+            },
+          };
+        }
         return {
           href: `#${link.place}`,
           press: () => {
@@ -525,7 +584,7 @@ export function NotebookView({
           },
         };
       },
-    [from, origin, name, router, directory],
+    [from, origin, name, router, directory, excerpt],
   );
   const toCommandMode = useCallback((): void => {
     setMode('command');
@@ -541,14 +600,28 @@ export function NotebookView({
     return <Quiet className="flex-1">{wordsOf(held.error)}</Quiet>;
   }
   if (text === undefined || notebook === undefined) {
-    return <Quiet className="flex-1">The namespace holds no notebook {name}.</Quiet>;
+    return <Quiet className="flex-1">No notebook named {name}.</Quiet>;
+  }
+  if (excerpt && !validEmbed(excerpt, commands)) {
+    return (
+      <Quiet>
+        This selection no longer matches the notebook.{' '}
+        <a href={'/ui#/notebooks/release/' + name} target="_blank" rel="noopener noreferrer">
+          Open the full notebook
+        </a>
+      </Quiet>
+    );
   }
 
   const run = shot.run;
   const attempts = run?.attempts ?? {};
-  const cellCount = commands.length;
-  const ranCount = Object.keys(attempts).length;
-  const halt = shot.step?.do === 'halt' ? shot.step : undefined;
+  const visible = commands
+    .slice(first, untilPlace)
+    .filter((c) => !limited?.skip?.includes(c.place));
+  const cellCount = visible.filter((cell) => !emptyCommand(cell.command)).length;
+  const ranCount = limited
+    ? visible.filter((cell) => attempts[String(cell.place)]).length
+    : Object.keys(attempts).length;
   const openPlaces = Object.values(attempts)
     .filter((attempt) => isOpen(attempt))
     .map((attempt) => attempt.place);
@@ -560,10 +633,28 @@ export function NotebookView({
       ? held.data.revision
       : undefined;
   const freshAt = fresh.at === undefined ? sheet.length : Math.min(fresh.at, sheet.length);
+  const visibleRows = sheet.flatMap((cell, index) =>
+    index >= firstRow &&
+    index <= lastRow &&
+    (!limited?.commandsOnly || (cell.kind === 'cell' && !limited.skip?.includes(cell.place)))
+      ? [index]
+      : [],
+  );
   const chosen: Selected =
-    selected === 'new' ? 'new' : sheet.length === 0 ? 'new' : Math.min(selected, sheet.length - 1);
+    selected === 'new'
+      ? 'new'
+      : sheet.length === 0
+        ? 'new'
+        : (visibleRows.find((index) => index >= selected) ?? lastRow);
   // The new cell stands on the sheet once it was opened, while it is selected, and while it holds what was typed.
   const freshShown = fresh.opened || chosen === 'new' || fresh.text !== '';
+  const currentIndex = chosen === 'new' ? freshAt : chosen;
+  const [groupStart, groupEnd] =
+    chosen === 'new' ? [freshAt, freshAt] : mergedRange(text, sheet, currentIndex);
+  const firstSelected = embed ? currentIndex : Math.min(anchor ?? currentIndex, groupStart);
+  const lastSelected = embed ? currentIndex : Math.max(anchor ?? currentIndex, groupEnd);
+  const inSelection = (index: number) =>
+    chosen !== 'new' && index >= firstSelected && index <= lastSelected;
   const chosenCell = chosen === 'new' ? undefined : sheet[chosen];
   pendingEditor.canCommit = () => {
     if (conflict) return false;
@@ -658,7 +749,7 @@ export function NotebookView({
     taken.current = undefined;
     if (words === '' || (fresh.kind === 'command' && words === 'cernanto')) {
       setFresh({ ...fresh, text: words });
-      return false;
+      return true;
     }
     const anchor = freshAt < sheet.length ? sheet[freshAt] : sheet.at(-1);
     const where = freshAt < sheet.length ? 'above' : 'below';
@@ -673,7 +764,7 @@ export function NotebookView({
     if (!isNotebookCell(words)) {
       setFresh({ ...fresh, text: words });
       setTrouble(
-        'A cell holds a cernanto command. Any other line would be text of the notebook: choose Text as the kind of this cell to write one.',
+        'Command cells accept one cernanto command. Choose Markdown to write a note instead.',
       );
       return false;
     }
@@ -688,9 +779,9 @@ export function NotebookView({
 
   /** Takes what was typed into a command cell: into the notebook, or for a cell that is the reader's own, for one run. */
   const commitCommand = (cell: NotebookCell, typed: string): boolean => {
-    const words = typed.trim();
+    const words = typed.trim() || 'cernanto';
     if (!isNotebookCell(words)) {
-      setTrouble('Enter a cernanto command or choose Text. Nothing was run.');
+      setTrouble('Enter a cernanto command or choose Markdown. Nothing was run.');
       return false;
     }
     if (cell.own !== undefined) {
@@ -711,8 +802,8 @@ export function NotebookView({
   };
 
   /** Runs a cell; a text has nothing to run. */
-  const runCell = (target: Selected): void => {
-    if (conflict || pendingAttachments.current.size) return;
+  const runCell = (target: Selected, retry = false): void => {
+    if (conflict || pendingAttachments.current.size || (running && !shot.all?.direct)) return;
     if (
       parsed.error ||
       (target === chosen && mode === 'edit' && pendingEditor.current?.() === false)
@@ -722,13 +813,23 @@ export function NotebookView({
       // Its command was taken into the notebook by the keys that run it: it runs once that text's run is open.
       const place = taken.current?.place;
       if (place !== undefined && changing.current)
-        runWhenOpen.current = { place, text: changing.current };
+        runWhenOpen.current = {
+          execute: (open) => {
+            open.start(place);
+          },
+          text: changing.current,
+        };
       return;
     }
     const cell = sheet[target];
     if (cell === undefined || cell.kind !== 'cell') return;
     if (changing.current !== undefined) {
-      runWhenOpen.current = { place: cell.place, text: changing.current };
+      runWhenOpen.current = {
+        execute: (open) => {
+          open.start(cell.place);
+        },
+        text: changing.current,
+      };
       return;
     }
     if (!runner?.matches(text) || isOpen(attempts[String(cell.place)])) return;
@@ -737,7 +838,7 @@ export function NotebookView({
       typedNow.current.delete(cell);
       setTypedOwn(new Map(typedNow.current));
     }
-    runner.start(cell.place, own);
+    runner.start(cell.place, own, retry);
   };
 
   /** The places of the sheet in the order the arrows go through them, the new cell where it stands. */
@@ -747,19 +848,27 @@ export function NotebookView({
         'new',
         ...sheet.slice(freshAt).map((_one, index) => freshAt + index),
       ]
-    : sheet.map((_one, index) => index);
-  const step = (by: 1 | -1): void => {
-    const next = order[order.indexOf(chosen) + by];
-    if (next !== undefined) setSelected(next);
+    : visibleRows;
+  const step = (by: 1 | -1, extend = false): void => {
+    const edge = chosen === 'new' ? 'new' : by === 1 ? groupEnd : groupStart;
+    const next = order[order.indexOf(edge) + by];
+    if (next !== undefined) {
+      setAnchor(extend && next !== 'new' && chosen !== 'new' ? (anchor ?? chosen) : undefined);
+      setSelected(next);
+      reveal(next === 'new' ? -1 : next);
+    }
   };
   /** Opens the new cell at a place of the sheet, at its end where none is said, to be written in. */
   const openNew = (at: number | undefined): void => {
+    setAnchor(undefined);
     setFresh({ at, kind: 'command', text: '', opened: true });
     setSelected('new');
     setMode('edit');
+    reveal(-1, 'center');
   };
   /** Selects the cell after one that ran; after the last, a new cell, opened to be written in. */
   const advance = (from: Selected): void => {
+    setAnchor(undefined);
     if (from === 'new') {
       const took = taken.current;
       if (took === undefined) {
@@ -767,6 +876,7 @@ export function NotebookView({
         const after = order[order.indexOf('new') + 1];
         if (after !== undefined) {
           setSelected(after);
+          reveal(after === 'new' ? -1 : after, 'center');
           toCommandMode();
         }
         return;
@@ -774,16 +884,19 @@ export function NotebookView({
       // The cell it became stands where the new cell stood, and the cell after that one is next.
       if (took.index < sheet.length) {
         setSelected(took.index + 1);
+        reveal(took.index + 1, 'center');
         toCommandMode();
       } else openNew(undefined);
       return;
     }
     const next = order[order.indexOf(from) + 1];
     if (next === undefined) {
-      openNew(undefined);
+      if (embed) toCommandMode();
+      else openNew(undefined);
       return;
     }
     setSelected(next);
+    reveal(next === 'new' ? -1 : next, 'center');
     if (next === 'new') setMode('edit');
     else toCommandMode();
   };
@@ -922,7 +1035,12 @@ export function NotebookView({
       ? (kind: CellKind): void => {
           setFresh({ ...fresh, kind });
         }
-      : chosenCell === undefined || (chosenCell.kind === 'cell' && !chosenCell.alone)
+      : chosenCell === undefined ||
+          (chosenCell.kind === 'cell' &&
+            (!chosenCell.alone ||
+              chosenCell.waits ||
+              chosenCell.own !== undefined ||
+              chosenCell.shown !== undefined))
         ? undefined
         : (kind: CellKind): void => {
             if (chosenCell.kind === 'cell' && kind === 'text') {
@@ -933,13 +1051,11 @@ export function NotebookView({
                 placesWithOneRemoved(chosenCell.place),
               );
             } else if (chosenCell.kind === 'text' && kind === 'command') {
-              const line = textCellWords(text, chosenCell)
-                .split('\n')
-                .map((one) => one.trim().replace(/^\$\s+/, ''))
-                .find((one) => one !== '');
+              const words = textCellWords(text, chosenCell).trim();
+              const line = words.includes('\n') ? undefined : words.replace(/^\$\s+/, '');
               if (line === undefined || !isNotebookCell(line)) {
                 setTrouble(
-                  'A command cell holds a cernanto command: this text does not begin with one.',
+                  'Only a single Cernanto command can become a command cell. Keep other lines in a separate text cell.',
                 );
                 return;
               }
@@ -993,51 +1109,187 @@ export function NotebookView({
     };
   };
   const upload = (file: File): Promise<string> => uploadInputFile(name, file);
-  const runAll = (): void => {
-    if (conflict || pendingAttachments.current.size) return;
-    if (pendingEditor.current?.() === false) return;
-    if (changing.current !== undefined) {
-      toCommandMode();
-      setTrouble('Your edit has been applied. Review it before starting Run all.');
+  const firstPlace = commandsBefore(firstSelected);
+  const activePlace = commandsBefore(groupStart);
+  const until = commandsBefore(lastSelected + (chosen === 'new' ? 0 : 1));
+  const selectedPlaces = new Set(commands.slice(firstPlace, until).map((cell) => cell.place));
+  const runRange = (range: 'all' | 'above' | 'below' | 'selected'): void => {
+    if (
+      conflict ||
+      pendingAttachments.current.size ||
+      parsed.error ||
+      !runner ||
+      !run ||
+      running ||
+      ALL_NAMESPACES
+    )
       return;
+    if (pendingEditor.current?.() === false) return;
+    const start = range === 'below' ? activePlace : range === 'selected' ? firstPlace : first;
+    const end =
+      range === 'above' ? activePlace : range === 'selected' ? until : (limited?.until ?? Infinity);
+    const inputs = new Map<number, string>();
+    for (const [cell, command] of typedNow.current) {
+      if (cell.place < start || cell.place >= end) continue;
+      inputs.set(cell.place, command);
+      typedNow.current.delete(cell);
     }
-    if (parsed.error || runner === undefined || run === undefined || !runner.matches(text)) return;
-    const needed = new Set<string>();
-    for (const cell of commands) {
-      if (cell.own !== undefined) continue;
-      const command = commandOfLine(cell.command);
-      if (command.kind !== 'call') continue;
-      for (const path of [command.from, ...command.files.map((f) => f.path)]) {
-        if (path !== undefined && !/^https?:\/\//i.test(path) && !paths.includes(path))
-          needed.add(path);
-      }
+    if (inputs.size) setTypedOwn(new Map(typedNow.current));
+    setTrouble(undefined);
+    toCommandMode();
+    // Jupyter sets the active cell once, when the batch starts. The last
+    // visible cell can be Markdown or an empty input. Later progress must
+    // leave the reader's selection alone, except to reveal a failure.
+    const finalCell =
+      changing.current !== undefined && !embed
+        ? sheetCells(changing.current).length - 1
+        : order.at(-1);
+    const execute = (open: NotebookRunner) => {
+      const previous = open.snapshot().all;
+      open.runAll(start, {
+        until: end,
+        skip: limited?.skip,
+        inputs,
+        range: range !== 'all',
+      });
+      const { all, step } = open.snapshot();
+      if (!all || all === previous || step?.do === 'halt') return;
+      setAnchor(undefined);
+      if (range === 'above') return;
+      const target = range === 'selected' ? lastSelected : finalCell;
+      if (target === undefined || target === -1) return;
+      setSelected(target);
+      if (range !== 'selected') reveal(target === 'new' ? -1 : target);
+    };
+    // Committing an edit and pressing Run All are a single action. Bind it
+    // to that exact text so another tab's draft can never run in its place.
+    if (changing.current !== undefined) runWhenOpen.current = { text: changing.current, execute };
+    else if (runner.matches(text)) execute(runner);
+  };
+  const canBatch =
+    !attaching &&
+    !conflict &&
+    !run?.recoveryBlocked &&
+    !!run &&
+    !ALL_NAMESPACES &&
+    !running &&
+    !parsed.error;
+  const canRun = canBatch && openPlaces.length === 0 && (cellCount > 0 || mode === 'edit');
+  const runSelected = (): void => {
+    if (firstSelected !== lastSelected) runRange('selected');
+    else {
+      runCell(chosen);
+      toCommandMode();
     }
-    if (needed.size) {
+  };
+
+  const merge = (): void => {
+    if (chosen === 'new' || running || attaching || conflict) return;
+    const last = anchor === undefined ? lastSelected + 1 : lastSelected;
+    if (last >= sheet.length) return;
+    const next = mergeCells(text, sheet, firstSelected, last);
+    if (next === undefined) {
       setTrouble(
-        workspace.isPending
-          ? 'Checking workspace files. Try again in a moment.'
-          : `Run all needs these files: ${[...needed].join(', ')}. Choose files in the affected cells before running.`,
+        'Select adjacent Markdown cells or plain commands. Keep waits, private inputs and expected results separate.',
       );
       return;
     }
-    setTrouble(undefined);
-    if (!runAllWord(notebook.revision, NAMESPACE)) {
-      confirmingRevision.current = notebook.revision;
-      setAsking('run-all');
+    if (change(next, allCommands)) {
+      setAnchor(undefined);
+      setSelected(firstSelected);
+      reveal(firstSelected);
+    }
+  };
+  const split = (event: KeyboardEvent): void => {
+    if ((event.target as Element).closest('[data-notebook-map]')) return;
+    if ((event.target as Element).closest('[contenteditable=true]')) return;
+    if (
+      !(event.ctrlKey || event.metaKey) ||
+      !event.shiftKey ||
+      (event.code !== 'Minus' && event.key !== '-' && event.key !== '_')
+    )
+      return;
+    if (
+      event.nativeEvent.isComposing ||
+      event.repeat ||
+      running ||
+      attaching ||
+      conflict ||
+      !chosenCell
+    )
+      return;
+    event.preventDefault();
+    event.stopPropagation();
+    const field = event.target;
+    const editing = field instanceof HTMLTextAreaElement && mode === 'edit';
+    const words = editing ? field.value : '';
+    const caret = editing ? field.selectionStart : 0;
+    if (pendingEditor.current?.() === false) return;
+    const source = changing.current ?? text;
+    const updated = parseNotebook(source);
+    const cell = updated.sheet[currentIndex];
+    if (!cell || updated.error || cell.kind !== chosenCell.kind) return;
+    let next = splitCell(source, cell, words, caret);
+    const intended = updated.commands.map((command) => command.command);
+    let target = currentIndex + 1;
+    if (cell.kind === 'cell') {
+      if (next !== undefined) target = currentIndex;
+      else {
+        if (!editing || cell.own || cell.waits || cell.shown !== undefined) return;
+        const left = words.slice(0, caret).trim() || 'cernanto';
+        const right =
+          words
+            .slice(caret)
+            .trim()
+            .replace(/^\$\s+/, '') || 'cernanto';
+        if (!isNotebookCell(left) || !isNotebookCell(right)) {
+          setTrouble(
+            'Split between two Cernanto commands, or at either end to insert an empty cell.',
+          );
+          return;
+        }
+        const replaced = withCellCommand(source, cell, left);
+        const before = parseNotebook(replaced).commands[cell.place];
+        if (!before) return;
+        next = withCommandBeside(replaced, before, 'below', right);
+        intended.splice(cell.place, 1, left, right);
+      }
+    }
+    if (!next) {
+      setTrouble('Place the cursor between two sections of Markdown to split this cell.');
       return;
     }
-    runner.runAll(0);
+    const shifted =
+      intended.length > commands.length && chosenCell.kind === 'cell'
+        ? chosenCell.place
+        : undefined;
+    const placeOf = (place: number) => {
+      if (
+        chosenCell.kind === 'cell' &&
+        chosenCell.place === place &&
+        intended[place] !== chosenCell.command
+      )
+        return undefined;
+      return shifted !== undefined && place > shifted ? place + 1 : place;
+    };
+    if (change(next, intended, placeOf)) {
+      setAnchor(undefined);
+      setSelected(target);
+      toCommandMode();
+      reveal(target);
+    }
   };
-  const manualCells = [...shot.readings.values()].filter(
-    (reading) =>
-      ((reading.platform && !reading.reads) ||
-        reading.clones ||
-        reading.command.kind === 'crash') &&
-      reading.refusal === undefined,
-  ).length;
 
   /** The keys of the sheet: the ones that run a cell from anywhere, and the ones that act on the selected cell while no text is typed. */
   const keys = (event: KeyboardEvent): void => {
+    if (event.defaultPrevented || event.nativeEvent.isComposing) return;
+    if ((event.target as Element).closest('[data-notebook-map]')) return;
+    if (embed) {
+      const execute = event.key === 'Enter' && (event.shiftKey || event.metaKey || event.ctrlKey);
+      const navigate =
+        !event.ctrlKey && !event.metaKey && ['ArrowUp', 'ArrowDown', 'j', 'k'].includes(event.key);
+      if (event.altKey || (!execute && !navigate)) return;
+    }
     if ((event.metaKey || event.ctrlKey) && !event.shiftKey && event.key.toLowerCase() === 's') {
       // The save key: what is being typed is taken first, and the notebook is saved as it then stands.
       event.preventDefault();
@@ -1052,12 +1304,24 @@ export function NotebookView({
     ) {
       event.preventDefault();
       if (conflict || pendingAttachments.current.size) return;
-      runCell(chosen);
-      if (event.shiftKey) advance(chosen);
-      else if (event.altKey) insert('below');
+      if (event.repeat) return;
+      const row = (event.target as Element).closest<HTMLElement>('[data-sheet-cell]');
+      const focused = row ? Number(row.dataset.sheetCell) : undefined;
+      const target = focused === undefined ? chosen : focused === -1 ? 'new' : focused;
+      if (target !== chosen) select(target);
+      if (target === chosen && firstSelected !== lastSelected) {
+        runRange('selected');
+        if (event.shiftKey) advance(lastSelected);
+        else if (event.altKey) openNew(lastSelected + 1);
+        return;
+      }
+      runCell(target);
+      if (event.shiftKey) advance(target);
+      else if (event.altKey && target === chosen) insert('below');
       else toCommandMode();
       return;
     }
+    if ((event.target as Element).closest('[contenteditable=true]')) return;
     if (
       mode === 'command' &&
       event.shiftKey &&
@@ -1080,6 +1344,12 @@ export function NotebookView({
       redo();
       return;
     }
+    if (event.shiftKey && event.key.toLowerCase() === 'm') {
+      event.preventDefault();
+      merge();
+      return;
+    }
+    if (event.shiftKey && event.key.length === 1) return;
     const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
     if (
       ![
@@ -1105,13 +1375,14 @@ export function NotebookView({
     switch (key) {
       case 'ArrowUp':
       case 'k':
-        step(-1);
+        step(-1, event.shiftKey);
         return;
       case 'ArrowDown':
       case 'j':
-        step(1);
+        step(1, event.shiftKey);
         return;
       case 'Enter':
+        setAnchor(undefined);
         setMode('edit');
         return;
       case 'a':
@@ -1150,14 +1421,15 @@ export function NotebookView({
     }
   };
 
-  const select = (index: Selected): void => {
+  const select = (index: Selected, extend = false): void => {
+    setAnchor(extend && index !== 'new' && chosen !== 'new' ? (anchor ?? chosen) : undefined);
     if (chosen === index) return;
     setSelected(index);
     // A press on another cell leaves the one that was typed in: its field took its text when it lost the keys.
     setMode('command');
   };
   const marksOf = (index: Selected): CellMarks | undefined => {
-    if (chosen !== index) return undefined;
+    if (embed || chosen !== index) return undefined;
     if (index === 'new') {
       return {
         duplicate: undefined,
@@ -1288,6 +1560,16 @@ export function NotebookView({
   const rows: ReactNode[] = [];
   let index = 0;
   for (const part of parts) {
+    if (
+      limited &&
+      ((limited.commandsOnly && part.kind !== 'cell') ||
+        (part.kind === 'cell' && limited.skip?.includes(part.place)) ||
+        part.line < (sheet[firstRow]?.line ?? 0) ||
+        part.line > (sheet[lastRow]?.endLine ?? Infinity))
+    ) {
+      if (part.kind === 'cell' || part.kind === 'text') index += 1;
+      continue;
+    }
     if (part.kind === 'text' || part.kind === 'cell') {
       const at = index;
       index += 1;
@@ -1301,14 +1583,17 @@ export function NotebookView({
             shown={part.text}
             words={textCellWords(text, part)}
             agents={agents}
-            selected={chosen === at}
+            selected={inSelection(at)}
+            active={chosen === at}
             editing={chosen === at && mode === 'edit'}
             marks={marksOf(at)}
             acts={{
-              select: () => {
-                select(at);
+              select: (extend) => {
+                select(at, extend);
               },
               edit: () => {
+                if (embed) return;
+                setAnchor(undefined);
                 setSelected(at);
                 setMode('edit');
               },
@@ -1335,23 +1620,52 @@ export function NotebookView({
           agents={agents}
           files={paths}
           helps={helps}
-          selected={chosen === at}
+          selected={inSelection(at)}
+          active={chosen === at}
           editing={chosen === at && mode === 'edit'}
           halt={halt?.place === part.place ? halt.why : undefined}
+          queued={shot.queued.has(part.place)}
+          compact={!!limited}
           marks={marksOf(at)}
           acts={{
-            select: () => {
-              select(at);
+            select: (extend) => {
+              select(at, extend);
             },
             edit: () => {
+              setAnchor(undefined);
               setSelected(at);
               setMode('edit');
             },
             commit: (typed) => commitCommand(part, typed),
+            addCall:
+              !embed && canBatch && !part.own && !part.waits
+                ? (agent, fn) => {
+                    if (pendingEditor.current?.() === false || changing.current !== undefined)
+                      return;
+                    setAnchor(undefined);
+                    lay(
+                      {
+                        kind: 'command',
+                        command: `cernanto call ${quotedWord(agent)} ${quotedWord(fn)}`,
+                        rules: { waits: false },
+                      },
+                      part,
+                      at + 1,
+                    );
+                    toCommandMode();
+                    reveal(at + 1);
+                  }
+                : undefined,
             leave: toCommandMode,
             run: () => {
+              select(at);
               runCell(at);
+              toCommandMode();
             },
+            retry: () => {
+              runCell(at, true);
+            },
+            readyToContinue: () => runner?.ready(part.place),
             countAsMade: () => runner?.countAsMade(part.place),
             lookAgain: () => runner?.lookAgain(part.place),
             upload,
@@ -1365,11 +1679,12 @@ export function NotebookView({
     }
     if (part.kind === 'code') {
       rows.push(
-        <div key={`code ${String(part.line)}`} className="flex px-px py-[3px]">
+        <div key={`code ${String(part.line)}`} className="flex p-[5px]">
           <span className="w-[72px] shrink-0" />
           <pre className="mono min-w-0 flex-1 overflow-x-auto px-2 py-[5px] text-[13px] leading-[1.5] text-ink-muted">
             {part.text}
           </pre>
+          <CopyButton text={part.text} label="Copy code" />
         </div>,
       );
       continue;
@@ -1377,11 +1692,11 @@ export function NotebookView({
     const waited = part.of === undefined ? undefined : shot.views.get(part.of)?.call;
     const waiting = part.of === undefined ? undefined : attempts[String(part.of)];
     rows.push(
-      <div key={`due ${String(part.line)}`} className="flex px-px py-[3px]">
+      <div key={`due ${String(part.line)}`} className="flex p-[5px]">
         <span className="w-[72px] shrink-0" />
         <div className="min-w-0 flex-1 px-2 py-[5px] text-[13px] text-ink-secondary">
           <div>
-            The call that waits above answers here{part.note === '' ? '.' : `: ${part.note}.`}
+            The waiting call's result appears here{part.note === '' ? '.' : `: ${part.note}.`}
             {waiting !== undefined && isOpen(waiting) && ' It is still waiting.'}
           </div>
           {waited?.answered === true && (
@@ -1404,25 +1719,37 @@ export function NotebookView({
   if (freshShown && freshAt >= index) rows.push(freshCell);
 
   return (
-    <div className="flex h-full min-w-0 flex-1 flex-col">
-      <header className="shrink-0 border-b px-4 pt-2.5 pb-2">
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-muted">
-          <h1 className="mr-1 text-[15px] font-semibold text-ink">{name}</h1>
-          {edited && (
-            <Tag
-              title={
-                savedHere
-                  ? 'An edit kept in this browser, not saved'
-                  : 'Kept in this browser, not saved'
-              }
-            >
-              Draft
-            </Tag>
-          )}
-          <span className="figures">
-            {String(ranCount)} of {String(cellCount)} {cellCount === 1 ? 'cell' : 'cells'} run
-          </span>
-        </div>
+    <div className={inline ? 'flex min-w-0 flex-col' : 'flex h-full min-w-0 flex-1 flex-col'}>
+      <header
+        className={embed ? 'shrink-0 px-3 empty:hidden' : 'shrink-0 border-b px-4 pt-2.5 pb-2'}
+      >
+        {!embed && (
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-muted">
+            {listHidden && (
+              <IconButton
+                label="Show notebook list"
+                onClick={() => {
+                  hideList(false);
+                }}
+              >
+                <PanelLeftOpen size={16} />
+              </IconButton>
+            )}
+            <h1 className="mr-1 text-[15px] font-semibold text-ink">{name}</h1>
+            {edited && (
+              <Tag
+                title={
+                  savedHere ? 'Changes saved only in this browser' : 'Unsaved draft in this browser'
+                }
+              >
+                Draft
+              </Tag>
+            )}
+            <span className="figures">
+              {String(ranCount)} of {String(cellCount)} {cellCount === 1 ? 'cell' : 'cells'} run
+            </span>
+          </div>
+        )}
         {parsed.error && (
           <ErrorLine>{parsed.error} Fix the Markdown in Raw view to run cells.</ErrorLine>
         )}
@@ -1446,64 +1773,38 @@ export function NotebookView({
             <ErrorLine>{shot.trouble}</ErrorLine>
           </div>
         )}
-        {shot.all !== undefined && (
-          <div className="mt-2 flex flex-wrap items-center gap-2 rounded-md border border-accent bg-surface px-3 py-1.5 text-[13px] text-ink">
-            {halt !== undefined ? (
+        {shot.all && !shot.all.direct && !halt && (
+          <div role="status" className="mt-1 flex items-center gap-2 text-xs text-ink-secondary">
+            {shot.step?.do === 'done' ? (
               <>
-                <span className="min-w-0 flex-1">Run all stands still. {haltWords(halt.why)}</span>
-                <Button
-                  small
-                  onClick={() => {
-                    const at = sheet.findIndex(
-                      (one) => one.kind === 'cell' && one.place === halt.place,
-                    );
-                    if (at !== -1) select(at);
-                  }}
-                >
-                  Show the cell
+                {' '}
+                <span>{shot.all.range ? 'Selected cells finished.' : 'Run all finished.'}</span>
+                <Button small look="quiet" onClick={() => runner?.endAll()}>
+                  Close
                 </Button>
-                {halt.why !== 'unknown' && (
-                  <Button
-                    small
-                    look="main"
-                    onClick={() => {
-                      runner?.continueAll();
-                    }}
-                  >
-                    {halt.why === 'own' ||
-                    halt.why === 'platform' ||
-                    halt.why === 'clone' ||
-                    halt.why === 'crash' ||
-                    halt.why === 'ambiguous' ||
-                    halt.why === 'not-run'
-                      ? 'Pass it and go on'
-                      : 'Continue'}
-                  </Button>
-                )}
               </>
-            ) : shot.step?.do === 'done' ? (
-              <span className="min-w-0 flex-1">
-                Run all is done.
-                {openPlaces.length > 0 &&
-                  ` ${String(openPlaces.length)} ${openPlaces.length === 1 ? 'call is' : 'calls are'} still open.`}
-              </span>
             ) : (
-              <span className="min-w-0 flex-1">Run all is at work…</span>
+              <span>
+                Running cells… {shot.queued.size > 0 && `${String(shot.queued.size)} queued`}
+              </span>
             )}
-            <Button
-              small
-              look="quiet"
-              onClick={() => {
-                runner?.endAll();
-              }}
-            >
-              {shot.step?.do === 'done' ? 'Close' : 'End Run all'}
-            </Button>
           </div>
         )}
       </header>
 
       <NotebookToolbar
+        embed={
+          embed && {
+            ...embed,
+            continueRun: edited || ranCount > 0 || !!keepContext,
+            title: held.data?.title ?? name,
+            progress:
+              String(ranCount) +
+              ' of ' +
+              String(cellCount) +
+              (cellCount === 1 ? ' cell run' : ' cells run'),
+          }
+        }
         busy={ALL_NAMESPACES ? undefined : openPlaces.length > 0}
         marks={{
           save:
@@ -1528,34 +1829,47 @@ export function NotebookView({
           copy: chosenCell === undefined ? undefined : () => void copy(),
           paste: clip === undefined ? undefined : paste,
           run:
-            parsed.error || attaching || conflict
+            parsed.error ||
+            attaching ||
+            conflict ||
+            ALL_NAMESPACES ||
+            (running && !shot.all?.direct)
               ? undefined
               : () => {
                   if (pendingEditor.current?.() === false) return;
-                  runCell(chosen);
-                  advance(chosen);
+                  if (firstSelected !== lastSelected) runRange('selected');
+                  else runCell(chosen);
+                  advance(chosen === 'new' ? chosen : lastSelected);
                 },
-          stop:
-            openPlaces.length === 0
+          stop: !openPlaces.length && !running ? undefined : () => runner?.interrupt(),
+          clear: running
+            ? undefined
+            : () => {
+                runner?.clear();
+                toCommandMode();
+              },
+          clearSelected:
+            running || ![...selectedPlaces].some((place) => attempts[String(place)])
               ? undefined
-              : () => {
-                  for (const place of openPlaces) runner?.stop(place);
-                },
-          clear: () => {
-            // What still runs is stopped and what the cells show is cleared; nothing that was done is undone.
-            runner?.clear();
-            toCommandMode();
-          },
-          runAll:
-            attaching ||
-            conflict ||
-            run?.recoveryBlocked ||
-            ALL_NAMESPACES ||
-            openPlaces.length > 0 ||
-            cellCount === 0 ||
-            (shot.all !== undefined && shot.step?.do !== 'done')
-              ? undefined
-              : runAll,
+              : () => runner?.clear(selectedPlaces),
+          runAll: canRun
+            ? () => {
+                runRange('all');
+              }
+            : undefined,
+          runSelected: canBatch && until > firstPlace ? runSelected : undefined,
+          runAbove:
+            canBatch && activePlace > 0
+              ? () => {
+                  runRange('above');
+                }
+              : undefined,
+          runBelow:
+            canBatch && activePlace < commands.length
+              ? () => {
+                  runRange('below');
+                }
+              : undefined,
           kind: kindOf,
           setKind,
         }}
@@ -1615,7 +1929,7 @@ export function NotebookView({
             icon={<Trash2 size={14} />}
             disabled={!removable || busy || attaching || conflict}
             {...(origin === 'release'
-              ? { hint: 'It came with Cernanto and cannot be removed' }
+              ? { hint: "This notebook comes with Cernanto and can't be removed" }
               : !savedHere
                 ? { hint: 'Not saved yet' }
                 : removable
@@ -1631,8 +1945,9 @@ export function NotebookView({
           </MenuItem>
         </Menu>
       </NotebookToolbar>
+      {limited && <ReplySummary cells={visible} shot={shot} />}
 
-      {view === 'raw' || parsed.error ? (
+      {!embed && (view === 'raw' || parsed.error) ? (
         <div className="min-h-0 flex-1">
           <Code
             key={`${origin}/${name}`}
@@ -1652,23 +1967,38 @@ export function NotebookView({
           tabIndex={0}
           role="group"
           aria-label="The cells of the notebook"
+          data-multiselect={(mode === 'command' && firstSelected !== lastSelected) || undefined}
+          onKeyDownCapture={embed ? undefined : split}
           onKeyDown={keys}
-          className="min-h-0 flex-1 overflow-y-auto bg-sunken outline-none"
+          className={
+            inline
+              ? 'flow-root bg-sunken outline-none'
+              : 'min-h-0 flex-1 overflow-y-auto bg-sunken outline-none'
+          }
         >
           <div className="mx-auto mt-4 mb-3 w-[calc(100%-32px)] max-w-[1180px] rounded-[2px] border bg-surface px-2 py-4 shadow-sm">
             <DraftInputs value={shownDraft?.files}>
-              <ImportedNotebook value={draft?.imported === true}>{rows}</ImportedNotebook>
+              <ImportedNotebook value={draft?.imported === true}>
+                <NotebookMaps
+                  planeAgents={planeAgents}
+                  enabled={Array.from(shot.views.values()).some((cell) => cell.map !== undefined)}
+                >
+                  {rows}
+                </NotebookMaps>
+              </ImportedNotebook>
             </DraftInputs>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              openNew(undefined);
-            }}
-            className="nb-add-cell mx-auto mb-[100px] block h-[27px] w-[calc(100%-32px)] max-w-[1180px] rounded-[2px] border border-line-strong text-center text-[13px] text-ink-muted transition-opacity duration-150"
-          >
-            Click to add a cell.
-          </button>
+          {!embed && (
+            <button
+              type="button"
+              onClick={() => {
+                openNew(undefined);
+              }}
+              className="nb-add-cell mx-auto mb-[100px] block h-[27px] w-[calc(100%-32px)] max-w-[1180px] rounded-[2px] border border-line-strong text-center text-[13px] text-ink-muted transition-opacity duration-150"
+            >
+              Click to add a cell.
+            </button>
+          )}
         </div>
       )}
 
@@ -1681,68 +2011,14 @@ export function NotebookView({
         />
       )}
       <Sheet
-        open={asking === 'run-all'}
-        onOpenChange={(open) => {
-          if (!open) setAsking(undefined);
-        }}
-        title="Run all"
-        width={460}
-      >
-        <div className="flex flex-col gap-3 text-[13px] text-ink-secondary">
-          <p>
-            Run all runs the {String(cellCount)} {cellCount === 1 ? 'cell' : 'cells'} of this
-            notebook, one after the other, in the namespace{' '}
-            <span className="mono text-ink">{NAMESPACE}</span>. It stops at a call that waits, at a
-            cell that is yours to run, and at the first cell that fails.
-          </p>
-          {manualCells > 0 && (
-            <p>
-              Run all pauses for you to run or skip {String(manualCells)}{' '}
-              {manualCells === 1 ? 'cell' : 'cells'} that change the platform, clone a repository or
-              crash an agent.
-            </p>
-          )}
-          <div className="flex justify-end gap-2">
-            <Button
-              look="quiet"
-              onClick={() => {
-                setAsking(undefined);
-              }}
-            >
-              Cancel
-            </Button>
-            <Button
-              look="main"
-              onClick={() => {
-                if (
-                  pendingAttachments.current.size ||
-                  parsed.error ||
-                  confirmingRevision.current !== notebook.revision
-                ) {
-                  setAsking(undefined);
-                  setTrouble('The notebook changed. Review it before starting Run all.');
-                  return;
-                }
-                giveRunAllWord(notebook.revision, NAMESPACE);
-                setAsking(undefined);
-                runner?.runAll(0);
-              }}
-            >
-              Run all
-            </Button>
-          </div>
-        </div>
-      </Sheet>
-
-      <Sheet
         open={asking === 'save-as'}
         onOpenChange={(open) => {
           if (!open) setAsking(undefined);
         }}
-        title="Save as a notebook of this namespace"
+        title="Save a copy in this namespace"
         description={
           origin === 'release'
-            ? 'This notebook came with Cernanto and stays as it is. Your edit is saved as a copy in this namespace: keep the name, and the list shows the copy in its place.'
+            ? 'This saves a copy in this namespace. If you keep the original name, the list will show your copy in its place. The notebook that came with Cernanto stays unchanged.'
             : undefined
         }
         width={460}
@@ -1798,8 +2074,8 @@ export function NotebookView({
       >
         <div className="flex flex-col gap-3 text-[13px] text-ink-secondary">
           <p>
-            The plane lets go of the notebook <span className="mono text-ink">{name}</span>, for
-            every browser. What its cells did in a namespace stays done.
+            Remove <span className="mono text-ink">{name}</span> from this namespace for everyone.
+            Removing the notebook won't undo any commands you've run.
           </p>
           {trouble !== undefined && <ErrorLine>{trouble}</ErrorLine>}
           <div className="flex justify-end gap-2">

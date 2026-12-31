@@ -101,7 +101,7 @@ export function readTar(archive: Uint8Array): { name: string; bytes: Uint8Array 
     const prefix = taken(header, 345, 155);
     const size = Number.parseInt(taken(header, 124, 12).trim() || '0', 8);
     if (!Number.isFinite(size) || size < 0)
-      throw new Error('The archive is no tar this page reads.');
+      throw new Error("This browser can't read the archive as a tar file.");
     const kind = String.fromCharCode(header[156] ?? 0);
     at += BLOCK;
     if (at + size > archive.length) throw new Error('The archive ends before its last file.');

@@ -6,6 +6,10 @@ Decide what a proposed supplier document can allocate against its
 order, receipts and active postings. Verify literal identifiers,
 full product descriptions, currency, quantities, prices and totals
 against the page. Check line arithmetic in cents and the printed total.
+For a discrepancy between a printed amount and the product of the
+proposed quantity and price, the source figure is the printed amount
+and the proposed figure is the computed amount. The difference is
+proposed minus source.
 Accept complete or partial bills only within the remaining received
 units. Distinguish a missing receipt, unchanged duplicate and conflict.
 

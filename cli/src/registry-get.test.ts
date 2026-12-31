@@ -288,7 +288,7 @@ test('a get in a home folder is refused before the registry is asked, and writes
     for (const argument of ['acme/desks/greeter', 'acme/']) {
       await assert.rejects(
         registryGet(registry.client, argument, home, write),
-        /is your home folder, which is no workspace: a workspace is a folder that holds agents alone, and a command reads all of it; make a folder for your agents and run the command from there/,
+        /is your home folder\. Cernanto reads the entire workspace, so it cannot use this folder without a workspace marker\. Create a folder for your agents and run the command there\./,
         argument,
       );
     }

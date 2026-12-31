@@ -3,8 +3,7 @@
 
 // HOW THE MAP IS FITTED INTO ITS CANVAS, as arithmetic alone: the edges
 // a fit keeps free, and whether a picture fits at the smallest size the
-// Map opens at. The canvas fits by it, and the screen decides by it
-// whether a picture is drawn in full.
+// Map opens at. Fitting changes the viewport only.
 
 /** A width and a height. */
 export interface Size {

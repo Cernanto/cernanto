@@ -8,5 +8,21 @@
 // for a copy before it ever connects. Every other word rides the plane
 // (plane.ts, fence.ts, copy-entry.ts).
 
+import { join } from 'node:path';
+
 /** The folder under a working folder where the words land. */
 export const CONTROL_FOLDER = 'control';
+
+export const ADDRESS_FILE = 'address';
+
+/** Copies share a directory. Copy zero keeps the unsuffixed name. */
+export function copyFile(name: string, copy: number | undefined): string {
+  return copy === undefined || copy === 0 ? name : name + '-c' + String(copy);
+}
+
+export function errorFileOf(copy: number): string {
+  return join(CONTROL_FOLDER, copyFile('stderr', copy));
+}
+export function addressFileOf(copy: number): string {
+  return join(CONTROL_FOLDER, copyFile(ADDRESS_FILE, copy));
+}

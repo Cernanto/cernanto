@@ -1,6 +1,6 @@
 # cernanto/trace
 
-Uses: cernanto/trace/reader, cernanto/trace/view, cernanto/documents, cernanto/config, cernanto/naming
+Uses: cernanto/controller/reservation, cernanto/trace/reader, cernanto/trace/view, cernanto/documents, cernanto/config, cernanto/naming
 
 Answer what the plane's agents did: an agent's recent calls, the
 records of one call with the calls it made, and each agent's running
@@ -29,27 +29,25 @@ The reader and the documents are cernanto/trace/reader and
 cernanto/documents, each bound with no name, so the plane binds its
 implementor. A read that fails is a retryable failure in its words.
 
-## Calls and their requests
+## Calls
 
-A call can be asked more than once, under the same key or anew, and
-each ask is a request whose records are kept apart. A request's id is
-the call's id with the request's own part after one more `:`
-(`ops/bank:20001:c-7:5f2a9c1e0b3d4a6f`); a call a linked module ran
-inside another call has the id of that call's request with a mark
-after it: `~`, the attempt and a `:` when it has one, then the link's
-number. The part of an id before its first `:` is the service whose
-life keeps the request's traces; a module's calls are listed under the
-module's own life as well. A linked call keeps no fact of its own that
+Each call has one opaque `callId` assigned by the runtime, for example
+`ops/bank:c-7e7715d6-b6fc-4ef0-923d-51574c3dcc54`.
+A delivery retry or replay keeps it. There is no shorter alias.
+Each linked call appends `~` and its link mark to the containing
+call's id. The part before the first `:` names the service whose
+life keeps the traces. A linked call keeps no separate fact that
 it is over: it is over once the latest of its runs ended, or once the
 request it ran inside is over, and every reading below of whether a
 request is over reads a linked call so, the request's fact read where
 the life read keeps that request.
 
-`calls`, `records` and `trace` take a request's id or a call's id. A
-call's id with one request reads that request; a call's id with several is refused
-with `call <id> rides several requests: <their ids, newest first,
-joined ", ">; ask for one of them`. A call's id with an empty
-version part (`<service>::<call>`) matches every version.
+`calls`, `records`, `trace` and `over` look up an exact call id,
+including any link mark. Use it unchanged for both the partition
+and the rows. Every use of request below denotes that same call.
+Remove any distinction between a call id and a request id, any
+empty-version matching and any search for several requests under
+one call.
 
 A request's summary is read from what its runs stored: the agent, the
 function, when the request was accepted, the request that made it and
@@ -139,15 +137,37 @@ request and an agent, or neither, is refused in words.
 `trace` answers one request: its summary, a page of its records as
 `records` reads them, and the requests it made, each as a summary,
 ordered by the record that made each and, under one record, by their
-turn. A request nothing was stored for answers null.
+turn. The runtime assigns the call id before choosing a copy. The
+copy's version is in the summary. Moving an unfinished call to a
+replacement keeps that id.
+
+For `trace` alone, an exact root id of the form
+`<service>:c-<uuid>` may have been accepted before its first trace
+batch reached storage. Only if the initial lookup is empty, with a
+current life for this service, ask its live copies once to make that
+call's pending traces visible. List `copies/` once through the documents
+client. Use only records with a key `copies/<digits>/<digits>`, the
+matching agentId and life, current entry according to the reservation
+module, state live and a valid address and epoch. In one recorded
+read (`operation('read', input, ...)`), ask them in parallel. POST
+`{callId, flush:true}` as JSON to the slot address at `/stream`, IPv6
+host in brackets, with `x-cernanto-key` the exact key and
+`x-cernanto-epoch` the epoch in decimal. Limit each request including
+its response to two seconds, follow no redirects. A failure or
+anything other than HTTP 200 and JSON `{known:true}` says nothing.
+Once a copy confirms, repeat the exact stored lookup once, keeping
+the same life. With no confirming copy, a racing commit can still
+be read by one final exact lookup when live copies were asked. No
+clock-driven retries. Use only stored data in the answer. Nothing
+stored means null. Never probe a different life or a linked id.
+The other operations remain storage reads.
 
 `over` answers whether one request is over: true while the fact that
 it is over stands in the store, however long ago the request was
 accepted, and false otherwise (a request that runs or waits between
 two attempts, or one nothing was stored for); a linked call's is true
 once the latest of its runs ended or the request it ran inside is
-over. It takes a request's id or a call's id, read as `trace` reads
-it.
+over. It takes the same id as `trace`.
 
 `totals` answers, for each agent asked, in the order asked, its calls
 in, calls out, input and output tokens, cost, the model requests that

@@ -1,12 +1,12 @@
-# Gmail: real mail behind an interface
+# Gmail · Which mailbox would get the next invoice?
 
-The workflows here send and receive mail through an interface, `interfaces/email`. In the sandbox a stand-in answers it. This agent answers it on a real Gmail mailbox, so a workflow moves to Gmail by one setting, with no change of its source. Two agents do it: one keeps the Google sign-in that every agent that reaches Google shares, and the other is the mail. It needs a Google account of your own and a Google Cloud project.
+Check which account answers a search, then find the setting that would move a workflow from sandbox mail to Gmail.
 
-Press `Shift Enter` to go down the page: each press runs the command it reaches.
+You’ll need a test Gmail account and a Google Cloud project. Use a separate pilot namespace. A provider change can redirect real mail. Press **Shift+Enter** to step through.
 
-## 1. Install them
+## 1. Start the Google client and Gmail
 
-Installing the mail brings the sign-in it uses.
+Deploy Gmail and its shared Google sign-in module together.
 
 ```
 $ cernanto deploy examples/connections/google/gmail
@@ -14,24 +14,30 @@ $ cernanto deploy examples/connections/google/gmail
 
 ## 2. Read the two sources
 
-The first is the sign-in, a module. The second is the mail: `Implements: interfaces/email`, and its `Uses:` names the sign-in.
+The first file defines the sign-in module. The second implements email through `Implements: interfaces/email`. Its `Uses:` line names the sign-in module.
 
 ```
 $ cernanto source examples/connections/google/client
 $ cernanto source examples/connections/google/gmail
 ```
 
-## 3. Connect your account
+The compiled reader uses the Google client to look up a message by ID.
 
-The first call of any agent that reaches Google asks once for a Google Cloud project's OAuth client, and the ask carries the steps: make a project, enable the Gmail and Pub/Sub APIs, set up the consent screen with yourself as a test user, and create an OAuth client of the desktop kind. Then the browser opens for the sign-in. The ask shows on [the sign-in's Settings tab](#/agents/examples/connections/google/client?tab=settings). From a terminal:
-
-```text
-cernanto auth login examples/connections/google/client
+```ts
+const full = await gmail.users.messages.get({ userId: 'me', id: c.id ?? '', format: 'full' }, REQ);
 ```
 
-## 4. Use it
+[See the surrounding TypeScript](#/agents/examples/connections/google/gmail?tab=code&file=code/index.ts&line=759)
 
-The first cell answers the address of the account you signed in with. The second searches the mailbox, with Gmail's own search words.
+---
+
+## 3. Identify the mailbox
+
+Run **Account address** below. If Cernanto needs credentials, follow the prompt in [Google client settings](#/agents/examples/connections/google/client?tab=settings) and finish sign-in in the browser. Check the returned address before searching.
+
+## 4. Try the test account
+
+The second cell searches that mailbox for up to three recent messages. Anyone who can see your screen may see mailbox content.
 
 <!-- lab manual: needs your own Google account, connected in step 3 -->
 
@@ -45,7 +51,9 @@ $ cernanto call examples/connections/google/gmail accountAddress
 $ cernanto call examples/connections/google/gmail searchMails query="newer_than:1d" max:=3
 ```
 
-The sign-in belongs to the Google client. A second mailbox such as `billing` can use the same client and have its own consent. [How named accounts work](https://cernanto.com/docs/accounts-and-sign-ins#two-accounts-at-one-provider)
+For a delivery exercise with an attachment, try [mailing a receipt to a simulated inbox](expense-desk.md). The sign-in belongs to the Google client. A second mailbox such as `billing` can use the same client and have its own consent. [How named accounts work](https://cernanto.com/docs/accounts-and-sign-ins#two-accounts-at-one-provider)
+
+---
 
 ## 5. Which mailbox will a workflow use?
 
@@ -63,14 +71,12 @@ $ cernanto config interfaces/email default
 $ cernanto config interfaces/email default=examples/connections/google/gmail
 ```
 
-## What this shows
+> Check the address before searching. A worker can act on messages already in the mailbox. Keep the practice company on simulated mail.
 
-- **One interface, two implementors.** The sandbox's mailboxes and Gmail answer the same contract.
-- **One sign-in, shared.** Every agent that reaches Google links the same module, so you sign in once.
-- **Mail arrives as an event.** Gmail pushes each new mail to the agent's own address, and a call that waits for a mail is woken by it.
+## Verify an edit
 
-## Where to go next
+**Only if you recompile.** Use a separate Google project and a test mailbox that can send mail to itself. Verification sends mail and attachments to that mailbox and checks a threaded reply. The first time the agent waits for incoming mail, it also tries to set up Pub/Sub in the project using the default account.
 
-- [Mail router](mail-router.md) and [Renewal desk](renewal-desk.md) are workflows that mail through this interface.
-- [Slack](slack.md) does the same for the team's chat.
-- [Examples](index.md) is the list of every example, with what each one shows.
+---
+
+**[Route mail in a simulated inbox](mail-router.md)** · [All examples](index.md)

@@ -9,31 +9,7 @@ The [SFTP agent](sftp.cern.md) names an npm package, its account and host
 key checks. Both declare `Implements: solutions/shared/file-intake`.
 Neither has to repeat the interface's function signatures.
 
-## Try a company's own OpenAPI service
-
-The [Acme connection](acme-purchasing.cern.md) and the
-[demo purchasing agent](../shared/purchasing.cern.md) both implement
-[Purchase evidence](../shared/purchase-evidence.cern.md). The connection
-reads a small [local API](../local/purchasing.mjs) with invented orders.
-Node serves the records on this machine without an external account.
-
-With the CLI and local plane running, use the following from `agents/`
-to repeat the comparison on the Solutions site.
-
-```sh
-node solutions/connections/check.mjs --acme
-```
-
-This starts the API on `127.0.0.1:18085`, deploys the two providers into
-a temporary namespace, changes the interface default and compares the
-complete PO-1043 record. It checks missing IDs, a fully billed delivery
-and a credit that restores ten units while another five await release.
-It removes its namespace and closes the API afterward.
-
-To inspect the API alone, run `node solutions/local/purchasing.mjs` and
-open [the OpenAPI document](http://127.0.0.1:18085/openapi.json).
-The address in the agent source assumes the service and plane share
-the same loopback network. Stop the server before running the check.
+Try the [invoice notebook](../notebooks/supplier-invoices.md) before testing your own provider in a separate namespace. All the sample companies are fictional. The collection excludes live integrations.
 
 ## Company operations
 
@@ -85,22 +61,6 @@ Its simulation can run from a copy of that solution folder alone.
 
 ## Compare the providers
 
-From `agents/`, [start the six test systems](../local/README.md).
-Use a running development plane in the `local` context at
-`http://127.0.0.1:7434`. The plane's agents must reach the same
-loopback addresses as your shell.
-
-```sh
-node solutions/connections/check.mjs
-```
-
-The [check](check.mjs) creates a new namespace, deploys the sources and
-supplies the generated local accounts to the providers through the CLI's
-login prompts. It calls each interface first with its simulation and then
-with each installed service. Expect eleven passes. Keep the printed
-namespace to inspect the results. The last provider tested stays selected
-in this namespace only.
-
 | Agent                                              | Kind | Shared interface and simulator                                                                                                              | How it connects and what to check                                                                                               |
 | -------------------------------------------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
 | [solutions/connections/sftp](sftp.cern.md)         | task | [File intake](../shared/file-intake.cern.md) · [Sample files](../shared/sample-files.cern.md)                                               | `ssh2-sftp-client` reads all fourteen files byte for byte from SFTPGo and refuses a parent path.                                |
@@ -114,37 +74,13 @@ in this namespace only.
 
 The [servicing](../loan-notices/servicing.cern.md) and
 [claim history](../provider-network-corrections/claim-history.cern.md)
-interfaces are exercised directly by [the local comparison](check.mjs).
+interfaces return evidence from separate providers.
 A borrower balance cannot authorize a syndicated booking, and the local
 claim archive cannot authorize reprocessing. The [trial](../provider-network-corrections/trial.cern.md),
 [grant evidence](../medical-record-release/grant-evidence.cern.md)
 and [lease evidence](../lease-recovery/evidence.cern.md) interfaces
 restrict readers to the evidence they need. Their [company providers](company/README.md) require the plan’s pricing engine, hospital access receipts and tenant’s approved records respectively. Granting
 the entire stand-in would also give those readers write access.
-
-## Try one call three times
-
-Replace `NAMESPACE` with the printed name. Run this in the same local
-context. Only the default provider changes.
-
-```sh
-for source in shared/purchasing connections/postgres connections/erpnext
-do
-  cernanto config -n NAMESPACE solutions/shared/purchase-evidence default=solutions/$source
-  cernanto call -n NAMESPACE solutions/shared/purchase-evidence getOrderEvidence orderId=PO-1043 -q
-done
-```
-
-Expect 60 units at 2,850 cents on GR-2202. Compare the revision, too.
-It belongs to the system that answered. A revision from one system
-cannot authorize a posting in another.
-
-For a full desk call, [run record release with HAPI FHIR](../medical-record-release/README.md#try-the-desk-with-a-local-chart).
-The other checks exercise read interfaces separately. Keep posting,
-payment, loan correction, claim processing and delivery in the simulations.
-A company system needs its own tested guarantees for those actions.
-A borrower history does not supply a lender's reversal operation, and
-a historical claim does not supply a trial price.
 
 ## Add a provider
 
@@ -158,7 +94,7 @@ interface before changing the default for a desk.
 
 ## Advertising campaigns
 
-Start with the [notebook](../notebooks/solutions/campaign-optimization.md) or [local replay](../campaign-optimization/README.md#review-an-export). Both use synthetic inputs. The [interface table](BINDINGS.md#advertising-campaigns) pairs each implementation with its simulator.
+Start with the [notebook](../notebooks/campaign-optimization.md) to review an attached export. The examples use synthetic inputs. The [interface table](BINDINGS.md#advertising-campaigns) pairs each implementation with its simulator.
 
 A draft is English source for an adapter. It has no qualified package. Keep all live sends disabled. A compiled refusal is intentional for Meta budgets. Optional model calls require a separate opt-in. For the analyst, a signed evidence bundle and citations are the whole input. It cannot request extra data.
 

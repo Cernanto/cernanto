@@ -101,7 +101,7 @@ function fakeRuntime(prefix: string, version: string, named?: PlatformReleaseBod
   mkdirSync(join(runtimePackage, 'dist', 'agent'), { recursive: true });
   writeFileSync(join(runtimePackage, 'dist', 'agent', 'bin.js'), '// cernanto-agent\n');
   copyFileSync(
-    join(tree, 'runtime', 'process', 'dist', 'release-view.js'),
+    join(tree, 'runtime', 'materialize', 'dist', 'release-view.js'),
     join(runtimePackage, 'dist', 'release-view.js'),
   );
   // The runtime's fit program as far as the cli reads it: it prints the
@@ -132,7 +132,7 @@ function fakeRuntime(prefix: string, version: string, named?: PlatformReleaseBod
 test('in the tree the release is the tree, and no runtime install is looked for', () => {
   const tree = treeRelease();
   assert.ok(tree !== undefined);
-  assert.ok(existsSync(join(tree, 'runtime', 'process', 'package.json')));
+  assert.ok(existsSync(join(tree, 'runtime', 'materialize', 'package.json')));
   assert.ok(existsSync(join(tree, 'cernanto.json')));
 });
 
@@ -176,7 +176,7 @@ test('the view links every part of the tree layout into the runtime install and 
   // path as it is.
   const linked = (path: string): string => resolve(readlinkSync(path));
   assert.equal(
-    linked(join(view, 'runtime', 'process')),
+    linked(join(view, 'runtime', 'materialize')),
     real(join(first, 'node_modules', '@cernanto', 'runtime')),
   );
   assert.equal(
@@ -201,7 +201,7 @@ test('the view links every part of the tree layout into the runtime install and 
   layPlatform(second, bodyOf('9.9.10', 'b'));
   assert.equal(layOutRelease(second, home), view);
   assert.equal(
-    linked(join(view, 'runtime', 'process')),
+    linked(join(view, 'runtime', 'materialize')),
     real(join(second, 'node_modules', '@cernanto', 'runtime')),
   );
   assert.equal(linked(join(view, 'cernanto')), join(real(platformFolderOf(second)), 'cernanto'));

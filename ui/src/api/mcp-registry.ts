@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
+import { request as sendRequest } from './transport.js';
 import { mcpOffers, mcpSearchAddress, searchesOf } from '@cernanto/package-format/browser';
 import type { McpOffer } from '@cernanto/package-format/browser';
 import { useQuery } from '@tanstack/react-query';
@@ -20,7 +21,7 @@ const NONE: McpOffer[] = [];
 
 async function answerOf(search: string, signal: AbortSignal): Promise<unknown> {
   try {
-    const response = await fetch(mcpSearchAddress(search), { signal, credentials: 'omit' });
+    const response = await sendRequest(mcpSearchAddress(search), { signal, credentials: 'omit' });
     return response.ok ? ((await response.json()) as unknown) : undefined;
   } catch (error) {
     if (signal.aborted) throw error;

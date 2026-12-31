@@ -2,15 +2,12 @@
 // SPDX-License-Identifier: BUSL-1.1
 import { AsyncLocalStorage } from 'node:async_hooks';
 
-import { freshUUID } from '../kernel/entropy.js';
-
 import { processFacts } from '../kernel/facts.js';
-import { callHandle, subjectToken } from '../kernel/connection.js';
+import { callAt, callToken } from '../kernel/log.js';
 import type { SeamFunction } from '../kernel/seam.js';
 import { unwrapReply, wireRequest, wireStart } from '../kernel/transport.js';
 import type { AcceptedCall } from '../kernel/transport.js';
 import type { PreparedCall } from '../kernel/log.js';
-import { serviceNameOf } from './naming.js';
 
 // The outbound road for code running outside any call (a standing
 // socket loop, an inbound server an agent runs itself, a module-scope
@@ -66,7 +63,7 @@ export async function machineCall(
   args: unknown,
   options: { readyOnly?: boolean; signal?: AbortSignal } = {},
 ): Promise<unknown> {
-  const callId = `c-${freshUUID()}`;
+  const callId = callToken();
   const reply = await wireRequest({
     agentId,
     function: functionName,
@@ -87,7 +84,7 @@ export async function hostCall<Sends, Reads>(
   sends: Sends,
   host: string,
 ): Promise<Reads> {
-  const callId = `c-${freshUUID()}`;
+  const callId = callToken();
   const reply = await wireRequest({
     agentId: entry.agentId,
     function: entry.function,
@@ -122,7 +119,7 @@ export async function regionWireCall(
     signal?: AbortSignal | undefined;
   },
 ): Promise<unknown> {
-  const callId = `c-${freshUUID()}`;
+  const callId = callToken();
   const identity = options?.identity ?? plainIdentity(callId);
   const reply = await wireRequest({
     agentId,
@@ -138,14 +135,12 @@ export async function regionWireCall(
 /** One call from outside any call for a caller that asks for the
  * call itself: its id, and its result when the caller waited. A caller
  * that does not wait is answered once the called agent has accepted the call,
- * durably, with an id that names no version yet, and nobody is sent the
- * call's answer. An idempotency key names the call. */
+ * durably. A repeated delivery keeps the id. A new call gets a new id. */
 export async function regionCallNamed(
   agentId: string,
   functionName: string,
   args: unknown,
   options: {
-    idempotencyKey?: string | undefined;
     prepared?: PreparedCall | undefined;
     wait: boolean;
     /** The calling execution's identity, as for `regionWireCall`. */
@@ -155,25 +150,30 @@ export async function regionCallNamed(
     /** The paths of the arguments that are credentials: the called agent's
      * records name them without their values. */
     credentials?: string[] | undefined;
+    assigned?: ((callId: string) => void) | undefined;
     /** Told the moment the call is accepted. */
     accepted?: ((call: AcceptedCall) => void) | undefined;
     /** The call is for this process's own copy and no other. */
     own?: boolean | undefined;
   },
-): Promise<{ callId: string; requestId?: string; result?: unknown }> {
-  const service = serviceNameOf(agentId);
-  const callId =
-    options.idempotencyKey === undefined
-      ? `c-${freshUUID()}`
-      : `k-${subjectToken(options.idempotencyKey)}`;
+): Promise<{ callId: string; result?: unknown }> {
+  const callId = callToken();
+  options.assigned?.(callAt({ service: agentId }, callId));
   const identity = {
     ...(options.identity ?? plainIdentity(callId)),
     ...(options.credentials === undefined ? {} : { credentials: options.credentials }),
   };
   const addressed = { host: options.host, prepared: options.prepared };
   if (!options.wait) {
-    await wireStart({ agentId, function: functionName, args, callId, identity, ...addressed });
-    return { callId: callHandle(service, callId) };
+    const request = await wireStart({
+      agentId,
+      function: functionName,
+      args,
+      callId,
+      identity,
+      ...addressed,
+    });
+    return { callId: request };
   }
   const reply = await wireRequest({
     agentId,
@@ -181,14 +181,10 @@ export async function regionCallNamed(
     args,
     callId,
     identity,
+    followReplacement: options.accepted !== undefined,
     ...addressed,
     ...(options.accepted === undefined ? {} : { accepted: options.accepted }),
     ...(options.own === true ? { own: true } : {}),
   });
-  const result = unwrapReply(reply);
-  return {
-    callId: callHandle(service, callId, reply.version),
-    ...(reply.story === undefined ? {} : { requestId: reply.story }),
-    result,
-  };
+  return { callId: reply.callId, result: unwrapReply(reply) };
 }

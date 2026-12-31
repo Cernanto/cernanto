@@ -22,11 +22,8 @@ namespace: ` -n <namespace>` ends it, and nothing is added for
 ## The data folder
 
 THE DATA FOLDER is the folder `git` under the plane's root: the
-plane's root is the `root` entry of the `machine` object of
-`cernanto-agent`'s mark, the file `materialized.json` in this copy's
-working folder, read with the file system's own read (`machine.root`),
-and the working folder itself when the mark cannot be read or names
-none. Nothing in it is a truth: every file there is made again from
+plane's root is `machine().root` read synchronously from `./os.js`.
+Nothing in it is a truth: every file there is made again from
 the repository by whichever copy lacks it. A FILE OR A FOLDER MADE
 THERE FOR ONE USE is named by sixteen hex digits drawn for it, with
 the ending its use asks, and no name there holds a call's id or an

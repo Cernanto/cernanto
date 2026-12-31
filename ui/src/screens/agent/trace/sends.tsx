@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
 import { Reply } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { PlaceLink } from '../../../app/place.js';
@@ -27,6 +27,7 @@ import type {
   SendStanding,
 } from '../../../model/conversation.js';
 import { humanMs } from '../../../model/figures.js';
+import { withFiles } from '../../../model/message-files.js';
 import { BY_ITSELF } from '../../../model/plane-agents.js';
 import { Body } from './body.js';
 import type { Extra } from './conversation.js';
@@ -103,7 +104,7 @@ function RequestBubble({ send }: { send: Send }): ReactNode {
   return (
     <div className="arrive flex gap-3 pt-2.5 pr-16 pb-1">
       <div className="w-7 shrink-0">
-        <PartyPicture id={PLANE_API_AGENT} ground="var(--ground)" />
+        <PartyPicture id={PLANE_API_AGENT} own ground="var(--ground)" />
       </div>
       <div className="flex min-w-0 flex-1 flex-col items-start">
         <div className="mb-1 flex items-center gap-x-2 text-xs text-ink-muted">
@@ -151,6 +152,8 @@ function RequestBubble({ send }: { send: Send }): ReactNode {
  * to it. A failure heard the same way stands in the same place. */
 function AnswerBubble({ send, open }: { send: Send; open: string }): ReactNode {
   const [whole, setWhole] = useState(false);
+  // An answer that carries a file draws it, as the recorded answer will.
+  const answer = useMemo(() => withFiles(valueLines(send.result), send.result), [send.result]);
   const failed = send.state === 'failed';
   const author = send.answeredBy ?? open;
   const named = author !== open;
@@ -196,7 +199,13 @@ function AnswerBubble({ send, open }: { send: Send; open: string }): ReactNode {
                   {send.error ?? ''}
                 </div>
               ) : (
-                <Body lines={valueLines(send.result)} whole={whole} onWhole={setWhole} />
+                <Body
+                  lines={answer.lines}
+                  files={answer.files}
+                  owner={`heard:${send.id}`}
+                  whole={whole}
+                  onWhole={setWhole}
+                />
               )}
             </div>
             <Moment
@@ -372,7 +381,7 @@ export function useSends(
           change({
             state: 'unknown',
             error:
-              'The connection was lost before the answer. The call may have run, or may still; its records show in this conversation if it did.',
+              'The connection closed before the reply arrived. The call may have finished or may still be running. Check this conversation for its records.',
             endedAt,
           });
         }

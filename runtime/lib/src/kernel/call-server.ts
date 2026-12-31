@@ -1,48 +1,28 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
 
-// The process's call server, the one road in. Every process that calls
-// or is called opens one HTTP server, bound to the plane's address for
-// copies (the loopback on a laptop, the host's private address on a
-// server) on the lowest free port of the plane's own range. A copy
-// writes the address into its record, where a caller reads it; a
-// process without a copy spells it into the inbox its asks name. A post
-// to `/call` carries a call for one of the copy's lanes (the agent's
-// calls, or those named to the copy's host): the lane takes it when it
-// has room, and the copy answers the post once it holds the call
-// (taken) or let it go (not taken, with the pause it asks for before
-// the next ask); a copy with no room says it is busy, at once to a
-// sender that may ask another copy, and to a sender that waits here
-// (its post says for how long) only once that time passed with no slot
-// come back: the post is kept meanwhile and taken the moment one does.
-// A post to
-// `/reply` carries an answer or a word for the process's own inbox,
-// handed to its desk. A post to `/stop` or `/drain` is the
-// plane's word to the copy, the host job's, and the copy leaves on it.
-// A post to `/stream` follows the copy's own traces of one request (its
-// id the records' `callId`; everything the copy runs when the body names
-// none): a response kept open, its first line saying what the traces of
-// the copy's agent stand at, then one line per record, first those the
-// store has not taken yet, then each as it is made, and the fact that a
-// request is over; a follower that falls behind is let go, and joins
-// again from its cursor.
-// A post to `/workload` asks the copy what it carries now, and the copy
-// answers for itself from memory: the calls it holds, in and out.
-// A request to `/openapi`, the request's own path after it, is a request
-// of the world for an agent that implements an OpenAPI document: of any
-// method, passed on by whoever holds the plane's port, and answered by
-// the document. The copy refuses it before its body is read when it is
-// leaving or serves no document, under a header an agent's own answer
-// never carries, so the one that passed it on asks another copy and
-// loses nothing; a body waits for the copy's word that it takes the
-// request. Once taken, the request holds the copy up at a drain until
-// it is answered; a stream does not, and ends with the copy.
-// Every post to a copy names it by its record's key and epoch, and a
-// copy that is not that one refuses it, so a stale address, a replaced
-// copy or a port another copy took reaches nothing, and the caller
-// reads the directory again. The server is the process's, not its
-// snapshot's: closed before a pause, opened anew at the resume on
-// whatever port is free.
+// Each process that sends or receives calls opens one HTTP server on the lowest free port in
+// the plane's range. Bind to loopback on a laptop or the host's private address on a server.
+// Copies publish the address in their record. Other processes include it in their reply
+// inbox.
+//
+// Every post to a copy includes its record key and epoch. Reject stale addresses so the
+// caller can look up the current copy. New requests to `/call` wait for startup. During a
+// drain, answer known requests from the journal. `/reply` delivers a response or control
+// message to the local inbox. The host job uses `/stop` and `/drain` to retire the copy.
+//
+// `/stream` follows a `callId` or all calls if no ID is supplied. Send the trace setting
+// first, then records still pending in memory, new records and completion events. Disconnect
+// slow readers so they can resume from their cursor. `/workload` reports live counters by
+// agent and module, or just the process counters for a launch named by the host.
+//
+// The router forwards any HTTP method to `/openapi` with the original path. A copy that's
+// leaving or has no document refuses before reading the body. A dedicated header
+// distinguishes this from a response sent by an agent, so the router can try another copy.
+// Once accepted, a request must finish before the copy drains. Streams end with the copy.
+//
+// The server belongs to the process. Close it before a pause and rebind to an available port
+// on resume.
 
 import { createServer } from 'node:http';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
@@ -55,15 +35,12 @@ import { ownEntryKey, sayEntry } from './copy-entry.js';
 import type { CallAddress } from './copy-entry.js';
 import { outsideExecution } from './execution.js';
 import { processFacts } from './facts.js';
-import { takeGate, takeWord } from './fence.js';
 import type { Word } from './fence.js';
 import { ownedByKernel } from './listeners.js';
-import { onPause } from './pause.js';
 import { COPY_ROADS } from './seam.js';
 import { tracesOf } from './trace-facts.js';
 import type { RecordedError } from './log.js';
-import { deliverToDesk } from './transport.js';
-import type { CallLane, Handing } from './units.js';
+import type { CallLane } from './units.js';
 import { kernelSay } from '../traces/observe.js';
 
 /** The roads a word to the copy comes by, each its word. */
@@ -93,10 +70,15 @@ type TraceFollow = (
 ) => (() => void) | undefined;
 
 let traceFollow: TraceFollow | undefined;
+let flushStory: ((id: string) => Promise<boolean>) | undefined;
 
 /** Hands the server what follows this process's traces. */
-export function setTraceFollow(follow: TraceFollow | undefined): void {
+export function setTraceFollow(
+  follow: TraceFollow | undefined,
+  flush?: (id: string) => Promise<boolean>,
+): void {
   traceFollow = follow;
+  flushStory = flush;
 }
 
 /** The road a copy is asked its own workload by. */
@@ -104,10 +86,10 @@ const WORKLOAD_ROAD = COPY_ROADS.workload;
 
 /** What answers this process's workload, set at its boot when it serves
  * an agent. */
-let workloadNow: (() => unknown) | undefined;
+let workloadNow: ((report: boolean) => unknown) | undefined;
 
 /** Hands the server what answers this process's workload. */
-export function setWorkload(workload: (() => unknown) | undefined): void {
+export function setWorkload(workload: typeof workloadNow): void {
   workloadNow = workload;
 }
 
@@ -116,7 +98,7 @@ const OPENAPI_ROAD = COPY_ROADS.openapi;
 
 /** The header a refusal of that road carries: the copy ran nothing of
  * the request. An answer of the agent's own never carries it. */
-export const REFUSED_HEADER = 'x-cernanto-refused';
+const REFUSED_HEADER = 'x-cernanto-refused';
 
 /** Answers a request by the document the agent implements: false when
  * the path is none of the document's. `streaming` is told once the
@@ -161,8 +143,6 @@ export interface CallMessage {
   /** The message's own id: a post of the same id again is the same ask. */
   id: string;
   kind: MessageKind;
-  /** The call the message is about. */
-  call: string;
   /** The inbox the sender takes its own messages at, for an answer;
    * empty for a call nobody waits for. */
   from: string;
@@ -172,17 +152,12 @@ export interface CallMessage {
 /** What a post answers: acked (the request is taken, its ack durable,
  * with the response beside it when one stands; a response is recorded
  * by the caller), refused in words (the called agent serves no such function:
- * the request's outcome), or not acked (busy, draining, stale, no lane),
- * with the pause the sender is asked to wait. A busy copy that kept the
- * post for room, for as long as its sender said it waits, says so
- * (`held`). */
+ * the request's outcome), or not taken, with an optional retry delay. */
 export type PostAnswer =
   | { acked: true; response?: { outcome: unknown } | undefined }
   | {
       acked: false;
       retryInMs?: number | undefined;
-      busy?: true;
-      held?: true;
       stopped?: true;
       draining?: true;
       stale?: true;
@@ -200,20 +175,18 @@ export interface HandedMessage extends CallMessage {
   refuse(error: RecordedError): void;
 }
 
-/** What the server hands calls to: the lanes of the copy, read at each
- * post, since a lane is added once the copy serves. */
-interface CallServerOptions {
-  lanes: () => CallLane[];
-}
-
 let server: Server | undefined;
 let bound: CallAddress | undefined;
-let hooked = false;
 let opening: Promise<CallAddress | undefined> | undefined;
-let lanesOf: () => CallLane[] = () => [];
-/** Whether the copy's record says the server's address: from the moment
- * the copy hands the server its lanes. */
-let saysAddress = false;
+// A caller needs only a desk. A served copy also accepts calls and
+// control words on that same listener.
+export interface CallIntake {
+  lane: CallLane;
+  takeGate: (closed: boolean, why: string) => boolean;
+  takeWord: (word: Word, why: string) => boolean;
+}
+type ReplyDesk = { hand(message: HandedMessage): void };
+let intake: CallIntake | undefined;
 /** How many calls of this process wait for an answer at the server. */
 let holders = 0;
 
@@ -232,7 +205,7 @@ const connections = new Set<Socket>();
  * a call of its waits for an answer there, so the process ends when
  * its work does. */
 function keeping(): boolean {
-  return saysAddress || holders > 0;
+  return intake !== undefined || holders > 0;
 }
 
 function keepAlive(): void {
@@ -265,14 +238,13 @@ const MESSAGE_KINDS: readonly MessageKind[] = ['call', 'answer', 'word', 'publis
 /** The message a post's body carries, when it is one. */
 function messageOf(body: unknown): CallMessage | undefined {
   if (typeof body !== 'object' || body === null || Array.isArray(body)) return undefined;
-  const { id, kind, call, from } = body as Record<string, unknown>;
+  const { id, kind, from } = body as Record<string, unknown>;
   if (typeof id !== 'string' || id === '') return undefined;
   if (typeof kind !== 'string' || !MESSAGE_KINDS.includes(kind as MessageKind)) return undefined;
-  if (typeof call !== 'string' || typeof from !== 'string') return undefined;
+  if (typeof from !== 'string') return undefined;
   return {
     id,
     kind: kind as MessageKind,
-    call,
     from,
     body: (body as { body?: unknown }).body,
   };
@@ -293,9 +265,23 @@ function answer(response: ServerResponse, status: number, body: unknown): void {
   response.end(text);
 }
 
+// A sender can time out while a post sits unread. End incomplete internal
+// posts well before the journal can drop an answered request at a cut.
+// A document upload has its own path and a stream can outlive the request.
+const KERNEL_BODY_MS = 15_000;
+
 /** Reads a request's body as JSON, up to the bound. */
 function readJson(request: IncomingMessage): Promise<unknown> {
   return new Promise((resolve, reject) => {
+    const timer = setTimeout(
+      () => request.destroy(new Error('incomplete kernel post')),
+      KERNEL_BODY_MS,
+    );
+    const done = (): void => {
+      clearTimeout(timer);
+    };
+    request.once('end', done);
+    request.once('close', done);
     const chunks: Buffer[] = [];
     let length = 0;
     request.on('data', (chunk: Buffer) => {
@@ -316,18 +302,6 @@ function readJson(request: IncomingMessage): Promise<unknown> {
     });
     request.on('error', reject);
   });
-}
-
-/** The longest a copy keeps a post for room, whatever its sender says:
- * under the patience a sender has for one post, so the copy's word
- * reaches it. */
-const HOLD_MAX_MS = 4000;
-
-/** How long a post's sender waits here for room, when the post says so:
- * a time in milliseconds, no longer than the bound. */
-function holdOf(said: unknown): number | undefined {
-  if (typeof said !== 'number' || !Number.isFinite(said) || said <= 0) return undefined;
-  return Math.min(said, HOLD_MAX_MS);
 }
 
 /** A post's message as the lanes and the desk take it, and the answer
@@ -451,8 +425,6 @@ async function handleDocument(
   });
 }
 
-/** One post: refused when it is not for this process, else handed over
- * and answered with what the process came to. */
 /** The posts of a call this process is receiving or taking now. */
 let arriving = 0;
 
@@ -479,7 +451,13 @@ function countArriving(response: ServerResponse): void {
   response.once('close', end);
 }
 
-async function handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
+/** One post: refused when it is not for this process, else handed over
+ * and answered with what the process came to. */
+async function handle(
+  request: IncomingMessage,
+  response: ServerResponse,
+  desk: ReplyDesk,
+): Promise<void> {
   try {
     const road = request.url ?? '';
     if (request.method === 'POST' && road === '/call') countArriving(response);
@@ -533,7 +511,15 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
     if (road === STREAM_ROAD) {
       // The request followed, by the id its records carry as `callId`;
       // everything the copy runs when the body names none.
-      const asked = (await readJson(request)) as { callId?: unknown };
+      const asked = (await readJson(request)) as { callId?: unknown; flush?: unknown };
+      if (asked.flush === true) {
+        const known =
+          typeof asked.callId === 'string' &&
+          flushStory !== undefined &&
+          (await flushStory(asked.callId));
+        answer(response, 200, { known });
+        return;
+      }
       followTraces(response, typeof asked.callId === 'string' ? asked.callId : undefined);
       return;
     }
@@ -544,7 +530,12 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
         answer(response, 404, { error: 'this process serves no agent' });
         return;
       }
-      answer(response, 200, workloadNow());
+      const attempt = header(request, 'x-cernanto-report');
+      if (attempt !== undefined && attempt !== processFacts().attempt) {
+        answer(response, 410, { stale: true });
+        return;
+      }
+      answer(response, 200, workloadNow(attempt !== undefined));
       return;
     }
     if (road === GATE_ROAD) {
@@ -569,7 +560,7 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
         typeof told.why === 'string' && told.why !== ''
           ? told.why
           : `the plane says ${told.closed ? 'closed' : 'open'}`;
-      if (!takeGate(told.closed, why)) {
+      if (!intake?.takeGate(told.closed, why)) {
         answer(response, 404, { acked: false, error: 'this process takes no gate of the plane' });
         return;
       }
@@ -588,7 +579,7 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
       }
       const why =
         typeof said.why === 'string' && said.why !== '' ? said.why : `the plane says ${word}`;
-      if (!takeWord(word, why)) {
+      if (!intake?.takeWord(word, why)) {
         answer(response, 404, { acked: false, error: 'this process takes no words of the plane' });
         return;
       }
@@ -598,7 +589,6 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
     const body = (await readJson(request)) as {
       inbox?: unknown;
       message?: unknown;
-      hold?: unknown;
     };
     const message = messageOf(body.message);
     if (message === undefined || typeof body.inbox !== 'string' || body.inbox === '') {
@@ -609,39 +599,25 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
       // A draining copy declines what it does not hold, in the lane: a
       // request it holds already is handed over and answered from the
       // log, so a decline proves the request was never accepted here.
-      const lane = lanesOf().find((candidate) => candidate.inbox === body.inbox);
-      if (lane === undefined) {
+      const lane = intake?.lane;
+      if (lane === undefined || lane.inbox !== body.inbox) {
         answer(response, 404, { acked: false, error: `this copy takes no calls of ${body.inbox}` });
         return;
       }
       const { handed, decided } = handedOf(message);
-      // A post that says how long its sender waits for room is kept by
-      // a lane that has none, and handed over the moment a slot comes
-      // back; a sender that goes meanwhile is answered nothing, and
-      // nothing of its request was taken.
-      const hold = holdOf(body.hold);
-      let handing: Handing | 'left';
-      let kept = false;
-      if (hold === undefined) handing = lane.handDirect(handed);
-      else {
-        const post = lane.keepForRoom(handed, hold);
-        kept = post.kept;
-        response.once('close', () => {
-          post.leave();
-        });
-        handing = await post.handing;
-      }
+      const disconnected = new AbortController();
+      const leave = (): void => {
+        disconnected.abort();
+      };
+      response.once('close', leave);
+      const handing = await lane.hand(handed, disconnected.signal);
+      response.off('close', leave);
       if (handing === 'left') return;
       if (handing !== 'handed') {
         const decision = await decided;
         answer(response, 503, {
-          acked: false,
-          retryInMs: (decision.acked ? undefined : decision.retryInMs) ?? 0,
-          ...(handing === 'busy'
-            ? { busy: true, ...(kept ? { held: true } : {}) }
-            : isDraining()
-              ? { draining: true }
-              : { stopped: true }),
+          ...decision,
+          ...(handing === 'starting' ? {} : isDraining() ? { draining: true } : { stopped: true }),
         });
         return;
       }
@@ -662,7 +638,7 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
       return;
     }
     const { handed, decided } = handedOf(message);
-    deliverToDesk(handed);
+    desk.hand(handed);
     answer(response, 200, await decided);
   } catch (error) {
     // An answer already begun cannot be told another: its sender reads
@@ -680,11 +656,19 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
 
 /** Tries one port; answers the bound server, or nothing when the port
  * is taken. Any other failure of the bind is thrown. */
-function tryPort(host: string, port: number): Promise<Server | undefined> {
+function tryPort(host: string, port: number, desk: ReplyDesk): Promise<Server | undefined> {
   return new Promise((resolve, reject) => {
-    const created = createServer((request, response) => {
-      void handle(request, response);
-    });
+    const created = createServer(
+      {
+        headersTimeout: 10_000,
+        connectionsCheckingInterval: 1000,
+        requestTimeout: 0,
+        keepAliveTimeout: 10_000,
+      },
+      (request, response) => {
+        void handle(request, response, desk);
+      },
+    );
     // The kernel's own server: no listener of the agent's, so the
     // observer neither lists it nor ends the copy when a port of the
     // range is another copy's.
@@ -692,11 +676,8 @@ function tryPort(host: string, port: number): Promise<Server | undefined> {
     // A request that asks before it sends its body comes the same way:
     // the document's road says go on only once it takes the request.
     created.on('checkContinue', (request: IncomingMessage, response: ServerResponse) => {
-      void handle(request, response);
+      void handle(request, response, desk);
     });
-    // A body of the world's comes at its sender's pace.
-    created.requestTimeout = 0;
-    created.keepAliveTimeout = 60_000;
     created.on('connection', (socket: Socket) => {
       connections.add(socket);
       socket.once('close', () => connections.delete(socket));
@@ -716,15 +697,17 @@ function tryPort(host: string, port: number): Promise<Server | undefined> {
 }
 
 /** Opens the process's server on the lowest free port of the plane's
- * range, at the plane's address for copies; `options` names the lanes
+ * range, at the plane's address for copies; `options` names the inbox
  * it hands calls to, and from then on the copy's record says the
  * address. Answers the address, or nothing when no port of the range is
  * free (no call reaches the process then, and it says so). Opened once;
  * a pause closes it and a resume opens it anew. */
-export function openCallServer(options?: CallServerOptions): Promise<CallAddress | undefined> {
+export function openCallServer(
+  desk: ReplyDesk,
+  options?: CallIntake,
+): Promise<CallAddress | undefined> {
   if (options !== undefined) {
-    lanesOf = options.lanes;
-    saysAddress = true;
+    intake = options;
     keepAlive();
   }
   if (opening !== undefined) return opening;
@@ -735,33 +718,19 @@ export function openCallServer(options?: CallServerOptions): Promise<CallAddress
     // server every caller reaches.
     const host = processFacts().callAddress ?? DEFAULT_CALL_ADDRESS;
     if (bound !== undefined && bound.host !== host)
-      return closeCallServer().then(() => openCallServer(options));
+      return closeCallServer().then(() => openCallServer(desk, options));
     if (options !== undefined) sayEntry({ address: bound });
     return Promise.resolve(bound);
   }
   opening = (async () => {
     const host = processFacts().callAddress ?? DEFAULT_CALL_ADDRESS;
     for (let port = CALL_PORTS.from; port <= CALL_PORTS.to; port += 1) {
-      const listening = await tryPort(host, port);
+      const listening = await tryPort(host, port, desk);
       if (listening === undefined) continue;
       server = listening;
       bound = { host, port };
       keepAlive();
-      if (saysAddress) sayEntry({ address: bound });
-      if (!hooked) {
-        hooked = true;
-        onPause({
-          prepare: () => closeCallServer(),
-          resume: async () => {
-            // A copy no call can reach is not serving: it exits as a
-            // fenced one does, and the plane starts it anew.
-            if ((await openCallServer()) === undefined) {
-              kernelSay('no call server could open after the resume; the process exits\n');
-              process.exit(2);
-            }
-          },
-        });
-      }
+      if (intake !== undefined) sayEntry({ address: bound });
       return bound;
     }
     kernelSay(
@@ -774,13 +743,6 @@ export function openCallServer(options?: CallServerOptions): Promise<CallAddress
   return opening;
 }
 
-/** The process's server, opened when it is not yet: where the answers
- * to its calls land. */
-export function ensureCallServer(): Promise<CallAddress | undefined> {
-  if (server !== undefined) return Promise.resolve(bound);
-  return openCallServer();
-}
-
 /** Closes the process's server: no post reaches it any more, and the
  * copy's record says it has no call server until one opens anew. */
 export async function closeCallServer(): Promise<void> {
@@ -788,7 +750,7 @@ export async function closeCallServer(): Promise<void> {
   server = undefined;
   if (bound !== undefined) {
     bound = undefined;
-    if (saysAddress) sayEntry({ address: undefined });
+    if (intake !== undefined) sayEntry({ address: undefined });
   }
   if (closing === undefined) return;
   await new Promise<void>((resolve) => {

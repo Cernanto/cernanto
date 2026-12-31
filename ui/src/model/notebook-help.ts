@@ -1,6 +1,14 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
-import { CLI_COMMANDS, NOTEBOOK_COMMANDS, quotedWord } from '@cernanto/package-format/browser';
+import {
+  CLI_COMMANDS,
+  INLINE_FLAGS,
+  NOTEBOOK_COMMANDS,
+  quotedWord,
+  SOURCE_TYPES,
+  wordsOfLine,
+  inlineFlag,
+} from '@cernanto/package-format/browser';
 
 import type { FunctionCard } from './contract.js';
 
@@ -14,6 +22,7 @@ import type { FunctionCard } from './contract.js';
 /** One agent the help can offer. */
 export interface HelpAgent {
   id: string;
+  type?: string | undefined;
   description?: string | undefined;
 }
 
@@ -120,10 +129,11 @@ export interface Offers {
   awaits?: string | undefined;
 }
 
+const GRANTS = ['--uses', '--implements', '--test-uses', '--mocks'];
 const NONE: Offers = { from: 0, to: 0, offers: [] };
 
 /** How many offers a list shows. */
-const OFFERS_MOST = 12;
+const OFFERS_MOST = Math.max(12, NOTEBOOK_COMMANDS.length);
 
 /** Whether a text matches what was typed: at its start first, anywhere after. */
 function ranked<T>(items: readonly T[], typed: string, text: (item: T) => string): T[] {
@@ -148,18 +158,15 @@ function ranked<T>(items: readonly T[], typed: string, text: (item: T) => string
  */
 export function offersAt(text: string, caret: number, sources: HelpSources): Offers {
   const before = text.slice(0, caret);
-  // Inside quotes a text is a value, and nothing is offered for one.
-  if ((before.match(/'/g)?.length ?? 0) % 2 === 1) return NONE;
-  if ((before.match(/"/g)?.length ?? 0) % 2 === 1) return NONE;
+  // Split the completed arguments just as execution will. An unclosed quote
+  // means the caret is in a value, even after an apostrophe in another field.
   const from = Math.max(before.lastIndexOf(' '), before.lastIndexOf('\n')) + 1;
   const word = before.slice(from);
   const after = /^\S*/.exec(text.slice(caret))?.[0] ?? '';
   const to = caret + after.length;
-  const prior = before
-    .slice(0, from)
-    .trim()
-    .split(/\s+/)
-    .filter((one) => one !== '');
+  const split = wordsOfLine(before.slice(0, from));
+  if (!('words' in split) || /['"]/.test(word)) return NONE;
+  const prior = split.words;
   const at = (offers: Offer[], awaits?: string): Offers => ({
     from,
     to,
@@ -186,10 +193,13 @@ export function offersAt(text: string, caret: number, sources: HelpSources): Off
   // The words after the verb that are no option's: the agent, the function, the pairs.
   const positional: string[] = [];
   let last: string | undefined;
+  const sourceFlags = new Set<string>();
   for (let index = 2; index < prior.length; index += 1) {
     const one = prior[index] ?? '';
     last = one;
     if (one.startsWith('-') && one !== '-') {
+      const flag = one.split('=', 1)[0] ?? '';
+      if (inlineFlag(flag)) sourceFlags.add(flag);
       if (known[one] === true && !one.includes('=')) {
         index += 1;
         last = index < prior.length ? undefined : one;
@@ -212,18 +222,82 @@ export function offersAt(text: string, caret: number, sources: HelpSources): Off
       })),
     );
   }
-  if (word.startsWith('-')) return NONE;
-  const agentOffers = (taken: readonly string[]): Offer[] =>
+  const writes = verb === 'compile' || verb === 'deploy';
+  const agentOffers = (taken: readonly string[], interfaces = false, prefix = ''): Offer[] =>
     ranked(
-      sources.agents.filter((agent) => !taken.includes(agent.id)),
-      word,
+      sources.agents.filter(
+        (agent) => !taken.includes(agent.id) && (!interfaces || agent.type === 'interface'),
+      ),
+      word.slice(prefix.length),
       (agent) => agent.id,
     ).map((agent) => ({
       label: agent.id,
-      insert: `${agent.id} `,
+      insert: prefix + agent.id + ' ',
       detail: agent.description,
       agent: agent.id,
     }));
+  if (verb === 'map' || verb === 'ls') {
+    if (word.startsWith('-') || positional.some((path) => !path.endsWith('/'))) return NONE;
+    // A command can name any directory, even one shared by every agent or
+    // containing a single agent. The full Map's filter skips those rows.
+    const counts = new Map<string, number>();
+    for (const { id } of sources.agents) {
+      for (let end = id.indexOf('/'); end !== -1; end = id.indexOf('/', end + 1)) {
+        const path = id.slice(0, end + 1);
+        counts.set(path, (counts.get(path) ?? 0) + 1);
+      }
+    }
+    const paths = [...counts.keys()].filter((path) => !positional.includes(path));
+    const groups = ranked(paths, word, (path) => path).map((path) => ({
+      label: path,
+      insert: path + ' ',
+      detail: counts.get(path) === 1 ? '1 agent' : String(counts.get(path)) + ' agents',
+    }));
+    const names = positional.length ? [] : agentOffers([]);
+    return at([
+      ...names.filter((offer) => offer.label === word),
+      ...groups,
+      ...names.filter((offer) => offer.label !== word),
+    ]);
+  }
+  if (writes && (last === '--implements' || word.startsWith('--implements='))) {
+    return at(
+      agentOffers(positional, true, word.startsWith('--implements=') ? '--implements=' : ''),
+    );
+  }
+  if (writes && last === '--type') {
+    return at(
+      ranked(SOURCE_TYPES, word, (kind) => kind).map((kind) => ({
+        label: kind,
+        insert: kind + ' ',
+      })),
+    );
+  }
+  const source = verb === 'compile' || sourceFlags.size > 0;
+  if (
+    writes &&
+    positional.length === 1 &&
+    (word.startsWith('-') || (source && word === '' && !last?.startsWith('-')))
+  ) {
+    const flags = [
+      '--instructions',
+      ...Object.keys(INLINE_FLAGS).filter((flag) => flag !== '--instructions'),
+    ].filter(
+      (flag) =>
+        !sourceFlags.has('--source') &&
+        (flag !== '--source' || sourceFlags.size === 0) &&
+        (!sourceFlags.has(flag) || GRANTS.includes(flag)),
+    );
+    return at(
+      ranked(flags, word, (flag) => flag).map((flag) => ({
+        label: flag,
+        insert: flag + (flag === '--instructions' || flag === '--source' ? " ''" : ' '),
+      })),
+    );
+  }
+  if (word.startsWith('-')) return NONE;
+  if (writes && last && GRANTS.includes(last)) return at(agentOffers(positional));
+  if (writes && source && positional.length) return NONE;
   if (verb === 'deploy') return at(agentOffers(positional));
   if (!NOTEBOOK_COMMANDS.includes(verb)) return NONE;
   if (positional.length === 0) return at(agentOffers([]));
@@ -275,5 +349,8 @@ export function withOffer(
   // An offer ends with its own space: a space that follows already is not doubled.
   const insert =
     offer.insert.endsWith(' ') && rest.startsWith(' ') ? offer.insert.trimEnd() : offer.insert;
-  return { text: text.slice(0, at.from) + insert + rest, caret: at.from + insert.length };
+  return {
+    text: text.slice(0, at.from) + insert + rest,
+    caret: at.from + insert.length - (insert.endsWith(" ''") ? 1 : 0),
+  };
 }

@@ -151,7 +151,7 @@ function Command({
       </CommandLine>
       {act.elsewhere && (
         <div className="text-xs text-bad">
-          Ran without the flag that names this plane: it went where your own cli points.
+          This command ran without a flag for this platform. It used the current CLI context.
         </div>
       )}
       <Lines lines={open ? act.output : act.output.slice(0, CUT)} agents={agents} />
@@ -432,7 +432,7 @@ function useTick(active: boolean): number {
 /** The words of how a draft was left out of the coding assistant's folder. */
 function leftWords(left: string, why: string | undefined): string {
   if (left === 'behind') {
-    return why ?? 'the agent was deployed again since this draft was made';
+    return why ?? 'the agent was redeployed after you created the draft';
   }
   return why ?? 'the folder cannot hold it';
 }
@@ -473,7 +473,7 @@ function Folder({ turn, working }: { turn: VibeTurn; working: boolean }): ReactN
   return (
     <div className="flex flex-col gap-1 py-1 text-[13px] text-ink-secondary">
       {turn.waits === true && (
-        <p>This message waits: take the changes offered above, or let them be.</p>
+        <p>Choose whether to apply the changes above before sending this message.</p>
       )}
       {fill !== undefined && fill.drafts.length > 0 && (
         <div>
@@ -502,7 +502,7 @@ function Folder({ turn, working }: { turn: VibeTurn; working: boolean }): ReactN
       {unresolvedAfter.map((one) => (
         <p key={one.agentId}>
           <span className="mono text-xs">{one.agentId}</span> stays as you left it:{' '}
-          {one.why ?? 'the folder does not read it as its agent'}
+          {one.why ?? "the assistant couldn't identify it as an agent in the folder"}
         </p>
       ))}
       {result?.unresolved.map((one) => (
@@ -512,25 +512,24 @@ function Folder({ turn, working }: { turn: VibeTurn; working: boolean }): ReactN
       ))}
       {result?.beside.map((agentId) => (
         <p key={agentId}>
-          The coding assistant changed <span className="mono text-xs">{agentId}</span>, which you
-          changed too: its version stands beside your draft, on the agent&apos;s Source tab.
+          The coding assistant changed <span className="mono text-xs">{agentId}</span> while you
+          were editing it. Compare both versions on the agent's Source tab.
         </p>
       ))}
       {result !== undefined && !result.kept && (
-        <p>
-          This browser did not keep these changes whole: this window holds them until it closes.
-        </p>
+        <p>The browser couldn't save all these changes. Copy them before closing this window.</p>
       )}
       {result !== undefined && !result.whole && (
         <p>
-          The plane named no outcome for some drafts this message sent: none of them was dropped.
+          The platform didn't report what happened to some drafts in this message. All affected
+          drafts were kept.
         </p>
       )}
       {stopping && (
         <div className="flex flex-wrap items-center gap-2">
           <span className="min-w-0 flex-1">
-            Stopping: the turn ends once its coding assistant has. A turn that does not end can be
-            left; its folder is kept as it lies, and the next message begins a new conversation.
+            Waiting for the coding assistant to stop. You can leave this turn if it gets stuck. Its
+            folder stays as it is, and your next message starts a new conversation.
           </span>
           <Button
             small
@@ -544,16 +543,15 @@ function Folder({ turn, working }: { turn: VibeTurn; working: boolean }): ReactN
       )}
       {lacking.length > 0 && (
         <p>
-          Some files of these changes could not be read, so {lacking.join(', ')} stayed as{' '}
-          {lacking.length === 1 ? 'it was' : 'they were'}: take the changes again above.
+          Some files couldn't be read, so {lacking.join(', ')} stayed as{' '}
+          {lacking.length === 1 ? 'it was' : 'they were'}. Try applying the changes above again.
         </p>
       )}
       {stranded && (
         <div className="flex flex-wrap items-center gap-2">
           <span className="min-w-0 flex-1">
-            The plane still holds this turn&apos;s folder: its run ended with no answer. Leave the
-            turn to go on; its folder is kept as it lies, and the next message begins a new
-            conversation.
+            This turn ended without a response. The platform still has its folder. Leave this turn
+            to continue with a new conversation and keep the folder as it is.
           </span>
           <Button
             small
@@ -565,7 +563,9 @@ function Folder({ turn, working }: { turn: VibeTurn; working: boolean }): ReactN
           </Button>
         </div>
       )}
-      {turn.left === true && <p>Left. The next message begins a new conversation.</p>}
+      {turn.left === true && (
+        <p>You left this turn. Your next message will start a new conversation.</p>
+      )}
     </div>
   );
 }
@@ -586,7 +586,9 @@ function Standing({ turn, working }: { turn: VibeTurn; working: boolean }): Reac
   if (turn.state === 'stopped') return <span className="font-semibold text-ink">Stopped</span>;
   if (turn.state === 'failed') return <span className="font-semibold text-bad">Failed</span>;
   if (turn.state === 'lost') {
-    return <span className="font-semibold text-ink">Unknown: this turn may have gone on</span>;
+    return (
+      <span className="font-semibold text-ink">Status unknown. This turn may have continued.</span>
+    );
   }
   const ended = turn.endedAt === undefined ? began : Date.parse(turn.endedAt);
   return <span className="figures whitespace-nowrap">Worked for {workedFor(ended - began)}</span>;
@@ -669,15 +671,15 @@ export function Turn({
         )}
         {otherMode !== undefined && (
           <div className="text-xs text-bad">
-            It runs as {modeWord(otherMode)}, and not as {modeWord(turn.asked ?? '')}: the mode
-            asked is not to be had for this account or this model.
+            Running in {modeWord(otherMode)}. The requested mode ({modeWord(turn.asked ?? '')})
+            isn't available for this account or model.
           </div>
         )}
         {/* A later turn that found no session to go on with: on a plane of
             several servers another one took it, or the plane's data went. */}
         {turn.began === true && !first && (
           <div className="pb-0.5 text-xs text-ink">
-            It began anew here, and holds nothing of the turns before this one.
+            A new conversation started here. The assistant doesn't have the earlier messages.
           </div>
         )}
         {whole && <Own lines={reading.head} />}
@@ -697,8 +699,8 @@ export function Turn({
         )}
         {deployLeft && (
           <div className="py-1 text-[13px] text-ink-secondary">
-            A deploy was under way, and its compile goes on in the plane. Ask to cancel it, or
-            cancel the compile's own call under{' '}
+            The compile for this deployment is still running on the platform. Ask the assistant to
+            cancel it, or cancel the compile call in{' '}
             <span className="mono text-xs">cernanto/compile</span>.
           </div>
         )}

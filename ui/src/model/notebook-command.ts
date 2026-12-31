@@ -34,7 +34,7 @@ const NUMBER_LIKE = /^(?:-?\d+(?:\.\d+)?|true|false|null)$/;
 /** A word of a command in its pieces, a quoted stretch a text of its own. */
 function quotedPieces(word: string, ink: CommandInk): CommandPiece[] {
   const pieces: CommandPiece[] = [];
-  const quoted = /'[^']*'?|"(?:[^"\\]|\\.)*"?/g;
+  const quoted = /\$'(?:[^'\\]|\\.)*'?|'[^']*'?|"(?:[^"\\]|\\.)*"?/g;
   let at = 0;
   for (const match of word.matchAll(quoted)) {
     if (match.index > at) pieces.push({ text: word.slice(at, match.index), ink });
@@ -56,7 +56,10 @@ function quotedPieces(word: string, ink: CommandInk): CommandPiece[] {
 export function commandPieces(command: string): CommandPiece[] {
   const pieces: CommandPiece[] = [];
   // The words as they are written, their quotes kept, and the white space between them.
-  const parts = command.match(/\s+|(?:'[^']*'?|"(?:[^"\\]|\\.)*"?|[^\s'"])+/g) ?? [];
+  const parts =
+    command.match(
+      /\s+|(?:\$'(?:[^'\\]|\\.)*'?|'[^']*'?|"(?:[^"\\]|\\.)*"?|\\.|[^\s'"\\$]+|[$\\])+/g,
+    ) ?? [];
   let position = 0;
   let verb = '';
   let wantsValue = false;
@@ -84,7 +87,7 @@ export function commandPieces(command: string): CommandPiece[] {
       wantsValue = false;
       // An option's value: a pair where it gives a file at a place, else a value.
       const equals = part.indexOf('=');
-      if (equals > 0 && !/^['"{[]/.test(part)) {
+      if (equals > 0 && !/^['"{[$]/.test(part)) {
         pieces.push({ text: part.slice(0, equals), ink: 'name' });
         pieces.push({ text: '=', ink: 'plain' });
         pieces.push(...quotedPieces(part.slice(equals + 1), 'value'));
@@ -105,7 +108,7 @@ export function commandPieces(command: string): CommandPiece[] {
       pieces.push({ text: part, ink: 'verb' });
       continue;
     }
-    if (position === 2) {
+    if (position === 2 || verb === 'map' || verb === 'ls') {
       position = 3;
       pieces.push({ text: part, ink: 'agent' });
       continue;

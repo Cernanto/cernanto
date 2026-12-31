@@ -166,8 +166,8 @@ test('put refuses a markdown file that lies outside the workspace’s notebooks 
   try {
     writeFileSync(join(root, 'README.md'), '# Read me\n');
     mkdirSync(join(root, 'empty'), { recursive: true });
-    assert.throws(() => heldNotebooks('README.md', root), /no notebook of this workspace/);
-    assert.throws(() => heldNotebooks('empty', root), /holds no notebook/);
+    assert.throws(() => heldNotebooks('README.md', root), /is not a workspace notebook/);
+    assert.throws(() => heldNotebooks('empty', root), /No Markdown notebooks found/);
     assert.throws(() => heldNotebooks('nowhere.md', root), /no file or folder/);
   } finally {
     rmSync(root, { recursive: true, force: true });

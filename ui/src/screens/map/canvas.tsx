@@ -17,11 +17,12 @@ import type {
   NodeChangeset,
   ReactFlowInstance,
 } from '@xyflow/react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
 
 import type { Drawn } from '../../model/map/drawn.js';
 import { tabOrder, walk } from '../../model/map/drawn.js';
+import { framed } from '../../api/connection.js';
 import { ASKED, EDGE, edgesOf, fitsAtHalf, HALF, intoSight } from '../../model/map/fit.js';
 import type { Edges, Size } from '../../model/map/fit.js';
 import { nearestLine } from '../../model/map/geometry.js';
@@ -37,6 +38,7 @@ import type { AddAt } from './context.js';
 import { Line } from './line.js';
 import type { MapEdge } from './line.js';
 
+const FLOW_OPTIONS = { hideAttribution: true };
 const NODE_TYPES = { agent: AgentBlock, thing: ThingBlock, tests: TestsBlock, absent: AbsentBlock };
 const EDGE_TYPES = { line: Line };
 
@@ -106,6 +108,7 @@ function SmallMap({
 
 /** The canvas of the Map: the picture, moved and zoomed, pressed and pulled. */
 export function Canvas({
+  embedded = false,
   drawn,
   size,
   room,
@@ -126,6 +129,7 @@ export function Canvas({
   topRight,
   notice,
 }: {
+  embedded?: boolean;
   drawn: Drawn;
   /** The picture's own size at full size. */
   size: Size;
@@ -158,6 +162,7 @@ export function Canvas({
   notice: ReactNode;
 }): ReactNode {
   const view = useMapView();
+  const instance = useId();
   const [look] = useLook();
   const flow = useRef<ReactFlowInstance<MapNode, MapEdge> | null>(null);
   const [ready, setReady] = useState(false);
@@ -251,7 +256,7 @@ export function Canvas({
         data: { absent },
         ...told(absent.id),
         focusable: false,
-        ariaLabel: `${absent.id}, which the plane does not have`,
+        ariaLabel: `${absent.id}, missing from this platform`,
       })),
     ];
   }, [drawn, measured]);
@@ -283,7 +288,8 @@ export function Canvas({
   const opened = useRef(false);
   const fitEdges = edgesOf(size, room, corner, EDGE);
   const fits = fitsAtHalf(size, room, corner);
-  // The picture is drawn for something else, other prefixes: it opens again.
+  // The picture is drawn for something else, other prefixes or the other
+  // form, and its blocks stand elsewhere: it opens again.
   const openedFor = useRef(again);
   useEffect(() => {
     if (openedFor.current === again) return;
@@ -298,9 +304,13 @@ export function Canvas({
       void made.fitView({
         minZoom: HALF,
         maxZoom: 1,
-        padding: '80px',
+        padding: framed ? '38px' : '80px',
         nodes: openOn.map((id) => ({ id })),
       });
+      return;
+    }
+    if (embedded) {
+      void made.fitView({ minZoom: 0.1, maxZoom: 1, padding: '26px' });
       return;
     }
     if (fits) {
@@ -355,7 +365,8 @@ export function Canvas({
     if (!ready || made === null || inSight === undefined || !opened.current) return;
     const { x, y, zoom } = made.getViewport();
     // The small map stands only while the Map is larger than the window.
-    const smallMap = size.width * zoom > room.width + 1 || size.height * zoom > room.height + 1;
+    const smallMap =
+      !framed && (size.width * zoom > room.width + 1 || size.height * zoom > room.height + 1);
     const { dx, dy } = intoSight(
       {
         x: inSight.x * zoom + x,
@@ -520,6 +531,10 @@ export function Canvas({
       }}
     >
       <ReactFlow
+        id={instance}
+        proOptions={FLOW_OPTIONS}
+        zoomOnScroll={!embedded && !framed}
+        preventScrolling={!embedded && !framed}
         nodes={nodes}
         edges={edges}
         onNodesChange={onNodesChange}
@@ -606,7 +621,7 @@ export function Canvas({
       >
         <Background variant={BackgroundVariant.Dots} gap={20} size={1.2} />
         <Controls showInteractive={false} position="bottom-left" />
-        <SmallMap width={size.width} height={size.height} room={room} />
+        {!framed && <SmallMap width={size.width} height={size.height} room={room} />}
         {/* What stands at the top left takes the presses on itself alone:
             the room between its parts is the picture's. */}
         <Panel position="top-left" style={{ pointerEvents: 'none' }}>

@@ -15,9 +15,9 @@ cernanto mcp examples/workflows/helpdesk
 cernanto mcp examples/workflows/helpdesk --client codex
 ```
 
-The first command shows the address and the client choices. The second prints a command for Codex. Review it and run it where you use Codex. Cernanto reads the address from your context without contacting the plane, checking the deployment or changing client settings.
+The first command lists the address and available clients. The second prints the setup command for Codex. Review that command and run it on the machine where you use Codex. Cernanto reads the address from your context without contacting the plane, checking the deployment or changing client settings.
 
-For every agent in a namespace, use **Connect to…** in the Map's **Namespace** panel or omit the agent id in the terminal. For example, `cernanto mcp -n staging --client codex` uses the address ending in `/mcp/staging/`. Keep that final slash. Choose the smallest set of tools you need.
+Choose the smallest set of tools you need. If you need every agent in a namespace, choose **Connect to…** in the Map's **Namespace** panel or leave out the agent ID in the terminal. For example, `cernanto mcp -n staging --client codex` uses the address ending in `/mcp/staging/`. Keep that final slash.
 
 ## Choose your client
 
@@ -40,7 +40,7 @@ Use the **Try asking** prompt. It asks the assistant to list the server's tools 
 
 - **No tools appear.** Check that the plane is running and the id appears in `cernanto ls` in the right namespace. An interface needs an implementor. Reconnect after a deploy to refresh the tool list.
 - **The address gives 405 in a browser.** An MCP request uses POST. Check the tools in the client. To inspect an agent's OpenAPI document in a browser, use the separate API address.
-- **The client cannot reach localhost.** The address refers to the machine where the client makes the request. A remote session may run elsewhere. [ChatGPT web](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt) and [Claude web connectors](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp) need a reachable server or a supported tunnel and compatible authentication. This also applies to Claude's web connector inside the desktop app.
+- **The client cannot reach localhost.** In a remote session, localhost refers to the machine running the client. That may be a different machine from the one running Cernanto. [ChatGPT web](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt) and [Claude web connectors](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp) need a reachable server or a supported tunnel and compatible authentication. This also applies to Claude's web connector inside the desktop app.
 
 ## Connect to a remote plane
 

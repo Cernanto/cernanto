@@ -15,17 +15,17 @@ import { FileRecords } from './records.js';
 import { SqliteTraces, tracesFolderOf } from './traces.js';
 
 /** What the opener is handed: the plane's root. */
-export interface FilesStoreOptions {
+interface FilesStoreOptions {
   root: string;
 }
 
 /** The plane's database file under a root. */
-export function databaseFileOf(root: string): string {
+function databaseFileOf(root: string): string {
   return join(root, 'plane.sqlite');
 }
 
 /** The folder each life's journal database lies in under a root. */
-export function journalsFolderOf(root: string): string {
+function journalsFolderOf(root: string): string {
   return join(root, 'journals');
 }
 

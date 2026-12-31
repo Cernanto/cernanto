@@ -32,11 +32,11 @@ export function tokenRows(
 export function registerToken(program: Command): void {
   const token = program
     .command('token')
-    .description('operator tokens: another laptop or a pipeline logs in with one');
+    .description('manage operator tokens for signing in from another machine or a pipeline');
   token
     .command('create')
     .argument('<name>', 'the operator, laptop or pipeline this token belongs to')
-    .description('mint a token and print the login command to paste (shown once)')
+    .description('create a token and print the login command once. Save it now')
     .action(async (name: string) => {
       try {
         const minted = await new ServerClient().tokenCreate(name);
@@ -54,7 +54,9 @@ export function registerToken(program: Command): void {
     .command('list')
     .option('-o, --output <format>', 'table or json')
     .option('--no-headers', 'omit the header row')
-    .description('every operator token: name, state, created, last used (never the token itself)')
+    .description(
+      'list operator tokens by name, status, creation date and last use. Token values stay hidden',
+    )
     .action(async (options: { output?: string; headers?: boolean }) => {
       try {
         const listed = await new ServerClient().tokenList();
@@ -72,7 +74,9 @@ export function registerToken(program: Command): void {
   token
     .command('revoke')
     .argument('<name>')
-    .description('end a token: its next request is refused by name')
+    .description(
+      'revoke a token. The next request using it will fail and identify the token by name',
+    )
     .action(async (name: string) => {
       try {
         const revoked = await new ServerClient().tokenRevoke(name);

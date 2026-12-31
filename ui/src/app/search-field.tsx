@@ -282,7 +282,7 @@ export function SearchField({
           id={listId}
           ref={listRef}
           role="listbox"
-          aria-label="What the text matches"
+          aria-label="Search results"
           // A press on the list leaves the keyboard in the field, so the field stays open for it.
           onMouseDown={(event) => {
             event.preventDefault();
@@ -290,7 +290,7 @@ export function SearchField({
           className="sheet absolute top-full left-0 z-50 mt-1 max-h-[70vh] w-full overflow-y-auto p-1"
         >
           {shown.length === 0 && (
-            <div className="px-3 py-6 text-center text-[13px] text-ink-muted">Nothing matches.</div>
+            <div className="px-3 py-6 text-center text-[13px] text-ink-muted">No matches.</div>
           )}
           {shown.map((entry, index) => (
             <div key={entry.key} role="presentation">

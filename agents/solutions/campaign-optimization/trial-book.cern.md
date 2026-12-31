@@ -9,14 +9,15 @@ Uses:
 - solutions/shared/controls
 - file:trial-book/data/
 
-Keep the supplied historical results independent of the desk.
-Read the five saved artifacts in runs.json by the exact keys
-start, compareSetting, compareProgram, experimentManifest and
-compareProcedure, and the separate reviewNotes illustration.
-For EXP-19 the manifest is experimentManifest. Its saved comparisons
-have the baseline B and one of those keys as the candidate. They are
-never rewritten.
-Supply the ORIGINAL, CORRECTED, NORTH-FIRST and MOBILE snapshots
+Keep the desk's new work separate from the saved results in runs.json.
+The five artifacts have the exact keys start, compareSetting,
+compareProgram, experimentManifest and compareProcedure. The file also
+contains a separate illustration, reviewNotes.
+
+For EXP-19, use experimentManifest as the manifest. Each saved
+comparison pairs baseline B with one of the six keys as the candidate,
+including reviewNotes. Never overwrite these comparisons.
+Supply only the ORIGINAL, CORRECTED, NORTH-FIRST and MOBILE snapshots
 from pools.json. Refuse unknown lookups.
 
 Report the recipient history only for run acme, system media-attempts,
@@ -26,11 +27,19 @@ Missing, conflicting or mismatched openings are unavailable evidence.
 Count only received events. Count applied outcomes separately and
 retain the arrival references. Never initialize or repair the log.
 
-Append new findings and human drafts once per identity, and a new
-comparison once for its experiment and two names. Reading it back
-takes the same three. Return the approved packet only after a matching
-PROMO-19 finding, at most once. Only record advisory results against
+Keep the first finding for each case and the first human draft for
+each draft ID. Save each new comparison once, using the artifact's ID
+as the experiment ID. To look it up, match the experiment ID, baseline
+name and candidate name exactly.
+
+The desk can claim the approved packet from packet.json only once,
+after a finding for PROMO-19. Accept a single advisory result for
 that claim. This register never changes an operating plan.
+
+Announce each new finding, packet claim, advisory outcome and saved
+comparison on the console. Give the case or packet ID, the disposition
+for an outcome, and both names and the experiment ID for a comparison.
+Keep drafts and repeats quiet.
 
 ## Tests
 

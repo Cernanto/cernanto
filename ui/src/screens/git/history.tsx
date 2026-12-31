@@ -191,7 +191,7 @@ export function History({
           <div
             className="flex h-7 items-stretch rounded-md border border-line-strong"
             role="tablist"
-            aria-label="Which branches the history shows"
+            aria-label="Choose which branches to show"
           >
             {(
               [
@@ -235,7 +235,7 @@ export function History({
       <div className="min-h-0 flex-1 overflow-y-auto border-t">
         {trouble !== undefined && <ErrorLine className="p-3">{trouble}</ErrorLine>}
         {!loading && trouble === undefined && commits.length === 0 && (
-          <Quiet>The repository holds no commit yet.</Quiet>
+          <Quiet>This repository has no commits yet.</Quiet>
         )}
         {commits.map((commit, index) => {
           const row = rows[index];
@@ -325,7 +325,7 @@ export function CommitShown({
         </h2>
         <Menu
           trigger={
-            <IconButton label="What can be done from this commit">
+            <IconButton label="Actions for this commit">
               <MoreHorizontal size={16} />
             </IconButton>
           }
@@ -386,7 +386,7 @@ export function CommitShown({
                 </>
               )}
             </dl>
-            {here && <p className="mt-4 text-ink-muted">This namespace is level with it.</p>}
+            {here && <p className="mt-4 text-ink-muted">This namespace is at this commit.</p>}
             {changed.isError && <ErrorLine className="mt-3">{wordsOf(changed.error)}</ErrorLine>}
             {changed.isLoading && <p className="mt-3 text-ink-muted">…</p>}
             {changed.data !== undefined && blocks.length === 0 && (
@@ -402,7 +402,7 @@ export function CommitShown({
         open={switching}
         onOpenChange={setSwitching}
         title={`Switch to ${shortCommit(commit.commit)}?`}
-        description={`On ${planeWhere(standing, PLANE_ADDRESS)}, in the namespace ${NAMESPACE}. The namespace then stands at this commit, on no branch, until it is switched again: a pull finds nothing new there. What the commit holds otherwise is deployed; no agent is removed unless it is switched from the branch's dropdown with its removals ticked.`}
+        description={`This switches ${NAMESPACE} on ${planeWhere(standing, PLANE_ADDRESS)} to this commit and deploys the changes. Pull won't bring in updates until you switch back to a branch. To remove agents, switch from the branch menu and select the removals there.`}
         width={500}
       >
         <div className="flex justify-end gap-2">
@@ -430,7 +430,7 @@ export function CommitShown({
         open={restoring}
         onOpenChange={setRestoring}
         title={`Restore an agent from ${shortCommit(commit.commit)}`}
-        description="What this commit held of the agent is deployed, and the agent then shows as not committed."
+        description="Deploy the agent as it was at this commit. It will appear as an uncommitted change."
         width={460}
       >
         <form

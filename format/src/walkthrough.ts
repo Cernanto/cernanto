@@ -77,7 +77,7 @@ export interface Walkthrough {
   /** The blocks that hold commands, and the files of new projects, in order. */
   blocks: WalkthroughBlock[];
   /** Every block the reading took, by its two fences' lines: the blocks
-   * above, and the blocks that say what a command should show. */
+   * above, expected outputs and explicit Markdown cell boundaries. */
   taken: { line: number; endLine: number }[];
   /** The lines that are marks, which a rendered page does not draw. */
   marks: number[];
@@ -199,6 +199,12 @@ export function readWalkthrough(text: string): Walkthrough {
         manual = null;
         file = null;
         output = false;
+        continue;
+      }
+      // A boundary splits adjacent Markdown cells without changing their
+      // rendered prose. A marker inside a fence remains literal.
+      if (line.trim() === '<!-- notebook: cell -->') {
+        taken.push({ line: i + 1, endLine: i + 1 });
         continue;
       }
       if (/^## /.test(line)) real = /^## The real form\s*$/.test(line);

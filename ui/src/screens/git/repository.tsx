@@ -163,9 +163,9 @@ function Tick({
   );
 }
 
-/** What a mirror does, said once before a namespace is kept one. */
+/** Explain what automatic sync can overwrite before the user enables it. */
 const MIRROR_WORDS =
-  'The namespace becomes a mirror of the branch: what leaves the repository is removed here, with what it remembers, and a change made here by hand is brought back at the next sync.';
+  'This namespace will mirror the branch. Sync deletes agents removed from the repository, including their saved state. The next sync overwrites changes you make here.';
 
 /** What the repository answered when the plane looked at it, for the
  * address that was asked about: its place, its branches, and the one
@@ -182,7 +182,7 @@ const LOOKING = 'Looking at the repository';
 
 /** A way of logging in, as its button says it. An ssh address has one
  * way, the plane's own key, which is no word of a provider. */
-const KEY_WAY = { word: 'key', label: "Use the plane's key" };
+const KEY_WAY = { word: 'key', label: "Use the platform's key" };
 
 /** The ways an address offers, the sign-ins of its host first. */
 function waysOf(address: string): { word: string; label: string }[] {
@@ -326,16 +326,15 @@ export function Connect(): ReactNode {
         </label>
         {carries && (
           <ErrorLine>
-            The address carries a login. Give it without one: the plane asks for the login itself,
-            and keeps it sealed. A token that was pasted this far is to be revoked where it was
-            made.
+            Remove the credentials from the address. If you pasted a token here, revoke it with your
+            provider. The platform will ask for your login separately and store it securely.
           </ErrorLine>
         )}
       </form>
 
       {asked && (
         <div className="mt-4 flex flex-col gap-2 text-[13px]">
-          <p className="text-ink">This repository asks for a login.</p>
+          <p className="text-ink">Sign in to access this repository.</p>
           <span className="flex flex-wrap gap-2">
             {waysOf(address).map((one) => (
               <Button
@@ -366,7 +365,7 @@ export function Connect(): ReactNode {
         >
           {read.branches.length === 0 ? (
             <p className="text-[13px] text-ink">
-              This repository is empty. The first commit puts this namespace's agents into it.
+              This repository is empty. Your first commit will add the agents in this namespace.
             </p>
           ) : (
             <label className="flex flex-col gap-1 text-[13px] text-ink-secondary">
@@ -397,9 +396,8 @@ export function Connect(): ReactNode {
               className="mt-0.5 size-4 shrink-0 accent-[var(--color-accent)]"
             />
             <span>
-              <span className="font-semibold">Keep in sync.</span> This namespace always runs what
-              the branch holds: the plane deploys every new commit by itself, and nothing is
-              committed from here.
+              <span className="font-semibold">Keep in sync.</span> The platform automatically
+              deploys each new commit on the branch. You can't commit from this namespace.
             </span>
           </label>
           <div>
@@ -503,7 +501,7 @@ function Sync({ remote, onSet }: { remote: GitRemote; onSet: () => void }): Reac
       </Line>
       {automated && (
         <>
-          <Line name="The plane looks">
+          <Line name="The platform looks">
             <form
               className="flex items-center gap-2"
               onSubmit={(event) => {
@@ -516,7 +514,7 @@ function Sync({ remote, onSet }: { remote: GitRemote; onSet: () => void }): Reac
               <Field
                 value={minutes}
                 inputMode="numeric"
-                aria-label="Minutes between two looks, or 0 for no timer"
+                aria-label="Minutes between checks. Use 0 to disable the timer."
                 className="w-16"
                 onChange={(event) => {
                   setMinutes(event.target.value);
@@ -538,7 +536,7 @@ function Sync({ remote, onSet }: { remote: GitRemote; onSet: () => void }): Reac
                 set({ allowEmpty: next });
               }}
             >
-              A sync may remove the last agent
+              Allow sync to remove the last agent
             </Tick>
           </Line>
           {remote.webhook !== undefined && (
@@ -550,7 +548,7 @@ function Sync({ remote, onSet }: { remote: GitRemote; onSet: () => void }): Reac
                 <CopyButton text={remote.webhook} label="Copy the address" />
               </div>
               <p className="mt-1 text-xs text-ink-muted">
-                Optional, for a sync at once: add it at the provider, for pushes.
+                Optional. Add this webhook to your provider's push events to sync immediately.
               </p>
             </Line>
           )}
@@ -638,11 +636,11 @@ function Connected({ remote }: { remote: GitRemote }): ReactNode {
       </Line>
       <Line name="This namespace">
         {remote.writes === false
-          ? 'follows the repository: it takes a commit whole or not at all, and commits nothing'
-          : 'writes the repository: its commits are pushed at once'}
+          ? "follows the repository. It applies each commit in full or leaves it untouched. You can't commit from here."
+          : 'pushes each commit to the repository immediately.'}
       </Line>
       {remote.writes !== false && (
-        <Line name="Commits carry" tall>
+        <Line name="Commit author" tall>
           <form
             className="flex flex-wrap items-center gap-2"
             onSubmit={(event) => {
@@ -689,7 +687,9 @@ function Connected({ remote }: { remote: GitRemote }): ReactNode {
             </Button>
           </form>
           {remote.name === undefined && (
-            <p className="mt-1 text-xs text-ink-muted">A commit is refused until both are set.</p>
+            <p className="mt-1 text-xs text-ink-muted">
+              Set both the author name and email before committing.
+            </p>
           )}
         </Line>
       )}
@@ -727,14 +727,14 @@ function Connected({ remote }: { remote: GitRemote }): ReactNode {
           Disconnect
         </Button>
         <span className="text-xs text-ink-muted">
-          Every agent goes on running. Disconnect before this namespace is deleted.
+          Disconnect the repository before deleting this namespace. Your agents will keep running.
         </span>
       </div>
       <Sheet
         open={leaving}
         onOpenChange={setLeaving}
         title={`Disconnect ${remote.place ?? 'the repository'}?`}
-        description={`On ${planeWhere(standing, PLANE_ADDRESS)}, in the namespace ${NAMESPACE}. The login is forgotten, and every agent goes on running.`}
+        description={`Disconnecting ${NAMESPACE} on ${planeWhere(standing, PLANE_ADDRESS)} removes its saved repository login. All agents keep running.`}
         width={500}
       >
         <div className="flex flex-col gap-3 text-[13px]">
@@ -742,17 +742,17 @@ function Connected({ remote }: { remote: GitRemote }): ReactNode {
             <p>
               A commit of <Moment at={undecided.since} />,{' '}
               <span className="mono text-xs">{shortCommit(undecided.commit)}</span>, may still reach{' '}
-              {undecided.branch} in the repository that is left.
+              {undecided.branch} even after you disconnect.
             </p>
           )}
           {deploying.map((one) => (
             <p key={one.id}>
-              A deploy from source that began <Moment at={one.began} /> has not ended here: its
-              compiles may still land in this namespace.
+              A deployment from source started <Moment at={one.began} /> and hasn't reported a
+              result. It may still deploy agents to this namespace.
             </p>
           ))}
           {remote.webhook !== undefined && (
-            <p>Its webhook at the provider leads nowhere afterwards, and can be taken out there.</p>
+            <p>The webhook will stop working. You can remove it at the provider.</p>
           )}
           {careful && (
             <label className="flex flex-col gap-1 text-ink-secondary">
@@ -806,8 +806,8 @@ export function Repository(): ReactNode {
     <section className="max-w-[720px]">
       <h2 className="text-[17px] font-semibold text-ink">Repository</h2>
       <p className="mt-1 text-[13px] text-ink-muted">
-        A git repository for the namespace {NAMESPACE}: a pull deploys what its commits hold, with
-        nothing compiled, and a commit takes agents as they run.
+        Git repository for {NAMESPACE}. Pull deploys committed packages without recompiling them.
+        Commit saves the agents as they run here.
       </p>
       <div className="mt-4">
         {remote.isError && <ErrorLine>{wordsOf(remote.error)}</ErrorLine>}
@@ -819,7 +819,7 @@ export function Repository(): ReactNode {
           <p className="text-[13px] text-ink">
             The namespace {NAMESPACE} has no repository.{' '}
             <Link to="/git" className="text-accent-text underline underline-offset-2">
-              Connect one on the Git screen
+              Connect a repository in Git
             </Link>
             .
           </p>

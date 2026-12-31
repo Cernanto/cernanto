@@ -13,6 +13,7 @@
 // them. One connection per file per process, in write-ahead mode, the
 // busy timeout the lock between processes.
 
+import { wallNowMs } from '../../clock.js';
 import { existsSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -276,7 +277,7 @@ class SqliteFile {
 
   /** The moment reads filter the expired by. */
   now(): number {
-    return Date.now();
+    return wallNowMs();
   }
 
   close(): void {
@@ -324,8 +325,8 @@ export class PlaneDatabase extends SqliteFile {
     return row;
   }
 
-  /** The revision a document holds, present or removed, so a revision
-   * never goes back. */
+  /** A tombstone preserves the revision only until the sweep removes
+   * it. After removal a new document can start at revision one. */
   private revisionOf(key: string): number {
     const row = this.statement('SELECT revision FROM documents WHERE key = ?').get(key) as
       { revision: number } | undefined;
@@ -363,8 +364,8 @@ export class PlaneDatabase extends SqliteFile {
     return rows.filter((row) => row.value !== null && (row.expires === null || row.expires > now));
   }
 
-  /** Takes the rows of the documents removed for longer than the
-   * retention. */
+  /** Explicit removals use expires=0 and go at the next sweep.
+   * Time-limited records keep a grace period after their expiry. */
   sweep(now: number = this.now()): void {
     this.statement('DELETE FROM documents WHERE expires IS NOT NULL AND expires < ?').run(
       now - EXPIRED_RETENTION_MS,

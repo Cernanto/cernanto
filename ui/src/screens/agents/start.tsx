@@ -55,17 +55,17 @@ export function NoAgent(): ReactNode {
   if (planeAgents.error !== null && planeAgents.error !== undefined) {
     return (
       <Quiet>
-        The plane does not answer.
+        Could not reach the platform.
         <span className="mt-1 block text-xs">{wordsOf(planeAgents.error)}</span>
       </Quiet>
     );
   }
-  if (table || asking) return <Quiet>Asking the plane…</Quiet>;
+  if (table || asking) return <Quiet>Loading agents…</Quiet>;
   if (ALL_NAMESPACES) {
     return (
       <Quiet>
-        Every namespace of this plane.
-        <span className="mt-1 block text-xs">An agent opens in its own namespace.</span>
+        Showing all namespaces.
+        <span className="mt-1 block text-xs">Select an agent to open its namespace.</span>
       </Quiet>
     );
   }
@@ -73,7 +73,7 @@ export function NoAgent(): ReactNode {
   if (open !== undefined) return null;
   return (
     <Quiet className="flex-1">
-      {holderWords()} holds no agent yet.
+      {holderWords()} has no agents yet.
       <WelcomeLink className="mt-1 block" />
     </Quiet>
   );

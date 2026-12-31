@@ -188,11 +188,11 @@ export function SourceTab({
   if (moduleId !== undefined) {
     return (
       <Quiet>
-        This agent is {moduleId} started by itself, and has no source of its own.
+        This agent is {moduleId} running on its own. It has no separate source.
         <span className="mt-1 block text-xs">
           {place.host === 'map'
-            ? "It runs the module's source, which is read and deployed at the module's block."
-            : "It runs the module's source, which is read and deployed on the module's page."}
+            ? "View and deploy the source from the module's block."
+            : "View and deploy the source from the module's page."}
         </span>
         <Button
           small
@@ -219,13 +219,13 @@ export function SourceTab({
   if (digest === undefined) {
     return (
       <Quiet>
-        The plane names no package for this agent.
+        The platform didn't report a package for this agent.
         {draft !== undefined && (
           // A draft under the id is told why it waits here, where no editor says it.
           <span className="mt-1 block text-xs">
             {draft.base === undefined
-              ? 'A draft is kept under this id, written as a new agent: an agent stands under the id on the plane. Deploy waits.'
-              : 'A draft of this agent is kept in this browser. The package the agent runs is not known: Deploy waits.'}
+              ? 'A new draft in this browser uses an ID that is already deployed. Resolve the conflict before deploying.'
+              : 'Your draft is saved in this browser. Deployment is on hold until the platform identifies the current package.'}
           </span>
         )}
       </Quiet>
@@ -325,7 +325,7 @@ export function SourceTab({
         actions={
           earlier ? (
             <Button small onClick={showCurrent}>
-              Show what the agent runs now
+              Show the current version
             </Button>
           ) : (
             installed === undefined && <DeployLine agentId={agent.id} />

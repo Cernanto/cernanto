@@ -61,7 +61,10 @@ test('the verb takes an agent and a setting, both optional, and the table flags'
     verb.options.map((option) => option.long),
     ['--output', '--no-headers'],
   );
-  assert.match(verb.description(), /^what an agent's traces stand at, and the write that sets it/);
+  assert.match(
+    verb.description(),
+    /^view or change trace settings\. Use on to record calls, debug to include debug output or off to store nothing$/,
+  );
 });
 
 test('with no agent, every agent and what its traces stand at, an interface with none', async () => {
@@ -93,7 +96,7 @@ test('a plane older than the setting names none: an agent that runs is never sai
   };
   assert.equal(
     await tracesOfAgent(older, 'acme/echo', {}),
-    'acme/echo: this plane does not say what its traces stand at\n',
+    'acme/echo: this plane does not report the trace setting\n',
   );
   assert.deepEqual(JSON.parse(await tracesOfAgent(older, 'acme/echo', { output: 'json' })), {
     agentId: 'acme/echo',

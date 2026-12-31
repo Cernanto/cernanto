@@ -2,7 +2,7 @@
 
 [Documentation](../README.md) · [Project README](../../README.md)
 
-The DeepWiki agent took 10.3 seconds to answer what React's `useEffect` hook does, and its trace says where the time went: 1.3 seconds reading the wiki's table of contents, 9.1 seconds asking the wiki the question, and the code's own debug lines between the steps. Now imagine an agent made the usual way for the same job, in your team's chat: a model with a prompt and two tools, one that reads a repository's table of contents and one that asks its wiki a question. A developer asks what `useEffect` does, and the agent tells her the documentation doesn't cover it. She finds the wiki's page on hooks in a minute. You open the run in the tracing service you wired around each tool by hand. It shows her question, the contents tool's call and its page list, one line of summarized reasoning, and the answer. The question tool was never called. Did the titles alone decide it, and will they decide it again tomorrow? That choice was made inside the model, and the next run makes it again.
+The DeepWiki agent took 10.3 seconds to explain what React's `useEffect` hook does. The trace shows 1.3 seconds reading the wiki's table of contents and 9.1 seconds asking the wiki the question, with the code's debug lines between the steps. Now imagine an agent made the usual way for the same job, in your team's chat: a model with a prompt and two tools, one that reads a repository's table of contents and one that asks its wiki a question. A developer asks what `useEffect` does, and the agent tells her the documentation doesn't cover it. She finds the wiki's page on hooks in a minute. You open the run in the tracing service you wired around each tool by hand. It shows her question, the contents tool's call and its page list, one line of summarized reasoning, and the answer. The question tool was never called. Did the titles alone decide it, and will they decide it again tomorrow? That choice was made inside the model, and the next run makes it again.
 
 That record is honest. When the model is the program, what it was sent and what it sent back is all there is to read. And for open-ended work, where nobody can list the steps before the model has seen the case, a model choosing the steps is the right shape, and Cernanto has [a loop agent](../write/LOOP-AGENTS.md) for it. But I'd take the line of code that took a step over a guess at a model's reasons.
 
@@ -88,23 +88,23 @@ the store      each record kept until the expiry it was written with
 the reading    cernanto trace, the web UI, and the triage of a failed test round
 ```
 
-Node's `debuglog` writes only when `NODE_DEBUG` names its section, and Node reads that variable when a process starts. The launcher names the section for a copy of a compile's test run and for a copy of an agent set to debug, and for no other copy ([`launch.ts`](../../runtime/process/src/agent/launch.ts)). So at `on`, Node discards the debug lines, and changing the setting starts the agent again. A compile's test run is "always traced in debug" ([`install.cern.md`](../../cernanto/controller/install.cern.md)). When a test fails, the triage reads the round's conversation with the agent, debug lines included, as its evidence. A round that passes hands no trace on ([`live-cycle.cern.md`](../../cernanto/compile/live-cycle.cern.md)). An earlier compile of this example, under its former id, failed a test on a repository DeepWiki has no wiki for. The triage blamed the code, the code's own session fixed it, and a fresh round passed both tests ([When a test fails: the triage](../inside/INSIDE-A-COMPILE.md#when-a-test-fails-the-triage)). Once an agent runs, `cernanto trace <agent> -f` follows its calls live from its copy.
+Node reads `NODE_DEBUG` at process startup. The [launcher](../../runtime/lib/src/host/launch.ts) enables the section for a verification run or a copy set to debug. This is why a change starts a new version. When a test fails, [triage](../inside/INSIDE-A-COMPILE.md#when-a-test-fails-the-triage) can inspect the debug lines from that round. For a running agent, `cernanto trace <agent> -f` follows calls live.
 
 ## Recorded: one call at debug, then one at off
 
-On 5 December 2026 we landed the DeepWiki example's package as the tree holds it, in its own namespace, `docs-demo`, on our development plane, and deleted it afterwards. The package was current and verified, so the deploy landed it with no compile ([The package](../inside/THE-PACKAGE.md#the-same-bytes-from-the-laptop-to-the-servers)). Its traces stood at `on`, where your agents start, and we set them to debug:
+To compare settings, use a fresh namespace and the [DeepWiki example](../../agents/examples/connections/deepwiki.cern.md). Follow the [setup steps](#try-it) below. These excerpts show which lines to look for. Values and timings vary.
 
 ```text
-$ cernanto traces examples/connections/deepwiki debug -n docs-demo
-namespace docs-demo
+$ cernanto traces examples/connections/deepwiki debug -n trace-practice
+namespace trace-practice
 examples/connections/deepwiki: traces debug. It starts again as a new version.
 ```
 
 Then we asked it the scene's question, `ask` with `owner=facebook name=react "question=What does the useEffect hook do?"`, and read the call back. Each `...` marks a cut: the rest of the call's id, the line naming its caller, most of the contents and of DeepWiki's answer, and the answer's body after its first line.
 
 ```text
-$ cernanto trace examples/connections/deepwiki --debug -n docs-demo
-Deepwiki · Ask  ok  10.3s  docs-demo/examples/connections/deepwiki:20226:...
+$ cernanto trace examples/connections/deepwiki --debug -n trace-practice
+Deepwiki · Ask  ok  10.3s  trace-practice/examples/connections/deepwiki:c-…
 ...
 
 11:43:15  ← API
@@ -144,29 +144,33 @@ Deepwiki · Ask  ok  10.3s  docs-demo/examples/connections/deepwiki:20226:...
             ...
 ```
 
-Each `debug` line is one of the code's own `debug(...)` calls, at the point where it ran. The code's fourth, `structure failed`, sits on a path this call didn't take. The hooks page is in the contents, `2.2 Hooks Implementation`, and the answer named it among three pages. The code picked those pages itself: it matched the pages DeepWiki's answer links, `#2.1`, `#2.2` and `#4.1`, against the contents it had read. The rest is the runtime's. `→ API  10.3s` is the answer going back to the plane's API, and 10.3 seconds is the whole call. Each `· mcp` line is one operation and how long it took. That line is all the runtime keeps of an operation in a trace: its name, its time and a failure the call to the server raised; a tool's reply marked as an error is recorded before the code turns it into one, so its step can show no failure ([`record.ts`](../../runtime/lib/src/lanes/record.ts)). So in this trace, the contents DeepWiki sent back appear only in the debug line. What the code passed on appears in its answer. In a task like this one, the journal holds each operation's answer for a replay ([The journal and snapshots](../inside/JOURNAL-AND-SNAPSHOTS.md#what-the-journal-holds-and-nothing-else)).
+Each `debug` line shows where the code ran a `debug(...)` call. The fourth one, `structure failed`, is absent because this call took a different path. The answer named three pages, including `2.2 Hooks Implementation`. To choose them, the code matched the links in DeepWiki’s answer (`#2.1`, `#2.2` and `#4.1`) against the table of contents it had read.
+
+The runtime adds the other lines. `→ API  10.3s` marks the reply to the plane’s API. The whole call took 10.3 seconds. Each `· mcp` line shows one operation and its duration. For each operation the trace keeps only its name, duration and any failure raised by the call to the server. If a tool returns a reply marked as an error, the runtime records that reply before the code turns it into a failure. The step can therefore show no failure ([`record.ts`](../../runtime/lib/src/lanes/record.ts)).
+
+In this trace, only the debug line shows the contents DeepWiki sent back. The answer shows what the code passed on. For a task like this, the journal keeps each operation’s answer for replay ([The journal and snapshots](../inside/JOURNAL-AND-SNAPSHOTS.md#what-the-journal-holds-and-nothing-else)).
 
 The two `Auth` exchanges come from the module the compiler writes for the MCP grant, which reads the stored sign-in before each operation. DeepWiki needs none, and each read took a few milliseconds. The auth agent's contract marks what `read` answers as a secret, `{ value: Secret<string | null> }` (`contract.d.ts` in [`auth.cern`](../../cernanto/.cern/auth.cern)). So the trace shows the read and how it ended, `Done`, and no value.
 
 Then off:
 
 ```text
-$ cernanto traces examples/connections/deepwiki off -n docs-demo
-namespace docs-demo
+$ cernanto traces examples/connections/deepwiki off -n trace-practice
+namespace trace-practice
 examples/connections/deepwiki: traces off. It starts again as a new version.
 ```
 
-A second call, about React's Fiber, answered as the first had: `{"answered":true,"answer":"## Answer\n\nIn React, a **Fiber** is ...`. `cernanto ls -n docs-demo` still counted both calls: `2` under CALLS IN, and `4` under CALLS OUT, the two `Auth` reads of each call. The agent's call list showed only the `useEffect` call, under this line (the table below it is cut):
+A second call, about React's Fiber, answered as the first had: `{"answered":true,"answer":"## Answer\n\nIn React, a **Fiber** is ...`. `cernanto ls -n trace-practice` still counted both calls: `2` under CALLS IN, and `4` under CALLS OUT, the two `Auth` reads of each call. The agent's call list showed only the `useEffect` call, under this line (the table below it is cut):
 
 ```text
-$ cernanto calls examples/connections/deepwiki -n docs-demo
-the traces of examples/connections/deepwiki are off: what is shown was stored before, and nothing of its calls since is; turn them on with: cernanto traces -n docs-demo examples/connections/deepwiki on
+$ cernanto calls examples/connections/deepwiki -n trace-practice
+the traces of examples/connections/deepwiki are off: what is shown was stored before, and nothing of its calls since is; turn them on with: cernanto traces -n trace-practice examples/connections/deepwiki on
 ...
 ```
 
 ## What a judgment's trace shows
 
-The DeepWiki example asks no model of ours: its answer is DeepWiki's own. When compiled code does ask a model, the question is a judgment, and it's a call like any other, to `cernanto/llm` or a decision agent. The plane starts those agents at `on`. In the run recorded for [OpenAPI and MCP as typed functions](../write/OPENAPI-AND-MCP.md#where-each-value-comes-from), an agent asked `cernanto/llm` on which day a guest arrives. The caller's trace showed the judgment as one step, `← LLM  6.7s · $0.01 · claude-sonnet-5-5`, with the id of the judgment's own call after it, and then its answer, `2026-12-08`. Copy that id and give it to `cernanto trace` with `--details`, and you read the judgment itself. Its first lines showed what the code had handed the model (here the prompt is cut after its question):
+DeepWiki supplies its own answer. For a Cernanto judgment, look for a call to `cernanto/llm` or a decision implementation. In the [guest arrival example](../write/OPENAPI-AND-MCP.md#where-each-value-comes-from), the caller's trace shows the result `2026-12-08`. Copy the judgment's call ID and run `cernanto trace <call-id> --details` to inspect the prompt and inputs. The relevant part looks like this.
 
 ```text
             Context:
@@ -180,7 +184,7 @@ The guest wrote Tuesday and no date. The code worked out that the message was se
 
 ## The model decided once
 
-Every step in the DeepWiki trace was settled before the call arrived. The package records what wrote the code, Claude Code with `claude-sonnet-5-5` at medium effort, and when its tests passed live, 2026-11-30 (`provenance` in its `cernanto.json`). That session decided once, at the compile, which operation comes first and when the question isn't asked. A second session wrote two tests from the source without seeing the code, and the tester on the plane ran them against the real server. If one had failed, a triage would have judged which side was at fault, the code or the tests, and sent that side a fix before the round ran again, as happened in the earlier compile. The package holds what passed, and a later compile changes only what moved ([Changing a deployed agent](../WRITING-AGENTS.md#changing-a-deployed-agent)). So for the same answers from DeepWiki, every call takes the same path, and its trace reads as the program the compile wrote. Where a judgment picks a branch, every call still takes one of the paths the code wrote, and the judgment's own trace shows what it was handed.
+The [DeepWiki package](../../agents/examples/connections/.cern/deepwiki.cern) records its coding assistant and verification in `cernanto.json` under `provenance`. The code chooses when to ask a question based on what the server returned. A second session wrote tests that run against the server. [Changing a deployed agent](../WRITING-AGENTS.md#changing-a-deployed-agent) explains when that code changes.
 
 A loop chooses its path again on every turn. The comparison example's hand-written agent sends its model the system prompt, the tools and the conversation so far. It runs whatever tools the reply asks for, and stops when a reply asks for none ([`refund-loop.ts`](../../agents/examples/comparison/loop/refund-loop.ts)):
 
@@ -205,9 +209,26 @@ An agent's traces stand at one of three settings. You set them with `cernanto tr
 - `debug` adds the debug lines, which `--debug` on `cernanto trace` and on `cernanto call` prints.
 - `off` stores nothing of the agent's calls.
 
-The totals and the active calls in `cernanto ls` are counted under all three settings. A change starts the agent again as a new version: a service's memory starts over, and a worker's program runs again. Until the new version serves, the old one keeps storing as before. A deploy keeps the setting. A delete forgets it, and the agent's traces and journal go with it. A module stands at on or off. Its debug lines are stored with an agent that links it while that agent stands at debug and the module itself is on. Changing a module's setting starts the agents that link it. An interface runs no code and keeps no traces. The host job keeps none either, because its log is its record ([`install.cern.md`](../../cernanto/controller/install.cern.md)). The web UI's Trace and Calls tabs show an agent's debug lines while it stands at debug. Once you set it back, `cernanto trace <agent> --debug` still prints the ones already stored.
+Before changing the trace setting, allow for a restart. The change starts a new version. A service starts with fresh memory, and a worker runs its program again. Until the new version starts serving, the old version keeps its previous trace setting. Under all three settings, `cernanto ls` still counts totals and active calls.
 
-The platform's agents, the ones a release installs, stand at off unless you set them, so your trace ends at the call your agent made to one of them. The compiler (`cernanto/compile`), the language-model agent (`cernanto/llm`) and the decision agents (under `cernanto/decision/`) start at on. The plane reads their records back, a judgment's model and cost among them.
+Deploying the agent keeps the setting. Deleting it removes the setting, traces and journal.
+
+A module can have tracing on or off. To store a module’s debug lines, turn on tracing for the module and set the agent that links it to debug. The lines appear with that agent’s trace. Changing the module’s setting restarts the agents that link it.
+
+An interface runs no code and keeps no traces. The host job uses its log instead of traces ([`install.cern.md`](../../cernanto/controller/install.cern.md)). While an agent is set to debug, the web UI shows debug lines in Trace and Calls. After you change the setting back, you can still read previously stored lines with `cernanto trace <agent> --debug`.
+
+These defaults apply unless an operator chooses a supported override.
+
+| Agent or run                                                                               | Trace behavior                                                                                                                 |
+| ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| Your deployed agents                                                                       | `on` by default                                                                                                                |
+| `cernanto/compile`, `cernanto/llm` and decision implementations under `cernanto/decision/` | `on` by default                                                                                                                |
+| Coding assistant modules under `cernanto/assistant/`                                       | `on` by default. Modules support on and off. Their debug lines follow the linking agent's debug setting.                       |
+| Other release agents                                                                       | `off` by default. Opening the [coding assistant pane](../UI.md#the-coding-assistant) can enable traces for `cernanto/ui/vibe`. |
+| Verification agent and tester                                                              | Always `debug` during the test run                                                                                             |
+| Interfaces and the host job                                                                | No trace setting. Inspect the implementor or host log.                                                                         |
+
+Use `cernanto traces -n cernanto` to inspect the platform. The controller defines the [defaults](../../cernanto/controller/rollout.cern.md#the-traces) and [permitted changes](../../cernanto/controller/install.cern.md).
 
 By default a trace is kept for a day. The trace agent's `retention-minutes` setting changes that, up to seven days, with `cernanto config cernanto/trace retention-minutes=<minutes>`. Each record is written with its expiry, taken from the setting its process read when it started ([`trace-facts.ts`](../../runtime/lib/src/kernel/trace-facts.ts)). So raising the retention doesn't keep records that are already stored any longer. A process queues its records and writes them about once a second. If more than 5,000 are waiting, it drops the oldest and counts the drops, because "agent execution comes before observability" ([`sink.ts`](../../runtime/lib/src/traces/sink.ts)). If you must keep a record, copy it out, for example as `cernanto trace <call> -o json` prints it.
 
@@ -235,19 +256,19 @@ The [DeepWiki notebook](../../agents/examples/notebooks/deepwiki.md) lets you co
 From the `agents/` folder of the [Quickstart](../../README.md#quickstart)'s clone, with no plane running, `cernanto compiled examples/connections/.cern/deepwiki.cern` prints the whole of the code. On the plane that `cernanto dev` starts, DeepWiki needs no account and no model sign-in, and its package lands with no compile. Make a namespace for it, land it there and set its traces to debug:
 
 ```sh
-cernanto namespace create docs-demo
-cernanto deploy examples/connections/deepwiki -n docs-demo
-cernanto traces examples/connections/deepwiki debug -n docs-demo
+cernanto namespace create trace-practice
+cernanto deploy examples/connections/deepwiki -n trace-practice
+cernanto traces examples/connections/deepwiki debug -n trace-practice
 ```
 
-The agent starts again as a new version, and a call made right away may still go to the old one, which keeps no debug lines. Wait until `cernanto ls -n docs-demo` shows it `ready`, then call it and read the call back:
+The agent starts again as a new version, and a call made right away may still go to the old one, which keeps no debug lines. Wait until `cernanto ls -n trace-practice` shows it `ready`, then call it and read the call back:
 
 ```sh
-cernanto call examples/connections/deepwiki ask owner=facebook name=react "question=What does the useEffect hook do?" -n docs-demo
-cernanto trace examples/connections/deepwiki --debug -n docs-demo
+cernanto call examples/connections/deepwiki ask owner=facebook name=react "question=What does the useEffect hook do?" -n trace-practice
+cernanto trace examples/connections/deepwiki --debug -n trace-practice
 ```
 
-Then ask about a repository DeepWiki has no wiki for, as the package's second test does, with the owner `no-such-owner-zq81xv` and the name `no-such-repository-zq81xv`. Read which line answered: `structure failed`, or a `structure result` the parser found no entry in. When you're done, `cernanto namespace delete docs-demo` removes it all.
+Then ask about a repository DeepWiki has no wiki for, as the package's second test does, with the owner `no-such-owner-zq81xv` and the name `no-such-repository-zq81xv`. Read which line answered: `structure failed`, or a `structure result` the parser found no entry in. When you're done, `cernanto namespace delete trace-practice` removes it all.
 
 ## Where to go next
 

@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
-import { File as FileIcon, Package, Server, User } from 'lucide-react';
+import { File as FileIcon, NotebookPen, Package, Server, User } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import mcpMark from '../assets/marks/mcp.svg?raw';
@@ -47,18 +47,17 @@ const FIT: Record<'registry' | 'npm' | 'mcp' | 'openapi' | 'file', number> = {
 };
 
 /** The picture of a party that is no agent, of the size of an agent's
- * picture beside it, in the ink's colour. An operator and the plane are
- * a drawing on a round plate of the neutral tone, as a face is. The
- * registry, an npm package, an MCP server, an OpenAPI service and a
- * file are each their own mark, whole and on no plate. */
+ * picture beside it, in the ink's colour. The operator, notebook and
+ * plane share a neutral circle. The registry, npm packages, MCP servers,
+ * OpenAPI services and files each have their own mark without a circle. */
 export function KindMark({
   kind,
   size = 28,
 }: {
-  kind: Exclude<PartyKind, 'agent'>;
+  kind: Exclude<PartyKind, 'agent'> | 'notebook';
   size?: number;
 }): ReactNode {
-  if (kind === 'operator' || kind === 'plane') {
+  if (kind === 'operator' || kind === 'plane' || kind === 'notebook') {
     const inner = Math.round(size * 0.55);
     return (
       <span
@@ -66,7 +65,13 @@ export function KindMark({
         className="inline-flex shrink-0 items-center justify-center rounded-full bg-chosen text-ink"
         style={{ width: size, height: size }}
       >
-        {kind === 'operator' ? <User size={inner} /> : <Server size={inner} />}
+        {kind === 'notebook' ? (
+          <NotebookPen size={inner} strokeWidth={1.75} />
+        ) : kind === 'operator' ? (
+          <User size={inner} />
+        ) : (
+          <Server size={inner} />
+        )}
       </span>
     );
   }
@@ -96,17 +101,20 @@ export function KindMark({
  * letters, or its kind's mark for a party that is no agent. */
 export function PartyPicture({
   id,
+  own = false,
   size = 28,
   dot,
   status,
   ground,
 }: {
   id: string;
+  own?: boolean;
   size?: number;
   dot?: Dot | undefined;
   status?: string | undefined;
   ground?: string;
 }): ReactNode {
+  if (own) return <KindMark kind="notebook" size={size} />;
   const kind = partyKind(id);
   if (kind !== 'agent') return <KindMark kind={kind} size={size} />;
   return (
@@ -125,13 +133,13 @@ export function PartyPicture({
 export function PartyName({ id, own = false }: { id: string; own?: boolean }): ReactNode {
   if (own) return <span className="font-semibold text-ink">You</span>;
   if (id === PLANE_API_AGENT) return <span className="font-semibold text-ink">An operator</span>;
-  if (id === PLANE) return <span className="font-semibold text-ink">The plane</span>;
+  if (id === PLANE) return <span className="font-semibold text-ink">The platform</span>;
   return <ToneName agentId={id} />;
 }
 
 /** A party's name as plain words, for a line and a saved file. */
 export function partyWord(id: string, own = false): string {
   if (own) return 'you';
-  if (id === PLANE) return 'the plane';
+  if (id === PLANE) return 'the platform';
   return id === PLANE_API_AGENT ? 'an operator' : id;
 }

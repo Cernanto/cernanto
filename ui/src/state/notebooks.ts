@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
+import { publishRun, resumeRun, storagePrefix } from '../api/connection.js';
 import {
   commandOfLine,
   parseNotebook,
@@ -31,6 +32,14 @@ import {
   usePrefs,
 } from './prefs.js';
 import { sha256Hex } from './sha256.js';
+import { useMedia } from './media.js';
+
+// A 300px list leaves no room for a notebook on a phone. Opening it
+// there must not change the user's desktop layout.
+export function useNotebookListHidden() {
+  const compact = useMedia('(max-width: 767px)');
+  return usePref(compact ? 'notebook.listHidden.mobile' : 'notebook.listHidden', compact);
+}
 
 // THE NOTEBOOKS AS THE PAGE KEEPS THEM. The plane keeps the notebooks
 // themselves, and answers them to every browser: this module asks it.
@@ -510,7 +519,6 @@ export function useAskNotebooks(): (origin?: Origin, name?: string) => void {
 }
 
 const RUN = 'notebook.run.';
-const WORD = 'notebook.word.';
 
 /** How many runs the browser keeps: the oldest go once there are more. */
 const RUNS_KEPT = 24;
@@ -530,11 +538,11 @@ export function drawId(): string {
 /** The key this window keeps its own run of a notebook under, where a
  * reload finds it and another window does not. */
 function windowKey(origin: Origin, name: string, namespace: string): string {
-  return `cernanto.notebook.run.${namespace}.${origin}/${name}`;
+  return `${storagePrefix}notebook.run.${namespace}.${origin}/${name}`;
 }
 
 function lockName(id: string): string {
-  return `cernanto.notebook.run.${id}`;
+  return `${storagePrefix}notebook.run.${id}`;
 }
 
 function runLocks(): LockManager | undefined {
@@ -720,6 +728,19 @@ export async function openRun(
       return copy;
     }
   }
+  // A new console tab can inspect the completed run from an embedded notebook.
+  // Never share ownership, repeat a request, or import an uncertain outcome.
+  const last = resumeRun && !kept && !unreadable ? getPref<string | null>(resumeRun, null) : null;
+  const sample = last ? getPref<KeptRun | null>(RUN + last, null) : null;
+  const previous =
+    sample &&
+    !unresolved(sample) &&
+    sample.namespace === namespace &&
+    sample.origin === origin &&
+    sample.name === name &&
+    sample.revision === revision
+      ? afterReload(sample)
+      : undefined;
   const run: KeptRun = {
     id: drawId(),
     origin,
@@ -727,10 +748,11 @@ export async function openRun(
     revision,
     namespace,
     ...(unreadable ? { recoveryBlocked: true } : {}),
-    attempts: {},
+    attempts: previous?.attempts ?? {},
     begunAt: new Date().toISOString(),
   };
   await holdLock(run.id);
+  if (previous) keepRun(run);
   void sweepRuns(run.id);
   return run;
 }
@@ -765,6 +787,7 @@ export function keepRun(run: Run, previous?: Run): boolean {
   }
   setPref(key, { ...run, begunAt: before?.begunAt ?? new Date().toISOString() });
   if (!prefKept(key)) return false;
+  if (publishRun) setPref(publishRun, unresolved(run) ? undefined : run.id);
   return pointTo(run, previous?.id);
 }
 
@@ -784,14 +807,4 @@ export function forgetRun(run: Run): void {
   setPref(RUN + run.id, undefined);
   detach(run);
   releaseRun(run);
-}
-
-/** Whether this person gave their word to Run all for a revision in a namespace. */
-export function runAllWord(revision: string, namespace: string): boolean {
-  return getPref<boolean>(`${WORD}${namespace}.${revision}`, false);
-}
-
-/** Keeps the word a person gave to Run all for a revision in a namespace. */
-export function giveRunAllWord(revision: string, namespace: string): void {
-  setPref(`${WORD}${namespace}.${revision}`, true);
 }

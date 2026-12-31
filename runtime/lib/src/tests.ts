@@ -1,6 +1,5 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
-import { readdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { spawn } from 'node:child_process';
 import { run } from 'node:test';
@@ -10,16 +9,31 @@ import { processFacts, setProcessFacts } from './kernel/facts.js';
 import type { ProcessFacts } from './kernel/facts.js';
 import { installCommandOwnership } from './kernel/commands.js';
 import { closeStore } from './kernel/connection.js';
-import { currentExecution, nextTraceSequence } from './kernel/execution.js';
+import { requireExecution, currentExecution, nextTraceSequence } from './kernel/execution.js';
 import { encodeJson } from './kernel/json.js';
 import { boundedRecord } from './traces/sink.js';
 import { emitTrace, setTraceSink, traceRecordSchema } from './traces/trace.js';
 import type { TraceRecord } from './traces/trace.js';
 
+// Hand-written test agents can observe their attempt and cancellation.
+// A linked function shares its host's lifetime.
+function testOwner() {
+  const owner = requireExecution().owner;
+  if (!owner) throw new Error('this execution has no call lifetime');
+  return owner;
+}
+
+export function attemptId(): string {
+  return testOwner().id;
+}
+export function callSignal(): AbortSignal {
+  return testOwner().signal;
+}
+
 /** The verdict a tester agent answers: how many tests passed and the
  * failures, each with the test's name and a message saying what was
  * expected and what came back. */
-export interface TesterResult {
+interface TesterResult {
   passed: number;
   failures: { name: string; message: string }[];
 }
@@ -85,15 +99,6 @@ const VERDICT_PREFIX = 'VERDICT ';
 const RECORD_PREFIX = 'RECORD ';
 
 /**
- * Runs the suite beside the given directory url once per call: the
- * tester's generated `run` calls this. A retried attempt runs the
- * suite again, with fresh ids.
- */
-export function runSuiteOnce(directory: URL | string): Promise<TesterResult> {
-  return runSuiteInChild(directory);
-}
-
-/**
  * Spawns the suite runner the materialize wrote beside the tests
  * (`suite.js`) as a child of this call, hands it this process's
  * facts, forwards its lines to this console (the tester's console is
@@ -102,7 +107,7 @@ export function runSuiteOnce(directory: URL | string): Promise<TesterResult> {
  * without a verdict is one failure carrying its exit and its last
  * words.
  */
-export async function runSuiteInChild(directory: URL | string): Promise<TesterResult> {
+export async function runSuiteOnce(directory: URL | string): Promise<TesterResult> {
   const dir = directory instanceof URL ? fileURLToPath(directory) : directory;
   const script = join(dir, 'suite.js');
   const facts = JSON.stringify(processFactsForChild());
@@ -204,6 +209,7 @@ function processFactsForChild(): ProcessFacts {
   const run = currentExecution()?.context.callId;
   return {
     ...(run === undefined ? {} : { callId: run }),
+    ...(facts.machine === undefined ? {} : { machine: facts.machine }),
     ...(facts.store === undefined ? {} : { store: facts.store }),
     ...(facts.root === undefined ? {} : { root: facts.root }),
     ...(facts.plane === undefined ? {} : { plane: facts.plane }),
@@ -264,7 +270,11 @@ function lineReader(onLine: (line: string) => void): {
  * every test file beside it in this process, prints each verdict as
  * it lands, prints the verdict line last, and exits.
  */
-export async function runSuiteChild(directory: URL | string, facts: ProcessFacts): Promise<never> {
+export async function runSuiteChild(
+  directory: URL | string,
+  facts: ProcessFacts,
+  files: readonly string[],
+): Promise<never> {
   setProcessFacts(facts);
   // The commands the tests start, through the code they call, end as a
   // served copy's do: an end through a command's handle takes what it
@@ -282,7 +292,10 @@ export async function runSuiteChild(directory: URL | string, facts: ProcessFacts
   const dir = directory instanceof URL ? fileURLToPath(directory) : directory;
   let result: TesterResult;
   try {
-    result = await runFiles(dir, dir);
+    result = await runFiles(
+      files.map((name) => join(dir, name)),
+      dir,
+    );
   } catch (error) {
     result = {
       passed: 0,
@@ -331,11 +344,7 @@ function failureTypeOf(error: unknown): string | undefined {
  * top level: the teardowns run once every test is over, and the verdict
  * waits for them. A teardown that has not ended when the patience is
  * over is a failure too. */
-async function runFiles(root: string, original: string): Promise<TesterResult> {
-  const files = readdirSync(root)
-    .filter((name) => name.endsWith('.test.js') || name.endsWith('.test.mjs'))
-    .sort()
-    .map((name) => join(root, name));
+async function runFiles(files: string[], original: string): Promise<TesterResult> {
   const result: TesterResult = { passed: 0, failures: [] };
   if (files.length === 0) {
     result.failures.push({ name: 'tests', message: `no test files found in ${original}` });

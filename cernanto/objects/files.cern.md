@@ -30,12 +30,8 @@ same way.
 
 ## The folder
 
-The plane's folder is read in the mark, the file `materialized.json`
-that `cernanto-agent` wrote into this process's working folder, read
-with the file system's own read once and kept for the life of the
-process: its `machine.plane`, and
-its `machine.root` when the mark names no `plane`. A mark naming neither
-refuses every call with exactly `cernanto-agent's mark names no root`.
+The plane's folder is `machine().plane`, from `./os.js`. Read it
+synchronously when needed, including after a restore.
 
 ## The operations
 

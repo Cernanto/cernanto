@@ -2,13 +2,15 @@
 
 [Documentation](README.md) · [Project README](../README.md)
 
-If your team needs staging beside production on the same plane, give each copy of the project its own namespace. You can give each engineer or team a copy of its own the same way, under the same agent ids. A source names the agents it uses by id and never names a namespace, so you can deploy one workspace unchanged to any namespace on the plane.
+Give staging and production separate namespaces on the same plane. You can also give each engineer or team a namespace of their own. The same agent IDs work in every copy. Since the source names agents by ID without specifying a namespace, you can deploy the same workspace unchanged.
 
-Two namespaces stand on every plane and are never removed, `default` and `cernanto`. Commands act in `default` unless you name another namespace for a command or set one in your context. You can deploy and call your first agent without seeing the word _namespace_.
+**Choose a separate plane if you need separate operator permissions.** An operator token works across all namespaces on a plane. A namespace also shares the host's network and resources. See [Limits of a namespace](#limits-of-a-namespace).
+
+Every plane has two permanent namespaces, `default` and `cernanto`. Commands use `default` unless you choose another namespace for a command or in your context. You can deploy and call your first agent without choosing a namespace.
 
 ## Deploy a copy into staging
 
-Say your team's `payments/` agents run in `default` for production, where `payments/reconcile` uses `payments/ledger`, and you want to try a change to the matching rules in `payments/reconcile`. Start with `cernanto namespace` to see which namespaces exist and how many agents each holds. A namespace must exist before you deploy into it.
+Suppose your `payments/` agents run in `default` for production. The agent `payments/reconcile` calls `payments/ledger`, and you want to test new matching rules in `payments/reconcile`. Run `cernanto namespace` to see which namespaces exist and how many agents each contains. Create the staging namespace before you deploy into it.
 
 ```sh
 cernanto namespace
@@ -18,11 +20,13 @@ cernanto call -n staging payments/reconcile run
 cernanto ls -A
 ```
 
-Nothing in a source says `staging`: `payments/reconcile` names `payments/ledger` by its id, and in `staging` that id leads to staging's own `payments/ledger`. When the change is ready for production, run `cernanto deploy -n default payments/`. Naming `default` sends the deploy there even if your context is set to `staging`.
+You don't need to put `staging` in your source. When `payments/reconcile` calls `payments/ledger` by ID, the runtime finds the copy of `payments/ledger` in `staging`. When the change is ready for production, run `cernanto deploy -n default payments/`. Naming `default` sends the deploy there even if your context is set to `staging`.
 
-A team that keeps its agents in git can let the plane take that last step. Connect each namespace to the repository, commit what runs in staging, and have production follow a branch: it then deploys every commit of that branch whole, with nothing compiled. [Keep a namespace in git](run/GIT.md) has that road.
+If you keep your agents in Git, you can automate that last step. Connect each namespace to the repository, commit the version running in staging and have production follow a branch. Production deploys each commit on that branch in full without recompiling. See [Deploy a namespace from Git](run/GIT.md).
 
-## Where an agent id leads
+<a id="where-an-agent-id-leads"></a>
+
+## How the runtime resolves an agent ID
 
 `cernanto` holds the platform's agents. Every namespace shares them under `cernanto/`, and `cernanto ls -n cernanto` lists them. A `Uses:` line or a call can reach only agents in the same namespace or those shared agents. An interface's implementor comes from the same two places.
 
@@ -33,23 +37,23 @@ A team that keeps its agents in git can let the plane take that last step. Conne
 - A call made in staging shows in staging's **traces**.
 - Each copy's **webhook address** ends with its namespace and agent id, as in `.../default--examples--basics--hook` for `examples/basics/hook` in `default`.
 
-## Choose a namespace in the cli
+## Choose a namespace in the CLI
 
 Put `-n <namespace>` after the verb to choose where a command acts. The folder argument in `cernanto deploy -n staging payments/` deploys every agent under `payments/`. To deploy one agent by id, run `cernanto deploy -n staging payments/reconcile`.
 
-`cernanto ls -n staging` lists staging's agents. `cernanto ls -A` lists the agents in every namespace at once. The cli refuses `-A` when the command names an agent.
+`cernanto ls -n staging` lists staging's agents. `cernanto ls -A` lists the agents in every namespace at once. You can't combine `-A` with a specific agent.
 
-To keep working in staging, run `cernanto context -n staging`. A bare `cernanto ls` now lists staging's agents. Use `cernanto context -n default` to switch back. When the cli prints a command for you to paste, it includes `-n` whenever a bare command would act elsewhere.
+To keep working in staging, run `cernanto context -n staging`. A bare `cernanto ls` now lists staging's agents. Use `cernanto context -n default` to switch back. When the CLI prints a command for you to paste, it includes `-n` whenever a bare command would act elsewhere.
 
 ## Namespace names and deletion
 
-A namespace name is one segment of at most 63 characters. Use lowercase letters and digits, with single hyphens allowed between them, as in `team-risk`. A command on a namespace's agents or their logins refuses a name the plane doesn't have, so a mistyped `-n` never reads as an empty namespace. If you type `cernanto ls -n stagin` for `staging`, the error gives you the command that would create the name you typed.
+A namespace name is one segment of at most 63 characters. Use lowercase letters and digits, with single hyphens allowed between them, as in `team-risk`. If you mistype the namespace after `-n`, agent and login commands report an unknown namespace. Check the spelling before you use the suggested command. For example, if you type `cernanto ls -n stagin` and meant `staging`, the suggestion would create `stagin`.
 
 ```text
 no namespace "stagin" on this plane: cernanto namespace create stagin
 ```
 
-When you're finished with the staging copy, `cernanto namespace delete staging` removes everything in it. The cli prints a line for each item as it removes the agents, their settings and logins, and the namespace's notebooks. It removes the namespace name last. If the namespace is connected to a git repository, disconnect it first with `cernanto git remote remove -n staging`.
+When you finish testing, disconnect any linked Git repository first with `cernanto git remote remove -n staging`. Then run `cernanto namespace delete staging` to remove everything in the namespace. The CLI lists the agents, settings, logins and notebooks as it removes them. It removes the namespace name last.
 
 ## Namespaces in the web UI
 
@@ -64,17 +68,17 @@ Open the menu in the top bar to see the namespaces with their agent counts, incl
 
 ![The namespace menu open in the top bar, on the namespace staging](pictures/cernanto-ui-namespace-menu-light.webp)
 
-At the foot of the menu, **+ New namespace** creates a namespace. A delete entry appears directly above it only when you're viewing a namespace someone created. It names the current namespace, as in **Delete staging**. Choosing it asks you to confirm once, on a line of its own that says how many agents will be removed.
+Choose **+ New namespace** at the bottom of the menu to create one. If you're viewing a namespace someone created, the option just above it lets you delete that namespace. For example, **Delete staging** asks you to confirm once and shows how many agents will be removed.
 
-The [web UI's guide](UI.md#namespaces) has the rest: the page of every namespace, an address that names a namespace the plane doesn't have, and the plane's kind kept for each namespace.
+See the [web UI guide](UI.md#namespaces) for the view across all namespaces, what happens when a link names a missing namespace and how the browser remembers each namespace's screen.
 
 ## Namespaces in the plane's API
 
-In the OpenAPI document of the plane's API, every operation that names an agent accepts `namespace` and uses `default` when you leave it out. The operations that list, such as `ls`, `calls` and `configList`, also accept `allNamespaces`, which answers for every namespace at once and is refused beside a named agent. Every response that names an agent gives its namespace beside its id.
+Every operation in the plane's OpenAPI document that names an agent accepts `namespace`. If you omit it, the operation uses `default`. To list results across all namespaces, pass `allNamespaces` to operations such as `ls`, `calls` and `configList`. You can't combine it with a named agent. Responses include each agent's namespace alongside its ID.
 
 ## Limits of a namespace
 
-An agent id never reaches across from one copy of a project to another, so a call in staging cannot reach production by mistake. A namespace is only a name. It carries no quota, network rule or permission of its own, and an operator's token acts in every namespace on the plane. [Running a plane](RUNNING-A-PLANE.md#namespaces) says how settings behave under a name the plane doesn't list.
+An agent ID in staging resolves within staging, which helps prevent accidental calls to production. Namespaces have no separate quotas, network rules or access permissions. An operator's token works in every namespace on the plane. [Running a plane](RUNNING-A-PLANE.md#namespaces) explains what happens to settings when the namespace doesn't exist.
 
 ---
 

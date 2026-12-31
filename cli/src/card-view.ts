@@ -10,6 +10,7 @@ import {
   wordOf,
 } from '@cernanto/package-format';
 import type {
+  AgentMap,
   Declared,
   FunctionView,
   OutsideAddresses,
@@ -270,16 +271,34 @@ function installedWords(installed: NonNullable<CardInput['installed']>): string 
     : `${words}; ${installed.available} available in the registry`;
 }
 
+/** The relationship rows used in the map and the deployment summary. */
+export function relationshipRows(input: Partial<AgentMap>): [string, string][] {
+  const facts: [string, string][] = [];
+  if (input.implements !== undefined && input.implements.length > 0)
+    facts.push(['implements', input.implements.join(', ')]);
+  if (input.uses !== undefined && input.uses.length > 0)
+    facts.push(['uses', input.uses.join(', ')]);
+  if (input.links !== undefined && input.links.length > 0)
+    facts.push(['links', input.links.join(', ')]);
+  if (
+    input.implementedBy !== undefined &&
+    (input.implementedBy.length || input.type === 'interface')
+  )
+    facts.push([
+      'implemented by',
+      input.implementedBy.length === 0 ? 'nothing yet' : input.implementedBy.join(', '),
+    ]);
+  if (input.composedInto !== undefined && (input.composedInto.length || input.type === 'module'))
+    facts.push([
+      'composed into',
+      input.composedInto.length === 0 ? 'nothing yet' : input.composedInto.join(', '),
+    ]);
+  if (input.usedBy !== undefined && input.usedBy.length > 0)
+    facts.push(['used by', input.usedBy.join(', ')]);
+  return facts;
+}
+
 export function cardLines(input: CardInput): string[] {
-  // The plane says which functions it serves for an agent that is
-  // called, and for a module, whose functions an agent that links it
-  // answers by that same list; an interface is its contract's own
-  // surface.
-  const served =
-    input.functions !== undefined && input.functions.length > 0 && input.type !== 'interface'
-      ? input.functions
-      : undefined;
-  const parsed = parseContract(input.contract, served);
   const lines: string[] = [];
   const head = [
     agentDisplayName(input.agentId),
@@ -312,24 +331,7 @@ export function cardLines(input: CardInput): string[] {
   lines.push(head.join('   '));
   const facts: [string, string][] = [];
   if (input.installed !== undefined) facts.push(['installed', installedWords(input.installed)]);
-  if (input.implements !== undefined && input.implements.length > 0)
-    facts.push(['implements', input.implements.join(', ')]);
-  if (input.uses !== undefined && input.uses.length > 0)
-    facts.push(['uses', input.uses.join(', ')]);
-  if (input.links !== undefined && input.links.length > 0)
-    facts.push(['links', input.links.join(', ')]);
-  if (input.implementedBy !== undefined)
-    facts.push([
-      'implemented by',
-      input.implementedBy.length === 0 ? 'nothing yet' : input.implementedBy.join(', '),
-    ]);
-  if (input.composedInto !== undefined)
-    facts.push([
-      'composed into',
-      input.composedInto.length === 0 ? 'nothing yet' : input.composedInto.join(', '),
-    ]);
-  if (input.usedBy !== undefined && input.usedBy.length > 0)
-    facts.push(['used by', input.usedBy.join(', ')]);
+  facts.push(...relationshipRows(input));
   if (input.addresses !== undefined) {
     facts.push(['api', input.addresses.api]);
     facts.push(['mcp', input.addresses.mcp]);
@@ -340,6 +342,23 @@ export function cardLines(input: CardInput): string[] {
   for (const account of input.accounts ?? []) facts.push(['account', account]);
   const factWidth = Math.max(0, ...facts.map(([label]) => label.length));
   for (const [label, value] of facts) lines.push(`${label.padEnd(factWidth + 2)}${value}`);
+  return [...lines, ...functionLines(input)];
+}
+
+/** The same function descriptions, parameters, results and examples on every command. */
+export function functionLines(
+  input: Pick<CardInput, 'agentId' | 'contract' | 'type' | 'functions' | 'shell'>,
+): string[] {
+  const lines: string[] = [];
+  // The plane says which functions it serves for an agent that is
+  // called, and for a module, whose functions an agent that links it
+  // answers by that same list; an interface is its contract's own
+  // surface.
+  const served =
+    input.functions !== undefined && input.functions.length > 0 && input.type !== 'interface'
+      ? input.functions
+      : undefined;
+  const parsed = parseContract(input.contract, served);
   const worker = input.type === 'worker';
   for (const fn of parsed.functions) {
     // Two blank lines before a function: its own sections stand one apart.

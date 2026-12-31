@@ -2,7 +2,7 @@
 
 Type: module
 
-Uses: cernanto/config, cernanto/controller/placement, cernanto/controller/waits, cernanto/host, cernanto/documents, cernanto/naming
+Uses: cernanto/controller/reservation, cernanto/config, cernanto/controller/placement, cernanto/controller/waits, cernanto/host, cernanto/documents, cernanto/naming
 
 Acts on the plane's records for the controller. Given a version the
 controller wants, write its order with the list of its copies; given
@@ -64,7 +64,12 @@ pass first found its host gone. Beside them ride the host job's fields,
 attempt, epoch, hostSystem}`, the copy's own snapshot, and the copy's own
 entry (`ready`, `listens`, `exitCode`, `attempt`, `at`, `lease`,
 `state`, `gate`), all of them carried through every write of this module as
-they stand. THE ENTRY'S `state` says where the copy is: `live` while
+they stand. The runtime publishes its entry directly on the slot
+record. Use the shared entry check before reading the entry's state,
+gate, readiness, exit code or listeners. Ignore all those fields on
+a stale entry, including an earlier placement whose entry and process
+still carry the same attempt. Keep the previous process identity for
+stopping it. THE ENTRY'S `state` says where the copy is: `live` while
 it runs, `stopped` once its process ended and it is to be started
 again as itself, `parked` once it put itself to sleep, its record
 kept for the same copy to wake under, and `left` once it left for
@@ -93,7 +98,7 @@ since, memoryMi?, cpuMillicores?, restMs?, low?, high?, calls?,
 memory?, trouble?, listens, error?, exitCode?}`,
 `restMs` for how long the copy has held nothing, by its host job's
 count, absent while it holds something; `low` and `high` THE COPY'S
-LOAD, the lowest share of a step it was busy for over the time to add
+CPU LOAD, the lowest share of one processor used in a whole step over the time to add
 and the highest over the time to close, in whole thousandths, each
 absent until the copy has served that long; `calls` how many calls it
 holds; `memory` the share of its memory it uses, in whole
@@ -161,7 +166,7 @@ heartbeat of the record's host is live and lists the copy with
 `ready` true at the record's epoch.
 
 THE FACTS of a version's launch are exactly `{agentId, port, version,
-digest?, composition?, life?, lives?, type, slots?, run?, form?,
+digest?, composition?, life?, lives?, type, run?, form?,
 testOf?, target?, traces?, moduleTraces?}`, and a launch is these facts alone: `life` the life the
 version runs under and `lives` the life of each module of its
 composition, by the module's id; `traces` what was set for the
@@ -261,10 +266,7 @@ record's epoch, ready or not: the entry is the copy's own word,
 written the moment it serves, and a copy its host job lists no more
 counts no more. THE COPIES STANDING IN A SNAPSHOT are the slot records
 of the port that name a snapshot and whose copy has not LEFT; a copy
-has LEFT when its record's entry says `state` `stopped` under the
-record's process's attempt, the entry's `attempt` equal to the
-record's `process.attempt`, and an entry of an earlier life, the one
-a restore's `process.restores` names, is read as that life's alone.
+has LEFT when its current entry says `state` `stopped`.
 The answer carries `exitCode` when the record entry of a worker's
 copy carries one (a run that ended reports its exit code beside the
 copy counts), and `listening: true` once a ready copy's record
@@ -354,7 +356,7 @@ unread: a host that left the plane keeps no record there.
 THE LOAD'S SETTINGS, each through the configuration agent, a value
 absent, not a number or outside its bounds read as its default. THE
 TARGET is `load-target`, a percentage, 70, from 10 to 90: the share
-of a step a copy is to be busy for. THE LOW MARK is a tenth under the
+of one processor a copy is to use per step. THE LOW MARK is a tenth under the
 target, nine tenths of it. THE MEMORY MARK is `memory-mark`, a
 percentage, 90, from 50 to 95. THE STEP is `load-step-seconds`, 60,
 at least 1, in milliseconds. THE TIME TO ADD is `add-steps`, whole
@@ -378,19 +380,30 @@ THE COPIES THAT LEFT. A copy HAS LEFT FOR GOOD when its record's
 entry says `state` `left`; when its entry says `parked` and its order
 drains, since nobody wakes the copy of a version that is replaced;
 and when its record carries `closed` and its entry an `exitCode`, a
-worker's run that is over. GONE IS FOR GOOD: for each such record
-whose host is gone, or whose host's live heartbeat lists the copy no
-more (its host job saw it leave and removed its folder), delete the
-record against its revision, and take the copy off its order's list
-in one write against the order's revision, which leaves the order's
-`changedAt` as it stands, the set of open copies being the same (an
-order marked
-`everyHost` holds no list to take it off); a write refused for a
-moved revision is left for the next pass. A RECORD IS REMOVED ONLY
-FOR A COPY THAT HAS LEFT, FOR ONE THE LIST DOES NOT NAME, AND WITH
-ITS RETIRED ORDER; the copy's number is not given again, and its log
-is retired by the runtime's own cleanup. The records deleted here are
-left out of everything below.
+worker's run that is over. When its host is gone or the live
+heartbeat no longer lists the copy, first take it off its order's
+list against the order's revision. Leave `changedAt` unchanged.
+An every-host order has no list. A failed comparison leaves the
+record alone for the next pass.
+
+A sender can still be on its way to a copy that left empty.
+For a current entry that says `left`, or `parked` under a draining
+order, preserve that proof for at least sixty seconds after removal
+from the list. Replace the slot at the same key against its revision
+with exactly `{state: 'left', leftUntil: <expiry in milliseconds>}`.
+This small record has no host, launch, process, address or snapshot.
+It occupies no slot. No placement, status, readiness, cleanup of
+snapshots or other decision counts it. Count the departure once.
+A later pass drops an expired proof against its exact value, never
+a new owner. Find proofs in the same listing of copies. Include
+the earliest outstanding expiry in `nextDue`, including new proofs.
+
+Never infer a clean departure from a missing or stale record, an
+ordinary stopped process, removal of an unlisted slot, retirement
+alone, or a worker's exit code. Remove such a record as before when
+the rules call for removal. Every-host slot numbers are reused, so
+remove their records directly. Exclude all departed slots from the
+rest of this pass. The runtime retires the logs.
 
 THE DECISION. Hand the placement module the orders that stand
 (retired ones left out; the wanted version's fields from the
@@ -481,7 +494,8 @@ records of copies that left for good and `marked` the records whose
 closed mark was brought in line, `refused` the words of every
 word to a host job refused or unavailable, joined `; `, when any was, and
 `nextDue` the earliest moment the pass is due again, as ISO text,
-absent when nothing waits: one lease after a gone host's record's
+absent when nothing waits. Count the expiry of any retained clean
+departure. Also count one lease after a gone host's record's
 `hostGoneAt` for the record of a service and for the record of A
 LISTENER, a version whose order is marked `listened` whatever its
 type (a task that listens on a fixed port is one: its copy keeps the
@@ -640,10 +654,8 @@ always, in the orders written and in the settings this module
 reports.
 
 THE SCAN finds the release's agents in the folder the release's
-packages lie in. Read the mark, the file `materialized.json` in this
-copy's working folder, with the file system's own read, and take the
-`folder` of the `release` entry of its `machine` object
-(`machine.release.folder`): the release this process runs from. Under
+packages lie in. Read `machine().release.folder` synchronously from
+`./os.js`, the release this process runs from. Under
 that folder's `cernanto` folder, walk every folder at any depth, a link
 to a folder walked as a folder, and a folder whose name starts with a
 dot left out unless its name is `.cern`: every file whose name ends in
@@ -651,9 +663,7 @@ dot left out unless its name is `.cern`: every file whose name ends in
 id is its path from the release's folder with the `.cern` folder and
 the `.cern` ending dropped, so `cernanto/compile/.cern/gates.cern` is
 `cernanto/compile/gates`. The scan is made anew at every call that
-needs it, and nothing of it is kept between two calls. A mark that cannot
-be read, or that names no release's folder, or a folder that cannot be
-read, means none. `releaseAgents {}` answers THE RELEASE'S AGENTS as
+needs it, and nothing of it is kept between two calls. A folder that cannot be read means none. `releaseAgents {}` answers THE RELEASE'S AGENTS as
 the scan finds them, sorted, and reads nothing else.
 
 `settings` describes the execution shape, the hosts of the plane, one
@@ -675,9 +685,13 @@ as the scan finds them, sorted; THE EVERY-HOST AGENTS as the standing
 orders mark them, sorted; the idle minutes from `idle-minutes` (15);
 THE LOAD'S SETTINGS as `load`, `{target, lowMark, memoryMark, stepMs,
 addSteps, closeSteps}`; THE MINIMUM as `minimums`, `{task}`; and
-the copy limit, the live hosts times `copies-per-host` (4 when
-absent or not a number), at least one, or `max-copies` (8)
-when the hosts cannot be read. The settings carry the configuration
+the copy limit, the sum of the available processors of live hosts
+that are not draining. A heartbeat has just one processor count, `cpus`, rounded down to
+a whole number and zero if absent or nonpositive. Use that same
+count for placement, the host listing (in thousandths) and the sum.
+With no live host or no readable host information the limit is zero.
+No setting overrides processor capacity. Do not read any old copy
+limit settings. The settings carry the configuration
 they were read from, opaque, as `configuration`, which a reconcile pass hands back to the
 pass's operations: an operation handed that configuration reads from it for
 that pass, and one without it reads the configuration afresh. That

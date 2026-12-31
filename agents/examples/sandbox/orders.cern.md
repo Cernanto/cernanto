@@ -24,8 +24,10 @@ fails its payment and the order joins the exceptions queue, any other
 card pays; answer the new order. Answer the exceptions queue, the
 orders whose payment failed, and release an order from it when told
 to, which takes it out of the queue and changes nothing else. Charge a failed payment again when asked: it succeeds the second
-time, the invoice is paid that day and the order leaves the queue. Mark an order delivered on a
-given date when told to; an order marked delivered on a day before the
+time, the invoice is paid that day and the order leaves the queue. Mark an order delivered on a given date when told to.
+Accept the word “today” as the current UTC date as well as a date in
+YYYY-MM-DD form. Return the actual date in YYYY-MM-DD form.
+An order marked delivered on a day before the
 day it was placed is from then on held as placed five days before the
 delivery day, and its invoice follows the order's new placed day:
 issued on that placed day, due fourteen days after it, and, when it
@@ -35,6 +37,12 @@ amount, at most what it paid; asked again for the same order, answer
 the refund already made instead of making another, whatever amount
 the second ask names. Answer a refund
 with its id, its order and its amount.
+
+## Tests
+
+Mark a shipped order delivered today and check that both the answer
+and the stored order give the current UTC date. Also check an explicit
+date and reject a date that does not exist.
 
 ## License
 

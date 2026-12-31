@@ -2,77 +2,60 @@
 
 [Documentation](../README.md) · [Project README](../../README.md)
 
-Three commands, `cernanto ls`, `cernanto calls` and `cernanto trace`, tell you what an agent costs and why it answered as it did, and the web UI shows the same in its tabs. Here's the question they answer. Picture the agent that tells a surf school's students each evening whether tomorrow is a day to paddle out. This morning an instructor forwards you last night's answer: a yes, with waves up to three metres, sent to a class of beginners. The agent is a model in a loop with a forecast tool, so you open last night's transcript: a tool call with the beach's coordinates, the forecast that came back for today and tomorrow, and the model's yes. Why those waves passed isn't in it. Did the model weigh the word "beginners"? Did it read tomorrow's numbers or today's? You replay the run with the tool stubbed to give back last night's forecast, and the model takes another path: it asks for the forecast twice and says the sea is too big. You've paid for more turns and still can't say which of the two paths is your agent. Running it again shows you what the model does this time, and the instructor asked about last night.
+Use `cernanto ls` to check what an agent costs, `cernanto calls` to find a request and `cernanto trace` to see how the agent answered it. The web UI shows the same information in its tabs. Picture a surf school whose agent tells students each evening whether to paddle out the next day. This morning an instructor forwards you last night's answer: a yes, with waves up to three metres, sent to a class of beginners. The agent is a model in a loop with a forecast tool, so you open last night's transcript: a tool call with the beach's coordinates, the forecast that came back for today and tomorrow, and the model's yes. Why those waves passed isn't in it. Did the model weigh the word "beginners"? Did it read tomorrow's numbers or today's? You replay the run with the tool stubbed to give back last night's forecast, and the model takes another path: it asks for the forecast twice and says the sea is too big. You've paid for more turns and still can't say which of the two paths is your agent. Running it again shows you what the model does this time, and the instructor asked about last night.
 
 A careful transcript is a real record, with every message the model read and every tool call it made, and when the model is the program, it's all there is to read. For open-ended work, where nobody can list the steps before the model has seen the case, a model choosing them is the right shape, and Cernanto has [a loop agent](../write/LOOP-AGENTS.md) for it. But each step here was chosen inside the model on that run, the way the comparison example's [hand-written loop](../../agents/examples/comparison/loop/refund-loop.ts) runs whatever tools its model's last reply asked for, and the next run chooses again. A cause is easier to find among steps that run the same way on the next call.
 
-Cernanto is a new programming language whose sources you write in plain English. Your coding assistant writes an agent's TypeScript once, at the compile, and by default live tests run that code against the real services before it ships. Then the plane, Cernanto's runtime on your laptop or your servers, traces the agent's calls and counts what it uses, with nothing in the source asking. For this guide we landed `surf-both`, the surf check compiled for [Judgments](../write/JUDGMENTS.md), as it stood, in a namespace of its own, `docs-demo`, on our development plane, and deleted it afterwards. We called it once, on 5 December, for a beach at latitude 21.66 and longitude -158.05, and it said tomorrow was a good day, with waves up to 3.26 metres.
+The [surf check](../write/JUDGMENTS.md#one-source-four-compiles) illustrates what to look for. Its answer was yes for a beach with waves up to 3.26 metres. The excerpts below follow that decision through the agent listing, recent calls and detailed trace. Use your own agent and namespace to repeat the steps.
 
-Both of the scene's questions have an answer in what the plane kept. Which day the agent reads is decided by its compiled code, which asks for two days of forecast in the beach's own time zone (`forecast_days: 2`, `timezone: 'auto'`) and takes the second, in this line (its package's `code/index.ts`, as Judgments prints it):
+The plane kept enough information to answer both questions. First, which day did the agent read? The compiled code asks for two days of forecast in the beach’s time zone (`forecast_days: 2`, `timezone: 'auto'`). This line from the package’s `code/index.ts`, also shown in Judgments, selects the second day.
 
 ```ts
 const date = forecast.daily?.time?.[1];
 ```
 
-Read with `--details`, the call's trace shows what the code handed the decision: the date that line gave, `Tomorrow: 2026-12-06`, and a standard with "at least" in it twice, "at least about 0.7 metres" and "at least about 7 seconds". Nothing the model was handed mentions beginners, since the source never did, and its reasoning says why the big waves passed: "The context sets no upper limit on wave height, so the large waves don't count against the statement under the stated criteria." Nothing ran again to find that, and `cernanto ls` said what the call had cost: 11.0K tokens and $0.0225.
+Open the decision with `--details`. The example has two minimums, a wave height of about 0.7 metres and a period of about 7 seconds. It has no upper limit and no mention of beginners. The trace explains why large waves passed without asking the model again.
 
 ## Recorded: what one call used
 
-`cernanto ls -n docs-demo`, four seconds after the call answered:
+Run `cernanto ls` in the namespace where you deployed the task. Look for `surf-both` in this example. The agent took one call and made three. It read the decision binding, asked for a decision and requested a written explanation. The CPU and RAM columns describe the agent's processes. SNAPSHOT and JOURNAL show recovery data.
 
-```text
-local plane   namespace docs-demo   1 agent   12:10:34
-
-AGENT      TYPE  STATUS  CPU  RAM    SNAPSHOT  JOURNAL  CALLS IN  ACTIVE IN  CALLS OUT  ACTIVE OUT  AI TOKENS  AI COST
-surf-both  task  ready   5m   228Mi  -         5Ki      1         0          3          0           11.0K      $0.0225
-```
-
-Read across from `surf-both`: a task, ready for its next call. Its copy used five thousandths of a core over its last look and 228 mebibytes of memory, and its journal held 5 KiB. Our plane is a laptop, which takes no snapshot. It took one call and made three: the `Config` read in which the runtime asks which decision engine the plane binds ([Judgments](../write/JUDGMENTS.md#the-same-beach-asked-four-times)), the decision, and the text judgment that wrote the reason. The 11.0K tokens are those two judgments' input and output summed, each judgment two turns of the model, and $0.0225 adds the costs the provider reported for them. Both land on `surf-both`'s line, though the requests went out through `cernanto/decision/llm` and `cernanto/llm`: a model's tokens and cost count for the agent that asked. Nine seconds later, `cernanto ls surf-both -n docs-demo` added `Call totals for surf-both since 2026-12-05T10:10:16.178Z.`, the moment its totals count from, in UTC, and its one function, `surfCheck`. The web UI's Overview is the same table, and [What each column says](#what-each-column-says) has every column.
+The model usage is attributed to the requesting agent even when `cernanto/decision/llm` and `cernanto/llm` make the provider requests. Use `cernanto ls surf-both` to see when the totals started and how individual functions contributed.
 
 ## Find the call that said yes
 
-Our yes to 3.26 metres is one call among the agent's recent ones. `cernanto calls surf-both -n docs-demo` lists them newest first, twenty by default. Each comes with its function, its input and its answer on one line, when it began, how long it took and how many calls it made, and, last, its id. A failed call reads `error:` and its words where the answer stands, but this one ended `ok`, so look among all of them. In the web UI's Calls tab it's under **All**, and **Failed** would hide it. The tab asks for the 200 newest calls and narrows them to one function or one caller. Where an agent's traces are off, `calls` says so, and what it shows was stored before. [Versions side by side](../inside/VERSIONS-SIDE-BY-SIDE.md) has a listing recorded in the terminal.
+`cernanto calls surf-both` lists recent calls, newest first. Each row includes the function, inputs, result or error, start, duration, outgoing calls and ID. In the UI use **Calls → All**. A successful call with an incorrect result will be absent from **Failed**.
 
-Copy the call's whole id, from the CALL column or from **Copy the call's ID** on the call's menu. Ours began `docs-demo/surf-both:20228:`: the agent with its namespace, then the number of the version that ran the call, which every copy of that version shares. `cernanto trace <call-id> --details` reads that call however many come in after it. Given the agent's id instead, `trace` reads the latest call stored, and in our recording that was this one. If the agent's traces are off now, that's the latest one stored before they went off. In the web UI, open the call from the Calls tab and press **Details** on the decision's message.
+Copy the call's whole id, from the CALL column or from **Copy the call's ID** on the call's menu. The runtime assigns the ID before it chooses a copy. It stays with the call across a handoff. `cernanto trace <call-id> --details` reads that call however many come in after it. Given the agent's id instead, `trace` reads the latest call stored, and in our recording that was this one. If the agent's traces are off now, that's the latest one stored before they went off. In the web UI, open the call from the Calls tab and press **Details** on the decision's message.
 
 ## Recorded: the call, read back
 
-`cernanto trace surf-both --details -n docs-demo`. Cut from it: the head's second line (when the call came and from where), a 4 ms `Config` exchange, the text judgment that wrote the reason, the answer, the ends of the ids, and the verdict that closes the analysis:
+Run `cernanto trace surf-both --details`. The following excerpt summarizes the inputs and result. The ID is abbreviated.
 
 ```text
-Surf Both · Surf check  ok  15.1s  docs-demo/surf-both:20228:...
-
-12:10:15  ← API
+Surf Both · Surf check   ok   <namespace>/surf-both:c-…
+          ← API
             Surf check
             Latitude:  21.66
             Longitude: -158.05
-
-12:10:15  · openapi raw/getV1Marine  297ms
-
-12:10:15  → Decision
+          · Open-Meteo marine forecast
+          → Decision
             Decide if
-            Prompt:                      Tomorrow is a good day to surf: the waves are big enough to ride and come in long enough in period to carry a surfer.
-            Tomorrow:                    2026-12-06
-            Highest Wave Height Metres:  3.26
-            Longest Wave Period Seconds: 10.65
-            Rideable Wave Criteria:
-              Big Enough To Ride:           the highest wave height is at least about 0.7 metres
-              Long Enough To Carry ASurfer: the longest wave period is at least about 7 seconds
+            Context:
+              Highest wave height: 3.26 metres
+              Longest wave period: 10.65 seconds
+              Criteria:
+                At least about 0.7 metres
+                At least about 7 seconds
             Settings:
               Certainty: 0.5
-12:10:23  ← Decision  7.4s · $0.01 · claude-sonnet-5-5  cernanto/decision/llm:20164:...
+          ← Decision   cernanto/decision/llm:c-…
             true
-            Analysis: |
-              The context gives criteria for a good surf day: a highest wave height of at least about 0.7 metres, and a longest wave period of at least about 7 seconds.
-
-              For tomorrow (2026-12-06), the highest wave height is 3.26 m, well above 0.7 m. The longest wave period is 10.65 s, above the 7 s threshold. Both conditions are met.
-
-              The context sets no upper limit on wave height, so the large waves don't count against the statement under the stated criteria.
 ```
 
-Read top down, it's the program in the order it ran, and the first line says the call ended `ok` after 15.1 seconds. `← API` is our call arriving with its two arguments. The forecast was one operation of the Open-Meteo document the source grants, and `297ms` is how long it took. Then the code asked the decision one question, and `--details` shows everything it handed over. The prompt and the certainty are the two literals of the code's `decideIf` call, which [Judgments](../write/JUDGMENTS.md) prints. The day and the two numbers came from the forecast. The criteria are the standard the compile's repair wrote after [the first live tests failed without one](../write/JUDGMENTS.md#the-live-tests-caught-a-decision-with-no-standard). `7.4s` is how long that call took, `$0.01` the cost the provider reported, to the cent, and `claude-sonnet-5-5` the model. The id after them is the judgment's own call. `cernanto trace` reads it with `--details`, down to the prompt of each of its two turns ([Traces](TRACES.md#what-a-judgments-trace-shows)).
+The trace starts with the incoming API call, then shows the Open-Meteo operation. The forecast supplied the date and measurements. The agent supplied the decision prompt and thresholds. Compare them with [the version that failed its first live test](../write/JUDGMENTS.md#the-live-tests-caught-a-decision-with-no-standard). To inspect the underlying model turns, use `cernanto trace <call-id> --details` with the decision's ID.
 
-So the yes came from a standard with two floors and no ceiling, which the compile wrote for a source that says "Tomorrow is good when the waves are big enough to ride and come in long enough to carry a surfer." The decision answers `true` or `false` into the code's next line, or fails as inconclusive. It couldn't fetch a second forecast or call a tool, so on each call of this version the day it judges is the one that line read. It could still say yes to 3.26 metres, because the source set only lower bounds and the code enforces no ceiling. A ceiling is a rule, and a rule goes in the source, where the code computes it: [Where it stops](../write/JUDGMENTS.md#where-it-stops), in Judgments, shows one kept as code.
+The compiler set two minimums and no maximum. It took those rules from the sentence "Tomorrow is good when the waves are big enough to ride and come in long enough to carry a surfer." The decision returns `true` or `false` to the next line of code, or fails as inconclusive. It can’t fetch another forecast or call a tool. On every call to this version, it judges the day the code selected. It could still say yes to 3.26 metres, because the source set only lower bounds and the code enforces no ceiling. If you want the code to enforce a maximum, put that rule in the source. See [Where it stops](../write/JUDGMENTS.md#where-it-stops) in Judgments.
 
 ## The model decided once
 
@@ -101,20 +84,21 @@ export async function greet(name: string): Promise<Greeting> {
 }
 ```
 
-In the same namespace, `cernanto call examples/basics/formal greet name=Ada -n docs-demo` called it by itself:
+In a workspace containing the examples, run `cernanto call examples/basics/formal greet name=Ada` after deploying the greeters. The first call starts a standalone copy. The CLI also prints a command to remove that copy.
 
 ```text
-started by itself as examples/basics/formal-standalone; it parks when idle, and this ends it: cernanto delete -n docs-demo examples/basics/formal-standalone
 {"greeting":"Good day, Ada."}
 ```
 
-Then `cernanto call examples/basics/formal greet name=Ada --in examples/basics/usher -n docs-demo` ran it inside `examples/basics/usher`, a task that links it, in the usher's own copy. It answered the same `{"greeting":"Good day, Ada."}`. The listing then showed `examples/basics/formal` as a `module`, `linked`, with no CPU, memory or journal of its own, and `examples/basics/formal-standalone` beside it as a `service`, `ready`. `--in` names a task, a service or a job that links the module. A worker can link one too, but it takes no call. In the web UI, a module's send box has **In** before the function: `by itself`, or one of the tasks, services and jobs that use it. The standalone agent parks when idle and comes back with its memory ([A module and its user](../WRITING-AGENTS.md#a-module-and-its-user)).
+Then `cernanto call examples/basics/formal greet name=Ada --in examples/basics/usher` ran it inside `examples/basics/usher`, a task that links it, in the usher's own copy. It answered the same `{"greeting":"Good day, Ada."}`. The listing then showed `examples/basics/formal` as a `module`, `linked`, with no CPU, memory or journal of its own, and `examples/basics/formal-standalone` beside it as a `service`, `ready`. `--in` names a task, a service or a job that links the module. A worker can link one too, but it takes no call. In the web UI, a module's send box has **In** before the function: `by itself`, or one of the tasks, services and jobs that use it. The standalone agent parks when idle and comes back with its memory ([A module and its user](../WRITING-AGENTS.md#a-module-and-its-user)).
 
 ## Start over, or stop
 
 Use `cernanto crash <agent> -n <namespace>` to test recovery in a disposable namespace. It ends one process immediately, including any work in progress. The agent must have exactly one ready copy. A new process can replay recorded work on the same version. A job loses its live call, and an unrecorded external write can happen again. The command refuses platform agents. If it cannot confirm recovery within 45 seconds after the process ends, check `cernanto ls` and the trace before repeating the command.
 
-`cernanto restart <agent>` runs a service's, a worker's or a job's program again from the top, as a new version of the same code with an empty memory. What the old process held, a socket or a lock, goes with it. The agent's menu has **Restart** for a service or a job and **Run** for a worker. A task, like the surf check, keeps nothing between calls, so it has nothing to restart. A copy that crashed comes back another way, from its journal and, where one was taken, its snapshot (a server with CRIU takes them, and never for a job) ([The journal and snapshots](../inside/JOURNAL-AND-SNAPSHOTS.md)). A module's standalone agent isn't restarted either. `cernanto restart` refuses it, and the delete its first call printed ends it, so the next call by itself starts it anew. `cernanto cancel <call-id>` ends one call, the agent stopping it at its next step, and a running call's menu has **Cancel**. Cancelling the id of a module's call made inside an agent cancels the agent's call it runs inside.
+`cernanto restart <agent>` requests a new version of the same code with fresh memory for a service, worker or job. Choose **Restart** in the agent menu, or **Run** for a worker. A task has no restart operation. A module's standalone service can be deleted and then started by calling the module again.
+
+Use `cernanto cancel <call-id>` or **Cancel** on a running call. If the CLI reports that cancellation was unconfirmed, inspect the trace. The call may have finished or its copy may be unavailable. A confirmed cancellation stops waits and new durable work. JavaScript can continue between runtime operations, and an already committed child request can still reach its destination. Cancelling a linked module call cancels the call that contains it.
 
 To stop an agent itself, delete it. `cernanto delete <agent>` removes it from the plane with its memory and the records of its calls, and the agent's menu has **Delete**. The agents that depend on it block the delete unless you force it. There is no hold: nothing pauses an agent and keeps it deployed. A deleted agent comes back with a deploy of its package, and it starts empty.
 
@@ -139,13 +123,14 @@ The **Map** shows the calls of a whole namespace at once. Every agent is a block
 
 ## What each column says
 
-- **AGENT and TYPE** are the agent's id, as its namespace writes it, and its kind: `task`, `service`, `job`, `worker`, `module` or `interface`.
-- **STATUS** is the plane's word for how the agent stands. A task, a service or a job reads one of six words:
+- **AGENT and TYPE** show the agent's ID and its type. The CLI distinguishes `loop` from `task` even though both use the task lifecycle. Other types are `service`, `job`, `worker`, `module` and `interface`.
+- **STATUS** describes the agent's current state. Tasks, loops, services and jobs can show the following values.
   - `ready` when its ready copies reach the number it wants.
   - `degraded` while some are ready but fewer than that.
   - `starting` while none is ready and no copy has said why.
   - `failed` when none is ready and a copy says why.
-  - `parked` when it wants no copy.
+  - `closing` when the desired copy count is zero and a running copy is finishing work.
+  - `parked` when the desired count is zero and no copy is running.
   - `unknown` when its copies couldn't be read.
 
   A worker reads `waiting`, `running` or `finished` by its run, or `failed` or `unknown`. `waiting for login` says a call waits for an account. `linked` marks a module, and `contract` an interface, with the count of its stale implementors when it has any.
@@ -176,7 +161,7 @@ cernanto trace examples/basics/usher
 cernanto ls
 ```
 
-The usher's trace shows its greeting made of the module's answer and the counter's number, as the [basics tour's](../../agents/examples/basics/README.md#greeting-formal-usher-welcome-an-interface-and-its-implementors) recorded trace does. `cernanto ls` lists `examples/basics/formal-standalone` beside the module's own line until a delete ends it. With Claude Code, Codex, Antigravity or Grok Build signed in, ask an example for two decisions and read what each was handed and how it reasoned:
+The usher's trace shows its greeting made of the module's answer and the counter's number, as you can see in the [greeting notebook](../../agents/examples/notebooks/greeting.md). `cernanto ls` lists `examples/basics/formal-standalone` beside the module's own line until a delete ends it. With a coding assistant configured, ask an example for two decisions and read what each was handed and how it reasoned:
 
 ```sh
 cernanto call examples/basics/severity assessIncident report="The settings page heading has a typo, seen by one customer so far."

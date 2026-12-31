@@ -11,6 +11,7 @@
 // left alone. At the process's clean exit the record says the copy
 // stopped.
 
+import { wallNowMs } from './clock.js';
 import { processFacts } from './facts.js';
 import type { ListenerFact } from './listeners.js';
 import { planeStore } from './connection.js';
@@ -23,7 +24,7 @@ import { kernelSay } from '../traces/observe.js';
 /** The entry as the record holds it, among the record's other fields. */
 export interface CopyEntry {
   agentId: string;
-  contractHash?: string;
+  contractHash?: string | undefined;
   version: number;
   copy: number;
   attempt?: string | undefined;
@@ -91,42 +92,55 @@ export function ownEntryKey(): string | undefined {
   return copyKey(versionPort, copy);
 }
 
-function entryNow(): CopyEntry | undefined {
+export function ownEntry(): CopyEntry | undefined {
   const { agentId, versionPort, copy, attempt, life, contractHash } = processFacts();
   if (agentId === undefined || versionPort === undefined || copy === undefined) return undefined;
   return {
     agentId,
-    ...(contractHash === undefined ? {} : { contractHash }),
+    contractHash,
     version: versionPort,
     copy,
-    ...(attempt === undefined ? {} : { attempt }),
-    ...(life === undefined ? {} : { life }),
+    attempt,
+    life,
     ready,
     listens: listens.map((fact) => ({ ...fact })),
-    ...(address === undefined ? {} : { address: { ...address } }),
-    ...(exitCode === undefined ? {} : { exitCode }),
-    ...(resumedAt === undefined ? {} : { resumedAt }),
-    ...(gate === undefined ? {} : { gate }),
-    at: Date.now(),
+    address: address && { ...address },
+    exitCode,
+    resumedAt,
+    gate,
+    at: wallNowMs(),
   };
 }
 
 /** How many times a write refused for a moved record is asked again. */
 const WRITE_ROUNDS = 5;
 
-/** Writes the entry over the record as it stands: the record's other
- * fields kept, the state live. A record held at a newer epoch is not
- * written, and neither is a record that is gone when the plane placed
- * this copy by it: the controller removed the copy's slot (a park, a
- * retirement), and the copy writes nothing back where the slot stood.
- * A copy no slot placed (a proof's own) writes its record itself. */
+// A reservation authorizes its first publication, even if the entry
+// still belongs to the previous process. A restore adopts its new attempt
+// before writing. No clock comparison can grant ownership.
+function owns(standing: Record<string, unknown>): boolean {
+  const record = copyRecordOf(standing);
+  const { attempt, holder, life, agentId } = processFacts();
+  if (record.launch?.life !== undefined && record.launch.life !== life) return false;
+  if (record.launch?.agentId !== undefined && record.launch.agentId !== agentId) return false;
+  if (holder === undefined) {
+    const owner = record.process?.attempt ?? record.attempt;
+    return attempt === undefined || owner === undefined || owner === attempt;
+  }
+  return (
+    attempt !== undefined &&
+    record.host === holder.host &&
+    record.epoch === holder.epoch &&
+    record.process?.epoch === holder.epoch &&
+    record.process.attempt === attempt
+  );
+}
+
 async function writeNow(): Promise<void> {
   const key = ownEntryKey();
-  const entry = entryNow();
-  if (key === undefined || entry === undefined || forgotten || left || leaving) return;
+  if (key === undefined || forgotten || left || leaving) return;
   const { records } = await planeStore();
   const holder = processFacts().holder;
-  const epoch = holder?.epoch;
   for (let round = 1; round <= WRITE_ROUNDS; round += 1) {
     const read = await records.read(key);
     // The leave began, or landed, while this write read: it says
@@ -135,14 +149,11 @@ async function writeNow(): Promise<void> {
     if (leftNow() || leavingNow()) return;
     if (read.value === null && holder !== undefined) return;
     const standing = recordFieldsOf(read.value) ?? {};
-    const held = copyRecordOf(standing).epoch;
-    if (epoch !== undefined && held !== undefined && held > epoch) return;
-    const next = {
-      ...standing,
-      ...entry,
-      state: 'live',
-      ...(epoch === undefined ? {} : { epoch }),
-    };
+    const entry = ownEntry();
+    if (entry === undefined || ownEntryKey() !== key || !owns(standing)) return;
+    // Replace every entry field, including absences. Placement, stop,
+    // reservation and snapshot fields are owned by other writers.
+    const next = { ...standing, ...entry, state: 'live' };
     const written = await records.write(key, JSON.stringify(next), read.value);
     if (written.ok) return;
   }
@@ -225,12 +236,16 @@ export async function forgetEntry(): Promise<void> {
     if (leftNow()) return;
     const standing = recordFieldsOf(read.value);
     if (standing === undefined) return;
-    const own = processFacts().attempt;
-    const theirs = copyRecordOf(standing).attempt;
-    if (own !== undefined && theirs !== undefined && theirs !== own) return;
+    if (!owns(standing)) return;
     await records.write(
       key,
-      JSON.stringify({ ...standing, state: 'stopped', ready: false, at: Date.now() }),
+      JSON.stringify({
+        ...standing,
+        address: undefined,
+        state: 'stopped',
+        ready: false,
+        at: wallNowMs(),
+      }),
       read.value,
     );
   } catch (error) {
@@ -268,25 +283,12 @@ async function writeLeft(): Promise<LeftWrite> {
   leaving = true;
   await entrySaid();
   const { records } = await planeStore();
-  const { attempt: own, holder } = processFacts();
   for (;;) {
     const read = await records.read(key);
     const standing = recordFieldsOf(read.value);
     if (standing === undefined) return 'gone';
     const record = copyRecordOf(standing);
-    const launched = record.process;
-    if (
-      own !== undefined &&
-      launched?.attempt !== undefined &&
-      launched.attempt !== own &&
-      launched.restores !== own
-    )
-      return 'gone';
-    if (own !== undefined && record.attempt !== undefined && record.attempt !== own) return 'gone';
-    if (holder !== undefined && record.host !== undefined && record.host !== holder.host)
-      return 'gone';
-    if (holder !== undefined && record.epoch !== undefined && record.epoch > holder.epoch)
-      return 'gone';
+    if (!owns(standing)) return 'gone';
     if (record.closed === undefined) {
       leaving = false;
       return 'open';
@@ -294,7 +296,7 @@ async function writeLeft(): Promise<LeftWrite> {
     const state = record.closed === CLOSED_FOR.park ? 'parked' : 'left';
     const written = await records.write(
       key,
-      JSON.stringify({ ...standing, state, ready: false, at: Date.now() }),
+      JSON.stringify({ ...standing, address: undefined, state, ready: false, at: wallNowMs() }),
       read.value,
     );
     if (written.ok) {
@@ -302,9 +304,4 @@ async function writeLeft(): Promise<LeftWrite> {
       return state;
     }
   }
-}
-
-/** The entry as this process would write it now; a proof's read. */
-export function ownEntry(): CopyEntry | undefined {
-  return entryNow();
 }

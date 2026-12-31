@@ -14,31 +14,25 @@
 // its value. The live variant, for a job's body, runs outside the log:
 // every reach happens as it is asked.
 
+import { copyKey } from './store.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { encodeJson } from './json.js';
+import { wireValue } from './json.js';
 import { freshUUID } from './entropy.js';
 import { CernantoError, failureForRecord, markRoadAnswer } from '../language/errors.js';
 import type { CallContext } from './execution.js';
-import {
-  currentBoundary,
-  getCallContext,
-  liveActive,
-  runLive,
-  sameShapeOrEnd,
-} from './execution.js';
+import { currentBoundary, getCallContext, liveActive, runLive } from './execution.js';
 import { wallNowMs } from './clock.js';
 import { countTotals, emitPointer } from '../traces/trace.js';
-import { storyOf } from '../traces/story.js';
+import { requestOfStory } from '../traces/story.js';
 import { kernelSay } from '../traces/observe.js';
-import { ORDERED_INPUTS_SHAPE, formTarget, processFacts } from './facts.js';
+import { formTarget, processFacts } from './facts.js';
 import { chargeField, lifeOfAgent, outgoingCharge } from './trace-facts.js';
 import { holdCallOut } from './active-calls.js';
-import { attemptEnded, sleepMs, sleepUntil, untilAborted } from './lifetime.js';
-import { serviceNameOf } from '../language/naming.js';
-import { callHandle, parseHandle, repeatsAttempt, subjectToken } from './connection.js';
+import { attemptEnded, sleepMs, sleepUntil } from './lifetime.js';
+import { parseHandle, repeatsAttempt } from './connection.js';
 import { errorFromRecord, recordedError } from './journal.js';
 import type { ClosedRequest, CommandJournal, JournalCommand, Settled } from './journal.js';
-import { RESEND_EVERY_MS, failureIn, requestIdFor, saysAgain } from './log.js';
+import { failureIn, callAt, callToken, saysAgain } from './log.js';
 import type {
   CallParameters,
   Entry,
@@ -53,31 +47,20 @@ import {
   awaitResponse,
   chooseEndpoint,
   control,
-  endOfPost,
-  endRecorded,
+  deliverCommitted,
   liveCopyInboxes,
-  needOfWaitingCall,
-  pauseAfter,
-  postRequest,
   replyInbox,
-  takeEnd,
   unwrapReply,
   wireRequest,
   wireStart,
 } from './transport.js';
-import type { ArrivedResponse, CallIdentity, RequestPost } from './transport.js';
-
-/** How long a journaled request waits at its copy for room, in one
- * post: the request is pinned there, so the copy keeps the post and
- * takes it the moment one of its calls ends. */
-const FULL_HOLD_MS = 2000;
+import type { ArrivedResponse, CallIdentity } from './transport.js';
 
 // Snapshot once, before destination selection can yield. Unencodable
 // arguments follow the normal recorded failure path.
 function wireInput(args: unknown): { value: unknown; read(): unknown } {
   try {
-    const text: unknown = encodeJson(args);
-    const value: unknown = typeof text === 'string' ? JSON.parse(text) : undefined;
+    const value = wireValue(args);
     return { value, read: () => value };
   } catch (error) {
     // Fail inside creation, after reserving the command's position.
@@ -89,12 +72,6 @@ function wireInput(args: unknown): { value: unknown; read(): unknown } {
     };
   }
 }
-
-/** The longest pause between two asks of a request its copy declined for
- * want of room without keeping the post (a copy of a release that keeps
- * none): asked again at a pace, it is taken at the first ask after one
- * of the copy's calls ended. */
-const FULL_PAUSE_MAX_MS = 2000;
 
 /** What the wire's identity headers say about the caller of the
  * moment: a linked module runs inside this call as itself. */
@@ -130,7 +107,7 @@ function linkRequest(agentId: string, sent: RequestSent): void {
   if (boundary !== undefined) boundary.turns += 1;
   emitPointer({
     parent,
-    child: storyOf(sent.to, sent.request),
+    child: sent.request,
     agentId,
     attempt: boundary?.attempt ?? current?.attemptId ?? '',
     seq: boundary?.seq ?? -1,
@@ -171,23 +148,16 @@ async function waitedOutside<T>(
   }
 }
 
-/** The call id a caller-supplied key names: the same key always names
- * the same call, as the call's name; the request it rides is minted
- * anew by every attempt, so the key coalesces nothing. */
-export function callIdOfKey(key: string): string {
-  return `k-${subjectToken(key)}`;
-}
-
 function abortedError(signal: AbortSignal): Error {
   return signal.reason instanceof Error ? signal.reason : attemptEnded();
 }
 
 /** What a caller that asks for the call itself asks of it. */
 interface CallAsked {
-  idempotencyKey?: string | undefined;
   prepared?: PreparedCall | undefined;
   wait: boolean;
   host?: string | undefined;
+  assigned?: ((callId: string) => void) | undefined;
   /** Told the moment the call is accepted. */
   accepted?: ((call: AcceptedCall) => void) | undefined;
 }
@@ -275,21 +245,16 @@ export function durableBackend(options: {
   journal?: CommandJournal | undefined;
   context: CallContext;
   signal?: AbortSignal | undefined;
-  /** The body's place among its process's slots, when it holds one: a
-   * wait for another agent's answer gives the slot back for the wait,
-   * and so does a pause of the body's own, after which the body takes
-   * a slot again. */
-  slot?: { waits(): () => void; rests(): { back(): Promise<void>; over(): void } } | undefined;
+  /** Active work remains distinct from a call that only waits. */
+  activity?: { waits(): () => void };
   /** Ends the body's attempt, as its runner ends it: what an operation
    * that failed in no record does, before the code hears of it. */
   end?: ((error: unknown) => void) | undefined;
 }): Backend {
   const { context, journal } = options;
   const signal = options.signal ?? new AbortController().signal;
-  /** Waits for another agent's answer. The body only waits while it
-   * does, so its slot goes back until the answer is here. */
   const waitingFor = async <T>(answer: Promise<T>): Promise<T> => {
-    const answered = options.slot?.waits();
+    const answered = options.activity?.waits();
     try {
       return await answer;
     } finally {
@@ -299,41 +264,11 @@ export function durableBackend(options: {
   /** The tries of the body's commands that are in progress now: a
    * making, a run. */
   let trying = 0;
-  /** THE BODY'S REST. A body one of whose commands pauses while none is
-   * in a try does nothing until a pause ends: its slot goes back, as
-   * a call waiting on a reply does. And
-   * before any of its commands is tried again the body takes a slot
-   * again, waiting for room as a call that arrives does, once for all
-   * of them. A body with a command in a try keeps its place. The
-   * body's end ends its rest at once, and whichever of its commands
-   * waits for room then hears the end. */
-  let rest: { back(): Promise<void>; over(): void } | undefined;
-  let returning: Promise<void> | undefined;
-  if (options.slot !== undefined)
-    signal.addEventListener(
-      'abort',
-      () => {
-        rest?.over();
-        rest = undefined;
-      },
-      { once: true },
-    );
-  /** A pause of the body's own, before something is tried or asked
-   * again. */
+  // Count a retry delay as idle when no other command is being tried.
+  let wake: (() => void) | undefined;
   const pausing = async (ms: number, ended: AbortSignal): Promise<void> => {
-    if (trying === 0 && returning === undefined) rest ??= options.slot?.rests();
+    if (trying === 0) wake ??= options.activity?.waits();
     await sleepMs(ms, ended);
-  };
-  /** Before a command of the body is tried: nothing for a body that
-   * holds its slot, the wait for room for one that rests. */
-  const backToWork = (): Promise<void> | undefined => {
-    if (rest === undefined) return undefined;
-    const open = rest;
-    returning ??= open.back().then(() => {
-      if (rest === open) rest = undefined;
-      returning = undefined;
-    });
-    return returning;
   };
   const identity = (
     parentCallId?: string,
@@ -356,7 +291,7 @@ export function durableBackend(options: {
     if (journal === undefined || !liveActive()) return;
     throw new CernantoError({
       kind: 'terminal',
-      message: `${what} was asked inside a recorded operation: a step holds its provider's I/O alone, and a call to another agent is made between steps`,
+      message: `Cannot run ${what} inside a recorded operation. Keep only the provider's I/O in that step. Call other agents between steps.`,
     });
   };
 
@@ -387,11 +322,8 @@ export function durableBackend(options: {
     const left = (): boolean => ended.aborted;
     for (let tries = 1; ; tries += 1) {
       if (left()) throw abortedError(ended);
-      const back = backToWork();
-      if (back !== undefined) {
-        await back;
-        if (left()) throw abortedError(ended);
-      }
+      wake?.();
+      wake = undefined;
       let failure: unknown;
       trying += 1;
       try {
@@ -612,18 +544,16 @@ export function durableBackend(options: {
       host?: string | undefined;
       bound?: { interface: string; sha: string } | undefined;
       prepared?: PreparedCall | undefined;
-      callId?: string | undefined;
       accepted?: unknown;
     },
   ): CallParameters => ({
-    service: serviceNameOf(agent),
+    service: agent,
     function: fn,
     waits,
     ...(typeof input === 'symbol' ? { invalid: true } : input === undefined ? {} : { args: input }),
     ...(options.host === undefined ? {} : { host: options.host }),
     ...(options.bound === undefined ? {} : { bound: options.bound }),
     ...(options.prepared === undefined ? {} : { prepared: options.prepared }),
-    ...(options.callId === undefined ? {} : { key: options.callId }),
     ...(options.accepted === undefined ? {} : { notify: true }),
   });
 
@@ -636,21 +566,23 @@ export function durableBackend(options: {
     parentCallId: string,
     closed: ClosedRequest | undefined,
     ends: AbortSignal | undefined,
+    assigned?: (callId: string) => void,
   ): Promise<RequestSent> => {
     if (journal === undefined) throw new Error('a wire command needs a journal');
     const before = closed?.creation.type === 'request sent' ? closed.creation.data : undefined;
     const asking = before === undefined ? args : before.args;
-    const request = requestIdFor(parameters.key ?? journal.callIdFor(ordinal));
+    const request = before?.request ?? callAt(parameters, callToken());
+    if (!before) assigned?.(request);
     const { destination: to, ...copy } = await chooseEndpoint(parameters.service, {
       host: parameters.host,
       signal: ends ?? signal,
       life: before?.to.life,
+      except: before && copyKey(Number(before.to.version), before.to.copy),
       request,
     });
     const who = identity(parentCallId, parameters.bound);
     return {
       request,
-      ...(parameters.key === undefined ? {} : { keyed: true }),
       ...(parameters.notify ? { notify: copy } : {}),
       parent: journal.lane,
       ordinal,
@@ -726,38 +658,43 @@ export function durableBackend(options: {
       host?: string | undefined;
       bound?: { interface: string; sha: string } | undefined;
       prepared?: PreparedCall | undefined;
-      callId?: string | undefined;
+      assigned?: ((callId: string) => void) | undefined;
       accepted?: ((call: AcceptedCall) => void) | undefined;
     },
   ): Promise<{
     callId: string;
     result: unknown;
-    version: string | undefined;
-    story?: string;
   }> => {
-    const service = serviceNameOf(agentId);
     if (journal === undefined) throw new Error('a wire command needs a journal');
     let delivered: string | undefined;
     const accepted = options.accepted;
     const input = wireInput(args);
     const parameters = callParameters(agentId, functionName, input.value, true, options);
-    const settled = await asked<ArrivedResponse & { version?: string; story?: string }>({
+    const settled = await asked<ArrivedResponse & { callId: string }>({
       call: parameters,
       ...(accepted === undefined
         ? {}
         : {
             accepted: AsyncLocalStorage.bind((call: AcceptedCall) => {
-              if (delivered === call.requestId) return;
-              delivered = call.requestId;
+              if (delivered === call.callId) return;
+              delivered = call.callId;
               accepted(call);
             }),
           }),
       kind: 'call',
-      label: `${service}/${functionName}`,
+      label: `${agentId}/${functionName}`,
       creation: async (ordinal, closed, ends) => ({
         type: 'request sent',
         data: await madeRequest(
-          requestOf(ordinal, parameters, input.read(), parentCallId, closed, ends),
+          requestOf(
+            ordinal,
+            parameters,
+            input.read(),
+            parentCallId,
+            closed,
+            ends,
+            options.assigned,
+          ),
         ),
       }),
       // A RECORD CLOSED THE REQUEST WITH A WORD THAT SAYS AGAIN: the
@@ -776,99 +713,39 @@ export function durableBackend(options: {
         const sent = creation.data;
         linkRequest(agentId, sent);
         const ended = endedBy(attemptSignal);
-        const waiting = awaitResponse(sent.request, ended);
-        // Set once the call settled, read by the posts made after it, the
-        // settling happening while a post is out.
-        const call = { settled: false };
-        const settled = (): boolean => call.settled;
+        const waiting = awaitResponse(sent.request, ended, sent.to);
+        // An answer can beat the lookup. Stop local delivery when it
+        // does. A committed message stays in the log until settled.
+        const stopped = new AbortController();
         try {
-          // The first post, now, and again after a pause, until a copy
-          // takes the request or answers it. THE REQUEST WAITS AT ITS
-          // COPY FOR ROOM: it is pinned there, so each post says it
-          // waits, the copy keeps a post it has no room for and takes it
-          // the moment one of its calls ends, and a burst larger than
-          // the copy's slots goes through at the pace of the calls. A
-          // post kept its whole wait and declined is posted again at
-          // once, the wait made at the copy. A copy that declines for
-          // room without keeping the post is asked again at a pace of
-          // two seconds at most. THE REQUEST IS ASKED OF ITS COPY FOR
-          // AS LONG AS THE CALL WAITS: a copy not serving yet says
-          // when, and a post nothing answered, or one that failed
-          // before it was made, is made again a little later each time,
-          // up to the resend's period, so the request is back in the
-          // copy's hand at the first post the copy answers. The resend
-          // posts with no wait at the copy, which hands a full copy the
-          // request only at the instant of a round.
-          void (async () => {
-            let pause = 0;
-            while (!settled() && !ended.aborted) {
-              const posted = await postRequest(sent, { holdMs: FULL_HOLD_MS }).catch(
-                (): RequestPost => ({ acked: false, live: false }),
-              );
-              if (settled()) return;
-              const end = endOfPost(posted, sent, true);
-              if (end !== undefined) {
-                void takeEnd(sent.request, end).catch(() => undefined);
-                return;
-              }
-              // A copy that took the request answers by the desk.
-              if (posted.acked) return;
-              const full = posted.declined === 'busy';
-              if (full) needOfWaitingCall(sent);
-              if (posted.held === true) pause = 0;
-              pause = Math.min(
-                Math.max(pauseAfter(posted), pause * 2),
-                full ? FULL_PAUSE_MAX_MS : RESEND_EVERY_MS,
-              );
-              await sleepMs(pause, ended).catch(() => undefined);
-            }
-          })();
+          void deliverCommitted(sent, journal, AbortSignal.any([ended, stopped.signal])).catch(
+            () => undefined,
+          );
           return {
             ...(await waitingFor(waiting.arrived)),
-            version: sent.to.version,
-            story: storyOf(sent.to, sent.request),
+            callId: sent.request,
           };
         } finally {
-          call.settled = true;
+          stopped.abort();
           waiting.leave();
         }
       },
       // The desk recorded the ack before it handed the response here.
       completion: () => undefined,
       failure: endedForGood(parameters),
-      settle: (entry, creation) => {
+      settle: (entry) => {
         if (entry.type !== 'response ack') throw new Error('a response ack was expected');
-        const outcome = entry.data.outcome;
+        const { outcome, request } = entry.data;
         if ('accepted' in outcome)
           throw new CernantoError({ kind: 'retryable', message: 'the recorded answer says again' });
-        // The copy the call went to is its own request's to say: the
-        // pair is read whole, whatever the log holds of it by now.
-        const destination =
-          creation?.type === 'request sent' && creation.data.request === entry.data.request
-            ? creation.data.to
-            : undefined;
-        return {
-          outcome,
-          ...(destination === undefined
-            ? {}
-            : {
-                version: destination.version,
-                story: storyOf(destination, entry.data.request),
-              }),
-        };
+        return { outcome, callId: request };
       },
     });
     const outcome = settled.done.outcome;
     // An end that only says again stands for nothing in the log, and is
     // never the code's to hear.
     if ('error' in outcome && saysAgain(outcome)) return over(errorFromRecord(outcome.error));
-    const callId = options.callId ?? journal.callIdFor(settled.ordinal);
-    return {
-      callId,
-      result: unwrapReply(outcome),
-      version: settled.done.version,
-      ...(settled.done.story === undefined ? {} : { story: settled.done.story }),
-    };
+    return { callId: settled.done.callId, result: unwrapReply(outcome) };
   };
 
   /** One call nobody waits for, a publish, as the log records it:
@@ -881,19 +758,20 @@ export function durableBackend(options: {
     functionName: string,
     args: unknown,
     parentCallId: string,
-    callId: string | undefined,
     host?: string,
     prepared?: PreparedCall,
+    assigned?: (id: string) => void,
   ): Promise<string> => {
     const addressed = host === undefined ? {} : { host };
     if (journal === undefined) {
-      const named = callId ?? `c-${crypto.randomUUID()}`;
-      await wireStart({
+      const token = callToken();
+      assigned?.(callAt({ service: agentId }, token));
+      return wireStart({
         signal,
         agentId,
         function: functionName,
         args,
-        callId: named,
+        callId: token,
         identity: identity(parentCallId),
         prepared,
         ...addressed,
@@ -901,27 +779,20 @@ export function durableBackend(options: {
           takenOutside(agentId, sent);
         },
       });
-      return named;
     }
-    const publishEnded = (end: NonNullable<ReturnType<typeof endRecorded>>): { accepted: true } => {
-      const refused = failureIn(end);
-      if (refused !== undefined) throw errorFromRecord(refused);
-      return { accepted: true as const };
-    };
     const input = wireInput(args);
     const parameters = callParameters(agentId, functionName, input.value, false, {
       host,
-      callId,
       prepared,
     });
-    const settled = await asked<{ accepted: true }>({
+    const settled = await asked<string>({
       call: parameters,
       kind: 'call',
-      label: `${serviceNameOf(agentId)}/${functionName}`,
+      label: `${agentId}/${functionName}`,
       creation: async (ordinal, closed, ends) => ({
         type: 'request sent',
         data: await madeRequest(
-          requestOf(ordinal, parameters, input.read(), parentCallId, closed, ends),
+          requestOf(ordinal, parameters, input.read(), parentCallId, closed, ends, assigned),
         ),
       }),
       // As a call's: a record that closed the request with a word that
@@ -933,44 +804,19 @@ export function durableBackend(options: {
         const sent = creation.data;
         linkRequest(agentId, sent);
         const ended = endedBy(attemptSignal);
-        // The request waits at its copy for room, as a call's does, and
-        // a copy that declines it is asked again at a pace. What a post
-        // brings of its end is taken as the resend takes it, by the one
-        // writer: recorded under the request before the code hears it.
-        // The publish hears its end wherever it waits, on a post as on
-        // the pause between two: a record that closed its request has
-        // it asked again at once.
-        let pause = 0;
-        for (let round = 1; ; round += 1) {
-          if (ended.aborted) throw abortedError(ended);
-          // THE END THE LOG HOLDS IS THE PUBLISH'S END, whichever post
-          // brought it, this one or the resend's: read before a post is
-          // made and after one was taken, so the code is handed what a
-          // replay will hand it.
-          const stands = endRecorded(sent.request);
-          if (stands !== undefined) return publishEnded(stands);
-          const posted = await untilAborted(postRequest(sent, { holdMs: FULL_HOLD_MS }), ended);
-          const heard = endOfPost(posted, sent, true);
-          if (heard !== undefined) {
-            await takeEnd(sent.request, heard, posted);
-            return publishEnded(endRecorded(sent.request) ?? heard);
-          }
-          // A copy with no room is asked at its own pace, the wait made
-          // there; any other decline a little later each time.
-          const asked = Math.min(pauseAfter(posted), 5000);
-          const full = !posted.acked && posted.declined === 'busy';
-          if (full) needOfWaitingCall(sent);
-          pause = full ? asked : Math.min(Math.max(asked, pause * 2), 5000);
-          await sleepMs(pause, ended);
-        }
+        const result = await deliverCommitted(sent, journal, ended);
+        if (result === undefined) throw attemptEnded();
+        const refusal = failureIn(result);
+        if (refusal !== undefined) throw errorFromRecord(refusal);
+        return sent.request;
       },
-      completion: (done, ordinal, creation) => ({
+      completion: (request, ordinal) => ({
         type: 'response ack',
         data: {
-          request: requestMade(creation),
+          request,
           parent: journal.lane,
           ordinal,
-          outcome: done,
+          outcome: { accepted: true },
           at: wallNowMs(),
         },
       }),
@@ -981,10 +827,10 @@ export function durableBackend(options: {
         if (entry.type !== 'response ack') throw new Error('a response ack was expected');
         const outcome = entry.data.outcome;
         if ('accepted' in outcome && !outcome.accepted) throw errorFromRecord(outcome.error);
-        return { accepted: true as const };
+        return entry.data.request;
       },
     });
-    return callId ?? journal.callIdFor(settled.ordinal);
+    return settled.done;
   };
 
   const callNamedCommand = async (
@@ -993,26 +839,24 @@ export function durableBackend(options: {
     args: unknown,
     options: CallAsked,
     parentCallId: string,
-  ): Promise<{ callId: string; requestId?: string; result?: unknown }> => {
+  ): Promise<{ callId: string; result?: unknown }> => {
     assertAttempt();
     refuseInsideStep(`a call of ${agentId}.${functionName}`);
-    const service = serviceNameOf(agentId);
-    const named =
-      options.idempotencyKey === undefined ? undefined : callIdOfKey(options.idempotencyKey);
     if (!options.wait) {
       const callId = await startCommand(
         agentId,
         functionName,
         args,
         parentCallId,
-        named,
         options.host,
         options.prepared,
+        options.assigned,
       );
-      return { callId: callHandle(service, callId) };
+      return { callId };
     }
     if (journal === undefined) {
-      const callId = named ?? `c-${crypto.randomUUID()}`;
+      const callId = callToken();
+      options.assigned?.(callAt({ service: agentId }, callId));
       const reply = await waitingFor(
         waitedOutside(identity(parentCallId), (who) =>
           wireRequest({
@@ -1032,23 +876,14 @@ export function durableBackend(options: {
           }),
         ),
       );
-      return {
-        callId: callHandle(service, callId, reply.version),
-        ...(reply.story === undefined ? {} : { requestId: reply.story }),
-        result: unwrapReply(reply),
-      };
+      return { callId: reply.callId, result: unwrapReply(reply) };
     }
-    const answered = await callCommand(agentId, functionName, args, parentCallId, {
+    return callCommand(agentId, functionName, args, parentCallId, {
       host: options.host,
       prepared: options.prepared,
-      callId: named,
+      assigned: options.assigned,
       accepted: options.accepted,
     });
-    return {
-      callId: callHandle(service, answered.callId, answered.version),
-      ...(answered.story === undefined ? {} : { requestId: answered.story }),
-      result: answered.result,
-    };
   };
 
   // Divergence has already failed the owner. A synchronous listener still
@@ -1077,7 +912,6 @@ export function durableBackend(options: {
       // it: another timer asked at its place is a body off the path of
       // its log. A body taken before timers were numbered recorded its
       // own another way, and is not replayed past one.
-      sameShapeOrEnd("a body's own timer", ORDERED_INPUTS_SHAPE);
       const place = site ?? 'timer';
       const dueAt = wallNowMs() + ms;
       const settled = await journal.command<Woke>({
@@ -1125,16 +959,8 @@ export function durableBackend(options: {
       });
       return settled.done.cleared === true ? 'cleared' : 'fired';
     },
-    draw: (live, site) =>
-      sample(live, (log) => {
-        sameShapeOrEnd("a body's random draw", ORDERED_INPUTS_SHAPE);
-        return log.observe(live, site);
-      }),
-    clock: (live, site) =>
-      sample(live, (log) => {
-        sameShapeOrEnd("a body's clock read", ORDERED_INPUTS_SHAPE);
-        return log.clock(live, site);
-      }),
+    draw: (live, site) => sample(live, (log) => log.observe(live, site)),
+    clock: (live, site) => sample(live, (log) => log.clock(live, site)),
     isReplaying: () => journal?.isReplaying() ?? false,
     callAgent: async (agentId, functionName, args, parentCallId, options): Promise<unknown> => {
       assertAttempt();
@@ -1146,7 +972,7 @@ export function durableBackend(options: {
             agentId,
             function: functionName,
             args,
-            callId: `c-${crypto.randomUUID()}`,
+            callId: callToken(),
             identity: who,
             signal,
             taken: (sent) => {
@@ -1165,7 +991,7 @@ export function durableBackend(options: {
     callNamed: callNamedCommand,
     cancelCall: async (callId: string): Promise<boolean> => {
       assertAttempt();
-      const parsed = parseHandle(callId);
+      const parsed = parseHandle(requestOfStory(callId));
       if (parsed === undefined) return false;
       const end = async (holder: { inbox: string }): Promise<boolean> => {
         const answered = await control(holder, { operation: 'cancel', callId: parsed.callId });

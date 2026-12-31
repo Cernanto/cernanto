@@ -238,7 +238,8 @@ function Scalar({
         }}
       />
     );
-  if (entry === 'nothing') return <span className="text-xs text-ink-muted">Takes nothing.</span>;
+  if (entry === 'nothing')
+    return <span className="text-xs text-ink-muted">No arguments required.</span>;
   return (
     <GrowingText
       label={label}

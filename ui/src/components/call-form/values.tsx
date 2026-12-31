@@ -1,6 +1,15 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
-import { ChevronDown, ChevronRight } from 'lucide-react';
+import {
+  ChevronDown,
+  ChevronRight,
+  FileCode2,
+  FileImage,
+  FileJson,
+  FileSpreadsheet,
+  FileText,
+} from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 
@@ -151,13 +160,14 @@ const PICTURES: Readonly<Record<string, string>> = {
   svg: 'image/svg+xml',
 };
 
-/**
- * The kind a file is drawn as, by its name's ending.
- *
- * @example fileKind('notebooks/data/HK-77812.pdf'); // 'pdf'
- */
-export function fileKind(path: string): FileKind {
-  const ending = path.slice(path.lastIndexOf('.') + 1).toLowerCase();
+/** A name's ending, in small letters. */
+function endingOf(path: string): string {
+  return path.slice(path.lastIndexOf('.') + 1).toLowerCase();
+}
+
+/** The kind a name's ending tells, or nothing for an ending no kind is drawn by. */
+function kindOfEnding(path: string): FileKind | undefined {
+  const ending = endingOf(path);
   if (Object.hasOwn(PICTURES, ending)) return 'picture';
   if (ending === 'pdf') return 'pdf';
   if (ending === 'csv' || ending === 'tsv') return 'csv';
@@ -165,8 +175,66 @@ export function fileKind(path: string): FileKind {
   if (ending === 'md' || ending === 'markdown') return 'markdown';
   if (ending === 'html' || ending === 'htm') return 'html';
   if (['ts', 'tsx', 'js', 'mjs', 'yaml', 'yml'].includes(ending)) return 'code';
-  return 'text';
+  return undefined;
 }
+
+/**
+ * The kind a file is drawn as, by its name's ending.
+ *
+ * @example fileKind('notebooks/data/HK-77812.pdf'); // 'pdf'
+ */
+export function fileKind(path: string): FileKind {
+  return kindOfEnding(path) ?? 'text';
+}
+
+/** A content type without its parameters, in small letters. */
+function plainType(contentType: string): string {
+  return (contentType.split(';', 1)[0] ?? '').trim().toLowerCase();
+}
+
+/** The kinds a content type is drawn as, the pictures aside. */
+const TYPE_KINDS: Readonly<Record<string, FileKind>> = {
+  'application/pdf': 'pdf',
+  'text/csv': 'csv',
+  'application/json': 'json',
+  'text/markdown': 'markdown',
+  'text/html': 'html',
+};
+
+/**
+ * The kind a file that comes with a content type is drawn as: by its
+ * name's ending, and by its content type where the ending tells none.
+ * Nothing for a file that neither tells.
+ *
+ * @example fileKindOf('scan', 'image/png'); // 'picture'
+ */
+export function fileKindOf(path: string, contentType: string): FileKind | undefined {
+  const byName = kindOfEnding(path);
+  if (byName !== undefined) return byName;
+  const type = plainType(contentType);
+  if (Object.values(PICTURES).includes(type)) return 'picture';
+  if (Object.hasOwn(TYPE_KINDS, type)) return TYPE_KINDS[type];
+  return type.startsWith('text/') ? 'text' : undefined;
+}
+
+/** The content type a picture is handed to the browser under. */
+function pictureType(path: string, contentType: string | undefined): string | undefined {
+  return (
+    PICTURES[endingOf(path)] ?? (contentType === undefined ? undefined : plainType(contentType))
+  );
+}
+
+/** The icon of each kind of file. */
+export const FILE_ICONS: Readonly<Record<FileKind, LucideIcon>> = {
+  pdf: FileText,
+  picture: FileImage,
+  csv: FileSpreadsheet,
+  json: FileJson,
+  markdown: FileText,
+  html: FileCode2,
+  code: FileCode2,
+  text: FileText,
+};
 
 /** A file's weight in a reader's words. */
 export function weightWords(bytes: number): string {
@@ -271,11 +339,67 @@ function textOf(bytes: Uint8Array): string {
 /** How large a text is drawn whole: a longer one is saved to be read. */
 const TEXT_SHOWN = 400_000;
 
-/** One file, drawn by its name's ending. */
-export function FileView({ path, bytes }: { path: string; bytes: Uint8Array }): ReactNode {
-  const kind = fileKind(path);
-  const ending = path.slice(path.lastIndexOf('.') + 1).toLowerCase();
-  const address = useBlobAddress(bytes, kind === 'picture' ? PICTURES[ending] : undefined);
+/**
+ * A picture or a PDF drawn small, as a message carries it: a picture at
+ * the height of the place it is given, a PDF by its first page. A press
+ * on either asks for the whole of it.
+ */
+export function FileBrief({
+  path,
+  bytes,
+  type,
+  onOpen,
+}: {
+  path: string;
+  bytes: Uint8Array;
+  /** The file's content type, which tells its kind where its name's ending does not. */
+  type: string;
+  onOpen: () => void;
+}): ReactNode {
+  const kind = fileKindOf(path, type);
+  const address = useBlobAddress(bytes, kind === 'picture' ? pictureType(path, type) : undefined);
+  if (kind === 'picture') {
+    return (
+      <button
+        type="button"
+        aria-label={`Show ${path === '' ? 'the picture' : path} large`}
+        className="block h-full max-w-full cursor-zoom-in"
+        onClick={onOpen}
+      >
+        {address !== undefined && (
+          // An SVG is drawn as a picture, where nothing of it runs.
+          <img
+            src={address}
+            alt=""
+            className="h-full w-auto max-w-full rounded-sm object-contain object-left"
+          />
+        )}
+      </button>
+    );
+  }
+  if (kind === 'pdf') {
+    return (
+      <Suspense fallback={<Quiet>Loading PDF…</Quiet>}>
+        <PdfView bytes={bytes} name={path === '' ? 'PDF' : path} onOpen={onOpen} />
+      </Suspense>
+    );
+  }
+  return null;
+}
+
+/** One file, drawn by its name's ending, and by its content type where it comes with one and the ending tells no kind. */
+export function FileView({
+  path,
+  bytes,
+  type,
+}: {
+  path: string;
+  bytes: Uint8Array;
+  type?: string;
+}): ReactNode {
+  const kind = type === undefined ? fileKind(path) : (fileKindOf(path, type) ?? 'text');
+  const ending = endingOf(path);
+  const address = useBlobAddress(bytes, kind === 'picture' ? pictureType(path, type) : undefined);
   const text = useMemo(
     () => (kind === 'picture' || kind === 'pdf' ? '' : textOf(bytes.subarray(0, TEXT_SHOWN))),
     [bytes, kind],
@@ -337,8 +461,8 @@ export function FileView({ path, bytes }: { path: string; bytes: Uint8Array }): 
       {body}
       {cut && (
         <p className="text-xs text-ink-muted">
-          The first {weightWords(TEXT_SHOWN)} of {weightWords(bytes.length)} are shown: save the
-          file to read it whole.
+          The first {weightWords(TEXT_SHOWN)} of {weightWords(bytes.length)} are shown. Save the
+          file to read the rest.
         </p>
       )}
     </div>

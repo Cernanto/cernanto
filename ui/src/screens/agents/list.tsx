@@ -131,13 +131,13 @@ function EntryLine({
         {incoming > 0 && (
           <span
             className="flex items-center gap-0.5"
-            title="Calls in that it holds now and has not answered"
+            title="Incoming calls awaiting a reply from this agent"
           >
             <CornerDownRight size={11} aria-label="Active in" /> {activeWord(line, incoming)}
           </span>
         )}
         {outgoing > 0 && (
-          <span className="flex items-center gap-0.5" title="Calls it made and still waits on">
+          <span className="flex items-center gap-0.5" title="Outgoing calls awaiting a reply">
             <CornerUpLeft size={11} aria-label="Active out" /> {activeWord(line, outgoing)}
           </span>
         )}
@@ -261,7 +261,9 @@ function Entry({
             <span className="min-w-0 flex-1">
               <EntryLine agent={agent} run={run} uncommitted={uncommitted} />
             </span>
-            {draft && <Tag title="An edit kept in this browser, not deployed">Draft</Tag>}
+            {draft && (
+              <Tag title="Draft saved in this browser. Changes are not deployed.">Draft</Tag>
+            )}
             <Count value={waiting} label={`${String(waiting)} waiting for a person`} />
           </span>
         </span>
@@ -322,7 +324,7 @@ function DraftEntry({
           <span className="min-w-0 flex-1 truncate">
             {compile ?? (known ? 'Not deployed' : '')}
           </span>
-          <Tag title="Kept in this browser, not deployed">Draft</Tag>
+          <Tag title="Saved in this browser only">Draft</Tag>
         </span>
       </span>
     </Link>
@@ -389,11 +391,16 @@ function partsByActivity(planeAgents: PlaneAgents, favorites: string[]): Part[] 
         .map((id) => planeAgents.byId.get(id))
         .filter((agent): agent is PlaneAgent => agent !== undefined),
     },
-    { key: 'active', title: 'Active', hint: 'A call in the last minute, by id', agents: active },
+    {
+      key: 'active',
+      title: 'Active',
+      hint: 'Agents with a call in the last minute, sorted by ID',
+      agents: active,
+    },
     {
       key: 'earlier',
       title: 'Earlier',
-      hint: 'By the last call, the newest first',
+      hint: 'Most recent call first',
       agents: earlier,
     },
     // The two agents of a compile's test run are of the namespace being
@@ -401,7 +408,7 @@ function partsByActivity(planeAgents: PlaneAgents, favorites: string[]): Part[] 
     {
       key: 'pairs',
       title: 'Test runs',
-      hint: 'The two agents a compile proves an agent with, while it runs',
+      hint: 'The tester and the agent under test appear here while the compile runs',
       agents: planeAgents.agents.filter((agent) => agent.pair && !agent.platform).sort(byId),
       foldedAtFirst: true,
     },
@@ -425,7 +432,7 @@ function partsByNamespace(planeAgents: PlaneAgents): Part[] {
     .map(([namespace, agents]) => ({
       key: `namespace:${namespace}`,
       title: namespace,
-      hint: `The agents of the namespace ${namespace}`,
+      hint: `Agents in ${namespace}`,
       agents: agents.sort((a, b) => a.id.localeCompare(b.id)),
       foldedAtFirst: true,
     }));
@@ -636,7 +643,7 @@ export function AgentList({
             ref={fieldRef}
             value={text}
             placeholder="Filter by id"
-            aria-label="Filter the agents by id"
+            aria-label="Filter agents by ID"
             className="h-8 w-full rounded-md border border-line-strong bg-sunken pr-20 pl-2.5 text-[13px] text-ink placeholder:text-ink-muted focus:border-ink focus:outline-none"
             onChange={(event) => {
               setSearch({ q: event.target.value === '' ? undefined : event.target.value });
@@ -694,7 +701,7 @@ export function AgentList({
 
       {planeAgents.error !== null && planeAgents.error !== undefined && (
         <div className="shrink-0 border-y bg-sunken px-4 py-2 text-xs text-bad">
-          The plane does not answer ({wordsOf(planeAgents.error)}).{' '}
+          Could not reach the platform ({wordsOf(planeAgents.error)}).{' '}
           <button type="button" className="underline" onClick={askAgain}>
             Ask again
           </button>
@@ -710,9 +717,9 @@ export function AgentList({
           setHeld(false);
         }}
       >
-        {planeAgents.loading && <Quiet>Asking the plane…</Quiet>}
+        {planeAgents.loading && <Quiet>Loading agents…</Quiet>}
         {!planeAgents.loading && parts.length === 0 && shownUnborn.length === 0 && (
-          <Quiet>{narrowed ? 'No agent matches.' : `${holderWords()} holds no agent yet.`}</Quiet>
+          <Quiet>{narrowed ? 'No matching agents.' : `${holderWords()} has no agents yet.`}</Quiet>
         )}
         {/* On a narrow window the list is the whole screen, so the way to a newcomer's first
             reply stands in it; on a wide one it stands beside it, where an agent would. */}

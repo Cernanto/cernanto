@@ -1,36 +1,62 @@
-# Helpdesk: a bot in the team's chat that answers from your handbook
+# Helpdesk · What if the handbook has no answer?
 
-Two agents. One answers a question from the pages of a handbook and names the page, or says that the handbook does not answer it. The other follows the support channel and answers every message that addresses it. They run on the sandbox's chat, so they need no account. They ask a model, so they need a coding assistant connected in [Settings](#/settings/assistant).
+Noa wants to know how much leave she gets and how to get on the office Wi-Fi. Only one answer is in the handbook. What will happen to the second question?
 
-Press `Shift Enter` to go down the page: each press runs the command it reaches.
+Use a [connected assistant](#/settings/assistant) and simulated chat. The bot starts listening when you install it. Press **Shift+Enter** to step through.
 
-## 1. Install them
+## 1. Start the bot
 
 Installing the bot brings the agent that answers, and starts the bot on the channel `#support`.
 
 ```
-$ cernanto deploy examples/workflows/helpdesk/bot
+$ cernanto deploy examples/sandbox/chat examples/workflows/helpdesk/bot
 ```
 
-## 2. Read the two sources
+## 2. Ask in the channel, as a person
 
-The first is the one that answers: the handbook is a folder of files it is granted. The second is the bot, a worker: it follows the channel for as long as it runs.
+Run the Map. The trailing slash brings the desk and its bot into one view. Which one waits for messages? Which one can read the handbook?
+
+```
+$ cernanto map examples/workflows/helpdesk/
+```
+
+Send Noa’s question once. **Transcript** waits up to a minute for the question and reply. Look for 25 days and `holidays.md`. If the model needs longer, rerun only Transcript.
+
+```
+$ cernanto call examples/sandbox/chat send account=noa chat="#support" text="@acme how many days of leave do I get a year?"
+$ cernanto call examples/sandbox/chat transcript chat="#support" minMessages:=2
+```
+
+---
+
+## 3. Who reads the handbook?
+
+The first program answers questions from the handbook. The second watches the chat and sends each question to the first.
+
+```markdown
+Uses:
+
+- file:helpdesk/docs/
+- cernanto/decision
+- cernanto/llm
+```
+
+The model picks pages and drafts the answer. The program handles an empty selection and passes the unanswered question to a person.
 
 ```
 $ cernanto source examples/workflows/helpdesk
 $ cernanto source examples/workflows/helpdesk/bot
 ```
 
-## 3. Ask in the channel, as a person
+When no handbook page answers a question, the desk can decline it.
 
-Use a disposable examples namespace with sandbox chat. Open [the bot on the Map](#/map?agent=examples/workflows/helpdesk/bot) and follow the active line through the chat interface to `examples/sandbox/chat`. The worker is waiting for a mention. If you see another provider, switch to a fresh demo before continuing.
-
-Send Noa’s question once. Note the message ID, then repeat just the read until you see the bot’s reply under that ID. Look for 25 days and `holidays.md`.
-
+```ts
+if (chosen.length === 0) return unanswered();
 ```
-$ cernanto call examples/sandbox/chat send account=noa chat="#support" text="@acme how many days of leave do I get a year?"
-$ cernanto call examples/sandbox/chat read chat="#support"
-```
+
+[See the surrounding TypeScript](#/agents/examples/workflows/helpdesk?tab=code&file=code/index.ts&line=57)
+
+---
 
 ## 4. Crash the bot between questions
 
@@ -39,13 +65,15 @@ Will Noa get the leave answer twice? Check [the bot’s trace](#/agents/examples
 ```
 $ cernanto crash examples/workflows/helpdesk/bot
 $ cernanto call examples/sandbox/chat send account=noa chat="#support" text="@acme what is the wifi password in the Berlin office?"
-$ cernanto call examples/sandbox/chat read chat="#support"
-$ cernanto call examples/sandbox/chat read chat="#triage"
+$ cernanto call examples/sandbox/chat transcript chat="#support" minMessages:=4
+$ cernanto call examples/sandbox/chat transcript chat="#triage" minMessages:=1
 ```
 
-Send the Wi-Fi question once. Repeat only the reads while the bot works. Check the two message IDs in `#support`. Each should have one reply. Only the Wi-Fi question should reach `#triage`.
+Send the Wi-Fi question once. Check for two questions and two replies in `#support`. Only the Wi-Fi question should reach `#triage`. If the model takes longer than a minute, repeat just the transcript cells.
 
-The worker remembers its position after each message. Its journal lets the replacement recover that position and reuse the completed send. The chat service kept the messages, so you can check the result independently.
+The worker records its position after each message. After the crash, the replacement picks up there and reuses the recorded result of the send. Check the messages in the chat service to see whether anyone got a duplicate.
+
+---
 
 ## 5. Which pages did the model see?
 
@@ -56,16 +84,29 @@ $ cernanto call examples/workflows/helpdesk ask question="Who approves an expens
 $ cernanto call examples/workflows/helpdesk ask question="What is the Wi-Fi password in the Berlin office?"
 ```
 
-Open [the helpdesk’s calls](#/agents/examples/workflows/helpdesk?tab=calls) and select each question. In **Details**, compare the pages offered to the filter with the pages handed to the answer writer. When the filter selects nothing, the code can answer immediately. Did the second call reach the writer? [How the code chooses the model’s context](https://cernanto.com/docs/what-a-model-sees#what-the-code-hands-a-judgment)
+Open [the helpdesk’s calls](#/agents/examples/workflows/helpdesk?tab=calls) and select each question. In **Details**, compare the pages the filter considered with the pages it passed to the answer writer. When the filter selects nothing, the code can answer immediately. Did the second call reach the writer? [How the code chooses the model’s context](https://cernanto.com/docs/what-a-model-sees#what-the-code-hands-a-judgment)
 
-## What this shows
+---
 
-- **The answers come from your files.** The handbook is a folder beside the source. Change the pages and deploy, and the answers change.
-- **The bot is a worker on a feed.** It waits for the next message that addresses it. Nothing looks at the channel on a clock.
-- **It knows when to hand over.** A question the handbook does not answer goes to a person, and the asker is told so.
+## Make it yours
 
-## Where to go next
+In a separate editable checkout, place your handbook in `examples/workflows/helpdesk/docs/`. To shorten replies, add “in at most two sentences” to the rule for answering. Deploy the task. The running worker can use the new policy on the next question.
 
-- [The bot's own screen](#/agents/examples/workflows/helpdesk/bot?tab=trace) shows its run: a wait, a message, the answer, the next wait.
-- [Chat router](chat-router.md) puts this helpdesk behind one front desk with two other handlers.
-- [Examples](index.md) is the list of every example, with what each one shows.
+<!-- lab edit examples/workflows/helpdesk.cern.md
+the answer from those pages and name that page.
+=>
+the answer from those pages, in at most two sentences, and name
+that page.
+-->
+
+```
+$ cernanto deploy examples/workflows/helpdesk
+$ cernanto call examples/workflows/helpdesk ask question="How do I book leave?"
+{"answered":true,"answer":"Book it in the calendar, in whole or half days, and your manager approves it.","page":"holidays.md"}
+```
+
+> Try an expense question in your own words. Check which page the desk cites. Then look for the message in **#triage** when the handbook has no answer.
+
+---
+
+**[Let a router choose between desks](chat-router.md)** · [All examples](index.md)

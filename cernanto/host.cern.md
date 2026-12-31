@@ -2,7 +2,7 @@
 
 Type: job
 
-Uses: cernanto/documents, cernanto/objects, cernanto/config
+Uses: cernanto/controller/reservation, cernanto/documents, cernanto/objects, cernanto/config
 
 Does the plane's work on this host: one copy of this agent runs on every
 host as the host's own process, started by the release's `cernanto-agent` (a server's
@@ -95,32 +95,32 @@ table) run the server's own tools as commands, named below, and only a
 privileged copy reaches them.
 
 THIS PROCESS's pid is the process's own (`process.pid`). THE RELEASE is
-the folder the mark names (`machine.release.folder`; the mark is the
-working folder's `materialized.json`, below), and CERNANTO-AGENT is its
-program, `<release>/runtime/process/dist/agent/bin.js`. A release's
+`machine().release.folder` from `./os.js`, and CERNANTO-AGENT is its
+program, `<release>/runtime/materialize/dist/agent/bin.js`. A release's
 `cernanto-agent` is run with THE NODE of that release: its own `<release>/bin/node`
 when that file exists, and otherwise the program `node` in the folder
-the mark names (`machine.node`, the node this copy runs on); the
+given by `machine().node`; the
 program is named `node` on every system, and a system whose programs
 carry an extension finds it by that name. `cernanto-agent`
 starts a copy as its own process with `--detach <port> <n>` and lays a
 folder out for a restore with `--prepare <port> <n>`, each exiting 0
 when done or non-zero with its words on its standard error, the last
-line of which is the failure's words here. THE RELEASE'S FACTS are what
-`<node> <release>/runtime/process/dist/materialize/release-facts.js`
+line of which is the failure's words here. A successful `--prepare`
+prints one JSON line `{attempt}`, the exact reservation it made.
+THE RELEASE'S FACTS are what
+`<node> <release>/runtime/materialize/dist/layout/release-facts.js`
 prints, one JSON document: `{version, releaseAgents, types}`, the
 release this copy runs as, the ids of its packages and the type each
 package states, by its id; read once at the start of `serve`.
 
 THE HOME is the parent of the parent of this copy's working folder (this
-copy runs in `<home>/versions/<this version's name>`), the working
+copy runs in `<home>/runs/<this version's name>.<run>`), the working
 folder being the current directory as the path module resolves it: where
 this agent keeps what is its own (the plane's secrets, the snapshots' and
 the restores' folders, the copies' own folders), a folder root's alone
 on a server. THE ROOT, where the agents' versions and their data
-live, is the mark's `machine.root` when the mark names one, and the home
-otherwise. A file this agent reads in the root's folders (a copy's error
-stream, its idle file, the pause's words) is read with the file system
+live, is `machine().root`. A file this agent reads in the root's folders
+(a copy's error stream, its ownership file, the pause's words) is read with the file system
 module by its own path: opened for reading with the module's
 `O_NOFOLLOW` flag where its constants carry one, and where they carry
 none opened once the path's own status, read with the link-status
@@ -129,21 +129,15 @@ read when the open file's own status is a regular file's; and read only
 so far: the error stream's last 32 KiB, counted from the open file's
 size, and a word whole when it holds at most 1 MiB. Anything else at the
 path (a link, a pipe, a longer word) reads as an absent file, and the
-handle is closed whatever came of the read. Whatever this agent writes lives in its home. THIS HOST,
-THE ROOT CERNANTO-AGENT RESOLVED AND THE PLANE'S START are what `cernanto-agent`
-wrote into the working folder's `materialized.json` when it laid the
-folder out, read whole with the file system module, under `machine`:
-`{id, root?, release, node, settings, everyHost?, leaseMs?}`, `id` the
-machine's hostname as `cernanto-agent` read it (or the name a proof gave its
-second plane on a machine), `root` the plane's root, `release` the
-release this copy runs from, `{folder, version}`, `node` the folder of
-the node it runs on, `settings` the settings a proof's plane starts with, and
-`everyHost` and `leaseMs` this agent's own start, which a proof's plane
-may name: whether the router runs on every host, and THE LEASE. This host's name is the mark's `machine.id`; a mark
-without one is said once, `the mark materialized.json holds no
-machine.id`, and the first heartbeat below stays unwritten. THE RELEASES
+handle is closed whatever came of the read. Whatever this agent writes lives in its home. THIS HOST AND ITS INSTALLATION come from the synchronous
+`machine()` of `./os.js`. Its `host` is the host name, `root` the plane's
+root, `release` the current installation `{folder, version}`, `node` the
+directory containing Node, `settings` the bootstrap settings and
+`everyHost` and `leaseMs` optional test overrides. Read these directly,
+including for the first heartbeat. Remove the old machine file reader,
+validation and fallbacks for missing fields. THE RELEASES
 FOLDER is the parent of this release's folder; THE RELEASES installed
-here are the folders of it whose `runtime/process/dist/agent/bin.js`
+here are the folders of it whose `runtime/materialize/dist/agent/bin.js`
 exists, a folder whose name ends in `.part` left out, in the order of
 the `packed` moment their `release.json` names, a release without one
 before those with one, and among equals by name (runs of digits compared
@@ -161,7 +155,8 @@ command is absent or fails, arch: the os module's architecture,
 release: the release the facts name}`, and `forwards` whether `nft --version`
 answers, asked by a privileged copy alone and false for every other. The commands run inside the call
 that beats. THE
-LEASE is the mark's `machine.leaseMs` when it names one, a positive
+LEASE is
+`machine().leaseMs` when it names one, a positive
 number (a proof's word), 30000 otherwise.
 
 THE HOST JOB'S OWN SETTINGS are the operator's switches for this agent, the
@@ -173,8 +168,8 @@ This agent reads those two records directly through
 cernanto/documents at every sweep, never by a call of the configuration
 agent, since this agent runs before and beneath every other agent and a
 call of one that does not serve yet would hold the sweep; a record that does not stand, or whose string is not JSON, reads as its
-setting unset; a setting whose record does not stand is read from the mark's
-`machine.settings` under its full key (`cernanto/host/call-ports`, a
+setting unset; a setting whose record does not stand is read from
+`machine().settings` under its full key (`cernanto/host/call-ports`, a
 proof's word) and is unset otherwise. These are the two records of the
 configuration agent's this agent reads, and they hold no credential: a
 credential is never a setting of this agent. A copy's own folder, this agent's record of a copy it
@@ -187,7 +182,7 @@ user id zero, the `uid` of the os module's user info. A copy
 that is not (a laptop's plane, a candidate under
 verify) answers, after the checks that need no privilege, the restore
 and the firewall with the refusal `not privileged on this machine` and
-the snapshot with `this copy cannot take a snapshot: not privileged`. THE
+the snapshot with `{unavailable: 'this copy cannot take a snapshot: not privileged'}`. THE
 AGENTS' GROUP is the group of the root, read off the folder's own status; what this
 agent writes for the agents (the secrets folder and its files) is root's
 with that group when this copy is privileged, read by the agents, and
@@ -244,15 +239,17 @@ stood at in it, the archive's size, the moment, the life the snapshot holds
 and the host's system it was taken on; a copy whose record names a snapshot
 comes back from it wherever its process is found gone (THE COPIES TO
 START below); and the two fields that are this host's: THE PROCESS,
-`{attempt, at, restores?, pid?, started?, boot?}`, written by
+`{attempt, epoch, at, restores?, pid?, started?, boot?}`, written by
 `cernanto-agent`'s launcher, the attempt a fresh nonce of one launch written before
 the copy is started (`restores` the attempt of the life a snapshot holds,
 for a copy prepared for a restore), the pid of the process it started
 written the moment it started, and this boot's identity written after
 that, with the start identity where the system named one; and THE STOP WORD, `{attempt?, at}`, this agent's
 word to the copy (below). The record's `process` is this host's launch
-when its `at` is later than the record's `since`; an earlier one is a
-previous host's, left by a move, and the copy is started here afresh
+only when the shared reservation check says it is current. Preserve
+the launcher's reservation epoch when recording a restored process.
+A previous host's reservation can remain after a move. In that case
+the copy is started here afresh
 when it names no snapshot and restored when it names one. A COPY'S ENTRY is
 the record's own fields `agentId`, `version`, `copy`, `attempt?`,
 `ready`, `listens`, `address?`, `exitCode?`, `resumedAt?`, `at`, `state`
@@ -263,7 +260,7 @@ since}`), THE ADDRESS of its call server (`{host, port}`,
 where this agent posts its words to it), a worker's exit code, when it
 last resumed from a pause, and the moment of the entry's last write,
 which the runtime makes when anything of the entry changes; the entry is the record's
-copy's when its `attempt` is the record's process's, and a copy that
+copy's only when the shared entry check says it is current. A copy that
 leaves cleanly writes its entry `state: 'stopped'` with `ready` false;
 this agent reads the entry at its next sweep. AN ORDER is `{name, launch,
 release, copies, everyHost?, draining?, retiredAt?, ...}`, what the
@@ -308,33 +305,29 @@ otherwise; `epoch` and `since` the record's; `starts` the launches this
 agent made for the copy, counting one for a copy found running when this
 agent began; `memoryMi`, `cpuMillicores`, `journalEntries` and
 `journalBytes` THE COPY'S OWN COUNTS, which the copy keeps of its own
-process and writes into its idle file,
-`<root>/versions/<name>/work/agent/idle.json` for the first copy and
-`work/agent/idle-c<n>.json` for the copy numbered `n`, a JSON document
-read as the error stream below is read: `memoryMi` its `rssMi`, the
+process. Read them from THE PROCESS REPORT below. `memoryMi` its `rssMi`, the
 memory of the copy's own process in mebibytes, and `cpuMillicores` its
 `cpuMillicores`, the processor time that process used of late in
 thousandths of one processor, both given for a copy whose process is
 alive (below); `journalEntries` and `journalBytes` its `journalSince`
 and `journalBytesSince`, the records and the bytes the copy's journal
-holds since its last snapshot; each of the four absent when the file is
-not there, does not parse or carries no such number; `restMs` FOR HOW
-LONG THE COPY HAS HELD NOTHING: the copy's idle file says
+holds since its last snapshot; each absent without a current reading; `restMs` FOR HOW
+LONG THE COPY HAS HELD NOTHING: the process report says
 `holdsNothing`, whether nobody waits for anything it has, and `rests`,
 the how-manieth time that is; this agent keeps, in its own memory, what
 THE TIME THIS AGENT RAN (below) read at the sweep that first read
 `holdsNothing` true under that number of `rests`, and `restMs` is how
-far that time has gone on since; a file that says the copy holds something, another number
-of `rests`, a file absent or one that does not parse, and a copy this
+far that time has gone on since; a report that says the copy holds something, another number
+of `rests`, a missed report, and a copy this
 agent started again, each start the count anew or end it; `low`,
 `high`, `memory` and `calls` THE COPY'S OWN LOAD, read off the same
-file for a copy that is ready and whose process is alive: `low` its
-`load.low` and `high` its `load.high`, the lowest share of a step the
-copy was busy for over the time to add and the highest over the time
+report for a copy that is ready and whose process is alive: `low` its
+`load.low` and `high` its `load.high`, the lowest share of one processor
+used per step over the time to add and the highest over the time
 to close, and `memory` its `load.memory`, the share of its memory it
-used after its last whole collection, each a number from zero to one in the file and carried in whole
+used after its last whole collection, each a number from zero to one in the report and carried in whole
 thousandths, a thousand times it rounded; `calls` its `calls`, how
-many calls the copy holds; each of the four absent when the file
+many calls the copy holds; each of the four absent when the report
 carries no such number; `trouble` why the copy is in trouble
 (`memory`, `silent` or `dying`), while it is (THE TROUBLE below);
 `error` the last
@@ -349,6 +342,26 @@ with a journal, a service, a task or a worker, on a machine with CRIU
 under a privileged copy of this agent) is listed with the pid
 of the init of that namespace, the measure's `init` for the record's
 process.
+
+THE PROCESS REPORT. In the heartbeat, poll local living copies in
+parallel with one another and with the error reads. Use only a current
+entry (currentEntry from the reservation module) of the held attempt on
+this host at this epoch. Use its current address. POST `{}` to
+`/workload` as for a gate word, including the record key and epoch
+headers, with one additional header `x-cernanto-report` set to the
+full attempt of the held process. Use brackets for IPv6. Do not follow
+redirects. One 500 ms AbortSignal covers both fetch and reading JSON.
+A successful reply is a flat report with nonnegative numeric
+`rssMi`, `cpuMillicores`, `journalSince`, `journalBytesSince`, `inFlight`,
+`calls`, `rests`, boolean `holdsNothing` and object `load` with optional
+numeric `low`, `high`, `memory` and `collections`. Discard invalid
+responses and results for an attempt that changed during the poll.
+A missing address, refusal, timeout or bad reply is an unknown
+observation, never zero CPU or evidence of rest. Leave the measurements
+out of that heartbeat and reset the continuous rest. Keep observations
+in this host job's memory alone. A new attempt starts new measurements.
+No copy report is read from disk. Silence and failures inform health
+only. Nothing here adds a scaling signal.
 
 THE MEASURE is asked of `cernanto-agent` once in every sweep, for the
 processes the records of this host name, each handed as the record's
@@ -392,14 +405,15 @@ heartbeat's last write, is one moment: each write of the heartbeat
 moves it, and no earlier one stands beside it, so a host at rest sweeps
 and writes its heartbeat once a beat and no more. The heartbeat is
 written as well by this process at
-its load, once, before it serves, from the mark and the working folder
+its load, once, before it serves, from `machine()` and the working folder
 alone, every failure of it said once: THE FIRST HEARTBEAT, `{host: this
 host, address: '', cpus: 0, memoryTotalMi: 0,
 memoryLiveMi: 0, pressure: 0, release:
 'unknown', releases: [], hostSystem: {machineImage: 'unknown', kernel:
 'unknown', criu: 'none', arch: 'unknown', release: 'unknown'}, live:
 [one entry for this copy: port the number after the last `-s` of the
-working folder's name, copy 0, name the folder's name, agentId
+version name, copy 0, name the version name (the working folder's
+basename without its final dot and run id), agentId
 'cernanto/host', version 1, type 'job', epoch 0, ready true, starts 1, since
 the moment, listens []], starting: 0, unplaced: [], failed: [],
 draining: false, at: the moment, liveUntil: the moment plus THE LEASE,
@@ -618,7 +632,8 @@ this host named, `{agentId}` answered `{life}`); the `type` being the one the
 release's facts name for that id, in their `types`; an agent whose type
 the facts leave unnamed is left out of the bring-up and said once; and
 the router's order
-without `everyHost` when the mark's `machine.everyHost` stands false;
+without `everyHost` when
+`machine().everyHost` stands false;
 then for each agent of the set but `cernanto/router` (which the
 controller places): under the newest standing order of the agent (the
 latest `createdAt` among the orders of that agent id neither retired nor
@@ -634,7 +649,7 @@ at the copy's start or by this bring-up when none names this host.
 
 THE HOST JOB'S OWN MEMORY is kept in this process for its life and in no
 record: the moments it set, the launches and stops under way, the
-snapshots and restores under way with their ready words, the words it
+snapshots and restores under way, the words it
 posted per copy and tenure, the failed starts with their backoffs, and
 what it said once; a host job that starts again holds none of it and
 reads the records. A function of this agent called in the serving process
@@ -679,9 +694,13 @@ and the copy leaves on it, and when it is still running five minutes
 after the word appeared (a moment this agent sets, which asks a sweep) and
 holds no call (below), the last resort ends it, this agent saying the copy
 stops; one that still holds a call is looked at again a minute later. A
-copy HOLDS A CALL while its idle file (the one THE HEARTBEAT reads the
-copy's own counts from) says `inFlight` above zero; a file absent or
-unreadable says it holds none. A copy stopped is `stopping` until its
+copy HOLDS A CALL when a fresh process report of that attempt says
+`inFlight` above zero. For the stop and drain grace checks poll the
+held attempt itself at its held address even if no longer ready. One
+miss cannot establish that the copy has no call. Give an unresponsive
+process another minute, then allow the existing last resort if still
+unreachable. A successful poll clears this wait. Preserve the immediate
+stop rules for shutdown, fencing and calls that have no future. A copy stopped is `stopping` until its
 process is gone; then it is held no more. A STOP THAT ENDED WITH THE
 PROCESS STILL THERE IS BEGUN AGAIN: no second stop of a copy is begun
 while one is under way, and once a stop has ended and the process is
@@ -704,13 +723,29 @@ controller takes a copy that left off its list only when its host's
 heartbeat lists it no more, and a word said first would be heard over
 a heartbeat that still lists it, by a controller that then leaves the
 copy on its list and is told no second time. A word whose heartbeat
-could not be written stays due. THE FOLDERS LEAVE WITH
+could not be written stays due. THE WORKING FOLDER belongs to one process. A launch's `attempt`
+is an opaque string for every comparison. Only for locating the working
+folder its first component, up to the first dot, is the run id, exactly
+32 lowercase hex digits. The folder is `<root>/runs/<name>.<run>`.
+A restored process has another attempt with the same first component
+so its absolute paths can be recreated on any host. Never take a path
+or version name from an agent for this removal. Use the version name
+derived from the held agent id and port. When this host has confirmed
+that a held process is gone (also a process killed by a signal), remove
+that process's working folder recursively with force. Do this before a
+replacement starts. Ignore absence, report other failures and keep
+serving. A late attempt must not remove a successor's folder. Read
+`.owner` in the run folder using the same safe read as other
+words and require the whole plain text to equal the full attempt of
+the gone process. Do not follow links when removing it. The process
+also removes its own folder at normal exit. The version's control
+files and the host's own files are outside the run folder.
+
+THE CONTROL FOLDERS LEAVE WITH
 THE VERSION, AFTER EVERYTHING OF IT HERE: when a version's order is
 retired, no record of it names this host with a live process, this
 agent holds no copy of it, and no launch and no restore of a copy of
-it is under way, whoever asked for the restore (a launch lays the
-version's folder out and a restore prepares it, so one that ends after
-the removal would leave the folder for good), its folder
+it is under way, whoever asked for the restore (a launch or a restore can still create control files), its folder
 under `<root>/versions` and its copies' own folders under
 `<home>/copies` are removed (the file system module's removal,
 recursive and forced, which removes a link itself and leaves its
@@ -779,7 +814,7 @@ later sweep. THE ORDER in
 which a sweep takes the copies to start is the bring-up set's in the
 set's order, then every other record by its port and then its copy
 number. A record's copy is started by `cernanto-agent`, `<node>
-<release>/runtime/process/dist/agent/bin.js --detach <port> <n>`, with
+<release>/runtime/materialize/dist/agent/bin.js --detach <port> <n>`, with
 `<release>` the releases folder's `<the record's release>` when the
 record's release is another release among the releases installed here
 and this release otherwise; the command is given three minutes, and
@@ -823,10 +858,8 @@ PATIENCE: a record whose `process` names an attempt this host's launch
 wrote without a pid ten seconds after its `at` is launched again; a copy
 whose process is alive but whose entry has not appeared five minutes
 after the launch is a failed start, stopped by the stop word and
-launched again (a launch materializes its version's folder first,
-`npm ci` and the links of a composition among it, minutes under load,
-and a copy ended during its materialize leaves a folder that reads as
-current and boots nothing).
+launched again. Preparing a new private folder, including installing
+dependencies, can take minutes under load.
 
 THE STOP of a copy is THE STOP WORD on its record, `stop: {attempt: the
 stopped copy's attempt, at: the moment}`, THE ATTEMPT BEING THE ONE THIS
@@ -934,7 +967,7 @@ names. A worker's copy whose entry carries an `exitCode`, its run
 over, and whose record carries `closed` has left for good as well. GONE IS FOR GOOD: a copy that left for good is started by
 nobody, counts as no failed start, and is held no more once its
 process is gone, whereupon this agent removes the copy's own files,
-its idle file and its error stream, and lists it in the heartbeat no
+including its error stream, and lists it in the heartbeat no
 more; the controller then removes its record, and its number is not
 given again. A process that says it left and is still alive ten
 seconds later is ended by THE END, holding nothing. A COPY ASLEEP
@@ -982,28 +1015,25 @@ agent itself read and kept in its own memory by the copy's key:
 alive, and `dying` of every held copy, ready or not, since a copy
 that dies before it serves again is never ready. `memory`: the copy's
 record names a `memoryMark`, and the copy's memory stood at or above
-that mark after two whole collections in a row. The idle file's
+that mark after two whole collections in a row. The process report's
 `load.collections` counts the whole collections the copy took its
 `load.memory` after; this agent keeps the last two readings of the
-file whose `load.collections` differ, a reading that carries the
+report whose `load.collections` differ, a reading that carries the
 number last kept telling of the same collection and kept no second
 time, and the copy is in trouble when both carry a `load.memory` at
-or above the mark, in the file's own measure, zero to one, against
-the mark's thousandths. `silent`: the idle file's
-`load.runs` is true, the copy saying that a call of it is at work,
-and the file's `at` has stood unchanged for three of the record's
-steps and for a lease at least, counted on THE TIME THIS AGENT RAN
-from the sweep that first read that `at`: a copy at work
-reports every step, and one that says it works and then says nothing
-has stopped turning. What these two keep is begun anew for a copy
-this agent started again. `dying`: the copy's process was found dead
-twice in a row while it held something, a death being a process gone
-that did not leave on the plane's word (as THE FAILED STARTS tell the
-two apart), counted when the copy's idle file, as this agent last
-read it, whichever of the copy's processes wrote it, said
-`holdsNothing` false: what a copy holds is in its log, so that word
-stands until a process of the copy says otherwise, and a copy that
-dies again before it could write is counted by it. The count goes on
+or above the mark, in the report's own measure, zero to one, against
+the mark's thousandths. `silent`: while the copy stays ready, open and alive, process
+reports have been unavailable continuously for at least three of
+the record's steps and at least one lease. Count on THE TIME THIS
+AGENT RAN, from the first failed poll. Ask for a sweep at the bound.
+Reset the interval on a successful report, a new attempt or loss of
+readiness. A copy suspended for a snapshot is excluded. There is
+no timestamp or running flag to compare. `dying`: the process died
+unexpectedly twice in a row while holding work (THE FAILED STARTS
+distinguishes an expected exit). Keep the last reported
+`holdsNothing` in memory for the copy across attempts. A miss is no
+change, and without a reading do not assume the copy had work.
+The count goes on
 over this agent's starts of the copy, and a sweep that reads
 `holdsNothing` true for the copy ends it. A copy in trouble is listed with `trouble` in the
 heartbeat for as long as its record carries no `closed`, and this
@@ -1023,16 +1053,8 @@ THE RESTORE'S PREPARATION: for a record naming this host that names a
 snapshot and whose process is not alive, whose copy neither left for
 good nor is asleep with its record closed, and that does not say
 `draining` with its copy left on that word (THE COPIES TO START
-above), once per tenure (the key and the epoch), run `cernanto-agent` with
-`--prepare` (`<node> <cernanto-agent> --prepare <port> <n>`, which lays the
-folder out and reserves the restore's attempt on the record), then
-remember THE READY WORD for that key and epoch in this process,
-`{workingFolder: the version's folder, folder: the copy's own folder
-(made with mode 700), epoch: the record's, at: the moment}`, and run THE
-RESTORE below for the copy; a restore refused is said and made again a
-minute later, the copy down meanwhile. THE PREPARATION IS MADE WHOEVER
-WAITS FOR ITS WORD: a restore asked through `restore` that waits for
-the ready word (below) waits for this, and keeps the sweep from nothing.
+above), start THE RESTORE below. A refused restore is reported and
+tried again a minute later, the copy down meanwhile.
 
 A PAUSED COPY: a held copy whose version's control folder holds its
 own word `prepared` (THE COPY'S WORDS below: suffixed by the copy's
@@ -1120,7 +1142,12 @@ record's `epoch` is the holder's epoch the snapshot's meta carries.
 `snapshot` takes the port and the copy, and answers the snapshot's meta; the
 copy itself asks for it, from its runtime, once its journal has grown
 past its bound. The record check first; then THE REFUSALS FINAL FOR THE
-COPY'S LIFE, before anything of the process is read: `this copy cannot
+COPY'S LIFE, before anything of the process is read. For exactly the
+four reasons below, return `{unavailable: <the reason in full>}`
+instead of throwing. This is the only permanent refusal. Every other
+failure throws, including a missing record or a failed
+command, whatever words the failure contains. A successful snapshot
+still answers the complete meta. The four reasons are `this copy cannot
 take a snapshot: not privileged` when not privileged, `this copy cannot
 take a snapshot: no CRIU on this host` when the host's system's `criu` is
 `none`, `this copy cannot take a snapshot: snapshots are off on this plane`
@@ -1137,7 +1164,8 @@ it names none or its process is gone; THE COPY'S PID, the one the
 signals and the `criu dump` below act on, is the pid of the init of the copy's
 pid namespace when it runs in one (as the heartbeat lists it) and the
 record's process's pid otherwise; `/proc/<that pid>/cwd`, read as a
-link, must be `<root>/versions/<name>`, else refuse `the process
+link, must be exactly this launch's private working folder
+`<root>/runs/<name>.<run>` (THE WORKING FOLDER), else refuse `the process
 <pid> does not run <name>`. THE SNAPSHOT KEY of the plane is the file
 `/etc/cernanto/snapshot.key`, read whole and trimmed; a privileged copy
 without the file refuses a snapshot and a restore by name (`no snapshot key at
@@ -1240,19 +1268,41 @@ then refuse when not privileged. A restore asked while another of the
 same copy runs waits for it and answers its own. A RESTORE ASKED
 THROUGH `restore` IS REFUSED WHILE THIS HOST STOPS OR DRAINS (`the host
 stops: no restore is begun`, `the host drains: no restore is begun`):
-where it is asked then, and where the stop or the drain comes while it
-still waits for the ready word, having begun nothing. THE WAIT FOR THE
-READY WORD IS NO RESTORE UNDER WAY: a restore is under way, for the
-host's stop, for the folders of its version and for the sweep, which
-starts no other launch or restore of the copy beside it, from the
-moment its act begins on a prepared folder until it has ended; before
-that it holds nothing back and takes no turn among the copy's
-restores, so the sweep prepares the copy and makes its own restore of
-it as THE COPIES TO START say. THE READY WORD: this
-agent prepares the version's working folder for the copy and remembers
-the word for the copy's key and epoch (a copy other than this agent's
-own); wait up to five minutes for it, refusing `the copy's folder <the
-folder> is not prepared for a restore` after. A record that names no
+check this as it is asked and again when it gets its turn. Count the
+entire operation including preparation as under way for the host's
+stop, the version's folders, and the sweep. Both entry points go through
+one serialized restore per slot. A queued restore that finds the
+copy already restored and still running answers that result without
+starting a second tree. Never prepare over a process that may be
+alive. Check the current slot, agent, name, host, epoch and snapshot.
+For each actual restore, even a retry at the same epoch, prepare a
+fresh working folder by running
+`<node> <cernanto-agent> --prepare <port> <copy>`. There are no ready
+words and no reuse of a preparation from an earlier restore. Read the record again after preparation,
+check that the placement and snapshot still match, and use the new
+reservation for the identity checks below. This reservation is the
+`attempt` returned by this successful `--prepare`, never one inferred
+from reading a slot. Require it to be a nonempty string. A failed
+preparation handles its own cleanup. Once it succeeds, require the
+current reservation read from the slot to match the returned attempt
+exactly, with no pid yet. If anything changes, clean up only the
+folder named by the returned attempt with the matching mark. No failed
+preparation or restore ever cleans up an attempt it merely read from
+the record. Before preparation consider only this tenure's current
+reservation and the actual local process held. A previous host's
+stale process field is never used for a local pid check, signal, or
+cleanup. Refuse an epoch change before starting preparation.
+Keep the copy's own folder
+under the host's home, made with mode 700. If the restore fails before a
+tree starts, remove only the private run folder for that reservation
+by the same rule as for a gone process. If a tree started, confirm
+its death before removing its folder. A late failure can never
+remove a live replacement's folder. Never signal a pid read again
+from a file after failure based on presence alone. Reuse the existing
+identity-checked process end for a tree known to this restore. Where
+its ownership is uncertain, leave it and the folder alone and report
+the failure. Keep ownership checks local to the host.
+A record that names no
 snapshot answers `{restored: false}`: the copy has no snapshot and is started
 afresh. The candidate is THE SNAPSHOT the record names, its meta read from
 the archive's record `snapshots/<the snapshot's name>` (refusing `the record

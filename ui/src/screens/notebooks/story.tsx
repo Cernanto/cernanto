@@ -7,6 +7,7 @@ import type { Conversation } from '../../model/conversation.js';
 import { itemsOf } from '../../model/conversation.js';
 import { dayKey } from '../../model/time.js';
 import { useClock } from '../../state/prefs.js';
+import { useOwnCalls } from '../../state/sent.js';
 import { CallHead, MessageRow } from '../agent/trace/message.js';
 import type { Depth } from '../agent/trace/message.js';
 
@@ -14,12 +15,8 @@ import type { Depth } from '../agent/trace/message.js';
 const ITEMS_SHOWN = 40;
 
 /**
- * A call's conversation under its cell, drawn by the Trace tab's own
- * messages, from the side of the one who asked: the request on the
- * right, as one's own words stand in a chat, and the agent with
- * whoever it talks with on the left, each under its picture and name.
- * A long one shows its last messages, and the whole of it is on the
- * agent's own screen.
+ * Show call and trace cells from the agent's perspective, as in the Trace tab.
+ * A cell can still identify its own call after it leaves the browser's recent calls.
  */
 export function CallStory({
   conversation,
@@ -30,6 +27,8 @@ export function CallStory({
   ownCall: string | undefined;
 }): ReactNode {
   const [clock] = useClock();
+  const [ownCalls] = useOwnCalls();
+  const isOwn = (callId: string): boolean => callId === ownCall || ownCalls.has(callId);
   const [wholes, setWholes] = useState<ReadonlySet<string>>(new Set());
   const [depths, setDepths] = useState<ReadonlyMap<string, Depth>>(new Map());
   const [all, setAll] = useState(false);
@@ -47,7 +46,7 @@ export function CallStory({
   return (
     // The first line stands level with the cell's number: the room the Trace tab leaves over a call, between
     // two calls of a history, is left out over the first.
-    <div className="flex flex-col [&>:first-child]:pt-0">
+    <div className="nb-story flex flex-col [&>:first-child]:pt-0">
       {items.length > shown.length && (
         <button
           type="button"
@@ -65,13 +64,12 @@ export function CallStory({
             <CallHead
               key={item.key}
               call={item.call}
-              own={item.call.callId === ownCall}
+              own={isOwn(item.call.callId)}
               dimmed={false}
             />
           );
         }
         const message = item.message;
-        const own = message.callId === ownCall;
         return (
           <MessageRow
             key={item.key}
@@ -80,11 +78,8 @@ export function CallStory({
             tag={item.tag}
             quoted={item.quoted}
             call={conversation.calls.get(message.callId)}
-            // No party's messages go unnamed: the reader stands beside the conversation, on the asker's side.
-            open=""
-            stand="caller"
-            own={own}
-            ownAnswer={own && message.kind === 'answer'}
+            open={message.record.agentId}
+            own={isOwn(message.callId)}
             depth={depths.get(message.key) ?? 'plain'}
             detail={undefined}
             whole={wholes.has(message.key)}

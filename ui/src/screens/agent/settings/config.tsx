@@ -39,7 +39,7 @@ import {
 // it and read whole, however long. Written, a value is typed in a field
 // as wide as the page gives, which begins with the value that stands.
 
-/** What a place holds: each name with its value. */
+/** Settings for one agent or test, keyed by name. */
 export type Settings = Record<string, unknown>;
 
 /** How what a place holds is asked for: one asking under one key,
@@ -64,7 +64,7 @@ export function settingsQuery(place: string): {
   };
 }
 
-/** What a place holds, as the plane's listing answers it. */
+/** Read the key-value pairs for a single configuration path. */
 export function useSettings(place: string, asked = true): UseQueryResult<Settings> {
   return useQuery({ ...settingsQuery(place), enabled: asked });
 }
@@ -297,29 +297,23 @@ function PlaceSettings({
 }
 
 /**
- * An interface of the plane's own store: the plane binds its
- * implementor by the store it runs on, so there is no default to
- * choose, and the tab says who decides in the place of the choice.
+ * The plane chooses its store implementation. There is no user-selectable default for these
+ * interfaces.
  */
 function BoundByThePlane(): ReactNode {
   return (
     <div>
-      <div className="mb-1 text-xs text-ink-muted">
-        Which implementor serves a call that names none
-      </div>
+      <div className="mb-1 text-xs text-ink-muted">Default implementor</div>
       <div className="text-[13px] text-ink">
-        The plane decides, by the store it runs on. No default is chosen for this interface.
+        The platform chooses the implementor based on its storage. You can't change it here.
       </div>
     </div>
   );
 }
 
 /**
- * An interface's default: which implementor serves a consumer that
- * names none, chosen among the agents that implement it. WITH NO
- * DEFAULT NONE SERVES, however many implement the interface: a call
- * that names none is then served only where the caller's own code
- * names an implementor to fall back to, and is refused otherwise.
+ * Callers that don't name an implementor use this default. Without one, a caller must supply
+ * its own fallback or the call fails, even if only one agent implements the interface.
  */
 function DefaultImplementor({
   agentId,
@@ -336,12 +330,12 @@ function DefaultImplementor({
   return (
     <div>
       <div className="mb-1 text-xs text-ink-muted">
-        Which implementor serves a call that names none
+        Default implementor for calls that don't specify one
       </div>
       <select
         aria-label="The default implementor"
         value={value}
-        // Nothing is chosen over a default that was not read yet.
+        // Wait until the saved default loads before allowing changes.
         disabled={settings.data === undefined}
         onChange={(event) => {
           setTrouble(undefined);
@@ -371,8 +365,8 @@ function DefaultImplementor({
 }
 
 /**
- * The Config part of an agent's Settings: an interface's default, and
- * what the agent and its tests hold in one grid.
+ * Show the interface default, if applicable, and group the settings for the agent and its
+ * tests.
  */
 export function ConfigPart({
   agentId,

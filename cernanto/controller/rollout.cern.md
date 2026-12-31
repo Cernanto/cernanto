@@ -33,7 +33,7 @@ modules pinned at the entry's ship), life?, lives? (the modules' lives
 pinned with the composition)}` and `versions` entries `{agentId, version,
 port, digest, status ('pending'|'active'|'draining'), config?,
 worker?, run?, finished?, composition?, life?, lives?, release?,
-slots?, traces?, moduleTraces? (what its launch carries of traces,
+traces?, moduleTraces? (what its launch carries of traces,
 read as the same section says), createdAt}`, every other field carried
 along. THE
 LIFE: an agent runs under a life, the span of its deployment from its
@@ -176,8 +176,7 @@ agent's), status: 'pending',
 worker: true (for a worker), run (the agent's, when above zero),
 composition (when non-empty), config (the bindings digest, when
 present), createdAt (the moment), release (the settings' release, when
-present), slots (1 for a service or a worker, and none for a task
-or a job, whose copy takes every call it is sent),
+present),
 life (the agent's), lives (the agent's, when non-empty), traces (THE
 SETTING A LAUNCH CARRIES for the entry, when there is one), moduleTraces
 (THE MODULES' SETTINGS of the composition, when there are any)}`, its
@@ -207,7 +206,7 @@ the launch facts: the agent id, `version`, `port`, `digest`,
 `composition` (the empty map when absent), `life` and `lives` when the
 version carries them, the type (`service` when
 the entry has none), for a worker `run` (the version's, zero when
-absent), `slots` when the version carries it, `traces` and
+absent), `traces` and
 `moduleTraces` when the version carries them, and `form`,
 `testOf` and `target` when the entry carries them (the pair's canonical
 agent, which both forms state on their calls). When the version carries no

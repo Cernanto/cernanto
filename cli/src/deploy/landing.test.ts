@@ -1268,7 +1268,7 @@ test('a home folder, a folder that holds it and the root of a file system are no
     (error: unknown) =>
       error instanceof CernantoError &&
       error.message ===
-        `${home} is your home folder, which is no workspace: a workspace is a folder that holds agents alone, and a command reads all of it; make a folder for your agents and run the command from there`,
+        `${home} is your home folder. Cernanto reads the entire workspace, so it cannot use this folder without a workspace marker. Create a folder for your agents and run the command there.`,
   );
   assertWorkspace(join(home, 'agents'), home);
   // The author's marker makes any folder a workspace, by its word.
@@ -1291,7 +1291,7 @@ test('no walk of the workspace reads a home folder its author did not mark, what
     for (const read of [workspaceFolders, workspaceAgentIds, treePackages, packWorkspace]) {
       assert.throws(
         () => read(home),
-        /is your home folder, which is no workspace: a workspace is a folder that holds agents alone/,
+        /is your home folder\. Cernanto reads the entire workspace, so it cannot use this folder without a workspace marker\./,
         read.name,
       );
     }
@@ -1310,20 +1310,20 @@ test('an entry of the workspace the system will not read is said in words, with 
   const inWords = (tail: RegExp) => (error: unknown) =>
     error instanceof CernantoError &&
     error.message.startsWith(
-      `the workspace under ${root} holds gone, which cannot be read (ENOENT); a workspace is a folder that holds agents alone, and a command reads all of it: `,
+      `Cannot read gone in ${root} (ENOENT). Cernanto needs to read the entire workspace. `,
     ) &&
     tail.test(error.message);
   assert.throws(
     () => entriesOf(root, join(root, 'gone')),
     inWords(
-      /no cernanto\.json stands at or above the folder the command ran from, so that folder was taken for the workspace; run the command from the folder of your agents$/,
+      /No cernanto\.json was found in this folder or its parents, so the CLI used the current folder\. Run the command from your agents folder\.$/,
     ),
   );
   writeFileSync(join(root, WORKSPACE_MARKER), '{"version": 1}\n');
   assert.throws(
     () => entriesOf(root, join(root, 'gone')),
     inWords(
-      /where the folder holds other things too, its cernanto\.json lists the folders that hold its agents, under "folders"$/,
+      /If the workspace contains other files, list the agent directories under "folders" in cernanto\.json\.$/,
     ),
   );
   // A folder and a file the account may not read stop every walk, each
@@ -1336,11 +1336,7 @@ test('an entry of the workspace the system will not read is said in words, with 
   chmodSync(join(closed, 'ops', 'locked'), 0o000);
   try {
     for (const read of [workspaceAgentIds, treePackages, packWorkspace]) {
-      assert.throws(
-        () => read(closed),
-        /holds ops\/locked, which cannot be read \(EACCES\)/,
-        read.name,
-      );
+      assert.throws(() => read(closed), /Cannot read ops\/locked in .+ \(EACCES\)/, read.name);
     }
   } finally {
     chmodSync(join(closed, 'ops', 'locked'), 0o700);
@@ -1349,10 +1345,7 @@ test('an entry of the workspace the system will not read is said in words, with 
   writeFileSync(join(closed, 'ops', 'sealed.md'), 'sealed\n');
   chmodSync(join(closed, 'ops', 'sealed.md'), 0o000);
   try {
-    assert.throws(
-      () => packWorkspace(closed),
-      /holds ops\/sealed\.md, which cannot be read \(EACCES\)/,
-    );
+    assert.throws(() => packWorkspace(closed), /Cannot read ops\/sealed\.md in .+ \(EACCES\)/);
   } finally {
     chmodSync(join(closed, 'ops', 'sealed.md'), 0o600);
   }
@@ -1576,7 +1569,16 @@ test("a platform folder lands by its record: exactly the record's packages, a pa
     'cernanto/compile/judge',
   ]);
   const client = fakeCompileClient({ callId: 'inv-p', stream: [], doneAfter: 1 });
-  const landing = await landPlatformFolder(client, platform);
+  const counts: number[][] = [];
+  const landing = await landPlatformFolder(client, platform, (done, total) =>
+    counts.push([done, total]),
+  );
+  assert.deepEqual(counts, [
+    [0, 3],
+    [1, 3],
+    [2, 3],
+    [3, 3],
+  ]);
   const digestOf = (id: string): string => sha256Of(stamped[id] ?? Buffer.alloc(0));
   assert.deepEqual(client.landings, [
     {
@@ -1605,7 +1607,16 @@ test("a platform folder lands by its record: exactly the record's packages, a pa
     puts += 1;
     return Promise.resolve();
   };
-  await landPlatformFolder(client, readPlatformFolder(folder));
+  counts.length = 0;
+  await landPlatformFolder(client, readPlatformFolder(folder), (done, total) =>
+    counts.push([done, total]),
+  );
+  assert.deepEqual(counts, [
+    [0, 3],
+    [1, 3],
+    [2, 3],
+    [3, 3],
+  ]);
   assert.equal(puts, 0);
 });
 

@@ -47,13 +47,8 @@ bound parameters.
 
 ## The file
 
-The file lives under the plane's folder, `machine.plane` in the mark,
-the file `materialized.json` that `cernanto-agent` wrote into this
-copy's working folder, read with the file system's own read once and
-kept for the life of the process, and its `machine.root` when the mark
-names no `plane`; a mark naming
-neither refuses the call with exactly `cernanto-agent's mark names no
-root`. The host job, the copies and the cli share the file: it is
+The file lives under the plane's folder, `machine().plane` from
+`./os.js`, a synchronous function. The host job, the copies and the cli share the file: it is
 opened in write-ahead mode, and a write waits up to five seconds for
 another writer.
 

@@ -4,7 +4,7 @@
 
 **For your first loop, choose an internal investigation.** An engineer gets a ticket about uploads failing at two offices. The same file works from home. The usual checks passed. What should the engineer look at next?
 
-**Use a compiled agent by default.** Cernanto turns the procedure you describe into tested code. A loop agent lets a model choose tools at runtime. Give it a question, a few read-only tools and a person who can check the findings. The extra model calls earn their cost when choosing the next question is the hard part.
+**Use a compiled agent by default.** Cernanto turns the procedure you describe into tested code. A loop agent lets a model choose tools at runtime. Give it a question, a few read-only tools and a person who can check the findings. The extra calls are most useful when each answer changes what you need to ask next.
 
 [Run the IT investigation notebook](../../agents/examples/notebooks/loop-finds-out.md) · [See the terminal commands](#try-the-it-desk)
 
@@ -44,7 +44,7 @@ Keep the customer or employee conversation in a compiled agent. Define which sub
 3. **Give the loop a narrow job.** Expose only authorized diagnostic reads. Limit the records each tool can return to that ticket's scope. Keep credentials, customer replies and changes to production outside the investigation.
 4. **Return evidence to the caller.** Require record references, uncertainty and a proposed next check. Have a person review unfamiliar cases. Use code to enforce the conditions for any action.
 
-The [IT desk notebook](../../agents/examples/notebooks/loop-finds-out.md) uses fictional records. Its compiled desk handles the upload size check. It returns other cases to an engineer with a typed investigation. There are no tools for changing settings or sending replies. In a real system, enforce the engineer's access to each ticket in the evidence service.
+The [IT desk notebook](../../agents/examples/notebooks/loop-finds-out.md) uses fictional records. The compiled desk checks the upload size. When that doesn't explain the failure, it sends an engineer a report from the investigator. The investigator's tools can't change settings or send replies. In a real system, enforce the engineer's access to each ticket in the evidence service.
 
 **When the investigation becomes routine, compile it.** If the gateway limit keeps causing failures, compare the limit and the file size in code on every new upload ticket. Add a test for a file just over the limit. Let the loop handle the cases the new check still cannot explain.
 
@@ -71,7 +71,7 @@ Use the first approach that handles your cases.
 
 | What the work requires                                    | What to write                                                     | Example                                                                                     |
 | --------------------------------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| Rules, arithmetic and known branches                      | A compiled agent with no runtime model calls                      | [Apply a travel policy to 40 claims](../../agents/examples/notebooks/loop-and-compiled.md)  |
+| Rules, arithmetic and known branches                      | A compiled agent with no runtime model calls                      | [Check a €6,000 invoice](../../agents/examples/notebooks/invoice-intake.md)                 |
 | A known procedure with a few questions that need judgment | A compiled agent that asks a model at those steps                 | [Compare two descriptions on an invoice](../../agents/examples/notebooks/invoice-review.md) |
 | An investigation inside a procedure                       | A compiled desk that calls a read-only loop for findings          | [Triage IT tickets](../../agents/examples/notebooks/loop-finds-out.md)                      |
 | An investigation whose findings are the deliverable       | A loop with a narrow set of tools and a way to check its findings | [Diagnose an unfamiliar upload failure](#try-the-it-desk)                                   |
@@ -84,9 +84,9 @@ For a known question, use `cernanto/decision` to choose among alternatives, `cer
 
 In the invoice notebook the task checks quantities and prices in code. Of 50 descriptions, 49 match exactly. The task sends just the differing pair to `cernanto/decision`. It gives `cernanto/llm` the invoice number, flagged lines and price difference for a buyer's note.
 
-Both forms caught the same €150 discrepancy. The loop spent $0.0713 on model calls, the compiled task $0.0143. On an exact match the task made **zero** model calls. The loop still had to choose its steps.
+Both forms caught the same €150 discrepancy. In this 50-line case, the loop's model calls cost about five times as much as the task's. On an exact match the task made **zero** model calls. The loop still had to choose its steps.
 
-These are [individual recorded runs](../../agents/examples/notebooks/invoice-review.md) with Claude Code and `claude-sonnet-5-5`, including cache effects. They exclude compilation and hosting. Measure your own mix of ordinary inputs and exceptions. Compare accuracy and model cost on the same cases, and include compilation when estimating total cost.
+The [invoice notebook](../../agents/examples/notebooks/invoice-review.md) and [recorded inputs and results](../../agents/examples/comparison/results/invoice.json) give the model, token counts and provider prices for those runs. The figures include cache effects and exclude compilation and hosting. Measure your own mix of ordinary inputs and exceptions. Compare accuracy and model cost on the same cases, and include compilation when estimating total cost.
 
 ## Try the IT desk
 
@@ -145,7 +145,7 @@ export interface Investigation {
 export declare function investigate(ticketId: string): Promise<Investigation>;
 ```
 
-Cernanto checks arguments **before asking the model**. It checks the result against the declared return type before giving it to the caller. A malformed answer that cannot fit the contract fails the call. The desk receives a typed result or a failure and decides what happens next. Other agents, the CLI, HTTP clients and MCP clients can call the same function.
+Cernanto checks the arguments **before asking the model**. It then checks the answer against the declared return type. If the answer doesn't fit, the call fails. The desk decides how to handle the result or failure. Other agents, the CLI, HTTP clients and MCP clients can call the same function.
 
 Try the compiled caller on two more tickets.
 
@@ -154,34 +154,36 @@ cernanto call examples/workflows/it-desk triage ticketId=IT-43
 cernanto call examples/workflows/it-desk triage ticketId=IT-44
 ```
 
-IT-43 has the same symptom but the upload reached storage. Follow the rejection code to the project quota. IT-44 has no surviving logs for the failed upload. A null cause and a useful next check are a successful result. An invented explanation can fit the type too. The engineer checks the evidence.
+IT-43 has the same symptom but the upload reached storage. Follow the rejection code to the project quota. IT-44 has no surviving logs for the failed upload. Here, a useful report leaves the cause unknown and suggests what to check next. An invented explanation can also fit the return type, so the engineer still needs to check the evidence.
 
 ## Enforce a refund rule
 
 For customer support, start with [a compiled desk with defined topics](../../agents/examples/notebooks/case-answers.md). Suppose the policy allows returns for 30 days. Keep the payment tool with the compiled desk. Have the desk read the delivery date, check the deadline, check for a previous refund and enforce the amount limit even when the model recommends paying.
 
-In [the scripted refund experiment](../../agents/examples/notebooks/loop-with-a-wrong-model.md), the order was 40 days old. The script deliberately favored a refund in both forms. The loop with payment access requested €74. The compiled desk checked the date and made no payment. The experiment shows the consequence of one forced mistake. It says nothing about how often a model makes that mistake.
+In [the scripted refund experiment](../../agents/examples/comparison/README.md#recorded-policy-checks), the order was 40 days old. The script deliberately favored a refund in both forms. The loop with payment access requested €74. The compiled desk checked the date and made no payment. The experiment shows the consequence of one forced mistake. It says nothing about how often a model makes that mistake.
 
 **Grant the smallest useful set of tools.** An agent grant exposes its callable functions. A server can read files or contact systems outside the assistant's sandbox. Give the loop an agent exposing just the reads it needs. Review what data can reach the model and the trace. Treat messages, attachments and web pages as untrusted.
 
 ## Switch between a loop and a task
 
-In a writable workspace, open `examples/workflows/expense-audit-loop` and change one line.
+Before switching between a loop and a task, check that their grants are compatible. A loop cannot directly use `npm:` or `openapi:` dependencies. Put those behind a compiled agent.
+
+In a writable workspace, open `examples/workflows/invoice-intake` and change one line.
 
 ```diff
 - Type: loop
 + Type: task
 ```
 
-Deploy again. Cernanto generates code and tests against the existing contract. Run the [expense checker](../../agents/examples/notebooks/loop-and-compiled.md) again without changing its source. Inspect the generated code and compare the individual claims with the reference answers.
+Deploy again. Cernanto generates code and tests against the existing contract. In the [invoice notebook](../../agents/examples/notebooks/invoice-intake.md), run the same bills again. Find the bank account comparison before the call that posts a bill.
 
 To go back, restore `Type: loop` and redeploy. For a compatible source the agent keeps its name, contract and callers. The implementation, cost and answers can change. A loop keeps the author's Tests section but currently has no generated test suite or verification stamp.
 
-This switch applies to a task and a loop with compatible grants. A loop cannot directly use `npm:` or `openapi:` dependencies. Put those behind a compiled agent. A service's memory, a worker's ongoing run and a job's retry behavior are separate [lifecycle choices](AGENT-TYPES.md).
+A service’s memory, a worker’s ongoing run and a job’s retry behavior are separate [lifecycle choices](AGENT-TYPES.md).
 
 ## Follow a call and recover from a crash
 
 - **Watch the work.** With tracing on, the running notebook cell, the agent's Trace tab and `cernanto trace <agent> -f` show progress. Look for `said` and any `thought` summaries the provider exposes. Some providers withhold the text. Open the call under Calls or run `cernanto trace <call-id>` to revisit the evidence. Check usage in `cernanto ls`. [Reading traces](../run/TRACES.md)
-- **Know what survives.** The journal keeps completed moves and recorded agent calls. After interruption or a long wait a new model session can continue from the history and choose a different next step. A server action interrupted before its result was recorded can repeat. Protect external writes against duplicates. The assistant's own shell work and temporary files can be lost. [Recovery guarantees](../RUNTIME-AND-GUARANTEES.md#guarantees-and-limits)
+- **Know what survives.** Recovery reuses recorded moves and completed calls. A new assistant session may choose a different next action. Granted MCP reads marked read-only can retry. If a write has a recorded intent but no conclusive outcome, recovery reports uncertainty and leaves it alone. Check the provider before submitting another request. Protect against duplicate submissions with a business key. The assistant's shell actions and temporary files have no replay guarantee. [Recovery guarantees](../RUNTIME-AND-GUARANTEES.md#guarantees-and-limits)
 - **Plan capacity.** Loop agents use task copies, can scale across hosts and can park when idle. Each copy starts a session of the coding assistant for every call it takes, with no limit of its own. More copies consume more memory and share provider quotas. Recovery on another host needs a compatible host with the assistant available and the same durable store. [Running on several servers](../run/SEVERAL-SERVERS.md)
 - **Choose tools and limits.** A loop starts each call with an empty session. Keep any exchange that needs its earlier messages in one call. Reopening a session can incur more model usage. Check the assistant's file and shell capabilities, credentials, `turn-minutes` and `wait-seconds` in the [language reference](../WRITING-AGENTS.md#a-loop-agent).

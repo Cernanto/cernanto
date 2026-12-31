@@ -475,3 +475,52 @@ test('a watch prints the rendering only when it changes', async () => {
   );
   assert.deepEqual(seen, ['same\n', 'changed\n']);
 });
+
+test('ls forwards prefixes on every refresh and sorts only the selected rows', async () => {
+  const requests: unknown[][] = [];
+  const client = fake({
+    ls: (...args: unknown[]) => {
+      requests.push(args);
+      return Promise.resolve({
+        sampledAt: '2026-12-30T12:00:00Z',
+        usageSince: '2026-12-29T12:00:00Z',
+        notices: [],
+        metrics: true,
+        callsComplete: true,
+        agents: ['shop/cart', 'billing/pay'].map((agentId) => ({
+          namespace: 'trial',
+          agentId,
+          type: 'task',
+          status: 'Ready',
+          copies: 1,
+          ready: '1/1',
+          restarts: 0,
+          memoryMi: 44,
+          functions: [{ name: 'buy' }],
+        })),
+      });
+    },
+  });
+  const prefixes = ['shop', 'billing'];
+  const focus = { namespace: 'trial', prefixes };
+  const writes: string[] = [];
+  await watchRendering(() => getLs(client, { noHeaders: true }, focus), {
+    write: (text) => writes.push(text),
+    intervalMs: 1,
+    until: () => requests.length === 2,
+  });
+  assert.equal(writes.length, 1);
+  const rows = writes[0]?.trim().split('\n') ?? [];
+  assert.equal(rows.length, 2);
+  assert.match(rows[0] ?? '', /^billing\/pay\s+task\s+ready\s+-\s+44Mi\s/);
+  assert.match(rows[1] ?? '', /^shop\/cart\s+task\s+ready\s+-\s+44Mi\s/);
+  assert.doesNotMatch(writes[0] ?? '', /FUNCTION|AGENT/);
+  const json = JSON.parse(await getLs(client, { output: 'json' }, focus)) as {
+    agents: { agentId: string }[];
+  };
+  assert.deepEqual(
+    json.agents.map((agent) => agent.agentId),
+    ['billing/pay', 'shop/cart'],
+  );
+  assert.deepEqual(requests, Array(3).fill([undefined, { all: false, prefixes }]));
+});

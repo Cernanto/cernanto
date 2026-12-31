@@ -51,13 +51,19 @@ export interface TableFacts {
   /** Whether a child goes on naming a parent that ended, a pid the
    * system may give again: there a start decides a birth. */
   readonly endedParents: boolean;
+  /** Whether the system can refuse a pid whose process has ended, as it
+   * refuses a live one of another user: an ended process stays at its
+   * pid while any program holds a handle of it. There a refusal is no
+   * word that a process runs, and the read decides, which shows every
+   * process whoever runs it. */
+  readonly refusesEnded: boolean;
   /** Whether a start is told and is not before another, the two
    * compared whole. Asked where a parent's pid may be an ended one's. */
   startedNotBefore(start: string, than: string): boolean;
 }
 
 /** What a read takes. */
-export interface ReadOptions {
+interface ReadOptions {
   /** One process alone; no row when the pid names none. */
   pid?: number | undefined;
   /** The environments read too, where the system shows them. */
@@ -191,7 +197,7 @@ async function procRow(pid: number, environment: boolean): Promise<ProcessRow | 
 }
 
 const linuxReader: ProcessReader = {
-  facts: { groups: true, environments: true, ...LIVE_PARENTS },
+  facts: { groups: true, environments: true, refusesEnded: false, ...LIVE_PARENTS },
   read: async (options: ReadOptions = {}): Promise<ProcessRow[]> => {
     const pids =
       options.pid === undefined
@@ -238,7 +244,7 @@ export function parsePs(text: string, environment: boolean): ProcessRow[] {
 }
 
 const macosReader: ProcessReader = {
-  facts: { groups: true, environments: true, ...LIVE_PARENTS },
+  facts: { groups: true, environments: true, refusesEnded: false, ...LIVE_PARENTS },
   read: async (options: ReadOptions = {}): Promise<ProcessRow[]> => {
     const pid = options.pid;
     const environment = options.environment === true;
@@ -339,6 +345,9 @@ const windowsReader: ProcessReader = {
     // and hands the same pid to a later process, so a child by the pid
     // alone can be an older stranger.
     endedParents: true,
+    // A program that never closes its handles keeps thousands of ended
+    // processes at their pids, some of them another user's.
+    refusesEnded: true,
     startedNotBefore: (start: string, than: string): boolean => {
       const started = fileTime(start);
       return started !== 0n && started >= fileTime(than);

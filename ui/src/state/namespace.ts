@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
+import { framed, serverQuery } from '../api/connection.js';
 import {
   DEFAULT_NAMESPACE,
   isPlatformAgent,
@@ -102,8 +103,8 @@ export const ALL_NAMESPACES: boolean = here.all;
  * @example addressIn('staging', '#/agents/desk/router'); // '?ns=staging#/agents/desk/router'
  */
 export function addressIn(namespace: string | { all: true }, place = '#/agents'): string {
-  if (typeof namespace !== 'string') return `?${ALL_WORD}=1${place}`;
-  return `?${WORD}=${encodeURIComponent(namespace)}${place}`;
+  if (typeof namespace !== 'string') return `?${ALL_WORD}=1${serverQuery}${place}`;
+  return `?${WORD}=${encodeURIComponent(namespace)}${serverQuery}${place}`;
 }
 
 /** The address of an agent's page: in the namespace it stands in, a
@@ -144,7 +145,9 @@ export function restOfPlace(place: string): string {
 
 /** Opens the page in another namespace, afresh. */
 export function goToNamespace(namespace: string | { all: true }, place?: string): void {
-  window.location.assign(addressIn(namespace, place));
+  const address = addressIn(namespace, place);
+  if (framed) window.location.replace(address);
+  else window.location.assign(address);
 }
 
 /** Whether an agent's id, as this page's namespace writes it, names an
@@ -184,7 +187,7 @@ export function cliCommand(
 /** What a page says holds its agents: the plane, for a reader who never
  * named a namespace, and the namespace by its name in any other. */
 export function holderWords(namespace: string = NAMESPACE): string {
-  return namespace === DEFAULT_NAMESPACE ? 'This plane' : `The namespace ${namespace}`;
+  return namespace === DEFAULT_NAMESPACE ? 'This platform' : `The namespace ${namespace}`;
 }
 
 /** The key a thing of a namespace is kept under in the browser: the

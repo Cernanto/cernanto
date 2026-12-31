@@ -201,9 +201,9 @@ export function AgentScreen(): ReactNode {
             <AgentName agentId={draft.id} className="text-left text-[15px]" />
             <span className="text-xs text-ink-muted">
               {!planeAgents.read
-                ? 'Not checked against the plane'
+                ? 'Deployment status unknown'
                 : planeAgents.occupied(draft.id)
-                  ? 'An agent stands under this id'
+                  ? 'An agent already uses this ID'
                   : 'Not deployed'}
             </span>
           </header>
@@ -214,12 +214,12 @@ export function AgentScreen(): ReactNode {
     return (
       <Quiet className="flex-1">
         {planeAgents.loading
-          ? 'Asking the plane…'
+          ? 'Loading agents…'
           : !planeAgents.read
-            ? "The plane's agents could not be read."
+            ? "Couldn't load the agents on this platform."
             : planeAgents.occupied(agentId)
-              ? `The plane's listing does not show "${agentId}" yet.`
-              : `${holderWords()} holds no agent "${agentId}".`}
+              ? `"${agentId}" hasn't appeared in the agent list yet.`
+              : `${holderWords()} has no agent named "${agentId}".`}
       </Quiet>
     );
   }
@@ -289,7 +289,7 @@ export function AgentScreen(): ReactNode {
             {draft !== undefined && (
               <PlaceLink
                 patch={{ tab: 'source', call: undefined, calls: undefined }}
-                title="An edit kept in this browser, not deployed: open it"
+                title="Open the draft saved in this browser. Its changes aren't deployed."
                 className="shrink-0"
               >
                 <Tag>Draft</Tag>

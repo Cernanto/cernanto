@@ -1,46 +1,49 @@
-# From your laptop to your servers: production runs the package that passed its tests
+<a id="from-your-laptop-to-your-servers-production-runs-the-package-that-passed-its-tests"></a>
+
+# Deploy a tested package from your laptop to your servers
 
 [Documentation](../README.md) · [Project README](../../README.md)
 
-What has to change when an agent that works on your laptop has to work in production? Take the rider alerts for a city's buses. Over two evenings you prototyped an agent on your laptop that turns a dispatcher's note into those alerts: a model reads a note about a detour on route 14 and calls the tools that text route 14's riders. It works on the laptop, and on Monday it has to work in production. So you write a second program around it: a Dockerfile, because production runs in containers, a queue so the morning rush doesn't drop a note, a scheduler for the 5 a.m. summary, the text-message provider's key moved from a `.env` file into a secrets manager, and a pipeline that ships the result. None of that ran under your laptop's tests, and the model still picks its steps on every run. One morning it takes a step it never took on your laptop, and route 41's riders read that their bus isn't coming.
+Your bus alert agent works on your laptop. What has to change before you put it into production on Monday? Over two evenings you've taught it to turn a dispatcher's note about a detour on route 14 into a text message for riders on that route. A model reads the note and chooses the tools to send the alerts.
+
+Now suppose production needs a Dockerfile, a queue for the morning rush, a scheduler for the 5 a.m. summary and a deployment pipeline. You also move the messaging provider's key from a `.env` file into a secrets manager. None of those pieces ran in your laptop tests. The model still chooses its steps on each run. One morning it takes a path you never saw in testing, and riders on route 41 get a text saying their bus isn't coming.
 
 Each of those parts is standard, and a team that already runs them knows where to look when one fails. But the tests you trust ran on the first program, and production runs the second. I don't trust a test that passed on a program production doesn't run.
 
-You write an agent as `<id>.cern.md` in Cernanto, a new programming language whose sources are plain English, and `cernanto deploy` compiles it on your laptop's plane. A plane is the running system: your laptop under `cernanto dev`, or your servers. One session of your coding assistant writes the TypeScript. A second session, which never sees that code, writes tests from the source, and the tester on the plane runs them live before the agent ships. The deploy writes the result beside your source as one file, the package, and you commit the two together. That file reaches your servers byte for byte. A deploy to them finds it current for its source and lands it as it is, under the SHA-256 hash of its bytes, with nothing to compile. Here are the two lines of such a landing, recorded on our laptop's plane for [Inside a compile](../inside/INSIDE-A-COMPILE.md#three-more-deploys-and-what-each-one-kept):
+A deploy checks the package beside each source. If it is current and verified, the CLI can send that exact file to another plane. The file digest lets you check that the server received the same bytes. A local deployment can demonstrate this step. Testing a server installation also requires checking the remote context, network, accounts and storage.
 
-```text
-landed late-fee 0.0.0 (sha256:5f0d2777a976...)
-landed 1 package; nothing to compile
-```
+The [late-fee example](../inside/INSIDE-A-COMPILE.md#three-more-deploys-and-what-each-one-kept) shows what changes when you edit a rule. The compiler updates code and tests as needed. A deploy of the unchanged result can report `nothing to compile`.
 
-The digest it prints, cut to its first twelve hex digits, is the hash of the file that the deploy before this one compiled and proved. Nothing in the cli's landing asks where the plane runs.
+For route 14, the same tested code runs on your laptop and on the servers. It decides which tools to call and which riders to contact. The code can ask a model to identify the route in the note. A model might still mistake route 14 for route 41, but its answer can only select a branch the code already contains.
 
-The compiler uses a model too, and it decides once, at the compile: which calls the code makes, in what order and on what condition, what data flows into each, and what each judgment is asked. The live tests run those decisions against the real services in the cases they cover. When a test fails, a judgment reads the failure. Where it finds the code or a test at fault, that side's session repairs it, and the round runs again ([When a test fails](../inside/INSIDE-A-COMPILE.md#when-a-test-fails-the-triage)). The package keeps what passed and says how it got there. The counter example's package, `agents/examples/basics/.cern/counter.cern`, names in its manifest the model that wrote its code, `claude-sonnet-5-5` at `medium`, and its `verified` stamp, `2026-11-11T09:44:09.700Z`. So what was proved on the laptop runs on the servers as written.
+Each plane uses its configured engine to assess a new note. On replay, the runtime reuses any answer already recorded ([Judgments](../write/JUDGMENTS.md#the-model-decided-once)). If the dispatcher's form has a field for the route, the code can read route 14 directly without a model call.
 
-Back on route 14, that changes what a misread note can do. Which tools get called, and for whose phones, is code the compile wrote and the tests ran, and it's the same code on both planes. Where the code asks a model which route a note is about, the model answers that one typed question, and its answer picks among the branches the code wrote. It can still misread a 14 as a 41. Each new note is asked afresh, on either plane, by the engine that plane binds, and only an answer already recorded is reused on a replay ([Judgments](../write/JUDGMENTS.md#the-model-decided-once)). What the model can't do is add a step nobody wrote. And if the dispatcher's form already carries the route in a field of its own, the code can read it there and ask no model at all.
+Your servers run the same host job as your laptop: the release's `cernanto/host` package, which starts the copies the plane places on each machine. npm supplies the CLI and the runtime. The runtime lists the platform packages for its release. The installer downloads them from the Cernanto registry and checks them against the list ([Install the release](../RUNNING-A-PLANE.md#install-the-release)). Setting up the servers is the operator's work. The server guide, [Running a plane on your own servers](../RUNNING-A-PLANE.md), says it fits an afternoon. After that, moving an agent to the servers is a deploy of its committed package.
 
-Your servers run the same host job as your laptop: the release's `cernanto/host` package, which starts the copies the plane places on each machine. npm carries the cli and the runtime. The runtime carries the list of the platform's packages, which an install pulls from the Cernanto registry and holds to that list ([Install the release](../RUNNING-A-PLANE.md#install-the-release)). Setting up the servers is the operator's work. The server guide, [Running a plane on your own servers](../RUNNING-A-PLANE.md), says it fits an afternoon. After that, moving an agent to the servers is a deploy of its committed package.
+<a id="where-the-second-programs-parts-went"></a>
 
-## Where the second program's parts went
+## What the runtime already provides
 
 Each part the scene added already has a place on a plane, the same on your laptop and on your servers:
 
 - **The Dockerfile.** A package that uses npm carries its lock. Each plane lays the package out into the folder its copies run from and installs the npm packages at the lock's versions ([What the plane makes from it](../inside/THE-PACKAGE.md#what-the-plane-makes-from-it)). The host job starts the copies as processes.
-- **The queue.** In a task, a service or a worker, a call waits in its journal. It's recorded before it leaves and posted again until its answer is recorded, and a busy copy only tells it to try again ([The road between two copies](../inside/A-CALL-IS-A-FUNCTION-CALL.md#the-road-between-two-copies)). After a crash, a replay answers the steps already recorded ([The journal and snapshots](../inside/JOURNAL-AND-SNAPSHOTS.md)).
+- **The queue.** A task, service or worker records an outgoing call in its journal before sending it. If the receiving copy is busy, it asks the sender to try again. The sender keeps retrying until it records an answer ([The road between two copies](../inside/A-CALL-IS-A-FUNCTION-CALL.md#the-road-between-two-copies)). After a crash, replay uses the answers already in the journal ([The journal and snapshots](../inside/JOURNAL-AND-SNAPSHOTS.md)).
 - **The scheduler.** The 5 a.m. summary is a worker, an agent that keeps its own time. Its timer is the runtime's own and is recorded in its journal, so a crash doesn't lose it ([The clock](../write/WAITING.md#the-clock)).
 - **The secrets manager.** The provider's key is the agent's account. The first call that needs it asks you for it, and the plane's auth agent keeps it sealed ([Accounts and sign-ins](../write/ACCOUNTS-AND-SIGN-INS.md)).
 - **The pipeline.** It runs `cernanto deploy`, the same command you run on the laptop, under a context and an operator token of its own. The rest of this guide shows how.
 
-## Give the servers a name on your laptop
+<a id="give-the-servers-a-name-on-your-laptop"></a>
 
-The cli talks to one plane at a time, the plane of its current context. `cernanto dev` saved your laptop's plane as the context `local`. A server's first start mints the plane's first operator token, once. On the server, as root, the first of these commands follows the start and the second prints the token:
+## Connect your CLI to the servers
+
+Your current CLI context selects the plane you're working with. When you ran `cernanto dev`, it saved the plane on your laptop as `local`. The first server startup creates the initial operator token once. Run these commands as root on the server. The first follows startup and the second prints the token.
 
 ```sh
 journalctl -u cernanto-host -f
 cat /var/lib/cernanto/secrets/operator-token
 ```
 
-The rest runs on your own machine, with the server guide's own commands ([The first start](../RUNNING-A-PLANE.md#the-first-start)):
+Run the remaining commands on your own machine. They come from the server guide ([The first start](../RUNNING-A-PLANE.md#the-first-start)):
 
 ```sh
 cernanto login https://plane.example.com --token <the operator token> --name prod
@@ -48,17 +51,27 @@ cernanto ls -n cernanto       # the platform's agents
 cernanto cluster hosts        # the hosts, their memory and their pressure
 ```
 
-The url is your front's https address (next section); a bare host would mean plain http on port 7434. Before it saves anything, `login` reads the plane's health route at that address, trusting https certificates the way your machine does, and it saves nothing if nothing answers ([`login.ts`](../../cli/src/login.ts)). It doesn't try the token, so a wrong one is refused at the next command. Then it saves the url and the token as the context `prod`, in `~/.cernanto/contexts.json`, and makes it current. The plane is up when `cernanto ls -n cernanto` lists the platform's agents ready and `cernanto cluster hosts` shows every host ready. A server has no machine login, so you bind and key the plane's coding assistant by hand. It compiles there, and by default it answers the plane's judgments too ([The engines and their keys](../RUNNING-A-PLANE.md#the-engines-and-their-keys)). `cernanto context` lists the planes this machine knows and stars the current one. `cernanto context local` switches back, and `cernanto --context prod ls` reaches the servers for one command without changing the current context.
+Use the HTTPS address of your proxy, described in the next section. A bare hostname selects plain HTTP on port 7434. Before saving anything, `login` checks the plane's health endpoint using your machine's certificate trust settings. If the endpoint doesn't respond, it saves nothing ([`login.ts`](../../cli/src/login.ts)). This check doesn't test the token. An invalid token fails on the next command.
 
-## The front is yours
+After the check, the CLI saves the URL and token as `prod` in `~/.cernanto/contexts.json` and selects that context. Check that `cernanto ls -n cernanto` shows the platform agents as ready and `cernanto cluster hosts` shows every host as ready. A server has no machine login, so you need to configure the coding assistant and its credentials yourself. It compiles agents there and handles judgments by default ([The engines and their keys](../RUNNING-A-PLANE.md#the-engines-and-their-keys)).
 
-The plane ships no front. In the server guide's words ([Reaching the plane from outside](../RUNNING-A-PLANE.md#reaching-the-plane-from-outside)), "The plane speaks plain http on port 7434, on every server, and nothing of the plane terminates TLS. Put in front of it what you already use for that: a load balancer of your cloud under a certificate of your own name, or a reverse proxy. Your laptops and pipelines reach the plane there, by its https address."
+Run `cernanto context` to list the planes this machine knows. A star marks the current context. Use `cernanto context local` to switch back or `cernanto --context prod ls` to query production once without switching.
 
-The guide's first rule for the front is the one your tokens rest on. The front "comes to the plane at a server's private address, never at the loopback. A request made on the server itself, at `127.0.0.1:7434`, is the operator's with no token, which is how you work at the server's own terminal; every other request carries an operator token." The source of the router, the agent that holds the plane's port, says what counts as made on the server itself: a loopback peer, a `Host` header naming a loopback host, neither a `Forwarded` nor an `X-Forwarded-For` header, and no other site's page behind it ([Who may come in](../../cernanto/router.cern.md#who-may-come-in)). So a front that sets those headers is held to its token wherever it comes from. Through the front, every operation needs an operator token except the health route, `/healthz`, which `login` reads, and two that a browser needs, the oauth landing and the web UI's own files. The next rule keeps port 7434 "open to the front alone and never to the world: an operator token would travel in clear". The last rule is about idle time. The plane holds a request open for as long as its call runs, so a front that counts only a request's bytes needs an idle timeout long enough not to cut a quiet call.
+<a id="the-front-is-yours"></a>
 
-One check tells you the front is right. From outside, `curl -s -o /dev/null -w '%{http_code}\n' https://plane.example.com/api/cernanto/api/v1/ls` answers `401`, and the same request with the header `Authorization: Bearer <the operator token>` answers `200`.
+## Set up TLS in front of the runtime
 
-## What a deploy to the servers does
+You provide the TLS endpoint. The server guide explains where to put it ([Reaching the plane from outside](../RUNNING-A-PLANE.md#reaching-the-plane-from-outside)), "The plane speaks plain http on port 7434, on every server, and nothing of the plane terminates TLS. Put in front of it what you already use for that: a load balancer of your cloud under a certificate of your own name, or a reverse proxy. Your laptops and pipelines reach the plane there, by its https address."
+
+The proxy address determines whether the runtime requires a token. The proxy "comes to the plane at a server's private address, never at the loopback. A request made on the server itself, at `127.0.0.1:7434`, is the operator's with no token, which is how you work at the server's own terminal; every other request carries an operator token." The router handles requests on the plane’s port. For the router to treat a request as local, the peer must use loopback and the `Host` header must name a loopback host. The request must have neither a `Forwarded` nor an `X-Forwarded-For` header, and it can’t come from a page on another site ([Who may come in](../../cernanto/router.cern.md#who-may-come-in)).
+
+If your proxy sets either forwarding header, the token rule applies wherever the proxy runs. Requests through the proxy need an operator token with three exceptions. The `login` command reads the health route `/healthz`, and browsers need the OAuth landing page and the web UI’s files. The next rule keeps port 7434 "open to the front alone and never to the world: an operator token would travel in clear". The plane keeps a request open for the whole call. If the proxy measures activity only by bytes transferred, set its idle timeout long enough for a quiet call to finish.
+
+Check the proxy from outside the server. The command `curl -s -o /dev/null -w '%{http_code}\n' https://plane.example.com/api/cernanto/api/v1/ls` answers `401`, and the same request with the header `Authorization: Bearer <the operator token>` answers `200`.
+
+<a id="what-a-deploy-to-the-servers-does"></a>
+
+## What happens when you deploy to a server
 
 From the workspace, with `prod` current, a bare `cernanto deploy` takes every agent the workspace holds a source for. It checks whether each package is current before it uploads anything (`packageCurrency` in [`landing.ts`](../../cli/src/deploy/landing.ts)). A package is current when it names its agent and nothing it was compiled from has moved:
 
@@ -67,11 +80,11 @@ From the workspace, with `prod` current, a bare `cernanto deploy` takes every ag
 - the files the source is granted are the ones the package carries
 - every agent it pins that the workspace holds still offers the contract it was compiled against
 
-The cli uploads each current package the plane doesn't hold yet, under its digest: `sha256:` and the SHA-256 hash of the file. Then it asks the plane to land the workspace's own packages in one call, each package before the ones that use it. A package taken from the registry lands on its own ([Taking an agent from the registry](../write/SEARCH-AND-REGISTRY.md#taking-an-agent-from-the-registry)). If the plane refuses the batch, the cli asks again one package at a time, which names the package at fault and sends it to the compile.
+The CLI uploads each current package the plane doesn't already have. It identifies each file by its digest, `sha256:` followed by the file's SHA-256 hash. The CLI then sends one request to deploy the workspace packages in dependency order. A package taken from the registry lands on its own ([Taking an agent from the registry](../write/SEARCH-AND-REGISTRY.md#taking-an-agent-from-the-registry)). If the plane rejects the batch, the CLI retries one package at a time to identify which package needs compilation.
 
-Whatever isn't current goes to the compile on the plane the context names. The cli sends the workspace's own files to the plane, leaving out `node_modules` and any name that begins with a dot, and the packages go by their digests. The compile runs on that plane with the coding assistant the plane binds. The log says why, as in `its source moved since the package was compiled; compiling it`. The deploy asks for the plane's coding assistant then, and when a test fails in a package it verifies, for the triage that reads the failure.
+The plane in your current context compiles any outdated packages with its configured coding assistant. The CLI sends the workspace files, excluding `node_modules` and names that start with a dot. It identifies packages by their digests. The log says why, as in `its source moved since the package was compiled; compiling it`. The coding assistant also helps diagnose failures if a test fails during verification.
 
-A package shipped with `--no-verify` carries no stamp. The servers' deploy lands it as it is, then hands it to the compile, `deployed, not verified`. The compile runs the gates again with no coding session, runs the tests live on that plane and stamps the package. A worker and an interface never carry a stamp, and a package of another publisher lands as it stands, so none of these goes to the compile.
+For a source package deployed with `--no-verify`, a subsequent normal deploy can run the gates and live tests before recording the verification stamp. Workers, interfaces and loops have no live verification stamp. Packages from another publisher land as provided. Check their provenance before trusting them.
 
 ## Staging and production on one plane
 
@@ -83,7 +96,7 @@ cernanto deploy -n staging
 cernanto deploy -n default
 ```
 
-From one checkout, with nothing changed between the two commands, both deploys land the same package files. An id in `staging` leads to staging's own agents and to the platform's. Each namespace keeps its own settings and logins, so staging can use a provider's test account while production uses its live one. `cernanto context prod -n staging` sets `staging` as the namespace a command acts in when it names none. `-n default` still sends a deploy to production, whatever the context keeps ([Run staging beside production with namespaces](../NAMESPACES.md)).
+Run both commands from the same checkout without editing anything between them. Both deployments use the same package files. An ID in `staging` resolves to an agent in that namespace or to a shared platform agent. Each namespace keeps its own settings and logins, so staging can use a provider's test account while production uses its live one. `cernanto context prod -n staging` sets `staging` as the namespace a command acts in when it names none. `-n default` still sends a deploy to production, whatever the context keeps ([Run staging beside production with namespaces](../NAMESPACES.md)).
 
 ## A token for each laptop and each pipeline
 
@@ -97,39 +110,17 @@ cernanto deploy -n default
 
 `-n default` names production explicitly. Logging in again under an existing context's name leaves that context's saved namespace in place, so a bare deploy could land somewhere else.
 
-`cernanto token list` shows each token's name, its state, live or revoked, and when it was minted. Its LAST USED column reads `never` for every token, because the auth agent keeps no record of when a token was used. `cernanto token revoke ci` ends one, and the next request that carries it is refused with `unauthorized: the operator token "ci" was revoked`. The router's source asks for this in one clause: a bearer "names a live operator token by its sha256 in hex, asked at each request". Its compiled code does it in this function, in the `code/index.ts` of [`cernanto/.cern/router.cern`](../../cernanto/.cern/router.cern):
+`cernanto token list` shows token names, creation times and revocation status. The auth agent does not track use, so the LAST USED column cannot establish whether someone used a token. `cernanto token revoke ci` revokes the named token. A subsequent request using it receives HTTP 401.
 
-```ts
-async function authenticate(req: InReq): Promise<{ operator: string } | { refusal: string }> {
-  const header = first(req.headers['authorization']);
-  const match = header === undefined ? null : /^bearer\s+(\S.*)$/i.exec(header.trim());
-  const bearer = match?.[1]?.trim();
-  if (bearer !== undefined && bearer !== '') {
-    const boot = bootstrapToken();
-    if (boot !== '' && sameText(bearer, boot)) return { operator: 'bootstrap' };
-    const checked = await tokenCheck(sha256Hex(bearer));
-    debug('token check: %s', inspect(checked, { depth: null }));
-    if (checked !== null) {
-      if (checked.revokedAt !== undefined) {
-        return { refusal: `unauthorized: the operator token "${checked.name}" was revoked` };
-      }
-      return { operator: checked.name };
-    }
-  }
-  if (madeAtThisMachine(req)) return { operator: 'local' };
-  return { refusal: UNAUTHORIZED };
-}
-```
+The [router](../../cernanto/router.cern.md#who-may-come-in) checks each operator token against the auth agent using its hash. The check has a twenty-second deadline from receipt of the headers. If the check times out, the request is refused with HTTP 503 and `Retry-After: 1`. The plane treats the bootstrap token separately.
 
 `bootstrapToken` reads the plane's first token from its file, `secrets/operator-token`, and the bearer is compared with that file. For every token minted since, the router asks the auth agent by the token's hash, and the auth agent reads its records afresh each time. The first token isn't one of those records, so `token list` doesn't show it and `token revoke` can't end it. Use it for the first login, then give each laptop and pipeline a token of its own that you can revoke. Every operator token acts in every namespace, since a namespace is a name with no permissions of its own ([Limits of a namespace](../NAMESPACES.md#limits-of-a-namespace)). Publishing to the registry takes a registry token instead. Mint one with `cernanto registry token create <name>`, and the pipeline passes it to `cernanto registry login --token-stdin` ([Publishing an agent of yours](../write/SEARCH-AND-REGISTRY.md#publishing-an-agent-of-yours)).
 
-## Recorded: packages landed as they stood
+<a id="recorded-packages-landed-as-they-stood"></a>
 
-We recorded no deploy to a plane of servers for this guide. Both landings below ran on our development plane, a laptop.
+## Two deployments that reused the tested package
 
-The landing at the top of this guide was the last of four deploys of `late-fee`, a billing agent written for [Inside a compile](../inside/INSIDE-A-COMPILE.md#three-more-deploys-and-what-each-one-kept). The third deploy moved its cap from 10 percent to 15, and its compile wrote the package once four tests had passed live. The fourth deploy came with nothing changed. It found the package current for its source and landed it under the digest the third had written, without opening a session.
-
-For [Accounts and sign-ins](../write/ACCOUNTS-AND-SIGN-INS.md#recorded-the-ask-whole), we landed the Stripe example's package on 2026-12-05 in a namespace of its own, `docs-demo`, which held no Stripe account. The deploy compiled nothing. The agent's card carried the stamp its live tests had earned against a Stripe sandbox two days before, `verified live 2026-12-03 09:38:44`. The proof came with the file.
+Compare two deployments of an unchanged package. In the [late-fee example](../inside/INSIDE-A-COMPILE.md#three-more-deploys-and-what-each-one-kept) the last deploy reused the previous compile. In the [Stripe example](../write/ACCOUNTS-AND-SIGN-INS.md#recorded-the-ask-whole) the package was already verified, but the first call still needed credentials in its new namespace. Verification travels with the package. Accounts stay on their own plane.
 
 ## Where it stops
 
@@ -145,12 +136,11 @@ With `cernanto dev` running ([Quickstart](../../README.md#quickstart)), try the 
 git clone https://github.com/cernanto/cernanto
 cd cernanto/agents
 cernanto --context local namespace create check
-cernanto --context local deploy -n check examples/basics/counter
 shasum -a 256 examples/basics/.cern/counter.cern
-cernanto --context local contract -n check examples/basics/counter -o json
+cernanto --context local deploy -n check examples/basics/counter -o json
 ```
 
-The deploy lands the counter with nothing to compile and asks for no coding assistant. That holds on any clone: the package is verified, it names no file besides its source, and the repository keeps a source's line endings unchanged on every system. In the last command's output, the hex after `sha256:` in the top-level `digest` matches the hash `shasum` printed. Only compare them on an agent's first deploy into a namespace. Where an agent already runs with the same content and the same pins, the plane keeps the digest of the running entry. `cernanto --context local namespace delete check` removes everything again.
+The deploy lands the counter with nothing to compile and asks for no coding assistant. That holds on any clone: the package is verified, it names no file besides its source, and the repository keeps a source's line endings unchanged on every system. In the deploy output, find the counter under `landed`. The hex after `sha256:` in its `digest` matches the hash that `shasum` printed. Only compare them on an agent's first deploy into a namespace. Where an agent already runs with the same content and the same pins, the plane keeps the digest of the running entry. `cernanto --context local namespace delete check` removes everything again.
 
 On a plane of servers, run the server guide's `curl` check from outside first. Then repeat the check above with `--context prod` in place of `--context local`. Mint a token for a second machine, log in there with the line it prints, then revoke it, and that machine's next command is refused with the token's name.
 
@@ -162,7 +152,7 @@ Without Cernanto, take the last agent you moved to production and list what runs
 - [Running a plane on your own servers](../RUNNING-A-PLANE.md), for the whole procedure, from the install to the upgrade.
 - [Running on several servers without changing the agent](SEVERAL-SERVERS.md), for a plane of more than one server.
 - [Inside a compile](../inside/INSIDE-A-COMPILE.md), for the compile that writes the package.
-- [The cli's commands](CLI.md#cernanto-login), for every option of the commands above.
+- [CLI reference](CLI.md#cernanto-login), for every option of the commands above.
 
 ---
 

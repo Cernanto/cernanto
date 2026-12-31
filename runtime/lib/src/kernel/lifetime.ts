@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
+import { wallNowMs } from './clock.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { freshUUID } from './entropy.js';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -225,9 +226,6 @@ function abortReason(signal: AbortSignal): Error {
       });
 }
 
-/** Waits `ms` on the machine's own timer, until the signal ends it: the
- * one wait a cancel can end, the abort reason travelling. A wait
- * marked `unref` lets the process exit while it runs. */
 /** One wait of the kernel until a wall moment: what fires it, what
  * arms the machine's timer for it, and what stops that timer. */
 interface DueWait {
@@ -261,10 +259,10 @@ export function sleepUntil(due: number, signal?: AbortSignal): Promise<void> {
         // Node's timer takes at most 2^31 - 1 ms and fires at once past
         // it: a longer wait is armed in bounds, the moment checked at
         // each, so a wait of a month fires in a month.
-        const remaining = Math.max(0, due - Date.now());
+        const remaining = Math.max(0, due - wallNowMs());
         timer = realSetTimeout(
           () => {
-            if (Date.now() >= due) wait.fire();
+            if (wallNowMs() >= due) wait.fire();
             else wait.arm();
           },
           Math.min(remaining, LONGEST_TIMER_MS),
@@ -305,7 +303,7 @@ export function rearmDueWaits(): number {
   const waits = [...dueWaits];
   for (const wait of waits) {
     wait.disarm();
-    if (wait.due <= Date.now()) wait.fire();
+    if (wait.due <= wallNowMs()) wait.fire();
     else wait.arm();
   }
   return waits.length;
@@ -344,14 +342,11 @@ function askedAgain(error: unknown): boolean {
   return (error.details as { fenced?: unknown } | undefined)?.fenced !== true;
 }
 
-export async function sleepMs(
-  ms: number,
-  signal?: AbortSignal,
-  options?: { unref?: boolean },
-): Promise<void> {
+/** Waits `ms` on the machine's own timer, until the signal ends it: the
+ * one wait a cancel can end, the abort reason travelling. */
+export async function sleepMs(ms: number, signal?: AbortSignal): Promise<void> {
   try {
     await realDelay(ms, undefined, {
-      ref: options?.unref !== true,
       ...(signal === undefined ? {} : { signal }),
     });
   } catch (error) {

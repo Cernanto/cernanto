@@ -78,7 +78,12 @@ export const openApiOperationBindingSchema = z.object({
   textMedia: responseMediaSchema.optional(),
   security: openApiSecuritySchema.optional(),
 });
-export type OpenApiOperationBinding = z.infer<typeof openApiOperationBindingSchema>;
+type Operation = z.infer<typeof openApiOperationBindingSchema>;
+export type OpenApiOperationBinding =
+  | Operation
+  | (Operation & {
+      prepared: { accept: string; mode: 'read' | 'write' };
+    });
 
 /** The arguments one generated operation function passes through:
  * grouped the way the document declares them, so a path value is told

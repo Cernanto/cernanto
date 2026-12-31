@@ -14,7 +14,7 @@ import {
   Undo2,
   X,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { behindCall, chosenOf, chosenOnMap } from '../../app/map-place.js';
@@ -28,24 +28,21 @@ import { WelcomeLink } from '../../components/welcome-link.js';
 import type { LineFacts } from '../../model/map/calls.js';
 import { drawMap, placeInputOf } from '../../model/map/drawn.js';
 import type { DrawnLine } from '../../model/map/drawn.js';
-import { liveOf } from '../../model/map/live.js';
 import {
   choiceOf,
-  drawnInFull,
   endsOfLine,
-  FULL_UP_TO,
   holderOf,
   lineId,
   partOfHolder,
   thingOfChoice,
 } from '../../model/map/picture.js';
-import { fitsAtHalf } from '../../model/map/fit.js';
-import type { Size } from '../../model/map/fit.js';
+import { useSize } from './size.js';
 import type { MapLine, MapThing } from '../../model/map/picture.js';
 import {
   covers,
   heldAfterRemoval,
   narrowed,
+  narrowedTo,
   offersPrefixes,
   prefixesOf,
   prefixesSaid,
@@ -67,7 +64,7 @@ import { copyText } from '../../state/save.js';
 import { useAgentPanel } from '../../state/vibe.js';
 import { DeleteDialog } from '../agent/menu.js';
 import { AddMenu as NewAgentMenu } from '../agents/add.js';
-import { Column, useColumnTake } from '../column.js';
+import { Column } from '../column.js';
 import { AddingContext } from './add-menu.js';
 import type { Adding } from './add-menu.js';
 import { Canvas } from './canvas.js';
@@ -80,14 +77,14 @@ import { AgentPanel } from './panels/agent.js';
 import { CallPanel } from './panels/call.js';
 import { ConnectionPanel, NoConnection, ThingPanel } from './panels/connection.js';
 import { NamespacePanel, TestsPanel } from './panels/small.js';
+import { framed } from '../../api/connection.js';
 import { PrefixCard, prefixCorner } from './prefix-card.js';
-import { useCallTree, useDefaults, useFollowing, useRunning, useSample } from './reading.js';
+import { useCallTree, useDefaults, useMapActivity } from './reading.js';
 import '../../styles/map.css';
 
 const route = getRouteApi('/map');
 
 const NO_FACTS: ReadonlyMap<string, LineFacts> = new Map();
-const NO_ROOM: Size = { width: 0, height: 0 };
 const NO_PREFIXES: string[] = [];
 
 /** The filters of the Map, in their order, each with its word. */
@@ -97,35 +94,6 @@ const FILTER_WORDS: [MapFilter, string][] = [
   ['waiting', 'Waiting'],
   ['drafts', 'Drafts'],
 ];
-
-/** The size of an element, heard as it changes; told once it stands still. */
-function useSize(): [(element: HTMLElement | null) => void, Size] {
-  const [size, setSize] = useState<Size>(NO_ROOM);
-  const observer = useRef<ResizeObserver | undefined>(undefined);
-  const timer = useRef<number | undefined>(undefined);
-  const watch = useCallback((element: HTMLElement | null) => {
-    observer.current?.disconnect();
-    if (element === null) return;
-    const read = (): void => {
-      const next = { width: element.clientWidth, height: element.clientHeight };
-      setSize((held) => (held.width === next.width && held.height === next.height ? held : next));
-    };
-    read();
-    observer.current = new ResizeObserver(() => {
-      window.clearTimeout(timer.current);
-      timer.current = window.setTimeout(read, 120);
-    });
-    observer.current.observe(element);
-  }, []);
-  useEffect(
-    () => () => {
-      observer.current?.disconnect();
-      window.clearTimeout(timer.current);
-    },
-    [],
-  );
-  return [watch, size];
-}
 
 /** The box that holds some boxes. */
 function around(boxes: readonly Box[]): Box | undefined {
@@ -164,7 +132,9 @@ export default function MapScreen(): ReactNode {
     sourcesRead,
     packages,
     names,
-  } = useNamespacePicture(true);
+    selection,
+    mapError,
+  } = useNamespacePicture(true, search.prefix, search.agent);
   const { every, discard: forgetDraft } = useDrafts();
 
   // THE MAP MAY BE NARROWED TO SOME PREFIXES: the agents under the
@@ -195,14 +165,17 @@ export default function MapScreen(): ReactNode {
     () => (search.agent === undefined ? NO_PREFIXES : [search.agent]),
     [search.agent],
   );
-  const { picture, usedBy } = useMemo(() => narrowed(whole, ticked, also), [whole, ticked, also]);
-  const [prefixFolded, foldPrefix] = usePref<boolean>('map.prefix-folded', false);
+  const { picture, usedBy } = useMemo(
+    () => (selection ? narrowedTo(whole, selection) : narrowed(whole, ticked, also)),
+    [whole, ticked, also, selection],
+  );
+  const [prefixFolded, foldPrefix] = usePref<boolean>('map.prefix-folded', framed);
   // The card stands where there is something to choose between, and for
   // as long as a prefix is ticked: the card is where a tick is taken off.
   const prefixCard = offersPrefixes(rows, ticked);
 
-  const [form, setForm] = usePref<'full' | 'compact' | null>('map.form', null);
-  const drawnAgents = picture.agents.filter((agent) => !agent.discarded).length;
+  const [form, setForm] = usePref<'full' | 'compact'>('map.form', 'full');
+  const full = form !== 'compact';
   const [activity, setActivity] = usePref<boolean>('map.activity', true);
 
   // The room the Map is laid for is the whole middle, the column's
@@ -218,53 +191,12 @@ export default function MapScreen(): ReactNode {
     [prefixCard, rows.length, prefixFolded],
   );
 
-  // A SMALL NAMESPACE IS DRAWN IN FULL, a large one compact, and the
-  // reader's own choice stands over both, kept for the namespace. SMALL
-  // IS A FEW AGENTS WHOSE FULL PICTURE FITS: a few agents that use many
-  // things, as the agents under a prefix use the agents outside it,
-  // make a picture several screens wide. The fit is asked of the canvas
-  // as it stands beside the column, shown or not, and beside the card
-  // of the prefixes as it stands open, so that neither a press that
-  // opens the column nor a fold of the card draws the Map another way.
-  const columnTake = useColumnTake();
-  const few = form === null && drawnAgents <= FULL_UP_TO;
-  const inFull = useMemo(
-    () => (few ? placeMap(placeInputOf(picture, true, laidFor)) : undefined),
-    [few, picture, laidFor],
-  );
-  const full = drawnInFull(
-    drawnAgents,
-    form,
-    inFull === undefined ||
-      middle.width === 0 ||
-      fitsAtHalf(
-        inFull,
-        { width: middle.width - columnTake, height: middle.height },
-        prefixCard ? prefixCorner(rows.length, false) : undefined,
-      ),
-  );
   const placing = useMemo(
-    () => (full && inFull !== undefined ? inFull : placeMap(placeInputOf(picture, full, laidFor))),
-    [picture, full, inFull, laidFor],
+    () => placeMap(placeInputOf(picture, full, laidFor)),
+    [picture, full, laidFor],
   );
 
-  const own = useMemo(
-    () => planeAgents.agents.filter((agent) => !agent.platform && !agent.pair),
-    [planeAgents.agents],
-  );
-  // THE STREAM OF THE NAMESPACE'S CALLS IS OPENED FIRST, and the calls
-  // are read once it answered: what the reading says runs now is then
-  // no older than the stream. The whole namespace is followed while
-  // its activity is painted; with no stream asked, the calls are read
-  // at once. The stream is one namespace's, the one the calls are read
-  // in: the Map is drawn on a page of one namespace alone.
-  const [streamAt, setStreamAt] = useState<string | undefined>(undefined);
-  const following = useFollowing(activity, streamAt);
-  const [ready, setReady] = useState(false);
-  if (!ready && (!activity || following.settled)) setReady(true);
-  const sample = useSample(own, packages, ready, following.openedAt);
-  if (sample.at !== streamAt) setStreamAt(sample.at);
-  useRunning(following, sample.runs, sample.whole);
+  const { following, sample, live } = useMapActivity(planeAgents, packages, activity);
   const interfaces = useMemo(
     () =>
       picture.agents
@@ -335,25 +267,6 @@ export default function MapScreen(): ReactNode {
     return search.filter === undefined ? undefined : new Set(filterIds[search.filter]);
   }, [chosen, chosenLine, chosenThing, route_, picture, facts, search.filter, filterIds]);
 
-  // The agent that made a call, where the reading knows the call: an
-  // event of a call that began before its stream's first event names none.
-  const callers = useMemo(() => {
-    const by = new Map<string, string>();
-    for (const call of sample.read?.sample ?? []) {
-      if (call.callerAgentId !== undefined) by.set(call.callId, call.callerAgentId);
-    }
-    return by;
-  }, [sample.read]);
-  const live = useMemo(
-    () =>
-      activity && following.open
-        ? liveOf(following.heard, sample.deployed, (callId) => callers.get(callId))
-        : undefined,
-    // What the streams told is changed in place: its stamp says when.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [activity, following.open, following.heard, following.stamp, sample.deployed, callers],
-  );
-
   const batch = useBatch({ picture: whole, ran, names, planeAgents, every, packages });
   const drawn = useMemo(
     () =>
@@ -407,7 +320,7 @@ export default function MapScreen(): ReactNode {
     stamp: 0,
     nodes: undefined,
   });
-  const [column, showColumn] = useAgentPanel();
+  const [column, showColumn] = useAgentPanel(chosen !== undefined);
   // The legend is a part of the namespace's panel, where it stands open
   // until the reader closes it: asked for in the Map's menu, it is
   // opened there and brought into sight.
@@ -779,7 +692,7 @@ export default function MapScreen(): ReactNode {
             />
             {waits !== undefined && agent?.draft === true && batch.drafts > 1 && (
               <div className="shrink-0 border-t bg-sunken px-4 py-2 text-xs leading-snug text-ink-secondary">
-                In a deploy of the drafts together: {waits}
+                When deploying these drafts together {waits}
               </div>
             )}
           </>
@@ -793,7 +706,7 @@ export default function MapScreen(): ReactNode {
         icon: <FlaskConical size={18} />,
         body:
           agent === undefined ? (
-            <Quiet>{`${holderWords()} holds no agent "${chosen.id}".`}</Quiet>
+            <Quiet>{`${holderWords()} has no agent named "${chosen.id}".`}</Quiet>
           ) : (
             <TestsPanel
               key={agent.id}
@@ -853,7 +766,7 @@ export default function MapScreen(): ReactNode {
               onDiscardNew={discardNew}
             />
           ) : (
-            <NoConnection words="The Map draws no such connection: the entry it stood for is gone, or its agent is." />
+            <NoConnection words="This connection is no longer on the Map. Its entry or agent may have been removed." />
           ),
       };
     }
@@ -864,18 +777,18 @@ export default function MapScreen(): ReactNode {
     };
   })();
 
-  if (planeAgents.loading) return <Quiet className="flex-1">Asking the plane…</Quiet>;
+  if (planeAgents.loading) return <Quiet className="flex-1">Asking the platform…</Quiet>;
   if (!planeAgents.read) {
     return (
       <Quiet className="flex-1">
-        The plane&apos;s agents could not be read.
+        The platform&apos;s agents could not be read.
         {planeAgents.error !== null && planeAgents.error !== undefined && (
           <span className="mt-1 block text-xs">{wordsOf(planeAgents.error)}</span>
         )}
       </Quiet>
     );
   }
-  const waitsForSources = full && !sourcesRead;
+  const waitsForSources = !sourcesRead;
   const deleted = deleting === undefined ? undefined : planeAgents.byId.get(deleting);
 
   // A box of the prefixes was pressed: the Map is drawn for what is
@@ -957,12 +870,10 @@ export default function MapScreen(): ReactNode {
         aria-pressed={activity}
         title={
           !activity
-            ? 'The Map is a plain picture of grants'
+            ? 'Show dependencies without live calls'
             : following.broken === undefined
-              ? 'The calls are painted on the Map, as they happen'
-              : `The calls are not told right now: the stream of the namespace's calls ended${
-                  following.broken === '' ? '' : ` (${following.broken})`
-                } and is taken up again`
+              ? 'Show calls on the Map as they happen'
+              : `Live updates stopped${following.broken === '' ? '' : ` (${following.broken})`}. Reconnecting…`
         }
         onClick={() => {
           setActivity(!activity);
@@ -1105,15 +1016,17 @@ export default function MapScreen(): ReactNode {
         <MapContext.Provider value={view}>
           <AddingContext.Provider value={addingActs}>
             <div ref={watchCanvas} className="relative flex h-full min-w-0 flex-1">
-              {waitsForSources ? (
-                <Quiet className="flex-1">Reading the agents&apos; sources…</Quiet>
+              {mapError ? (
+                <Quiet className="flex-1">{wordsOf(mapError)}</Quiet>
+              ) : waitsForSources ? (
+                <Quiet className="flex-1">Reading the map…</Quiet>
               ) : (
                 <Canvas
                   drawn={drawn}
                   size={{ width: placing.width, height: placing.height }}
                   room={canvasRoom}
                   corner={corner}
-                  again={tickedKey}
+                  again={`${form} ${tickedKey}`}
                   opening={opening}
                   openOn={lit === undefined || chosen === undefined ? undefined : [...lit]}
                   inSight={inSight}
@@ -1160,7 +1073,7 @@ export default function MapScreen(): ReactNode {
               {!waitsForSources && picture.agents.length === 0 && (
                 <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
                   <Quiet>
-                    {holderWords()} holds no agent yet.
+                    {holderWords()} has no agents yet.
                     <WelcomeLink className="pointer-events-auto mt-1 block" />
                   </Quiet>
                 </div>

@@ -586,9 +586,7 @@ test('a pending ask from any agent surfaces through the poll and connects inline
   await screen.pollAsks();
   assert.deepEqual(asked, ['microsoft']);
   assert.ok(
-    out.some((text) =>
-      text.includes('office/client asked the operator authorization for microsoft'),
-    ),
+    out.some((text) => text.includes('office/client requested authorization for microsoft')),
     out.join(''),
   );
   // An ask fires once, and a second ask for the account waits out the
@@ -724,7 +722,7 @@ test('an older ask of an agent this compile names surfaces once its test round i
   await screen.pollAsks();
   await screen.asksSettled;
   assert.deepEqual(asked, []);
-  assert.equal(out.join('').includes('asked the operator'), false, out.join(''));
+  assert.equal(out.join('').includes('requested'), false, out.join(''));
   // The round's pair is deployed: the ask is this compile's from here.
   screen.record(
     record(3, 20, {
@@ -739,7 +737,7 @@ test('an older ask of an agent this compile names surfaces once its test round i
   await screen.asksSettled;
   assert.deepEqual(asked, ['connectors/postgres']);
   assert.ok(
-    out.some((line) => line.includes('connectors/postgres asked the operator credentials')),
+    out.some((line) => line.includes('connectors/postgres requested credentials')),
     out.join(''),
   );
 });
@@ -765,13 +763,13 @@ test('a pipe names the connect command for a polled ask', async () => {
   });
   await screen.pollAsks();
   assert.ok(
-    out.some((text) => text.includes('office/client asked the operator credentials for microsoft')),
+    out.some((text) => text.includes('office/client requested credentials for microsoft')),
     out.join(''),
   );
   assert.ok(
     out.some((text) =>
       text.includes(
-        'log it in from another terminal: cernanto auth login microsoft (this run resumes by itself)',
+        'Run cernanto auth login microsoft in another terminal. This command will resume automatically.',
       ),
     ),
     out.join(''),
@@ -1099,15 +1097,22 @@ test('a compile that ends while a login holds the terminal tells the login at on
     }).catch(() => undefined);
     await watchWentOn(over);
     const told = out.join('');
-    assert.match(told, /\nthe compile ended while this login waits: /, String(outcome));
+    assert.match(
+      told,
+      /\nThe compile finished while you were signing in\. Result: /,
+      String(outcome),
+    );
     assert.match(told, outcome);
-    assert.match(told, /The login above is still open: answer it .*, or press Ctrl-C; .*\n$/);
+    assert.match(
+      told,
+      /Finish signing in to save the account for next time, or press Ctrl-C\. The final report follows either way\.\n$/,
+    );
     assert.doesNotMatch(told, /\n(?:failed|done) {3}/, 'the verdict waits for the login');
     first.keep(undefined);
     await watching;
     const whole = out.join('');
     assert.equal(
-      whole.split('the compile ended while this login waits').length,
+      whole.split('The compile finished while you were signing in').length,
       2,
       'the end is said once',
     );
@@ -1433,7 +1438,7 @@ test('under noAsk an account met while a test round is under way ends the watch 
       error.ask.id === 'cr-1' &&
       exitOf(error) === 3 &&
       error.message ===
-        `${g} needs its account "stripe.com" (stripe.com), and this run asks nobody (--no-ask): log it in with cernanto auth login ${g} stripe.com, then run this again; the test run that waits for it ends by itself on the plane`,
+        `${g} needs its account "stripe.com" (stripe.com). With --no-ask, the CLI cannot prompt you. Run cernanto auth login ${g} stripe.com, then retry this command. The pending test run on the plane will time out on its own.`,
   );
   assert.ok(Date.now() - began < 5000, 'the watch ended at once');
   // A stop here would leave the round's pair on the plane: none is sent.
@@ -1484,7 +1489,7 @@ test('under noAsk an account met before anything is deployed stops the compile o
       error.stopped &&
       exitOf(error) === 3 &&
       error.message ===
-        `${g} needs its account "mcp.example.com" (mcp.example.com), and this run asks nobody (--no-ask): log it in with cernanto auth login ${g} mcp.example.com, then run this again`,
+        `${g} needs its account "mcp.example.com" (mcp.example.com). With --no-ask, the CLI cannot prompt you. Run cernanto auth login ${g} mcp.example.com, then retry this command.`,
   );
   assert.deepEqual(cancelled, ['inv-1']);
 });
@@ -1526,7 +1531,7 @@ test("under noAsk an account a module asks for from this compile's own round end
       error instanceof AccountNeeded &&
       !error.stopped &&
       error.message.startsWith(
-        'ops/client needs its account "google.com" (google.com), and this run asks nobody (--no-ask): log it in with cernanto auth login ops/client google.com, then run this again',
+        'ops/client needs its account "google.com" (google.com). With --no-ask, the CLI cannot prompt you. Run cernanto auth login ops/client google.com, then retry this command.',
       ),
   );
   assert.deepEqual(cancelled, []);
@@ -2562,7 +2567,7 @@ test('the dots line names the agents compiling now and closes on each verdict', 
   );
 });
 
-test('#78 compile narration recognizes both call IDs and their attempt-qualified request IDs', () => {
+test('#78 compile narration recognizes nested links on the same call id', () => {
   const callId = 'cernanto/compile:20001:c-7';
   const assistant = 'cernanto/assistant/claude-code';
   const now = Date.now();
@@ -2589,7 +2594,6 @@ test('#78 compile narration recognizes both call IDs and their attempt-qualified
     const deliver = streams.get(assistant);
     const linked = streams.get('cernanto/compile');
     assert.ok(deliver && linked);
-    const request = callId + ':5f2a9c1e0b3d4a6f';
     const turn = assistant + ':20002:c-9';
     deliver({
       kind: 'begin',
@@ -2597,16 +2601,16 @@ test('#78 compile narration recognizes both call IDs and their attempt-qualified
       function: 'openSession',
       agentId: assistant,
       callId: turn,
-      parentCallId: request,
+      parentCallId: callId,
       seq: 0,
       at: new Date(now + 1000).toISOString(),
     });
     const variants = [
       callId + '~1',
-      request + '~session:2~turn:1',
+      callId + '~session:2~turn:1',
       'cernanto/compile:20001:c-8~1',
       turn,
-      turn + ':ead84cb12c6b35e0~1',
+      turn + '~1',
     ];
     for (const [i, id] of variants.entries()) {
       const line: TraceRecord = {

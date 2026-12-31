@@ -73,7 +73,7 @@ test('a current context the file does not hold is refused in words, and a switch
   );
   assert.throws(
     () => currentContext(file),
-    /the current context "production" names no plane in .*contexts\.json; switch to one with: cernanto context <name>, or save it again with: cernanto login <url> --token <token> --name production/,
+    /The current context "production" has no plane in .*contexts\.json\. Run cernanto context <name> to switch, or sign in again with cernanto login <url> --token <token> --name production/,
   );
   // The planes the file holds still list, none of them marked, and a
   // switch to one makes it the current context.
@@ -95,17 +95,17 @@ test('a contexts file that does not read is refused and left as it is', () => {
   const file = join(mkdtempSync(join(tmpdir(), 'ctx-broken-')), 'contexts.json');
   for (const broken of ['{"current": "prod", "contexts": {"prod": {"server"', '{}', '[]']) {
     writeFileSync(file, broken);
-    assert.throws(() => currentContext(file), /does not read as the cli's contexts/);
-    assert.throws(() => listContexts(file), /does not read as the cli's contexts/);
+    assert.throws(() => currentContext(file), /Cannot read the saved contexts in/);
+    assert.throws(() => listContexts(file), /Cannot read the saved contexts in/);
     // A save reads first: the planes the file names are kept for the
     // operator to recover.
     assert.throws(() => {
       saveContext('local', { server: 'http://127.0.0.1:7434' }, file);
-    }, /fix it, or move it away and log in again/);
+    }, /Fix it or move it aside and sign in again/);
     assert.equal(readFileSync(file, 'utf8'), broken);
   }
   writeFileSync(file, JSON.stringify({ contexts: { prod: { server: 7434 } } }));
-  assert.throws(() => currentContext(file), /each with its "server"/);
+  assert.throws(() => currentContext(file), /with a "server" for each plane/);
 });
 
 test('the contexts file is written whole and for its owner alone', () => {

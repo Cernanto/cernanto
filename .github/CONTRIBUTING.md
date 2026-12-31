@@ -21,11 +21,11 @@ that runs them.
   agent's source, which the maintainers recompile: the package beside the
   source is the compiler's output, judged by its tests, and is never edited
   by hand.
-- **A runtime, process package or cli patch.** Welcome, small and with
-  its tests where the package carries them. The process package
-  (`runtime/process`) with the host job is the whole of what runs a
-  plane on one machine or on many, the plane's coordination, the
-  upgrade and the snapshots included; the maintainers
+- **A runtime, materializer or cli patch.** Welcome, small and with
+  its tests where the package carries them. The materializer
+  (`runtime/materialize`) prepares a version for the runtime library
+  (`runtime/lib`). The host job works with that library to run the
+  plane, coordinate upgrades and take snapshots. The maintainers
   verify a patch against the test tiers that run on their own
   infrastructure (a local tier of three hosts and a lab of two
   servers) before it lands.

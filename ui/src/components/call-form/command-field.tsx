@@ -1,10 +1,12 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ChevronDown } from 'lucide-react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
 
+import { CopyButton } from '../../screens/agent/trace/body.js';
 import { AgentLink } from '../agent-links.js';
-import { Avatar, cx } from '../ui.js';
+import { Avatar, cx, Tip } from '../ui.js';
 import { composing } from '../../model/keys.js';
 import { commandPieces } from '../../model/notebook-command.js';
 import type { CommandInk } from '../../model/notebook-command.js';
@@ -38,16 +40,16 @@ export interface Helps {
 
 /** The colour each part of a command is written in. */
 const INK: Record<CommandInk, CSSProperties | undefined> = {
-  program: { color: 'var(--nb-meta)' },
+  program: { color: 'var(--ink-muted)' },
   verb: { color: 'var(--nb-keyword)', fontWeight: 600 },
   agent: { color: 'var(--nb-variable)' },
   function: { color: 'var(--nb-function)' },
   name: { color: 'var(--nb-variable)' },
-  value: { color: 'var(--nb-string)' },
-  number: { color: 'var(--nb-number)' },
-  option: { color: 'var(--nb-control)' },
-  string: { color: 'var(--nb-string)' },
-  remark: { color: 'var(--nb-meta)', fontStyle: 'italic' },
+  value: undefined,
+  number: undefined,
+  option: { color: 'var(--ink-secondary)' },
+  string: undefined,
+  remark: { color: 'var(--ink-muted)', fontStyle: 'italic' },
   plain: undefined,
 };
 
@@ -97,22 +99,84 @@ export function CommandText({
 export function CommandShown({
   command,
   agents,
-  room = 0,
+  hasForm,
 }: {
   command: string;
   agents: ReadonlySet<string>;
-  /** The room the command leaves at its right for the marks of its cell, in pixels. */
-  room?: number;
+  hasForm: boolean;
 }): ReactNode {
+  const id = useId();
+  const line = useRef<HTMLPreElement>(null);
+  const [overflow, setOverflow] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  useLayoutEffect(() => {
+    const node = line.current;
+    if (!node || !hasForm) return;
+    const measure = (): void => {
+      // Test the single line with room for Copy alone. The disclosure
+      // must not make an otherwise short command overflow.
+      node.classList.add('nb-measure-command');
+      const overflows = node.scrollWidth > node.clientWidth;
+      node.classList.remove('nb-measure-command');
+      setOverflow(overflows);
+      if (!overflows) setExpanded(false);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(node, { box: 'border-box' });
+    document.fonts.addEventListener('loadingdone', measure);
+    return () => {
+      observer.disconnect();
+      document.fonts.removeEventListener('loadingdone', measure);
+    };
+  }, [hasForm, command, agents]);
+  const toggle = expanded ? 'Collapse command' : 'Show full command';
   return (
-    <pre
-      className={cx(SET, 'max-h-[min(18dvh,9rem)] overflow-y-auto text-ink')}
-      style={room > 0 ? { paddingRight: room } : undefined}
-    >
-      <CommandText command={command} agents={agents} />
-      {/* An empty command keeps the height of a line. */}
-      {command === '' && '​'}
-    </pre>
+    <>
+      <pre
+        ref={line}
+        id={id}
+        className={cx(
+          SET,
+          'text-ink',
+          !hasForm && 'max-h-[min(18dvh,9rem)] overflow-y-auto',
+          hasForm && !expanded && 'nb-command-preview',
+          hasForm && overflow ? 'pr-[52px]' : 'pr-[28px]',
+        )}
+      >
+        <CommandText command={command} agents={agents} />
+        {/* An empty command keeps the height of a line. */}
+        {command === '' && '​'}
+      </pre>
+      <span
+        className="absolute top-px right-0.5 flex"
+        onMouseDown={(event) => {
+          event.stopPropagation();
+        }}
+      >
+        {hasForm && overflow && (
+          <Tip label={toggle}>
+            <button
+              type="button"
+              aria-label={toggle}
+              aria-controls={id}
+              aria-expanded={expanded}
+              className="inline-flex size-6 items-center justify-center rounded-md text-ink-secondary hover:bg-hover hover:text-ink"
+              onClick={(event) => {
+                event.stopPropagation();
+                setExpanded(!expanded);
+              }}
+            >
+              <ChevronDown
+                size={16}
+                className={cx('motion-safe:transition-transform', expanded && 'rotate-180')}
+              />
+            </button>
+          </Tip>
+        )}
+        <CopyButton text={command} label="Copy command" />
+      </span>
+    </>
   );
 }
 
@@ -122,7 +186,7 @@ export function CommandField({
   helps,
   files,
   label,
-  room = 0,
+  hasForm,
   onCommit,
   pendingEditor,
   onEscape,
@@ -132,8 +196,7 @@ export function CommandField({
   /** The paths of the notebook's files. */
   files: readonly string[];
   label: string;
-  /** The room the command leaves at its right for the marks of its cell, in pixels. */
-  room?: number;
+  hasForm: boolean;
   /** Takes the command as it was typed: when the field is left, and before the cell's own keys run it. */
   onCommit: (text: string) => boolean;
   pendingEditor: PendingEditor;
@@ -202,7 +265,7 @@ export function CommandField({
       committed.current = now;
     }
     pendingEditor.finish();
-    return now !== '';
+    return true;
   };
   useLayoutEffect(() => {
     pendingEditor.current = commit;
@@ -224,7 +287,7 @@ export function CommandField({
   );
   const set = (next: string, where: number): void => {
     // A command is one line: a pasted line end is a space.
-    const line = next.replace(/\s*\n\s*/g, ' ');
+    const line = next.replace(/\\\r?\n\s*/g, ' ').replace(/\s*\n\s*/g, ' ');
     pendingEditor.input();
     setText(line);
     setCaret(Math.min(where, line.length));
@@ -302,8 +365,11 @@ export function CommandField({
       <pre
         aria-hidden="true"
         ref={ink}
-        className={cx(SET, 'pointer-events-none max-h-[min(18dvh,9rem)] overflow-hidden text-ink')}
-        style={room > 0 ? { paddingRight: room } : undefined}
+        className={cx(
+          SET,
+          'pointer-events-none overflow-hidden text-ink',
+          !hasForm && 'max-h-[min(18dvh,9rem)]',
+        )}
       >
         <CommandText command={text} />
         {'​'}
@@ -335,7 +401,6 @@ export function CommandField({
           SET,
           'absolute inset-0 h-full resize-none overflow-y-auto bg-transparent text-transparent caret-[var(--ink)] outline-none',
         )}
-        style={room > 0 ? { paddingRight: room } : undefined}
       />
       {!shut && (offers.length > 0 || awaited !== undefined) && (
         <ul
@@ -385,6 +450,7 @@ export function CommandField({
 /** The same command surface sits above the fields and on command-only cells. */
 export function CommandBar({
   line,
+  hasForm,
   agents,
   helps,
   files,
@@ -396,6 +462,7 @@ export function CommandBar({
   toolbar,
 }: {
   line: string;
+  hasForm: boolean;
   agents: ReadonlySet<string>;
   helps: Helps;
   files: readonly string[];
@@ -406,34 +473,35 @@ export function CommandBar({
   pendingEditor: PendingEditor;
   toolbar?: ReactNode;
 }): ReactNode {
-  const room = toolbar ? 168 : 0;
   return (
     <div
       className={cx(
-        'relative min-w-0 flex-1 rounded-[3px] border',
+        'relative flex min-w-0 flex-1 flex-wrap items-start rounded-[3px] border',
         editing
           ? 'border-[var(--nb-select)] bg-surface shadow-[inset_0_0_2px_var(--nb-glow)]'
           : 'border-line bg-sunken',
       )}
-      onClick={() => {
-        if (!editing && (window.getSelection()?.toString() ?? '') === '') edit();
+      onClick={(event) => {
+        if (!event.shiftKey && !editing && (window.getSelection()?.toString() ?? '') === '') edit();
       }}
     >
-      {editing ? (
-        <CommandField
-          value={line}
-          helps={helps}
-          files={files}
-          label="The command of this cell"
-          room={room}
-          pendingEditor={pendingEditor}
-          onCommit={commit}
-          onEscape={leave}
-        />
-      ) : (
-        <CommandShown command={line} agents={agents} room={room} />
-      )}
-      {toolbar && <div className="absolute top-[3px] right-1">{toolbar}</div>}
+      <div className="relative min-w-0 flex-[1_1_12rem]">
+        {editing ? (
+          <CommandField
+            value={line}
+            helps={helps}
+            files={files}
+            label="The command of this cell"
+            hasForm={hasForm}
+            pendingEditor={pendingEditor}
+            onCommit={commit}
+            onEscape={leave}
+          />
+        ) : (
+          <CommandShown command={line} agents={agents} hasForm={hasForm} />
+        )}
+      </div>
+      {toolbar && <div className="mt-[2px] mr-1 ml-auto">{toolbar}</div>}
     </div>
   );
 }

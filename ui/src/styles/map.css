@@ -17,7 +17,6 @@
   --xy-minimap-background-color: var(--surface);
   --xy-minimap-node-background-color: var(--border-strong);
   --xy-minimap-mask-background-color: color-mix(in srgb, var(--ground) 70%, transparent);
-  --xy-attribution-background-color: transparent;
   font-family: var(--font-body);
 }
 
@@ -32,15 +31,6 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   overflow: hidden;
-}
-
-.react-flow__attribution {
-  color: var(--ink-muted);
-  font-size: 10px;
-}
-
-.react-flow__attribution a {
-  color: var(--ink-muted);
 }
 
 /* A block is chosen by a press and never moved. */

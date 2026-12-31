@@ -35,8 +35,32 @@
       "default": "./dist/lanes/openapi/index.js"
     },
     "./openapi-server": {
-      "types": "./dist/lanes/openapi/server.d.ts",
-      "default": "./dist/lanes/openapi/server.js"
+      "types": "./dist/openapi-server.d.ts",
+      "default": "./dist/openapi-server.js"
+    },
+    "./models": {
+      "types": "./dist/models.d.ts",
+      "default": "./dist/models.js"
+    },
+    "./service": {
+      "types": "./dist/service.d.ts",
+      "default": "./dist/service.js"
+    },
+    "./worker": {
+      "types": "./dist/worker.d.ts",
+      "default": "./dist/worker.js"
+    },
+    "./loop": {
+      "types": "./dist/loop.d.ts",
+      "default": "./dist/loop.js"
+    },
+    "./host": {
+      "types": "./dist/host.d.ts",
+      "default": "./dist/host.js"
+    },
+    "./start": {
+      "types": "./dist/start.d.ts",
+      "default": "./dist/start.js"
     }
   },
   "scripts": {

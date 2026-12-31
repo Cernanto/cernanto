@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { Command } from 'commander';
 import {
+  agentSelection,
   DEFAULT_NAMESPACE,
   printedAgent,
   usesLoopModule,
@@ -102,6 +103,7 @@ export async function getLs(
   options: OutputOptions,
   focus?: {
     agentId?: string;
+    prefixes?: string[];
     context?: string;
     /** The namespace the listing is of; `default` when absent. */
     namespace?: string;
@@ -115,7 +117,10 @@ export async function getLs(
 ): Promise<string> {
   const all = focus?.all === true;
   const viewed = focus?.namespace ?? DEFAULT_NAMESPACE;
-  const answer = await client.ls(focus?.agentId, { all });
+  const answer = await client.ls(focus?.agentId, {
+    all,
+    ...(focus?.prefixes?.length ? { prefixes: focus.prefixes } : {}),
+  });
   // The lines read by agent id, the table and the json alike, under
   // every namespace at once by namespace first; on a focus
   // the focused line stays first. The wire carries the plane's order.
@@ -294,19 +299,23 @@ export async function watchRendering(
 export function registerLs(program: Command): void {
   program
     .command('ls')
-    .argument('[agent-id]', 'an agent, for its functions')
+    .argument(
+      '[targets...]',
+      'give one agent ID to see its functions. End each group with a slash, as in shop/ billing/. Omit targets to list the namespace',
+    )
     .option('-o, --output <format>', 'table or json')
     .option('--no-headers', 'omit the header row')
-    .option('-w, --watch', 'print again whenever it changes')
-    .description(
-      'every agent of a namespace: status, cpu, ram, snapshot, journal, calls, active calls, ai usage',
-    )
+    .option('-w, --watch', 'refresh the list when it changes')
+    .description('list agents with their status, CPU, memory, storage, calls, AI tokens and cost')
     .action(
       async (
-        what: string | undefined,
+        targets: string[],
         options: { output?: string; headers?: boolean; watch?: boolean },
       ) => {
         try {
+          const { agent, prefixes } = agentSelection(targets);
+          const focus =
+            agent === undefined ? { prefixes } : { agentId: resolveAgentSelector(agent) };
           const client = new ServerClient();
           const renderOnce = (): Promise<string> =>
             getLs(
@@ -315,7 +324,7 @@ export function registerLs(program: Command): void {
                 ? { ...outputOf(options), output: 'table' }
                 : outputOf(options),
               {
-                ...(what === undefined ? {} : { agentId: resolveAgentSelector(what) }),
+                ...focus,
                 context: currentContextName() ?? 'default',
                 namespace: commandNamespace(),
                 all: everyNamespace(),

@@ -2,15 +2,15 @@
 
 [Documentation](../README.md) · [Project README](../../README.md)
 
-Eight seconds into a call for Ada, we killed the desk agent's process with `kill -9`, and a new process answered her with `{"number":5,"name":"Ada"}`: the number the first process had taken from the counter before it died, with the counter asked only once. A check-in agent for a walk-in clinic needs exactly that. A patient types her name at the kiosk, the agent takes the next number from the clinic's queue counter, waits half a minute while a desk gets ready, and prints her ticket. Write that agent the usual way, as a model with tools in a loop or a function in an agent framework, and the run lives in its process: the number it took is a variable in that process's memory. If the process crashes during that half minute, the run goes with it. The kiosk tries again, the agent starts from the top, and it takes a second number. The screen calls 5 and nobody comes, while Ada sits holding 6. Put a text message or a card payment where the number is, and the retry sends the text twice or takes the payment twice.
+Eight seconds into a call for Ada, we killed the desk agent's process with `kill -9`. A new process answered with `{"number":5,"name":"Ada"}`. Ada got the number the first process had already reserved. The counter was called only once. A check-in agent for a walk-in clinic needs exactly that. A patient types her name at the kiosk, the agent takes the next number from the clinic's queue counter, waits half a minute while a desk gets ready, and prints her ticket. Write that agent the usual way, as a model with tools in a loop or a function in an agent framework, and the run lives in its process: the number it took is a variable in that process's memory. If the process crashes during that half minute, the run goes with it. The kiosk tries again, the agent starts from the top, and it takes a second number. The screen calls 5 and nobody comes, while Ada sits holding 6. Put a text message or a card payment where the number is, and the retry sends the text twice or takes the payment twice.
 
-The usual answer is durability you write yourself. You save the run's state after every step, load it when the run starts again, and put a key on every write that mustn't happen twice. Or you wire a framework's checkpoints to a database and learn which steps it runs again on a resume. Or you move the work into a durable workflow engine and keep its code deterministic by the engine's rules ([Comparing Cernanto](../COMPARISONS.md#the-next-stop-temporal-inngest-restate-or-aws-step-functions)). That works. The comparison example's hand-written loop saves its conversation to a state file after every turn, "so a rerun after a crash resumes", and keys its refund by the order id ([`refund-loop.ts`](../../agents/examples/comparison/loop/refund-loop.ts)). But that's code you write and keep in every agent. And in the comparison's own table, a crash mid-case still means "the state file is reloaded, the model asked again" ([its README](../../agents/examples/comparison/README.md)), so the model's second answer can differ from its first.
+The usual answer is durability you write yourself. You save the run's state after every step, load it when the run starts again, and put a key on every write that mustn't happen twice. Or you wire a framework's checkpoints to a database and learn which steps it runs again on a resume. Or you move the work into a durable workflow engine and keep its code deterministic by the engine's rules ([Comparing Cernanto](../COMPARISONS.md#the-next-stop-temporal-inngest-restate-or-aws-step-functions)). That works. The comparison example's hand-written loop saves its conversation to a state file after every turn, "so a rerun after a crash resumes", and keys its refund by the order id ([`refund-loop.ts`](../../agents/examples/comparison/loop/refund-loop.ts)). But that's code you write and keep in every agent. And in the comparison's own table, a crash mid-case still means "the state file is reloaded, the model asked again" ([the comparison notes](../../agents/examples/comparison/README.md)), so the model's second answer can differ from its first.
 
 I don't think an agent's author should have to write durability. Durability in Cernanto, a new programming language whose sources are plain English, is the kind you never see: no sentence of the source asks for the recovery, and no line of the generated code does. For this guide we killed a desk like the clinic's with `kill -9` eight seconds after its call began. The call still answered with the number it had taken, and the counter it took the number from was asked once. Behind that is a journal. The runtime records every call an agent makes to other agents, every operation through the APIs its source names, and the agent's own timers and random draws. After a crash, a replay answers those steps from the journal, and on Linux servers a snapshot of the process keeps that replay short.
 
 ## Recorded: a desk killed eight seconds after its call began
 
-We wrote the desk for this guide and ran it beside the counter example on our development plane, in a namespace of their own, `docs-demo`, then deleted both. The plane is Cernanto's runtime, on your laptop or on your servers, and ours was a laptop. Here's the desk's source, `ticket-desk.cern.md`, without its license lines:
+The example uses the counter and a small task in a disposable namespace. Save this source as `ticket-desk.cern.md` to follow along.
 
 ```md
 # Ticket desk
@@ -33,42 +33,17 @@ await new Promise<void>((resolve) => {
 
 A model decided those lines once, at the compile: one call to the counter, then the wait. The coding assistant wrote them in one attempt. A second session wrote the test from the source and the contract without seeing them. The tester on the plane ran that test against a temporary deployment of the desk, which called the counter: `✔ takes a queue number, waits thirty seconds, and answers the number with the name`, then `ok 1 test passed  30s`. If it had failed, the failure would have gone back to the side at fault for another round ([When a test fails: the triage](INSIDE-A-COMPILE.md#when-a-test-fails-the-triage)). The package keeps what passed, so every call of this version takes that path. A loop, by contrast, asks its model for the next step on every run.
 
-Next we asked the counter for a number directly and called the desk for Ada. Eight seconds after the call began, we killed the desk's process with `kill -9`. Once the desk had answered, we asked the counter again:
+The counter returned 4 just before the test. The desk took number 5 for Ada. Eight seconds into the call the process was interrupted. A replacement returned `{"number":5,"name":"Ada"}`, and the next direct call returned 6. The recovered function ran `await next()` again, but the counter received no second request.
 
-```text
-counter before: 4
-call started 10:50:02
-killing pid 88533 at 10:50:10
-call answered 10:50:42
-counter after: 6
-```
-
-The desk answered `{"number":5,"name":"Ada"}` from a new process, pid 88944. The counter said 4 before and 6 after, so between them it handed out one number, the desk's 5. After the kill, the desk ran `issueTicket` again from its first line, `await next()` included, and the replay answered that call from the desk's journal. Here's the call's trace, with its call handles and the line naming its caller cut. It shows one call to the counter:
-
-```text
-Ticket Desk · Issue ticket  ok  8ms  docs-demo/ticket-desk:20208:...
-10:50:03  ← API
-            Issue ticket
-            Ada
-10:50:03  → Counter
-            Next
-10:50:03  ← Counter  6ms  docs-demo/examples/basics/counter:20205:...
-            5
-10:50:42  · slept 30.0s
-10:50:42  → API  8ms
-            Number: 5
-            Name:   Ada
-```
-
-`← API` is Ada's call arriving through the plane's API, which `cernanto call` goes through. `← Counter  6ms` is how long the call to the counter took, at 10:50:03, before the kill. `· slept 30.0s` is the wait the code asked for, logged when the timer fired. The `8ms` on the first line is the replayed run's own time. The whole call took forty seconds. Here's the desk's journal for that call, record by record in the order the runtime writes them, with the code beside them. It's reconstructed from the code and the run, not read out of the store:
+The call trace contains one request to the counter followed by the timer and the reply. The following diagram reconstructs the journal from the operation sequence.
 
 ```text
 the code                             the desk's journal
 (Ada's call arrives)                 request ack    issueTicket, Ada
 await next()                         request sent   next, to the counter
                                      response ack   5
-setTimeout(resolve, 30_000)          observed       timer armed, due about 10:50:33
-             -- kill -9 at 10:50:10 --
+setTimeout(resolve, 30_000)          observed       timer armed with the original deadline
+             -- process interrupted eight seconds into the call --
 (a new process runs issueTicket again from its records)
 await next()                         nothing new: handed 5 from its response ack
 setTimeout(resolve, 30_000)          nothing new: its due moment has passed
@@ -76,7 +51,7 @@ setTimeout(resolve, 30_000)          nothing new: its due moment has passed
 (the answer leaves)                  response sent  {"number":5,"name":"Ada"}
 ```
 
-The new process found a request that its journal had taken and never answered. The desk is a task, the kind a source with no `Type:` line is, so the process ran that call's body again from its records. `await next()` was the body's first call. Its `response ack` handed it 5, and nothing was posted to the counter. The timer met its armed record, which carries its due moment. A replayed timer waits only what's left of it. The process came back after the timer's due moment, about 10:50:33, so the timer waited nothing and the replay ran in 8 ms. Making the answer from the number and the name ran again too. Any step with the world that the journal didn't hold would also have run again, and this code has none.
+The new process found an accepted request without an answer. The desk is a task, so it ran the function from its first line. The `response ack` for `next` returned 5. The timer's record contained the original deadline. When the process resumed, that deadline had passed, so the timer completed without another wait. The function constructed the answer from the recorded number and Ada's name.
 
 ## What the journal holds, and nothing else
 
@@ -111,7 +86,7 @@ Other providers can accept a write before its result is recorded. A service call
 
 A job runs live inside its call. Its copy still records the request and final answer. If the process dies mid-call, the answer ends with the words "a job's call is not run again" ([`log.ts`](../../runtime/lib/src/kernel/log.ts)). A failure thrown by application code ends the call for every agent type. A transport retry resends a recorded message, and a transient operation can retry inside its own boundary.
 
-A judgment is a call too, to the agent that asks the model. Its typed answer is recorded like the counter's 5, and a replay hands it back without asking again. The walkthrough of `examples/workflows/support-follow-up` starts a call of that agent and kills its process twenty seconds later, while its `waitForTicketResponse` call to the CRM is in flight. In the walkthrough's words, the trace then shows "the classification asked once (one AI call), the post to `#engineering` made before the kill and not repeated, and the reminder on schedule" ([Interrupt a waiting call](../../agents/examples/workflows/support-follow-up/README.md#5-interrupt-a-waiting-call)). That's the other side of the comparison's row quoted above. In the loop, a crash leaves "the model asked again". The compiled desk's side reads "the call resumes from its journal, judgments never re-asked". A fresh judgment can still read a ticket wrong and send it to the wrong team. What a replay can't do is ask again and send the same ticket to a second team ([Judgments](../write/JUDGMENTS.md#the-model-decided-once)).
+A judgment is a call too, to the agent that asks the model. Its typed answer is recorded like the counter's 5, and a replay hands it back without asking again. The support notebook interrupts `examples/workflows/support-follow-up` after it posts to Engineering, while it waits for a reply. Check the trace for one classification and the transcript for one alert and one reminder ([Interrupt a waiting call](../../agents/examples/notebooks/support-follow-up.md#2-interrupt-the-desk)). That's the other side of the comparison's row quoted above. In the loop, a crash leaves "the model asked again". The compiled desk's side reads "the call resumes from its journal, judgments never re-asked". A fresh judgment can still read a ticket wrong and send it to the wrong team. What a replay can't do is ask again and send the same ticket to a second team ([Judgments](../write/JUDGMENTS.md#the-model-decided-once)).
 
 ## Seven kinds of record
 
@@ -137,15 +112,17 @@ Each read of `Date.now()`, zero-argument `new Date()`, `Date()` or `performance.
 
 A timer keeps its original deadline. A zero-delay timeout, an immediate and each tick of an interval go through the same scheduler as other timers. Cancellation stops pending timers and signals the call's outstanding deadlines. An explicitly unreferenced one-shot timeout can finish best-effort process cleanup after an ordinary return. Use that only for cleanup that may be lost on process exit, never for changing replayable state or starting durable work.
 
-The log head carries the highest recording shape committed with a row. Both SQLite and DynamoDB check it when issuing a grant and again when changing the owner. A checkpoint leaves this field in place. Shape 12 includes the operation policy in the argument digest. This prevents an interrupted write from resuming under a different policy. All seven record types stay the same.
+The journal head preserves the highest recording format committed with a row, even across checkpoints. SQLite and DynamoDB check it when granting ownership and when the owner changes. A runtime cannot take ownership of a journal written in a newer format. The operation identity includes the recovery policy so replay cannot silently change a write into a read.
 
 The sender records the request for acceptance before posting. The first acknowledgement or reply proves acceptance, even when a resend finishes before the caller has resumed. The journal delivers the callback before the result. A refusal before the receiver takes a call supplies no acceptance.
 
 A copy records cancellation before acknowledging it. A service replays the stop in journal order to restore its memory. The open request carries the stop through a checkpoint, so a successor finishes a cancelled call without running or forwarding it. If the final answer was recorded first, it stands.
 
-The take, `request ack`, names the recording shape of the runtime that took the call. A later release replays a body taken under an older shape wherever the older records read as they were written. It ends such a body, with a message saying why, only where code whose records changed begins ([`facts.ts`](../../runtime/lib/src/kernel/facts.ts)). The journal and the snapshot hold what the calls carried in the clear. The contract's `Secret<T>` mark keeps a value out of the traces and nowhere else.
+Each `request ack` identifies the recording format used when the call was accepted. Before replaying a body, the runtime [checks for an exact match](../../runtime/lib/src/kernel/execution.ts). An incompatible task call fails before the body runs. A service that cannot reconstruct its memory [retires its process](../../runtime/lib/src/kernel/program.ts). Existing versions normally run on their original release. Keep those binaries available and check external effects before resubmitting work. [Store compatibility](THE-STORE.md#how-the-machine-picks-the-store) is a separate check.
 
-Every append is conditioned on the process that owns the journal, on the last position, and on the floor a cut left behind. A process that lost its journal to another is refused at its next write and ends. On a laptop, an agent's journals are a SQLite file of its own under `journals/` in the plane's folder, so its appends wait for its own copies alone. On servers, each record is an item in the plane's DynamoDB table. It's appended in one transaction together with the update of its journal's head, which checks those conditions ([`logs.ts`](../../runtime/lib/src/kernel/store/dynamodb/logs.ts)). A call between two agents is therefore four such transactions, two on each side. DynamoDB and S3 keep every write in three zones of the region by their own nature, and the plane copies nothing itself. _The store_ has the rest. This guide gives no figure for an append's time or its price on servers: the designs' figures disagree, and the lab round that would settle them is owed.
+Journals and snapshots can contain call data in the clear. The contract's `Secret<T>` mark hides arguments and results in traces. Protect the store and its backups separately.
+
+A journal append checks ownership, the last position and the floor left by the last cut. A process that has lost ownership cannot append. On a laptop, the journals for one agent's deployment life share a SQLite file under `journals/`. On servers, [a DynamoDB transaction](../../runtime/lib/src/kernel/store/dynamodb/logs.ts) appends a record and updates its journal head. The four basic records for an agent call require two such transactions on each side. Measure latency and storage costs with your own payloads, operation mix and workload.
 
 ## Snapshots keep the replay short
 
@@ -162,17 +139,25 @@ When a copy's process is gone, whether from a crash or because the server it ran
 
 ## Where no snapshot is taken
 
-A laptop takes no snapshot, and neither does a server without CRIU or a copy that runs on every host. There, once a task reaches the bound with none of its calls running, it writes a mark with no snapshot behind it and cuts its journal there. A job's copy takes no snapshot anywhere. Its journal holds only the requests it took and their answers, so it writes such a mark whenever it reaches the bound ([`snapshot.ts`](../../runtime/lib/src/kernel/snapshot.ts)). A service and a worker keep their whole journal and replay all of it at a restart, which is correct and slower. In the runtime guide's words: "A service's memory is its journal here, replayed at a restart; the journal grows for the life of a version, which is fine for development and small production on one machine" ([Where it runs](../RUNTIME-AND-GUARANTEES.md#where-it-runs)). That's how the counter's count comes back after a kill on the dev plane. `cernanto ls` shows each agent's SNAPSHOT and JOURNAL, "what a restart loads and what it replays". In the runtime guide's recorded listing, the triage example showed `-` and `4Ki` in those columns while one of its calls waited ([Watching the plane](../RUNTIME-AND-GUARANTEES.md#watching-the-plane)).
+A local plane, a server without usable CRIU and a copy that runs on every host do not take process snapshots. At the journal bound an idle task can checkpoint and cut the log. A job can do so at the bound even during a call because its body runs live. Services and workers without snapshots keep the whole journal for the version and replay it after a crash. Use `cernanto ls` to compare SNAPSHOT and JOURNAL sizes. See [the checkpoint rules](../../runtime/lib/src/kernel/snapshot.ts) and [Watching the plane](../RUNTIME-AND-GUARANTEES.md#watching-the-plane).
 
 ## Where it stops
 
-A write to the outside world and its record happen at two different moments. The write may be an OpenAPI or MCP operation, or a driver's write inside an agent whose job is that reach. Either way, if the process dies after the provider took the write and before the answer was recorded, the replay sends the write again. That's at least once, "the one boundary every durable system shares" ([Guarantees and limits](../RUNTIME-AND-GUARANTEES.md#guarantees-and-limits)). Say in the source what must never happen twice. The code then sends an idempotency key, in the doctrine's words "from the call's own business identity (the order id) or from `crypto.randomUUID()` minted before the call". The repeated write carries the same key, so a provider that honors it applies the write once. Where the provider can't deduplicate, have the agent look for the earlier write first, or send the case to a person.
+A provider can accept a write just before its caller crashes. The generated OpenAPI and MCP modules record the intent before dispatch in a journaled call. If recovery sees the intent without its outcome, it reports the uncertainty. Check the provider’s receipt before issuing a new call. The same caution applies to a connection lost after dispatch. Give the provider a stable business key wherever it supports one.
 
-A deploy works differently depending on the kind of agent. A task's old version finishes the calls it holds. A service's calls that waited on the old version's memory start again in the new version from their first line, with fresh memory, so the steps they had already taken run again; a call with a recorded timer pending or a call in flight finishes on the old version ([Deploying over running work](../RUNTIME-AND-GUARANTEES.md#deploying-over-running-work)). A copy's journal is its own: a copy that died is started again as itself, on its server or on another, and finishes what its journal holds, each call as its kind requires, and no other copy ever reads it. A copy leaves for good only when it holds nothing, so nothing is left in its journal for anyone. _Two limits_, in that same section, says what each kind does. When a replaced service was handling a publish, it keeps the request until a copy of the new version serves and forwards it there. The ordinary resend loop delivers it with the same request ID on each post. And the snapshot bound counts records and has no floor in time. [Guarantees and limits](../RUNTIME-AND-GUARANTEES.md#guarantees-and-limits) has the whole list.
+GET, HEAD and OPTIONS requests and MCP tools marked read-only in the granted listing can retry on transient failure. Keep the input fixed across attempts. An operation replayed with different input fails the journal comparison. Empty successes such as HTTP 204 replay as `undefined`. A live job has no journal for the individual operation.
+
+What happens during a deploy depends on the agent type. A task’s old version finishes the calls it already has. A service call waiting on the old version’s memory starts from the first line on the new version, with fresh memory. That repeats the earlier steps. A service call with a recorded timer pending or a call in flight finishes on the old version. See [Deploying over running work](../RUNTIME-AND-GUARANTEES.md#deploying-over-running-work) and _Two limits_ in that section.
+
+Only the copy that owns a journal reads it. If the process dies, the same copy starts again on that server or another. It finishes the work in its journal according to the rules for its agent type. A copy leaves for good only when it has no work left.
+
+If a service is replaced while handling a published request, it keeps the request until a copy of the new version is ready. It then forwards the request to that copy. Each retry uses the same request ID.
+
+The snapshot limit counts records. There’s no minimum time between snapshots. See [Guarantees and limits](../RUNTIME-AND-GUARANTEES.md#guarantees-and-limits).
 
 ## Try it
 
-With the examples deployed on your dev plane ([Local setup](../RUNTIME-AND-GUARANTEES.md#local-setup)), crash the counter between two calls. It needs no model.
+In a disposable namespace with the [examples deployed](../RUNTIME-AND-GUARANTEES.md#local-setup), crash the demo counter between two calls. It needs no model.
 
 ```sh
 cernanto call examples/basics/counter next
@@ -180,9 +165,11 @@ cernanto crash examples/basics/counter
 cernanto call examples/basics/counter next
 ```
 
-The second number follows the first, as the basics walkthrough's 3 and 4 did, because the count came back from the journal ([counter, a service](../../agents/examples/basics/README.md#counter-a-service-is-the-install-working)).
+Use a disposable namespace for crash exercises. Confirm that the original call has settled and inspect the effects before trying another interruption.
 
-To repeat this guide's run, start `cernanto dev` with Claude Code, Codex, Antigravity or Grok Build signed in ([Coding assistants, model access and local services](../RUNTIME-AND-GUARANTEES.md#coding-assistants-model-access-and-local-services)). Save the desk's source above as `ticket-desk.cern.md` in an empty folder outside the clone, then run these from that folder:
+The second number follows the first, as in the counter notebook, because the count came back from the journal ([counter, a service](../../agents/examples/notebooks/counter.md)).
+
+To repeat this guide's run, start `cernanto dev` with a coding assistant configured ([Coding assistants, model access and local services](../RUNTIME-AND-GUARANTEES.md#coding-assistants-model-access-and-local-services)). Save the desk's source above as `ticket-desk.cern.md` in an empty folder outside the clone, then run these from that folder:
 
 ```sh
 cernanto deploy ticket-desk
@@ -198,7 +185,7 @@ To repeat the exercise with a recorded judgment, start a support call on the sam
 cernanto call examples/workflows/support-follow-up followUp ticketId=T-7005 responseWindowMinutes:=1
 ```
 
-Once the desk posts to the sandbox, about twenty seconds into the call, run `cernanto crash examples/workflows/support-follow-up` in the other terminal. Wait for the original call to answer, then read `cernanto trace examples/workflows/support-follow-up`. The [recorded run](../../agents/examples/workflows/support-follow-up/README.md#5-interrupt-a-waiting-call) answered after 71 seconds. Run `cernanto ls` and read the JOURNAL column.
+Once the desk posts to the sandbox, about twenty seconds into the call, run `cernanto crash examples/workflows/support-follow-up` in the other terminal. Wait for the original call to answer, then read `cernanto trace examples/workflows/support-follow-up`. The [recorded run](../../agents/examples/notebooks/support-follow-up.md#2-interrupt-the-desk) answered after 71 seconds. Run `cernanto ls` and read the JOURNAL column.
 
 Without Cernanto, kill an agent you run with `kill -9` partway through a run, start it again the way your system does, and count what the second run does over again.
 

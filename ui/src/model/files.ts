@@ -4,23 +4,14 @@ import { excludedFromUpload } from '@cernanto/package-format/browser';
 import { labelEntries, scanSource, setLabel } from './source.js';
 import type { LabelName, Scope } from './source.js';
 
-// THE FILES A SOURCE NAMES. A source grants its code a file or a folder
-// (`file:prompts/judge.md`, `file:notes/`), may implement a document
-// kept beside it (`openapi:orders/openapi.yaml`), and grants its tests
-// files of their own. A file is no line of the source: it is bytes that
-// travel with it. A compile takes them from what a deploy uploads, each
-// at the place the source names it from, and the package the compile
-// answers carries them. So a browser, which has no folder, sends with
-// every deploy each file the source names: one chosen in it, which
-// waits in the browser until then, or the one the agent's package
-// already carries, read back from the plane.
+// Sources may use files or folders (`file:prompts/judge.md`, `file:notes/`), implement a local
+// OpenAPI document (`openapi:orders/openapi.yaml`) or give tests their own files. Each
+// deployment must supply the bytes at the paths in the source. The browser uploads the chosen
+// files or reuses the ones in the deployed package.
 //
-// The rules of where a file stands are the compiler's and the cli's,
-// read here the same way: a path is taken from the folder the source
-// lies in, or from the workspace's root where it opens with a slash; a
-// package carries a file under its own name and a folder's files under
-// the folder's name, the code's under `files/` and the tests' under
-// `tests/assets/`.
+// Match how the compiler and CLI resolve paths. A leading slash starts at the workspace root.
+// Other paths start in the source's directory. Packages preserve relative paths under `files/`
+// for agent files and `tests/assets/` for test files.
 
 /** A file larger than this is refused by the compile, and by the screen before it. */
 export const MAX_FILE_BYTES = 64 * 1024 * 1024;
@@ -314,35 +305,26 @@ export function filesTrouble(standings: readonly FileStanding[]): string | undef
   }
   const outside = standings.find((one) => one.standing === 'outside');
   if (outside !== undefined) {
-    return `${outside.named.entry} names a place outside the workspace: Deploy waits.`;
+    return `${outside.named.entry} points outside the workspace. Choose a path inside it before deploying.`;
   }
   if (standings.some((one) => one.standing === 'unread')) {
-    return 'The files this source names could not be read: Deploy waits.';
+    return "Can't deploy yet. Some files listed in the source couldn't be read.";
   }
   if (standings.some((one) => one.standing === 'reading')) {
-    return 'The files this source names are being read: Deploy waits.';
+    return 'Reading the files needed for deployment…';
   }
   const missing = standings.filter((one) => one.standing === 'missing');
   if (missing.length === 0) return undefined;
   const first = missing[0]?.named.entry ?? '';
   return missing.length === 1
-    ? `${first} has no file behind it: choose its file, or remove the entry. Deploy waits.`
-    : `${first} and ${String(missing.length - 1)} more have no file behind them: choose their files, or remove the entries. Deploy waits.`;
+    ? `Choose a file for ${first} or remove the entry before deploying.`
+    : `${first} and ${String(missing.length - 1)} more need files. Choose files or remove the entries before deploying.`;
 }
 
-// A DEPLOY CARRIES ONE FILE AT A PLACE. A place of the workspace is
-// claimed by every line that names it: by two drafts of one deploy,
-// and by two lines of one source, its own and its tests' among them,
-// which a compile reads from the one folder its source lies in. THE
-// SOURCES OF A DEPLOY ARE FILES OF IT TOO, each at the place its agent's
-// id names, so a file that a line names there is one more claim on that
-// place. AND A FOLDER THAT A LINE NAMES GOES AS THAT LINE HOLDS IT: the
-// line's files are its folder, whole, so a file that another line puts
-// under the folder, and that the folder's own line does not hold, would
-// make of it another folder than its reader chose or its package
-// carries. WHAT GOES AT A PLACE IS DECIDED HERE AND NOWHERE ELSE: the
-// judgement that lets a deploy begin and the gathering that sends its
-// bytes both ask this, so neither can send what the other did not judge.
+// Each path must resolve to one file across the whole deployment. A source file, the files it
+// uses, its test assets and files from other drafts can all claim the same path. A folder grant
+// also fixes its entire contents. Adding another draft's file to that folder would change what
+// the user selected. Use the same checks before enabling Deploy and when gathering the bytes.
 
 /** One file that a line of a source would send to a place of the workspace. */
 export interface PlaceClaim {
@@ -411,20 +393,15 @@ export type PlaceVerdict<C extends PlaceClaim = PlaceClaim> =
     };
 
 /**
- * What goes at each place that some claims name, the places in their
- * order. One claim on a place goes. Several agree where their bytes are
- * the same, and the place goes once. A FILE THE READER CHOSE STANDS
- * OVER THE COPY A PACKAGE CARRIES, whose line then gets the chosen file
- * too, since the workspace holds one file there. Two chosen files of
- * different bytes cannot both go, and neither can two copies that
- * packages carry: nothing says which the reader means. Whether two
- * files are the same is told by their bytes alone, so a place that
- * several claim waits until every one of them was read. A folder that
- * a line names is told beside its files: where another line names a
- * place under it that the folder's own line does not hold, the folder
- * cannot go as either holds it.
+ * Resolve each workspace path once, in path order. Identical bytes can share a path. A file
+ * the user selects overrides a packaged copy for every entry that uses that path. If two
+ * selected files differ, or two packaged copies differ and no selection overrides them,
+ * report a conflict. Wait for all the bytes before deciding.
  *
- * @param claims - Every file that every line of the sources would send, the sources themselves among them.
+ * A folder grant fixes the entire set of files under it. Reject a claim that adds a file
+ * missing from the selected folder.
+ *
+ * @param claims - All file paths and contents requested by this deployment, including the sources.
  */
 export function placesOf<C extends PlaceClaim>(claims: readonly C[]): PlaceVerdict<C>[] {
   const byPlace = new Map<string, C[]>();
@@ -508,10 +485,11 @@ export function placeTroubleWords(
   if (trouble === 'file-and-folder') {
     return `${place} is both a file and a folder for ${owners.join(' and ')}. Rename one before deploying.`;
   }
-  if (trouble === 'folder') return `${place}/: ${who} name this folder with different files in it.`;
+  if (trouble === 'folder')
+    return `Conflicting folder contents at ${place}/. Check the files in ${who}.`;
   return trouble === 'reading'
-    ? `${place}: ${who} name it, and its files are being read.`
-    : `${place}: ${who} name it with different files.`;
+    ? `Reading the files at ${place} for ${who}.`
+    : `Conflicting files at ${place}. Check ${who}.`;
 }
 
 /** The place of the folder a line names, where the line names one: its files stand under it. */
@@ -568,27 +546,21 @@ export function ownPlacesTrouble(claims: readonly PlaceClaim[]): string | undefi
     return `${found.place} is both a file and a folder. Rename one before deploying.`;
   }
   if (found.trouble === 'folder') {
-    return `${found.place}/ is named by two lines with different files in it, and a deploy carries one folder at a place: Deploy waits.`;
+    return `Two entries use different contents for ${found.place}/. Choose the same folder for both before deploying.`;
   }
   if (found.trouble === 'reading') {
-    return `${found.place} is named by two lines, and its files are being read: Deploy waits.`;
+    return `Two entries use ${found.place}. Wait for the files to finish loading before deploying.`;
   }
   return found.claims.some((one) => one.source === true)
-    ? `${found.place} is the place of this source itself, and a line names another file there: Deploy waits.`
-    : `${found.place} is named by two lines with different files, and a deploy carries one file at a place: choose one file for both. Deploy waits.`;
+    ? `The agent's source already uses ${found.place}. Choose a different path for the other file.`
+    : `Two entries use different files at ${found.place}. Choose the same file for both before deploying.`;
 }
 
 /**
- * WHETHER A PACKAGE HOLDS WHAT A DEPLOY SENT OF ITS AGENT: the source
- * as it was sent, every file that went up for it, by its bytes, and in
- * each folder that went up nothing more than went. A source alone does
- * not tell it: a draft may change a file and no word of the source, and
- * another deploy of the same source with other files is then no deploy
- * of that draft. WHAT CANNOT BE TOLD DID NOT SHIP: where files chosen
- * in the browser went up and nothing was kept of what the package was
- * to carry, as with a deploy that an earlier form of this page kept,
- * the package is not taken to hold them.
- *
+ * Check the deployed source and the bytes of every uploaded file. Uploaded folders must contain
+ * exactly the expected files. Matching source text alone is insufficient because a draft can
+ * change just a file. If an older browser record lacks the expected file list, keep the draft
+ * until the files can be verified.
  * @param sent - The source that was sent; what the package was to carry, each file's name in the package to its hash; the folders of the package that went up whole; and how many files chosen in the browser went up.
  * @param held - The package's own source, and its record of the files it carries.
  */
@@ -630,10 +602,10 @@ export function offeredPath(agentId: string, name: string, folder = false): stri
  * between two, so a name with a comma would read as two entries.
  */
 export function nameTrouble(name: string): string | undefined {
-  if (name.trim() === '' || name !== name.trim()) return `"${name}" is no name for an entry.`;
+  if (name.trim() === '' || name !== name.trim()) return `"${name}" is not a valid entry name.`;
   if (excludedFromUpload(name)) return excludedWords(name);
   if (/[,\\\0\n]/.test(name)) {
-    return `"${name}" holds a character a label's line cannot carry: give the file another name.`;
+    return `Rename "${name}" to remove characters that aren't allowed in a label.`;
   }
   return undefined;
 }
@@ -676,7 +648,7 @@ export function pickedRefusal(
   const heavy = files.find((one) => one.file.size > MAX_FILE_BYTES);
   return heavy === undefined
     ? undefined
-    : `${heavy.file.name} weighs ${weigh(heavy.file.size)}: a deploy takes a file of ${weigh(MAX_FILE_BYTES)} at most.`;
+    : `${heavy.file.name} is ${weigh(heavy.file.size)}. The file size limit is ${weigh(MAX_FILE_BYTES)}.`;
 }
 
 /**
@@ -699,7 +671,7 @@ export function linesOfPicked(
 ): { lines: PickedLine[] } | { refused: string } {
   const whole = picked.folder !== undefined && label === 'Uses' ? picked.folder : undefined;
   const files = label === 'Implements' ? picked.files.slice(0, 1) : picked.files;
-  if (files.length === 0) return { refused: 'The folder holds no file.' };
+  if (files.length === 0) return { refused: 'This folder is empty.' };
   const refused = pickedRefusal(
     whole === undefined ? files.map((one) => one.file.name) : [whole],
     files,

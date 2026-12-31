@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 // An error's stack names the files a process ran, and a copy runs its
-// package's code from its version's own folder with the types
+// package's code from its own launch folder with the types
 // blanked in place. So a line of a stack that lies in an agent's own
 // code is a line of that package's file, and the folder says which
 // version ran it.
@@ -16,7 +16,7 @@ export interface OwnFrame {
   line: number;
 }
 
-const FRAME = /\/versions\/[^/\s]+-s(\d+)\/work\/agent\/dist\/([^\s:()]+)\.js:(\d+)/;
+const FRAME = /\/runs\/[^/\s]+-s(\d+)\.[a-f0-9]{32}\/work\/agent\/dist\/([^\s:()]+)\.js:(\d+)/;
 
 /**
  * Reads a stack's line that lies in an agent's own code: the version
@@ -24,7 +24,7 @@ const FRAME = /\/versions\/[^/\s]+-s(\d+)\/work\/agent\/dist\/([^\s:()]+)\.js:(\
  * code, of a library or of Node itself answers undefined.
  *
  * @example
- * ownFrame('    at greet (file:///home/a/.cernanto/dev/versions/ops-bank-s20077/work/agent/dist/index.js:28:26)');
+ * ownFrame('    at greet (file:///home/a/.cernanto/dev/runs/ops-bank-s20077.95e39fc953694ea3a3606627607bfbf8/work/agent/dist/index.js:28:26)');
  * // => { port: 20077, file: 'code/index.ts', line: 28 }
  */
 export function ownFrame(stackLine: string): OwnFrame | undefined {

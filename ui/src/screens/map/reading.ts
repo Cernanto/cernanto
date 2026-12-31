@@ -12,8 +12,15 @@ import * as gateway from '../../gateway/sdk.gen.js';
 import type { CallSummary, VersionSummary } from '../../gateway/types.gen.js';
 import { holdsACall, readCalls } from '../../model/map/calls.js';
 import type { CallsRead, Deployed, Running } from '../../model/map/calls.js';
-import { hear, holdRunning, nothingHeard, runningOf, toldWhole } from '../../model/map/live.js';
-import type { Heard } from '../../model/map/live.js';
+import {
+  liveOf,
+  hear,
+  holdRunning,
+  nothingHeard,
+  runningOf,
+  toldWhole,
+} from '../../model/map/live.js';
+import type { Heard, Live } from '../../model/map/live.js';
 import type { CallTree } from '../../model/map/route.js';
 import { SOURCE } from '../../model/package.js';
 import type { PlaneAgent, PlaneAgents } from '../../model/plane-agents.js';
@@ -160,7 +167,7 @@ export function useSample(
   openedAt: number | undefined,
 ): Sample {
   const shipped = useAgents();
-  const history = useHistory();
+  const history = useHistory(undefined, asked);
   const namespace = useQuery({ ...callsQuery(undefined, NAMESPACE_CALLS), enabled: asked });
   const busy = useMemo(
     () =>
@@ -521,4 +528,53 @@ export function useRunning(
     if (!open || openedAt === undefined || runs === undefined) return;
     if (holdRunning(heard, runs, whole)) tell();
   }, [open, openedAt, heard, tell, runs, whole]);
+}
+
+/** The full Map and all the maps in a notebook each follow their namespace once.
+ * Keep the call history and stream in sync even when the visible focus changes. */
+export function useMapActivity(
+  planeAgents: PlaneAgents,
+  packages: ReadonlyMap<string, string>,
+  activity: boolean,
+  enabled = true,
+): {
+  following: Following;
+  sample: Sample;
+  live: Live | undefined;
+} {
+  const own = useMemo(() => ownAgents(planeAgents), [planeAgents]);
+  // THE STREAM OF THE NAMESPACE'S CALLS IS OPENED FIRST, and the calls
+  // are read once it answered: what the reading says runs now is then
+  // no older than the stream. The whole namespace is followed while
+  // its activity is painted; with no stream asked, the calls are read
+  // at once. The stream is one namespace's, the one the calls are read
+  // in: the Map is drawn on a page of one namespace alone.
+  const [streamAt, setStreamAt] = useState<string | undefined>(undefined);
+  const following = useFollowing(enabled && activity, streamAt);
+  const [ready, setReady] = useState(false);
+  if (!ready && enabled && (!activity || following.settled)) setReady(true);
+  if (ready && !enabled) setReady(false);
+  const sample = useSample(own, packages, enabled && ready, following.openedAt);
+  if (sample.at !== streamAt) setStreamAt(sample.at);
+  useRunning(following, sample.runs, sample.whole);
+  // The agent that made a call, where the reading knows the call: an
+  // event of a call that began before its stream's first event names none.
+  const callers = useMemo(() => {
+    const by = new Map<string, string>();
+    for (const call of sample.read?.sample ?? []) {
+      if (call.callerAgentId !== undefined) by.set(call.callId, call.callerAgentId);
+    }
+    return by;
+  }, [sample.read]);
+  const live = useMemo(
+    () =>
+      activity && following.open
+        ? liveOf(following.heard, sample.deployed, (callId) => callers.get(callId))
+        : undefined,
+    // What the streams told is changed in place: its stamp says when.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [activity, following.open, following.heard, following.stamp, sample.deployed, callers],
+  );
+
+  return { following, sample, live };
 }

@@ -27,7 +27,6 @@ import {
   REGISTRY_SUMMARY_PATH,
   registryErrorSchema,
   registryIndexPath,
-  registryStatsPath,
   RELEASE_VERSION_PATTERN,
   stampCernPackage,
   tokenCreatedSchema,
@@ -200,9 +199,10 @@ export class RegistryClient {
     return this.endpoints.indexUrl;
   }
 
-  /** A file of the packages host, or nothing when the host holds none
-   * there: a host of static files answers 404 for a file it lacks, and
-   * 403 where it may read its files and not list them. */
+  /**
+   * Return undefined for a missing file. Static hosts can report 403 instead of 404 when
+   * readers may fetch files but cannot list the directory.
+   */
   private async index(path: string): Promise<unknown> {
     const response = await this.fetchImpl(`${this.endpoints.indexUrl}${path}`, {
       signal: AbortSignal.timeout(INDEX_PATIENCE_MS),
@@ -319,11 +319,6 @@ export class RegistryClient {
   async packageIndex(name: string): Promise<PackageIndex | undefined> {
     const body = await this.index(registryIndexPath(name));
     return body === undefined ? undefined : packageIndexSchema.parse(body);
-  }
-
-  async statsOf(name: string): Promise<{ downloads?: number; stars?: number } | undefined> {
-    return (await this.index(registryStatsPath(name))) as
-      { downloads?: number; stars?: number } | undefined;
   }
 
   async downloadBlob(urlPath: string): Promise<Buffer> {
@@ -605,54 +600,13 @@ export async function registryClient(requireAuth: boolean): Promise<{
   };
 }
 
-/** What the registry knows of a package, beneath its card: the latest
- * version with its downloads and stars, a deprecation, the last five
- * versions with their yank marks, the needs the registry cannot
- * resolve, and the deploy to paste for the version described. */
-export async function registryLines(
-  registry: RegistryClient,
-  index: PackageIndex,
-  version: string,
-): Promise<string[]> {
-  const stats = (await registry.statsOf(index.name).catch(() => undefined)) ?? {};
-  const downloads = stats.downloads ?? 0;
-  const stars = stats.stars ?? 0;
-  const lines = [
-    `registry ${index.latest === undefined ? 'no version to deploy' : `latest ${index.latest}`}, ${String(downloads)} download${downloads === 1 ? '' : 's'}, ${String(stars)} star${stars === 1 ? '' : 's'}`,
-  ];
-  if (index.deprecated !== undefined) lines.push(`DEPRECATED: ${index.deprecated}`);
-  for (const listed of index.versions.slice(-5).reverse()) {
-    lines.push(
-      `  ${listed.version}  ${dateTime(listed.publishedAt)}${listed.yanked === true ? '  YANKED' : ''}`,
-    );
-  }
-  // What a deploy lands beside the version: its dependencies and the
-  // interfaces it implements; the ones the registry cannot resolve must
-  // already be on the plane.
-  const described = index.versions.find((one) => one.version === version);
-  const needs = [
-    ...(described?.uses ?? []),
-    ...Object.keys(described?.usesContracts ?? {}),
-    ...(described?.implements ?? []).map((entry) => entry.id),
-  ];
-  const missing: string[] = [];
-  for (const id of [...new Set(needs)].sort()) {
-    if ((await registry.packageIndex(id).catch(() => undefined)) === undefined) missing.push(id);
-  }
-  if (missing.length > 0) {
-    lines.push(`not in the registry: ${missing.join(', ')}   (a deploy needs them on the plane)`);
-  }
-  lines.push(`deploy it with: cernanto deploy ${index.name}@${version}`);
-  return lines;
-}
-
 /** The registry verbs: what a user does with the public registry, in
  * npm's and cargo's words. Answers the `registry` command, for a verb
  * that lives in a module of its own to register under it. */
 export function registerRegistry(program: Command): Command {
   const registry = program
     .command('registry')
-    .description('the registry: sign-in, tokens, namespaces, and your packages');
+    .description('manage your registry login, tokens, namespaces and packages');
   // A word the registry does not have is a usage error that names it;
   // its search is every list's search, at the root.
   registry.on('command:*', (operands: string[]) => {
@@ -666,8 +620,11 @@ export function registerRegistry(program: Command): Command {
   });
   registry
     .command('login')
-    .option('--token-stdin', 'for CI: a registry token read from standard input, no browser')
-    .description('sign in to the registry with github; the token lands in ~/.cernanto')
+    .option(
+      '--token-stdin',
+      'read a registry token from standard input for CI without opening a browser',
+    )
+    .description('sign in to the registry with GitHub and save the token in ~/.cernanto')
     .action(async (options: { tokenStdin?: boolean }) => {
       try {
         if (options.tokenStdin === true) {
@@ -695,7 +652,7 @@ export function registerRegistry(program: Command): Command {
     });
   registry
     .command('logout')
-    .description('forget the saved registry sign-in')
+    .description('remove the saved registry login')
     .action(async () => {
       try {
         saveRegistryAuth((await registryHosts()).gateUrl, undefined);
@@ -706,7 +663,7 @@ export function registerRegistry(program: Command): Command {
     });
   registry
     .command('whoami')
-    .description('who the registry thinks you are')
+    .description("show which account you're signed in to on the registry")
     .action(async () => {
       try {
         const { client: registryApi } = await registryClient(true);
@@ -722,11 +679,11 @@ export function registerRegistry(program: Command): Command {
     .command('publish')
     .argument(
       '<agent-id@version-or-file>',
-      'an agent of the tree at the version to publish, acme/greeter@0.0.1, or a .cern package file',
+      'a workspace agent with the version to publish (acme/greeter@0.0.1) or a .cern package file',
     )
-    .option('--publisher <name>', 'the publisher stamped on the published copy')
-    .option('--unverified', 'publish a package that carries no verified stamp')
-    .description('publish a package to the registry: begin, upload, commit through the gate')
+    .option('--publisher <name>', 'publisher name to include in the published package')
+    .option('--unverified', 'allow publication of a package without a verification stamp')
+    .description('upload a package and submit it to the registry gate for publication')
     .action(async (source: string, options: { publisher?: string; unverified?: boolean }) => {
       try {
         const { client: registry, login } = await registryClient(true);
@@ -778,7 +735,7 @@ export function registerRegistry(program: Command): Command {
     .command('yank')
     .argument('<ref>', 'name@version to yank')
     .option('--reason <reason>', 'why')
-    .description('mark a published version as not-to-install; bytes are never deleted')
+    .description('mark a version as yanked so installers skip it. The registry keeps the package')
     .action(async (ref: string, options: { reason?: string }) => {
       try {
         const at = ref.lastIndexOf('@');
@@ -797,7 +754,7 @@ export function registerRegistry(program: Command): Command {
     .command('deprecate')
     .argument('<name>', 'a package name')
     .argument('<message...>', 'what installers should do instead')
-    .description('mark a package deprecated; deploys print the message')
+    .description('deprecate a package and show this message during deployment')
     .action(async (name: string, message: string[]) => {
       try {
         const { client: registry } = await registryClient(true);
@@ -808,13 +765,15 @@ export function registerRegistry(program: Command): Command {
       }
     });
 
-  const registryToken = registry.command('token').description('registry tokens (CI publishing)');
+  const registryToken = registry
+    .command('token')
+    .description('manage registry tokens for publishing from CI');
   registryToken
     .command('create')
     .argument('<name>', 'a label for the token')
-    .option('--namespace <namespace...>', 'restrict to namespaces')
+    .option('--namespace <namespace...>', 'restrict the token to these namespaces')
     .option('--days <days>', 'expiry in days')
-    .description('mint a scoped token; it is shown once')
+    .description('create a scoped token and display it once')
     .action(async (name: string, options: { namespace?: string[]; days?: string }) => {
       try {
         const { client: registryApi } = await registryClient(true);
@@ -830,7 +789,7 @@ export function registerRegistry(program: Command): Command {
     });
   registryToken
     .command('list')
-    .description('your tokens')
+    .description('list your registry tokens')
     .action(async () => {
       try {
         const { client: registryApi } = await registryClient(true);
@@ -845,8 +804,8 @@ export function registerRegistry(program: Command): Command {
     });
   registryToken
     .command('revoke')
-    .argument('<token-id>', 'from: cernanto registry token list')
-    .description('revoke a token, effective immediately')
+    .argument('<token-id>', 'token ID from cernanto registry token list')
+    .description('revoke a token immediately')
     .action(async (tokenId: string) => {
       try {
         const { client: registryApi } = await registryClient(true);
@@ -858,11 +817,13 @@ export function registerRegistry(program: Command): Command {
     });
   const registryNamespace = registry
     .command('namespace')
-    .description('namespaces: the first path segment of your package names, and their members');
+    .description(
+      'manage registry namespaces and their members. A namespace is the first part of a package name',
+    );
   registryNamespace
     .command('claim')
-    .argument('<namespace>', 'one lowercase kebab segment')
-    .description('claim a namespace, first come first served')
+    .argument('<namespace>', 'one lowercase name with hyphens between words')
+    .description('claim an available namespace on a first-come, first-served basis')
     .action(async (namespace: string) => {
       try {
         const { client: registryApi } = await registryClient(true);
@@ -874,7 +835,7 @@ export function registerRegistry(program: Command): Command {
     });
   registryNamespace
     .command('list')
-    .description('namespaces you belong to')
+    .description('list the namespaces you belong to')
     .action(async () => {
       try {
         const { client: registryApi } = await registryClient(true);
@@ -890,9 +851,9 @@ export function registerRegistry(program: Command): Command {
   registryNamespace
     .command('add')
     .argument('<namespace>', 'the namespace')
-    .argument('<login>', 'the github login')
+    .argument('<login>', 'GitHub username')
     .option('--role <role>', 'owner or publisher', 'publisher')
-    .description('add a member; they may be added before their first sign-in')
+    .description('add a member, even before they sign in for the first time')
     .action(async (namespace: string, login: string, options: { role: string }) => {
       try {
         const { client: registryApi } = await registryClient(true);
@@ -909,7 +870,7 @@ export function registerRegistry(program: Command): Command {
   registryNamespace
     .command('remove')
     .argument('<namespace>', 'the namespace')
-    .argument('<login>', 'the github login')
+    .argument('<login>', 'GitHub username')
     .description('remove a member')
     .action(async (namespace: string, login: string) => {
       try {

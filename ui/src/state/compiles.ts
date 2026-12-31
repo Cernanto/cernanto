@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: BUSL-1.1
 import { useCallback, useSyncExternalStore } from 'react';
 
-import { plane, unwrap, wordsOf } from '../api/plane.js';
-import { keys, queryClient, readPackageFile } from '../api/queries.js';
+import { plane, PlaneError, unwrap, wordsOf } from '../api/plane.js';
+import { keys, notebookKeys, queryClient, readPackageFile } from '../api/queries.js';
 import * as gateway from '../gateway/sdk.gen.js';
 import type {
   CompileRequest,
@@ -16,12 +16,9 @@ import { MANIFEST, SOURCE } from '../model/package.js';
 import { settleDraft } from './drafts.js';
 import { getPref, onPrefs, prefKept, prefKeys, setPref, usePrefs } from './prefs.js';
 
-// A compile started from this browser, and its narration as it goes.
-// The browser uploads the source it edited as a workspace of one file,
-// beside the package the agent runs, exactly as the cli uploads a
-// workspace of one agent; the plane compiles, proves and ships. The
-// narration is read from the compile's own progress, asked again while
-// it runs, as the cli's deploy follows it.
+// The browser sends the edited source and the deployed package as a workspace, just as the CLI
+// does. The plane compiles, tests and deploys the agent. Poll the compile's progress to show
+// the same log as the CLI.
 //
 // The plane lists no compiles under way, so the browser keeps the ones
 // it started, each under a key of its own for as long as it runs. Every
@@ -46,6 +43,8 @@ export interface CompileSwitches {
 
 /** One compile this browser started. */
 export interface CompileRun {
+  /** A notebook owns this edit. It cannot settle a draft on the agent's page. */
+  notebook?: boolean;
   compileId: string;
   /** The compile's own call, which a cancel takes; absent until the plane stored the compile. */
   callId?: string;
@@ -105,6 +104,8 @@ const KEPT_AS_ONE_LIST = 'compiles';
 /** What the browser keeps of a compile under way: its ids and the
  * source that was sent, by which a window takes it up. */
 export interface KeptCompile {
+  /** A notebook owns this edit. It cannot settle a draft on the agent's page. */
+  notebook?: boolean;
   compileId: string;
   /** The compile's own call, which its progress is asked by. */
   callId: string;
@@ -192,6 +193,7 @@ export function keptCompile(held: unknown): KeptCompile | undefined {
     startedAt,
     base,
     beside,
+    notebook,
   } = held as Partial<Record<keyof KeptCompile, unknown>>;
   if (typeof compileId !== 'string' || typeof callId !== 'string') return undefined;
   if (typeof agentId !== 'string') return undefined;
@@ -205,6 +207,7 @@ export function keptCompile(held: unknown): KeptCompile | undefined {
     agentId,
     kind,
     text: typeof text === 'string' ? text : '',
+    ...(notebook === true ? { notebook: true } : {}),
     ...(keys.length === 0 ? {} : { sent: keys }),
     ...(carried === undefined ? {} : { carries: carried }),
     ...(whole.length === 0 ? {} : { folders: whole }),
@@ -345,12 +348,11 @@ function letGo(compileId: string): void {
   setPref(KEPT + compileId, undefined);
 }
 
-/** Asks the plane again for what a compile of an agent may have
- * changed: the plane's entries carry each agent's contract, so the box
- * that calls its functions follows this one read. */
+/** A deployment can change the listing, connections and callable functions. */
 function askAfter(): void {
   void queryClient.invalidateQueries({ queryKey: keys.ls });
   void queryClient.invalidateQueries({ queryKey: keys.agents });
+  void queryClient.invalidateQueries({ queryKey: notebookKeys.contracts });
   void queryClient.invalidateQueries({ queryKey: ['history'] });
 }
 
@@ -431,7 +433,7 @@ async function landedAs(run: CompileRun): Promise<string | undefined> {
 async function settle(compileId: string): Promise<void> {
   for (const agentId of standingAt(compileId)) {
     const ended = runs.get(agentId);
-    if (ended === undefined || ended.kind !== 'deploy') continue;
+    if (ended === undefined || ended.notebook || ended.kind !== 'deploy') continue;
     if (ended.members === undefined) {
       // One agent's deploy goes by the plane's answer to it.
       if (shipped(ended)) settleDraft(agentId, ended.text, shippedPackage(ended), ended.sent);
@@ -452,14 +454,9 @@ async function settle(compileId: string): Promise<void> {
 }
 
 /**
- * Whether what a read of a compile's progress came to says the compile
- * is over for every window that follows it, or for the window that
- * asked alone. The plane's own word that it holds no such compile is
- * the first: it holds none for any window. A read that was not
- * answered, or that the plane failed, is the second: it says nothing of
- * the compile, which another window may be reading, so the window that
- * gives up leaves the compile kept for the others and for itself when
- * it is opened anew.
+ * Only an explicit response that the compile doesn't exist ends tracking in every window. A
+ * network or server error stops this window's polling. Keep the record so other windows can
+ * continue and this one can resume after a reload.
  */
 export function endsForAll(error: unknown, compileId: string): boolean {
   return error instanceof Error && error.message.includes(`no compile "${compileId}"`);
@@ -469,12 +466,8 @@ export function endsForAll(error: unknown, compileId: string): boolean {
 const reading = new Set<string>();
 
 /**
- * Reads a compile's narration until it ends, for every agent it stands
- * at. ONE READER A COMPILE, HOWEVER MANY AGENTS IT STANDS AT: a compile
- * that is read is asked for by nobody else, and whether one is read is
- * known from the readers themselves. A record of the compile at an
- * agent's place says nothing of it: it stands there after its reader
- * gave up, too.
+ * Follow a compile once across all its agents. Check active readers to avoid duplicate polling.
+ * A saved record can outlive its reader when a window gives up.
  */
 async function follow(compileId: string, callId: string): Promise<void> {
   if (reading.has(compileId)) return;
@@ -550,8 +543,8 @@ async function readToItsEnd(compileId: string, callId: string): Promise<void> {
           status: 'failed',
           ...(over ? {} : { unread: true }),
           error: over
-            ? `The compile's progress could not be read: ${wordsOf(error)} The compile is the plane's from here; its outcome shows on the agent.`
-            : `The compile's progress could not be read: ${wordsOf(error)} This window stopped asking. The compile is the plane's: its outcome shows on the agent, and a window opened anew follows it again.`,
+            ? `Couldn't load compile progress. ${wordsOf(error)} Check the agent for the final result.`
+            : `Couldn't load compile progress. ${wordsOf(error)} This window has stopped checking. Reopen the page to follow the compile or check the agent for the result.`,
           endedAt: new Date().toISOString(),
         });
         if (over) letGo(compileId);
@@ -582,20 +575,32 @@ export interface Uploads {
  * @param uploads - Gathers the files the source names; none for a source that names no file.
  */
 export function startCompile(options: {
+  notebook?: boolean;
   agentId: string;
   text: string;
   base: string | undefined;
   kind: CompileKind;
   switches?: CompileSwitches;
   uploads?: () => Promise<Uploads>;
-}): void {
+}): string | undefined {
   const { agentId, text, base, kind, switches = {}, uploads } = options;
   // A compile of the agent that the browser keeps still runs: a second
   // one is not started beside it, whatever this window shows of the first.
-  if (keptFor(kept(), agentId)) return;
+  const active = runs.get(agentId);
+  if ((active && !active.endedAt) || keptFor(kept(), agentId)) return;
+  const origin = options.notebook ? { notebook: true } : {};
   const compileId = drawId();
   const startedAt = new Date().toISOString();
-  runs.set(agentId, { compileId, agentId, kind, text, startedAt, status: 'starting', steps: [] });
+  runs.set(agentId, {
+    compileId,
+    agentId,
+    kind,
+    text,
+    startedAt,
+    status: 'starting',
+    steps: [],
+    ...origin,
+  });
   tell();
   void (async () => {
     try {
@@ -624,7 +629,16 @@ export function startCompile(options: {
       // From here the plane holds the compile, and the browser keeps it.
       // Where the browser did not take it, this window alone knows of
       // the compile, and says so for as long as it runs.
-      keep({ compileId, callId: started.callId, agentId, kind, text, ...sent, startedAt });
+      keep({
+        compileId,
+        callId: started.callId,
+        agentId,
+        kind,
+        text: options.notebook ? '' : text,
+        ...sent,
+        startedAt,
+        ...origin,
+      });
       change(agentId, compileId, {
         callId: started.callId,
         status: 'waiting',
@@ -635,10 +649,16 @@ export function startCompile(options: {
       change(agentId, compileId, {
         status: 'failed',
         error: wordsOf(error),
+        ...(options.notebook &&
+        error instanceof PlaneError &&
+        (error.unreachable || error.status < 400)
+          ? { unread: true }
+          : {}),
         endedAt: new Date().toISOString(),
       });
     }
   })();
+  return compileId;
 }
 
 /** One draft of a deploy of several. */
@@ -767,7 +787,11 @@ export function startCompiles(
 export async function cancelCompile(agentId: string): Promise<void> {
   const run = runs.get(agentId);
   if (run?.callId === undefined) return;
-  unwrap(await gateway.cancel({ client: plane, path: { callId: run.callId } }), 'the cancel');
+  const result = unwrap(
+    await gateway.cancel({ client: plane, path: { callId: run.callId } }),
+    'the cancel',
+  );
+  if (!result.ok) throw new Error('Cancellation was not confirmed.');
 }
 
 /** Lets an ended compile go from the screen. */
@@ -874,16 +898,15 @@ export function currentCompiles(): ReadonlyMap<string, CompileRun> {
 }
 
 /** The compiles this browser started, by agent id. */
+export function onCompiles(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
 export function useCompiles(): ReadonlyMap<string, CompileRun> {
-  return useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
-    () => snapshot,
-  );
+  return useSyncExternalStore(onCompiles, () => snapshot);
 }
 
 /** One line of a compile's narration: a step, begun and maybe ended. */

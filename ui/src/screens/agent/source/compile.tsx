@@ -132,12 +132,12 @@ function Verdict({ line }: { line: string }): ReactNode {
   );
 }
 
-/** What a compile says of one agent at its end, in words. */
+/** Summarize the outcome for one agent in the deploy log. */
 function reportWords(report: CompileAgentReport): string {
   const parts: string[] = [];
   const result: Record<CompileAgentReport['status'], string> = {
     compiled: 'compiled',
-    current: 'current: nothing to compile',
+    current: 'up to date',
     failed: 'failed',
     skipped: 'skipped',
   };
@@ -146,20 +146,20 @@ function reportWords(report: CompileAgentReport): string {
   if (code !== undefined) parts.push(code);
   if (report.contractChange !== undefined) {
     const moved: Record<NonNullable<CompileAgentReport['contractChange']>, string> = {
-      none: 'its contract does not move',
-      compatible: 'its contract moves in a way its users can live with',
-      breaking: 'its contract moves in a way that breaks its users',
+      none: 'contract unchanged',
+      compatible: 'backward-compatible contract change',
+      breaking: 'breaking contract change',
     };
     parts.push(moved[report.contractChange]);
   }
-  if (report.verification === 'live') parts.push('its tests proved it');
+  if (report.verification === 'live') parts.push('live tests passed');
   // A loop's tests are not run: its report says what it is, and nothing
   // says that it was not verified.
   const loop = (report.detail ?? '').startsWith('compiled, a loop');
   if (report.verification === 'none' && !loop) parts.push('not verified');
-  if (loop) parts.push('a loop: its tests are not run');
+  if (loop) parts.push('loop agent · tests skipped');
   if (report.verification === 'waiting') {
-    parts.push(`its tests wait for ${(report.waitingFor ?? []).join(', ') || 'a person'}`);
+    parts.push(`tests waiting for ${(report.waitingFor ?? []).join(', ') || 'a person'}`);
   }
   return parts.join(' · ');
 }
@@ -172,7 +172,9 @@ function reportWords(report: CompileAgentReport): string {
 export function CompileArea({
   run,
   onLine,
+  embedded = false,
 }: {
+  embedded?: boolean;
   run: CompileRun;
   /** Leads to a line of the source a finding names. */
   onLine?: (line: number) => void;
@@ -222,7 +224,10 @@ export function CompileArea({
     // that it moves inside itself, and the source keeps the rest.
     <section
       aria-label="The compile"
-      className="flex max-h-[40%] min-h-40 shrink-0 flex-col border-t bg-surface"
+      className={cx(
+        'flex min-h-40 shrink-0 flex-col border-t bg-surface',
+        embedded ? 'max-h-96' : 'max-h-[40%]',
+      )}
     >
       <div className="flex h-10 shrink-0 items-center gap-3 border-b px-5 text-[13px]">
         <span className="font-semibold text-ink">{KIND_WORDS[run.kind]}</span>
@@ -247,7 +252,7 @@ export function CompileArea({
             )
           ) : run.unread === true ? (
             // The compile did not fail: this window stopped reading it.
-            'Not followed in this window'
+            'Progress hidden in this window'
           ) : failed ? (
             run.kind === 'deploy' ? (
               'Deploy failed'
@@ -285,42 +290,43 @@ export function CompileArea({
         {/* A compile this window stopped reading still runs while the browser
             keeps it: the way on is to follow it again, and its report is
             closed once it is over. */}
-        {ended && run.unread === true && kept ? (
-          <Button
-            small
-            onClick={() => {
-              followAgain(run.agentId);
-            }}
-          >
-            Follow it again
-          </Button>
-        ) : (
-          ended && (
-            <>
-              {/* A compile that failed offers the coding assistant, with the
+        {!embedded &&
+          (ended && run.unread === true && kept ? (
+            <Button
+              small
+              onClick={() => {
+                followAgain(run.agentId);
+              }}
+            >
+              Resume tracking
+            </Button>
+          ) : (
+            ended && (
+              <>
+                {/* A compile that failed offers the coding assistant, with the
                   agent and the compile's own call as what is asked about. */}
-              {failed && (
-                <AskVibe
-                  words
-                  about={{
-                    agent: run.agentId,
-                    tab: 'Source',
-                    ...(run.callId === undefined ? {} : { call: run.callId }),
+                {failed && (
+                  <AskVibe
+                    words
+                    about={{
+                      agent: run.agentId,
+                      tab: 'Source',
+                      ...(run.callId === undefined ? {} : { call: run.callId }),
+                    }}
+                  />
+                )}
+                <Button
+                  small
+                  look="quiet"
+                  onClick={() => {
+                    dismissCompile(run.agentId);
                   }}
-                />
-              )}
-              <Button
-                small
-                look="quiet"
-                onClick={() => {
-                  dismissCompile(run.agentId);
-                }}
-              >
-                Close
-              </Button>
-            </>
-          )
-        )}
+                >
+                  Close
+                </Button>
+              </>
+            )
+          ))}
       </div>
       {/* The log's columns go by the width this area is given, whatever the window's. */}
       <div
@@ -336,19 +342,19 @@ export function CompileArea({
             it runs, with the call that names it to the cli. */}
         {run.unkept === true && !ended && (
           <p role="alert" className="py-1 text-[13px] text-ink">
-            This browser kept no note of this compile: its storage is full, or closed to this page.
-            This window follows it. Once this window is loaded again, and in any other window,
-            nothing will show that it runs, and Deploy will be offered while it does.
+            The compile is running, but browser storage is full or unavailable. If you reload or
+            open another window, you won't see its progress there and Deploy will be available
+            again. Wait for this compile to finish before deploying again.
             {run.callId !== undefined && (
               <>
                 {' '}
-                Its call is <span className="mono text-xs break-all">{run.callId}</span>.
+                Call ID: <span className="mono text-xs break-all">{run.callId}</span>.
               </>
             )}
           </p>
         )}
         {lines.length === 0 && !ended && (
-          <p className="py-2 text-[13px] text-ink-muted">The compile has said nothing yet.</p>
+          <p className="py-2 text-[13px] text-ink-muted">Waiting for the first compiler update…</p>
         )}
         <Log lines={lines} />
         {run.error !== undefined && <ErrorLine className="mt-2">{run.error}</ErrorLine>}
@@ -405,7 +411,8 @@ export function CompileArea({
             ))}
             {answer.shipped !== undefined && !answer.shipped.converged && (
               <div className="text-xs text-ink-muted">
-                The new version was shipped and had not begun to serve when the deploy answered.
+                The new version was deployed but wasn't ready to serve calls when the command
+                finished.
               </div>
             )}
           </div>

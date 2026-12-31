@@ -1,38 +1,20 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
 
-// What a served process is to its pause (pause.ts): the unit it
-// serves, and the few things only the kernel can do to let go of the
-// world and take it back; and what it says of itself to the host job
-// that parks it: the idle report and the journal's count since the
-// last snapshot (idle.ts), written into its idle file.
+// The unit and process resources the kernel releases and reacquires
+// when a host pauses and restores a copy.
 
-import type { HolderFacts } from './facts.js';
+import type { HolderFacts, PlatformMachine } from './facts.js';
 import type { Holding } from './plane.js';
 import type { Store } from './store.js';
 import type { ServedUnit } from './units.js';
 
-export {
-  idleReport,
-  idleFileName,
-  installIdleFile,
-  journalBytesSince,
-  journalSince,
-  IDLE_FILE,
-} from './idle.js';
-export type { IdleReport } from './idle.js';
-
 /** The served process, as its pause sees it. */
 export interface Served {
-  /** The unit this process serves: its inbox, and the journals in flight. */
+  /** The unit this process serves: its inbox, and the journal it owns. */
   unit: ServedUnit;
-  /** The folder the process boots from; none for a process without one. */
-  workingDir?: string;
-  /** The folder under it where the pause's words go. */
+  /** The control directory used by the pause signals. */
   controlDir?: string;
-  /** Which copy of its version this process runs as; none for the
-   * first or only copy. */
-  copy?: number;
   /** The copy's holding now: its record with the holder facts and the
    * process it names, read anew after a pause, since the process may
    * have come back under another attempt; none on a plane that placed
@@ -42,7 +24,7 @@ export interface Served {
    * the ask: a tree restored on another host reads that host, where
    * the process's own memory still names the one its snapshot was taken on.
    * None in a process the plane does not run. */
-  hostNow?(): string | undefined;
+  machineNow?(): PlatformMachine | undefined;
   /** Ships the traces queued so far. */
   flushTraces(): Promise<void>;
   /** Brings back the calls this copy took and did not finish, on the
@@ -68,8 +50,6 @@ export interface Served {
   markReady(): void;
   /** Whether the process holds its reaches. */
   storeSuspended(): boolean;
-  /** The wall moments the kernel's waits are due at. */
-  dueWaitMoments(): number[];
   /** Arms every wait again from the wall clock: what is due fires now,
    * the rest wait their remainder. Answers how many waits there were. */
   rearmDueWaits(): number;

@@ -1,28 +1,20 @@
-# Case facts: what an agent may read, and nothing it can change
+# Case facts · What happened to the third notebook?
 
-A customer's case is an order, its invoice and the emails about it. A compiled agent exposes just these reads to the help desk. It cannot refund, place or change an order. Its data comes from the sandbox's shop and mailboxes. It needs no account and asks no model.
+Jonas says only two notebooks arrived. Compare the order, the invoice and his email. What can the support desk establish without changing anything in the shop?
 
-Press `Shift Enter` to go down the page: each press runs the command it reaches.
+The shop and mailboxes are simulated. You don’t need a model or an account. Press **Shift+Enter** to step through.
 
-## 1. Install it
+## 1. Start Case facts
 
-Installing it brings the sandbox's shop and its mailboxes.
+The practice shop has Jonas’s order. Its inbox holds his complaint. You can inspect both without changing them.
 
 ```
 $ cernanto deploy examples/workflows/case-facts
 ```
 
-## 2. Read its source
+## 2. Read one case
 
-The first sentence is the whole promise: "Everything the shop holds about a customer's case, to read and never to change."
-
-```
-$ cernanto source examples/workflows/case-facts
-```
-
-## 3. Read one case
-
-Order A-1012 with its invoice, the mails that name it, and its customer's orders, by his email address and then by the name he posts under in the chat.
+Read the order and the messages about it first. Compare the quantities. Then find Jonas’s orders by email and by chat handle.
 
 ```
 $ cernanto call examples/workflows/case-facts getOrder orderId=A-1012
@@ -31,15 +23,28 @@ $ cernanto call examples/workflows/case-facts getCustomerOrders email=jonas.berg
 $ cernanto call examples/workflows/case-facts getCustomerOrders chatHandle=jonas
 ```
 
-The mail says that two notebooks arrived, and the order says that three were paid for. Which of the four answers would you read next to find out what happened?
+Jonas says two notebooks arrived. The order shows he paid for three. Did the email and chat lookups find the same orders? Now change the order ID in the first two cells to `A-1002`. Can you retrieve an order that no message mentions?
 
-## What this shows
+---
 
-- **A `Uses:` line grants an agent whole.** Compiled code calls the functions its sentences ask for. A model can call every function of what it was granted, so an agent that is meant to look is given agents that only look.
-- **The shop's acts stay behind it.** The sandbox's shop refunds and places orders. Nothing that uses this agent alone can.
+## 3. What can the desk change?
 
-## Where to go next
+The first sentence sets the limit on what the agent can do. "Everything the shop holds about a customer's case, to read and never to change."
 
-- [Case answers](case-answers.md) uses these reads to handle a fixed list of customer questions.
-- [Its contract](#/agents/examples/workflows/case-facts?tab=contract) lists the three reads.
-- [Examples](index.md) is the list of every example, with what each one shows.
+```
+$ cernanto source examples/workflows/case-facts
+```
+
+The desk can read orders and mail. Its contract shows exactly what another agent can ask it to do.
+
+```ts
+export async function getOrderMails(orderId: string): Promise<OrderMail[]> {
+```
+
+[See the surrounding TypeScript](#/agents/examples/workflows/case-facts?tab=code&file=code/index.ts&line=181)
+
+> Try giving an investigator just this read access. Inspect [the contract](#/agents/examples/workflows/case-facts?tab=contract) for a way to issue a refund.
+
+---
+
+**[See a loop investigate with read-only tools](loop-finds-out.md)** · [All examples](index.md)

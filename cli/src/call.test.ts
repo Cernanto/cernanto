@@ -15,7 +15,7 @@ import {
   callAgentWatched,
   startedAloneWords,
 } from './call.js';
-import { callOfRequest, recordKeyOf, recordsAsTheyHappened } from './server-client.js';
+import { callRoot, recordKeyOf, recordsAsTheyHappened } from './server-client.js';
 import type { ServerClient } from './server-client.js';
 
 function fake(overrides: Partial<Record<keyof ServerClient, unknown>>): ServerClient {
@@ -337,7 +337,7 @@ test('a call that started the module by itself says so in one line, from the pla
     },
   });
   const line =
-    'started by itself as billing/price-book-standalone; it parks when idle, and this ends it: cernanto delete billing/price-book-standalone\n';
+    'Started billing/price-book-standalone as a standalone agent. It parks when idle. To remove it, run cernanto delete billing/price-book-standalone\n';
   assert.equal(startedAloneWords('billing/price-book-standalone'), line);
   // The answer alone is the output: the word of the start goes beside it.
   const said: string[] = [];
@@ -378,9 +378,11 @@ test('a call names the contract its arguments were read against, by its sha256, 
   const contract =
     'export type Answer<T> = Promise<T>;\nexport declare function twice(value: number): Answer<number>;\n';
   const described = fake({
-    describe: (agentId: string) =>
+    agentContract: (agentId: string) =>
       Promise.resolve({
-        agent: { agentId, digest: 'sha256:x', functions: ['twice'], uses: [], type: 'module' },
+        agentId,
+        functions: ['twice'],
+        type: 'module',
         contract,
       }),
   });
@@ -399,11 +401,10 @@ test('a call names the contract its arguments were read against, by its sha256, 
   assert.equal(absent.contractHash, contractHash);
   // No contract told, or the plane not answering: nothing is named.
   const bare = fake({
-    describe: (agentId: string) =>
-      Promise.resolve({ agent: { agentId, digest: 'sha256:x', functions: [], uses: [] } }),
+    agentContract: (agentId: string) => Promise.resolve({ agentId, functions: [] }),
   });
   assert.deepEqual(await contractOfCall(bare, 'ops/bare', 'run'), {});
-  const down = fake({ describe: () => Promise.reject(new Error('no plane')) });
+  const down = fake({ agentContract: () => Promise.reject(new Error('no plane')) });
   assert.deepEqual(await contractOfCall(down, 'ops/bare', 'run'), {});
   // Both forms of the call carry it to the plane beside the arguments.
   const asked: unknown[] = [];
@@ -729,11 +730,10 @@ test('a request that ran again tells each run in the order of runs and, inside a
   );
 });
 
-test("a request's id turns into its call's id: the request's part goes, a link's mark stays", () => {
-  assert.equal(callOfRequest('ops_bank:20001:c-7:5f2a9c1e0b3d4a6f'), 'ops_bank:20001:c-7');
-  assert.equal(callOfRequest('ops_bank:20001:c-7:5f2a9c1e0b3d4a6f~2'), 'ops_bank:20001:c-7~2');
-  assert.equal(callOfRequest('ops_bank:20001:c-7'), 'ops_bank:20001:c-7');
-  assert.equal(callOfRequest('c-7'), 'c-7');
+test('a linked prompt belongs to its enclosing call and a standalone id stays intact', () => {
+  assert.equal(callRoot('ops/bank:20001:c-7~2~42:1'), 'ops/bank:20001:c-7');
+  assert.equal(callRoot('ops/bank:20001:c-7'), 'ops/bank:20001:c-7');
+  assert.equal(callRoot('c-7'), 'c-7');
 });
 
 test('a watched call whose stream told no reply record says so, so the answer prints in the form of a reply', async () => {

@@ -2,7 +2,7 @@
 
 Implements: openapi:./api/openapi.yaml
 
-Uses: cernanto/api/workload, cernanto/trace/view, cernanto/controller, cernanto/compile, cernanto/auth, cernanto/trace, cernanto/config, cernanto/config-defaults, cernanto/packages, cernanto/documents, cernanto/ui/vibe, cernanto/ui/icons, cernanto/remote-file, cernanto/notebooks, cernanto/git, npm:fs-extra, cernanto/controller/waits
+Uses: cernanto/api/workload, cernanto/compile/grammar, cernanto/trace/view, cernanto/controller, cernanto/compile, cernanto/auth, cernanto/trace, cernanto/config, cernanto/config-defaults, cernanto/packages, cernanto/documents, cernanto/ui/vibe, cernanto/ui/icons, cernanto/remote-file, cernanto/notebooks, cernanto/git, npm:fs-extra, cernanto/controller/waits
 
 The plane's public API: outside callers speak the document's
 operations here, and the document says what each takes, answers and
@@ -39,8 +39,9 @@ of the answer is made here.
 An agent the API does not use at
 compile time (an operator's call) is called by its id and waited for
 as long as the call runs. `compile` and `deploy` start the compiler's
-compile, `deploy` the one that ships, under the body's compile id as
-the idempotency key, and answer once the plane has stored the call.
+compile, `deploy` the one that ships. The compile id is an argument
+for progress, independent of the call id the runtime gives the call.
+Answer once the plane has stored the call.
 The compile's request is the body with every query parameter of the
 operation set on it under the parameter's own name, the document's
 default where the request names none, over whatever the body carries
@@ -51,6 +52,43 @@ configuration agent's function of that name, is followed by one
 controller pass, asked by an awaited
 call that does not wait for the answer (`wait: false`): the request
 answers once the pass is on its way, and the pass outlives it.
+
+## Agent identity, contracts and maps
+
+Keep the protocol answer of `describe` with no arguments. For an ID,
+return only the identity fields in DescribeResult. The separate
+`agentContract` returns exactly AgentContract. Read one agent through
+`controller.agents` with its decoded path ID and namespace. An absent
+agent answers 404. Preserve the entire contract verbatim for hashing.
+Use service as the default type and show a task that uses
+`cernanto/loop` as loop. Keep the other operations, including the
+controller listing and both call gates, unchanged.
+
+For `agentMap` follow the document's selection and graph rules. Take
+one listing from `controller.agents` for the requested namespace,
+and use the platform listing for platform IDs when needed. Never
+include unrelated platform agents or another namespace's entries.
+Match each prefix exactly or at a slash boundary. Reject an empty or
+invalid selector or both forms together, and never broaden a failed
+selection. Validate the requested namespace even for a platform ID.
+Omit entries of form test or tester. Build direct relationships from
+the deployed uses, links and implements stamps. A used ID whose target
+is a module belongs in links only. Classify module hosts from the
+composition keys of each host's highest version. Keep direct users
+separate. Return stable unique relationships and sort reverse lists.
+
+Read the external grants, implemented OpenAPI documents and explicit
+test labels of selected packages with `packageEntry` for
+`agent.cern.md` and the grammar's `parseSourceText`. Preserve each
+external grant's prefix, name or address, and version when present.
+Use the agent ID without a version for an agent reference. A module
+running standalone has no source of its own. A missing source cannot
+erase a deployed relationship. Do not request source for neighbors
+of a single focus, unrelated packages, or outside references. The
+answer carries no code, declarations, source body, configuration or
+file contents. A single agent map follows runtime relationships only.
+For prefix and full maps, include test edges from the selected owners
+where they grant another agent, separately from runtime uses.
 
 ## Workspace files and calls
 
@@ -75,7 +113,12 @@ Call arguments already carry the values that the files provided.
   interfaces need the wider reading to find composing agents or
   implementors. Keep the full reading for that decision and its
   retries, the existing refusals and handling of an unavailable
-  controller. No second query value or change to the gate is needed.
+  controller. A terminal refusal of that initial read is final.
+  Return it with status 400 and its message, even when the id names
+  the platform or the call has no prepared contract. Never dispatch
+  the call after that refusal. Only a transiently unavailable
+  controller permits the existing fallback. Validate the values
+  together in that initial read.
 - `callAgent` refuses an id nothing is deployed as in the document's
   words. A CALL IS REFUSED WHERE THE CONTRACT IT WAS PREPARED AGAINST
   IS NOT THE ONE DEPLOYED: a body's `contractHash` is the sha256 hex of
@@ -112,8 +155,7 @@ Call arguments already carry the values that the files provided.
   called inside an agent that links the module, the one the body's
   `in` names, else the module's standalone agent, as one call of that
   agent's function named `<the module's id>.<function>@<the mark>`,
-  under the
-  body's key and with the body's arguments, answered as it answers.
+  with the body's arguments, answered as it answers.
   THE MARK is the first twelve characters of the hex of the module's
   entry's `digest`, the ones after its `sha256:`. An agent answers a
   module's function under the mark of the package it links the module
@@ -198,8 +240,7 @@ Call arguments already carry the values that the files provided.
   than the module's entry carries, or listed no version of it: the
   copy that refused was of a version listed before the call, which
   may have left the plane by the read after it. While it is rolling
-  make the call again under the
-  same key, every 300 milliseconds for up to sixty seconds from the
+  ask again before acceptance every 300 milliseconds for up to sixty seconds from the
   request's start, as for a target that is unavailable, and answer the
   document's 503 as for one when they end: a copy that links the
   package deployed takes the call once it serves. And when it is not
@@ -242,13 +283,10 @@ Call arguments already carry the values that the files provided.
   body that names `in` or `contractHash` is answered the document's 503
   then, in its words for it: a module's function is named from the
   module's entry, and neither can be judged without the plane's agents. Its
-  `callId` is the id of the call's request, the
-  `requestId` the language's `call` answers beside the call's id,
-  under which the request's records are kept. `callAgentStream` passes
-  the same gate first, and makes and follows the call the gate chose,
-  by the same rules: a copy's refusal at its dispatch comes before any
-  copy accepted the call, so the call is made again, or answered in
-  the document's status, before the stream opens.
+  The runtime assigns one `callId`. Pass it unchanged for a stream,
+  answer, trace or cancellation. No caller sets it. Apply the same
+  entry gate to streams. Refusals before a stream opens keep their
+  HTTP status.
 - `land` asks the controller once with every target the body names,
   however many there are, so they land together as one landing.
 - `ls` answers the controller's listing with the calls each agent's
@@ -270,10 +308,9 @@ Call arguments already carry the values that the files provided.
   linked call's id (one with `~`) names the request it ran inside, the
   id before its first `~`: a module's function runs inside another
   agent's call, which is the call a process holds and the one that
-  ends. A request's id is then turned into its call's id with the view
-  module. It answers `{ok: true}`, whether a process holding it was reached
-  or the call had ended; a cancel of a compile's call (a call whose
-  key begins `k-compile-`) is followed by one controller pass, asked by
+  ends. Return `{ok}` with the boolean returned by cancellation.
+  Never confirm a cancellation the runtime could not confirm. A cancellation
+  of a call whose service is `cernanto/compile` is followed by one controller pass, asked by
   an awaited call that does not wait for the answer (`wait: false`),
   so the pass is on its way before the request answers and outlives
   it, and the compile's verification pair leaves with it.
@@ -429,9 +466,13 @@ as its first. (5) When the request is over, ask the trace agent from
 the cursor one last time once the copy let its stream go or is gone,
 tell what is new, and end.
 
-`callAgentStream` makes the call with the language's `call`: once a copy
-took the call, the event `{accepted: {callId}}` with the request's id,
-then the request followed from the copy that took it, each record an
+For Git acts and `callAgentStream` with `earlyId=true`, forward the
+language call's `assigned` callback immediately as `{assigned: {callId}}`.
+Open that stream on assignment without waiting for acceptance.
+This is one call. Never resubmit it after announcing its id. Send
+a failure after assignment as a stream error. Other streams open at
+acceptance. Only once a copy takes the call, tell `{accepted: {callId}}`,
+then follow the copy's records, each an
 event `{record}` (with `lines` under a view). A copy whose stream's
 first line says `traces: 'off'` keeps no record of the request: the
 event `{traces: 'off'}` is told, once, the follow ends at that line,
@@ -451,12 +492,12 @@ kind and words, the document's ErrorEnvelope as it is. Nothing of the
 follow outlasts that bound: a pause, a wait or a read of the trace
 agent still pending at that moment, the last read among them, is let
 go where it stands and its answer, when one comes, is not told, so a
-trace agent that is slow or away never withholds the call's answer. A call refused before a
-copy took it answers in `callAgent`'s statuses before the stream opens.
+trace agent that is slow or away never withholds the call's answer.
 
-The call stream (`callStream`) follows the request the path names, a
-call's id turned into its request as the trace agent turns it, the
-call's summary first; under `tree` each child is entered after the
+The call stream (`callStream`) asks the trace agent
+once for the exact summary. Forward a lookup error, return the usual
+404 for an absent call, otherwise tell the summary first. Under
+`tree` each child is entered after the
 record that made it and followed in its turn, a request met again
 entered once; under a view the view module renders the records, and
 the conversation's closing lines ride after them.
@@ -503,6 +544,35 @@ and goes on as a stream with `since` the moment it opened. Under a
 view, each record is rendered by the
 view module as one record of the agent's live stream, a reply quoting
 the request it answers for the life of the stream.
+
+## Selecting agents for ls
+
+Keep the existing listing for no prefix, including an exact agent's
+functions, the agents that implement an interface or host a module,
+and the unfiltered allNamespaces request. Support the document's new
+repeated `prefix` query on `ls`. Use the same prefix validation and
+whole path match as `agentMap`. Reject an empty list or invalid prefix
+with 400. Alongside prefixes reject a nonempty agent with 400 and
+`Choose an agent or one or more prefixes.`, or allNamespaces with 400.
+A prefix with no match fails the entire request with 404 and
+`no agents under "<prefix>"`. Keep the requested namespace check even
+for platform prefixes. Never fall back to the full listing.
+
+With prefixes, ask the controller for the namespace's normal listing
+without an agent, once. Include the platform listing once as well
+only if a prefix is cernanto or begins cernanto/ and the requested
+namespace is not cernanto. Never read all namespaces for a prefix.
+Do not call the controller separately for each prefix or each agent.
+Keep the single activeCalls reading below. Work out all active counts,
+including the sums for interfaces, before selecting the matching
+lines. Apply the selection even if the copies could not be listed.
+Return the union in listing order, each line once. Keep all its
+fields, include no extra function or related-agent lines and no
+agent-specific notices for excluded lines. Keep general notices.
+Report the earliest totalsSince among selected lines as usageSince,
+or sampledAt if none carry totals. Keep the sample metadata and
+combine any two listings conservatively for completeness. Change
+no other operation.
 
 ## The active calls
 
@@ -560,6 +630,15 @@ listed: <why>`.
 
 ## Tests
 
+Two successful calls to the platform health check with identical
+arguments must return distinct, complete call ids. Each id can be
+passed directly to cancellation. A finished call answers `{ok:false}`. The call reader looks up that same
+id when the agent records traces. The release API has traces off by
+default, so a health check may have no stored trace. In that case the
+reader must return 404 naming the exact id, without shortening it.
+When the controller rejects the value of `ns` in the initial
+read, verify that no call is dispatched, including for a platform id.
+
 The API acts on the live plane, so the tests
 exercise what changes nothing on it: `describe`, the reads, and the
 refusals of the operations, each in the document's status and words.
@@ -572,8 +651,25 @@ one, and no test expects a module started: a module's gate is
 exercised by its refusals alone, a function the module has not (the
 404, which comes before every other refusal of the gate), and an `in`
 that is refused, asked with a function the module's entry lists, read
-from `describe` when the test runs. The plane's own tier proves the
+from `agentContract` when the test runs. The plane's own tier proves the
 rest of the surface.
+
+Test the new operations through their exported functions. Read this
+API agent's own contract from `agentContract` in the existing call
+gate tests. Verify the three distinct response shapes, exact contract
+text and no leaked contract in the map or identity. Exercise the
+platform namespace, unknown IDs, one agent, overlapping and disjoint
+prefixes, an empty match, both selectors together, outside edges,
+and a full map without writes. Keep tests independent of operator
+data and avoid calling any selected dependency.
+
+Test `ls` with platform agents through the exported function. Cover
+one prefix including its exact ID and descendants, overlapping,
+repeated and disjoint prefixes, the slash boundary, a missing prefix
+among valid ones, both selector forms together and a prefix beside
+allNamespaces. Check that an exact focus still gives functions and
+that a prefix never adds unrelated lines. Use stable IDs and avoid
+assumptions about the operator's agents or live measurements.
 
 For the setup operations exercise these refusals through
 the exported functions. Call `assistantCheck` with a well-formed

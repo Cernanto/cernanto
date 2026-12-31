@@ -2,17 +2,17 @@
 
 [Documentation](README.md) · [Project README](../README.md)
 
-Cernanto keeps a specification in natural language as the source of a program. A coding assistant translates it into TypeScript; contracts, static gates and independently written tests check the translation; a durable runtime executes it.
+In Cernanto, the specification you write in natural language is the source of your program. A coding assistant translates it into TypeScript. The compiler checks the translation against contracts, applies static checks and runs independently written tests. A durable runtime runs the program.
 
-That design addresses two separate problems: maintaining the intent of generated code, and running a procedure whose progress must survive failures.
+The specification preserves what you intended the code to do when requirements change. The runtime lets a procedure recover its progress after a failure.
 
 ## Keep the source you meant
 
-A coding assistant can produce a working application from a conversation. What stays in your repository is its output. The source was what you asked for, and a conversation holds no single state of that: a request, a correction, and a fix that undid an earlier fix. When a better coding model arrives, the code tells it what the earlier one did and cannot tell it what you meant. The long-term question is what you maintain when the requirements change, or when the model does.
+A coding assistant can produce a working application from a conversation. The code ends up in your repository. What you meant may be scattered across a request, a correction and a fix that undid an earlier fix. A new coding model can read what its predecessor wrote. How will it know which decisions you meant to keep when the requirements change?
 
 With Cernanto, the source remains authoritative. You change the English and deploy again. The compiler edits the code it already tested, checks it, and updates tests when the promise they check has changed. The source and its compiled package live together in git.
 
-This makes a policy change reviewable at the level of the policy. **Specifications outlive models:** a future compiler or coding model has a source to translate again against the established contracts and tests. Recompilation can produce different code; it must pass the same applicable checks.
+A reviewer can see exactly how the policy changed by reading the English diff. **Specifications outlive models:** a future compiler or coding model has a source to translate again against the established contracts and tests. Recompilation can produce different code; it must pass the same applicable checks.
 
 The generated TypeScript is still available for inspection and diagnosis. It is the translation that Cernanto manages, while the source is what the author maintains.
 
@@ -87,7 +87,7 @@ The runtime journals calls, timers and model results. Recovery reuses recorded w
 
 That is different from claiming that two fresh runs will produce identical model responses. A model can return another answer on a fresh call. A restart recovers an existing call from its recorded results.
 
-The runtime also does not eliminate every external side-effect boundary. If a process crashes after an external write but before its result is recorded, a retry can repeat the write. The operation and supporting API need an idempotency mechanism when duplication is unacceptable.
+A raw external write can repeat after a crash. A generated, journaled OpenAPI or MCP write records its intent first. If recovery cannot establish the outcome, it reports the uncertainty without repeating that write. Before submitting a new request, check the provider's receipt. Use a stable idempotency key whenever duplicates matter.
 
 [Runtime guarantees](RUNTIME-AND-GUARANTEES.md#guarantees-and-limits) covers recovery, service versions, state and data flow.
 
@@ -97,13 +97,13 @@ The compiler, parser, controller, router, API, trace reader and auth agents are 
 
 Start with [`cernanto/compile.cern.md`](../cernanto/compile.cern.md). It describes the compiler in the same language used by application agents, and composes other agents through their contracts. The compiler can compile its next version through the same gates and live tests.
 
-The language runtime, process package, package-format kit and CLI are handwritten. This is a concrete use of the language for its own platform, rather than a claim that every part of the repository was generated. The sources and packages are the inspectable evidence: the compiler agents' implementations are generated from their sources.
+You can inspect each compiler agent's source alongside the package generated from it. The language runtime, materializer package, package-format kit and CLI are handwritten.
 
 ## Fit and direction
 
 The natural starting point is the business-logic layer: services, integrations, workflows, schedulers and data movement. A team can begin with an assistant, add human approval for actions, and automate more of a procedure as its tests and traces justify it.
 
-The useful property is that the operations manual and the maintained program can be the same set of sources. Extending that approach into other domains requires appropriate control, testing and evidence for those domains.
+The files your team maintains can serve as both the operations manual and the program. Other domains need their own controls, tests and evidence.
 
 ## Research and background
 

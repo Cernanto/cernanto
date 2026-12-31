@@ -20,7 +20,7 @@ const NAMESPACE_NAME = /^(?=.{1,63}$)[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 /** An agent as the language and the platform's functions name it: two
  * values, its namespace and its id as that namespace writes it. */
-export interface AgentNamed {
+interface AgentNamed {
   namespace: string;
   agentId: string;
 }
@@ -138,11 +138,6 @@ export function boundedName(spelled: string, id: string, mark: string): string {
   if (spelled.length <= SPELLED_WHOLE) return spelled;
   const told = createHash('sha256').update(id, 'utf8').digest('hex').slice(0, 32);
   return `${spelled.slice(0, SPELLED_HEAD)}${mark}${told}`;
-}
-
-/** The name an agent is filed under in the store: its id as it is. */
-export function serviceNameOf(agentId: string): string {
-  return agentId;
 }
 
 /** An agent's name as a file's name spells it: each sign beyond letters,

@@ -21,10 +21,7 @@ test('restart takes one agent id and starts the program from the top', () => {
     [['agent-id', true]],
   );
   assert.deepEqual(verb.options, []);
-  assert.equal(
-    verb.description(),
-    "run a service's, a worker's or a job's program again from the top, with an empty memory",
-  );
+  assert.equal(verb.description(), 'restart a service, worker or job with empty memory');
 });
 
 test('a restart names the agent and the run it asked for', () => {

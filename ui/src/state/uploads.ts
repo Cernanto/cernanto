@@ -71,18 +71,18 @@ interface Sent extends PlaceClaim {
 }
 
 /**
- * Gathers the files the drafts of one deploy name, as ONE SET OF
- * PLACES. A place goes once, with the one file the rule of a place
- * gives it: the same bytes named twice, or the file the reader chose
- * over the copy a package carries. A CHOSEN FILE IS SAID TO HAVE GONE
- * ONLY WHERE ITS OWN BYTES WENT, since it waits no more once its agent
- * ships; and each agent is told what its package is to carry, by which
- * a deploy that ended is known to have shipped it.
+ * Resolve all drafts in a deployment together and upload each workspace path once. Identical
+ * files can share a path, and the user's selection takes precedence over a packaged copy.
+ * Mark a chosen file as uploaded only if its own bytes were sent. Record each package's
+ * expected contents so the browser can verify the deployed version before clearing the draft.
  *
- * @param members - The drafts that go together; one, for a deploy of one agent.
- * @param reads - What is read of a package and of the browser; the page's own where none is handed.
- * @returns Each place's bytes, the sources' own left to whoever sends them; for each agent the keys of the files chosen in the browser that went up for it; for each agent what its package is to carry, each file's name in the package to its hash; and for each agent the folders of its package that go up whole.
- * @throws In words, before anything is sent: where a line has no file behind it, where the browser no longer keeps a chosen file, where a place is named with files that cannot both go, where a folder cannot go as its line holds it, and where the files weigh more together than a deploy takes.
+ * @param members - Drafts in this deployment, including single-agent deployments.
+ * @param reads - Package and browser file readers. Defaults to the current browser.
+ * @returns File bytes by path. The caller supplies source bytes separately. For each agent,
+ *   include the browser keys of uploaded files, expected file hashes by package path and
+ *   the folders uploaded in full.
+ * @throws Before sending anything if a file is missing, the browser lost a selection,
+ *   files or folders conflict at a path, or the combined size exceeds the upload limit.
  */
 export async function gatherWorkspace(
   members: readonly WorkspaceMember[],
@@ -122,7 +122,7 @@ export async function gatherWorkspace(
           const bytes = await reads.chosen(from.waiting);
           if (bytes === undefined) {
             throw new Error(
-              `${line.named.entry}: this browser no longer keeps the file chosen for it. Choose it again.`,
+              `Select the file for ${line.named.entry} again. This browser no longer has it.`,
             );
           }
           read.set(from.waiting, bytes);
@@ -167,7 +167,7 @@ export async function gatherWorkspace(
   );
   if (weight > MAX_UPLOAD_BYTES) {
     throw new Error(
-      `The files ${several ? 'these sources name' : 'this source names'} weigh more than ${weightWord(MAX_UPLOAD_BYTES)} together, which is all a deploy takes.`,
+      `The files used by ${several ? 'these sources' : 'this source'} exceed the combined size limit of ${weightWord(MAX_UPLOAD_BYTES)} per deployment.`,
     );
   }
   const files: Record<string, string> = {};
@@ -206,7 +206,7 @@ export async function gatherWorkspace(
  *
  * @param options.base - The package the agent runs; none for an agent never deployed.
  * @param options.waiting - The files chosen in this browser that wait for the deploy.
- * @param options.reads - What is read of a package and of the browser; the page's own where none is handed.
+ * @param options.reads - Package and browser file readers. Defaults to the current browser.
  * @throws In words, as the gathering of several does.
  */
 export async function gatherUploads(options: {

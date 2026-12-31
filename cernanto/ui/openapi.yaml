@@ -27,6 +27,12 @@ paths:
           description: "The page opens on every namespace of the plane at once, a word of the page's own address, which the page reads for itself."
           schema:
             type: string
+        - name: live
+          in: query
+          required: false
+          description: "An opaque page identifier for a connection already opened in this browser tab. The UI reads it locally. It conveys no address or credential."
+          schema:
+            type: string
       responses:
         "200":
           description: The document.

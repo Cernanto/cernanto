@@ -131,7 +131,7 @@ export function CallMenu({
         trigger={
           <button
             type="button"
-            aria-label={`Actions of the call ${which}`}
+            aria-label={`Actions for call ${which}`}
             className={cx(
               'flex size-6 shrink-0 items-center justify-center rounded-md text-ink-muted hover:bg-hover hover:text-ink',
               !standing &&
@@ -171,7 +171,7 @@ export function CallMenu({
         <MenuLine />
         {onLoad !== undefined && (
           <MenuItem
-            hint="Fills the box and sends nothing"
+            hint="Load the arguments without sending the call"
             onSelect={() => {
               act(() => onLoad(call.function, asked));
             }}
@@ -180,7 +180,7 @@ export function CallMenu({
           </MenuItem>
         )}
         <MenuItem
-          hint="The same call as the cli's line"
+          hint="Copy this call as a CLI command"
           onSelect={() => {
             act(async () => {
               const recorded = await asked();
@@ -189,7 +189,7 @@ export function CallMenu({
               const missing = notWhole(args, recorded);
               if (missing !== undefined) {
                 throw new Error(
-                  `${missing.slice(0, missing.indexOf(':'))}: the trace no longer holds it, so the line is not written.`,
+                  `${missing.slice(0, missing.indexOf(':'))}: the trace no longer contains this value. Can't copy the command.`,
                 );
               }
               // Arguments a shell could not take in one word ride in a
@@ -210,12 +210,12 @@ export function CallMenu({
         </MenuItem>
         <MenuLine />
         <MenuItem
-          hint="The conversation, as Markdown"
+          hint="Save the conversation as Markdown"
           onSelect={() => {
             exportAs('markdown');
           }}
         >
-          Export call as it reads
+          Export as Markdown
         </MenuItem>
         <MenuItem
           hint="Its records, as JSON"
@@ -223,7 +223,7 @@ export function CallMenu({
             exportAs('json');
           }}
         >
-          Export call as it is kept
+          Export as JSON
         </MenuItem>
       </Menu>
       {trouble !== undefined && (
@@ -242,7 +242,7 @@ export function CallMenu({
         open={cancelling}
         onOpenChange={setCancelling}
         title={`Cancel ${which}?`}
-        description={`The call of ${call.agentId} that began at ${exactMoment(call.at, clock)}. The copy that holds it is asked to end it.`}
+        description={`Ask the agent to stop the call to ${call.agentId} that started at ${exactMoment(call.at, clock)}.`}
         width={440}
       >
         <div className="flex justify-end gap-2">
@@ -252,7 +252,7 @@ export function CallMenu({
               setCancelling(false);
             }}
           >
-            Keep it running
+            Keep running
           </Button>
           <Button
             look="danger"
@@ -261,10 +261,11 @@ export function CallMenu({
               setBusy(true);
               act(async () => {
                 try {
-                  unwrap(
+                  const result = unwrap(
                     await gateway.cancel({ client: plane, path: { callId: call.callId } }),
                     'the cancel',
                   );
+                  if (!result.ok) throw new Error('Cancellation was not confirmed.');
                   setCancelling(false);
                   askAgain();
                 } finally {

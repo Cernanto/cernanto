@@ -56,6 +56,7 @@ interface Reading {
   agents: ReadonlySet<string> | undefined;
   /** The addresses the text's own page follows, beside the web's. */
   follow: Follow | undefined;
+  codeBlock?: ((code: string) => ReactNode) | undefined;
 }
 
 /** A link's name as two links are held to be the same by. */
@@ -373,6 +374,7 @@ function block(reading: Reading, node: Node, tight: boolean): ReactNode {
         .getChildren('CodeText')
         .map((part) => text.slice(part.from, part.to))
         .join('\n');
+      if (reading.codeBlock) return reading.codeBlock(code);
       return (
         <pre className="mono my-3 overflow-x-auto rounded-md border bg-sunken p-3 text-xs leading-relaxed text-ink">
           <code>{code}</code>
@@ -441,6 +443,7 @@ export default function MarkdownView({
   text,
   agents,
   follow,
+  codeBlock,
   className,
 }: {
   text: string;
@@ -448,6 +451,7 @@ export default function MarkdownView({
   agents?: ReadonlySet<string> | undefined;
   /** The addresses the text's own page follows, beside the web's. */
   follow?: Follow | undefined;
+  codeBlock?: ((code: string) => ReactNode) | undefined;
   className?: string;
 }): ReactNode {
   const top = markdownLanguage.parser.parse(text).topNode;
@@ -470,7 +474,7 @@ export default function MarkdownView({
         className,
       )}
     >
-      {blocks({ text, named, agents, follow }, top, false)}
+      {blocks({ text, named, agents, follow, codeBlock }, top, false)}
     </div>
   );
 }

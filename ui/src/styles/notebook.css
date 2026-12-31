@@ -13,12 +13,8 @@
   --nb-dim: #616161;
   --nb-link: #0d47a1;
   --nb-keyword: #0000ff;
-  --nb-control: #af00db;
-  --nb-string: #a31515;
-  --nb-number: #098658;
   --nb-function: #795e26;
   --nb-variable: #001080;
-  --nb-meta: #6e7681;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -30,12 +26,13 @@
     --nb-dim: #9e9e9e;
     --nb-link: #64b5f6;
     --nb-keyword: #569cd6;
-    --nb-control: #c586c0;
-    --nb-string: #ce9178;
-    --nb-number: #b5cea8;
     --nb-function: #dcdcaa;
     --nb-variable: #9cdcfe;
-    --nb-meta: #808080;
+  }
+
+  :root:not([data-theme='light']) .nb-running-prompt {
+    color: var(--ink-secondary);
+    opacity: 1;
   }
 }
 
@@ -47,12 +44,34 @@
   --nb-dim: #9e9e9e;
   --nb-link: #64b5f6;
   --nb-keyword: #569cd6;
-  --nb-control: #c586c0;
-  --nb-string: #ce9178;
-  --nb-number: #b5cea8;
   --nb-function: #dcdcaa;
   --nb-variable: #9cdcfe;
-  --nb-meta: #808080;
+}
+
+:root[data-theme='dark'] .nb-running-prompt {
+  color: var(--ink-secondary);
+  opacity: 1;
+}
+
+.nb-running-status > .figures {
+  color: var(--ink-secondary);
+  font-weight: 400;
+}
+
+/* A range has one active cell. Its bar stays blue across the lighter selection. */
+[data-multiselect] [data-sheet-cell][data-selected] {
+  background: color-mix(in srgb, var(--nb-select) 14%, transparent);
+}
+
+.nb-command-preview,
+.nb-measure-command {
+  white-space: pre;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nb-measure-command {
+  padding-right: 28px;
 }
 
 /* A link in a notebook's text reads as a notebook's does: blue, and
@@ -111,6 +130,41 @@
 .nb-output-side:hover svg,
 .nb-output-side:focus-visible svg {
   display: initial;
+}
+
+/* Long agent paths must fit the article column even on a narrow phone. */
+@media (max-width: 640px) {
+  html[data-notebook-embed] [data-sheet-cell] pre .whitespace-nowrap {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
+/* The notebook already reserves room for prompts and avatars. Give a
+   narrow receipt the rest of the row and keep its time below the values. */
+html[data-notebook-embed] .nb-story {
+  container: notebook-story / inline-size;
+}
+@container notebook-story (max-width: 360px) {
+  .trace-row {
+    padding-inline: 0;
+    gap: 6px;
+  }
+  .trace-content {
+    display: block;
+  }
+  .trace-content > time {
+    display: block;
+    margin-top: 4px;
+    text-align: end;
+  }
+  .trace-field {
+    flex-wrap: wrap;
+  }
+  .trace-field > span {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
 }
 
 /* A code view in a cell's output is as tall as its text. */

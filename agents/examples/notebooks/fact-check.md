@@ -1,41 +1,47 @@
-# Fact check: search the web, then judge
+# Fact check · Can you see the Great Wall from the Moon?
 
-What an agent knows of the world is a search and a judgment over what the search found. This one checks a claim against published sources and answers true, false or uncertain. It asks a model and searches the web, so it needs a coding assistant connected in [Settings](#/settings/assistant).
+Suppose a source says the Great Wall is visible from space. Does that settle a claim about the view from the Moon? Check what the agent found.
 
-Press `Shift Enter` to go down the page: each press runs the command it reaches.
+Use a [connected assistant](#/settings/assistant) for a live web search and a judgment about the results. Press **Shift+Enter** to step through.
 
-## 1. Install it
+## 1. Start Fact check
 
 ```
 $ cernanto deploy examples/basics/fact-check
 ```
 
-## 2. Read its source
+## 2. Check a claim
 
-Its `Uses:` lines grant a search and a judgment. The last sentence is the honest part: a claim the sources do not settle "is uncertain, with the sources read".
-
-```
-$ cernanto source examples/basics/fact-check
-```
-
-## 3. Check a claim
-
-This one is false. The answer is `"verdict":"false"` with the sources it read. A real search runs, so it takes about half a minute.
+Would you mark this true, false or uncertain? Give the search about half a minute.
 
 ```
 $ cernanto call examples/basics/fact-check factCheck claim="The Great Wall of China is visible from the Moon with the naked eye."
 ```
 
-In the conversation, find the search report and the two decisions that use it. One checks for support, the other for contradiction. Two yeses or two noes give `uncertain`. Read one of the sources. Does it discuss the view from the Moon or only the view from orbit? [What a judgment receives after a search](https://cernanto.com/docs/what-a-model-sees#what-the-code-hands-a-judgment)
+In the conversation below the cell, find the search report and the two decisions that use it. One checks for support, the other for contradiction. Two yeses or two noes give `uncertain`. Read one of the sources. Does it discuss the view from the Moon or only the view from orbit? [What a judgment receives after a search](https://cernanto.com/docs/what-a-model-sees#what-the-code-hands-a-judgment)
 
-## What this shows
+One search feeds two independent questions. Does the evidence support the claim? Does it contradict it?
 
-- **The verdict is one of three words.** True, false or uncertain, so a caller can act on it.
-- **It shows its sources.** The pages it read come back with the verdict.
-- **It can say uncertain.** A claim that no source settles is not guessed at.
+```ts
+const verdict: FactCheckVerdict =
+  supported && !contradicted ? 'true' : contradicted && !supported ? 'false' : 'uncertain';
+return { verdict, sources };
+```
 
-## Where to go next
+[See the surrounding TypeScript](#/agents/examples/basics/fact-check?tab=code&file=code/index.ts&line=52)
 
-- [The fact check's own screen](#/agents/examples/basics/fact-check?tab=trace) shows the search and what came back from it.
-- [Facts](facts.md) uses this agent to check every claim in a text.
-- [Examples](index.md) is the list of every example, with what each one shows.
+---
+
+## 3. What if the evidence is mixed?
+
+The `Uses:` lines grant access to search and a judgment. Read the last sentence. A claim the sources don’t settle "is uncertain, with the sources read".
+
+```
+$ cernanto source examples/basics/fact-check
+```
+
+> Try changing “from the Moon” to “from low Earth orbit”. Check the sources as well as the verdict. Mixed evidence can return **uncertain**.
+
+---
+
+**[Check a whole paragraph](facts.md)** · [All examples](index.md)

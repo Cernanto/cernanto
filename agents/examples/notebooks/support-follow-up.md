@@ -1,84 +1,122 @@
-# Support follow-up: tell the team, wait for a person, remind once
+# Support follow-up · One alert or a duplicate?
 
-A support ticket comes in. Someone has to read it, tell the right team, and check later that a person answered. This agent does those three things. It runs on the sandbox, so it needs no account. It asks a model once for each ticket, so it needs a coding assistant connected in [Settings](#/settings/assistant).
+Maren’s browser crashes when she exports a report. She opens ticket T-7005. Crash the desk after it posts to Engineering, then count the messages when it comes back.
 
-Press `Shift Enter` to go down the page: each press runs the command it reaches.
+Use your connected model and simulated chat in a fresh namespace. Leave the ticket unanswered. The experiment takes about a minute. A crash interrupts other calls to this desk.
 
-## 1. Install it
+## 1. Read the rule
 
-Installing it brings what it works on: the sandbox's customer records, which hold the tickets, and the sandbox's chat, which holds the teams' channels.
-
-```
-$ cernanto deploy examples/workflows/support-follow-up
-```
-
-## 2. Read its source
-
-Find the sentence about a response that was already on the ticket. Would that still count if it arrived before the team was told?
+> If nobody responds within the response window, send the team one reminder on the same channel.
 
 ```
+$ cernanto deploy examples/sandbox/chat examples/workflows/support-follow-up
 $ cernanto source examples/workflows/support-follow-up
 ```
 
-## 3. A ticket that a person answers
+In the program, `Uses:` lists what the desk can access. Here are three of those lines.
 
-The first call follows ticket T-7004, a customer charged twice. It tells the Finance team on its channel and waits, so its cell stays open. The second call is a person answering on the ticket. The first then answers how it ended.
+```markdown
+- cernanto/decision
+- file:support-follow-up/teams.json
+- interfaces/chat
+```
+
+The model picks a category. The file `teams.json` maps **technical** to **Engineering**. The chat interface delivers the message. Code controls the wait and reminder.
+
+---
+
+# 2. Interrupt the desk
+
+Locate **Crash** before starting. Step through with **Shift+Enter**. Run all pauses before the crash. The live answer appears in the first cell. **Should show** is an example for comparison.
+
+1. Run the first **Follow up** cell once. Leave it running while you work. In a terminal the `&` runs it in the background.
+2. Check which team the model picked. If it didn’t pick Engineering, replace `#engineering` with the channel shown in the call. Run **Transcript** to see the first alert.
+3. As soon as the post appears, run **Crash**. You have one minute from that post. Wait for the original cell to finish on its own.
+4. Run the last **Transcript** and **Trace** cells. If you missed the window, the call may already have finished. A fresh namespace gives you an empty channel.
+
+```
+$ cernanto call examples/workflows/support-follow-up followUp ticketId=T-7005 responseWindowMinutes:=1 &
+$ cernanto call examples/sandbox/chat transcript chat="#engineering" minMessages:=1
+$ cernanto crash examples/workflows/support-follow-up
+$ # the original call completes
+{"category":"technical","team":"Engineering","channel":"#engineering","outcome":"reminder"}
+$ cernanto call examples/sandbox/chat transcript chat="#engineering" minMessages:=2
+$ cernanto trace examples/workflows/support-follow-up
+```
+
+**Read the last Transcript.** Look for a post starting with “New technical ticket” and a second post starting with “Reminder”. Two original alerts would mean the desk repeated its work.
+
+| Check                          | Expected after recovery |
+| ------------------------------ | ----------------------- |
+| Original alert                 | 1                       |
+| Reminder                       | 1                       |
+| Model classifications in Trace | 1                       |
+
+**Where is the crash?** Look for “A new process is ready” in the Crash cell. Trace shows the work of the original call, so it can look uninterrupted. Find one **Decide which** request there. Running the `followUp` cell again starts a separate call.
+
+In one recorded trial the original request took 71 seconds. The replacement reused the recorded classification and post. If an external service acts but its reply never reaches the journal, the receiving service needs its own duplicate protection.
+
+---
+
+# 3. Answer before the reminder
+
+Rami handles a different ticket, **T-7004**, about a double charge. Start Follow up, then act as Rami with **Record response**. Go back to the waiting cell and check **Outcome**.
 
 ```
 $ cernanto call examples/workflows/support-follow-up followUp ticketId=T-7004 responseWindowMinutes:=5 &
-$ cernanto call examples/sandbox/crm recordResponse ticketId=T-7004 responder=rami message="Refund of the second charge is on its way, sorry about that."
-$                                                       # the desk answers how it ended
+$ cernanto call examples/sandbox/crm recordResponse ticketId=T-7004 responder=rami message="The second payment is being refunded."
+$ # original request
 {"category":"billing","team":"Finance","channel":"#finance","outcome":"response"}
-```
-
-Read the ticket back from the CRM. Find Rami’s reply under `responses`. If you run this exercise again, the desk can see that reply immediately and skip the wait.
-
-```
 $ cernanto call examples/sandbox/crm getTicket id=T-7004
 ```
 
-## 4. Which response window wins?
+**Expect response.** The ticket already has Rami’s reply. An early reply counts, so a new follow-up can finish immediately.
 
-Read the desk’s setting. If it’s empty, the default is two days. The next call gives one minute. How long will the team have?
+The compiled check reads the ticket before opening a new wait.
+
+```ts
+if (ticket.responses.length > 0) return { ...result, outcome: 'response' };
+```
+
+[See the surrounding TypeScript](#/agents/examples/workflows/support-follow-up?tab=code&file=code/index.ts&line=156)
+
+## Did both calls finish?
+
+Find **Active in**. If a call is still waiting, open the desk from its row and check the latest call before you start another.
+
+```
+$ cernanto ls examples/workflows/support-follow-up
+```
+
+## 4. Check the response window
 
 ```
 $ cernanto config examples/workflows/support-follow-up response-window-minutes
 ```
 
-Leave `T-7003` unanswered and look for the original post and a single reminder in the channel.
+An empty setting means two days. The one-minute argument in Maren’s call took precedence for that call alone. [Follow the setting into the program](https://cernanto.com/docs/settings-and-files#one-agent-three-places).
+
+---
+
+## Make it yours
+
+In [a practice copy](index.md#make-a-recipe-your-own), try adding “and tell the triage channel that the ticket is still open” to the reminder sentence. Deploy your copy with a model and use an unanswered ticket. The following terminal commands assume an editable checkout in the current workspace. Check for the additional message in `#triage`.
+
+<!-- lab edit examples/workflows/support-follow-up.cern.md
+window, send the team one reminder on the same channel.
+=>
+window, send the team one reminder on the same channel and tell the
+triage channel that the ticket is still open.
+-->
 
 ```
-$ cernanto call examples/workflows/support-follow-up followUp ticketId=T-7003 responseWindowMinutes:=1
-$ cernanto call examples/sandbox/chat read chat="#support"
-```
-
-The request’s minute wins. It applies to this call alone. The code checks the setting only when a call leaves out the window, then uses two days if neither gives one. [Where the desk keeps its rules, teams and settings](https://cernanto.com/docs/settings-and-files#one-agent-three-places)
-
-## 5. Crash the desk after it posts
-
-Start ticket `T-7005` in the sandbox. The `&` keeps the call open. Read `#engineering` until you see the post for this ticket. While the desk is waiting for a response, run the crash cell yourself. **Run all** pauses before the crash.
-
-```
-$ cernanto call examples/workflows/support-follow-up followUp ticketId=T-7005 responseWindowMinutes:=1 &
-$ cernanto call examples/sandbox/chat read chat="#engineering"
-$ cernanto crash examples/workflows/support-follow-up
-$                                                       # the original call answers
+$ cernanto deploy examples/workflows/support-follow-up
+$ cernanto call examples/workflows/support-follow-up followUp ticketId=T-7005 responseWindowMinutes:=1
 {"category":"technical","team":"Engineering","channel":"#engineering","outcome":"reminder"}
-$ cernanto call examples/sandbox/chat read chat="#engineering"
-$ cernanto trace examples/workflows/support-follow-up
+$ cernanto call examples/sandbox/chat read chat="#triage"
+[... {"from":{"id":"@acme"},"text":"Ticket T-7005 is still open: Engineering was reminded on #engineering."}]
 ```
 
-Leave the ticket unanswered. When the original call finishes, look for one new post and one reminder for `T-7005`. The trace should show a single classification. The new process reused the recorded answer and the first post.
+---
 
-## What this shows
-
-- **The source reads like the job.** Classify, tell the team, wait, remind once.
-- **A wait of two days is one sentence.** While it waits nothing runs, and a restart of the plane in the middle changes nothing: the call goes on from where it was.
-- **The model is asked for one thing.** Which of three categories the ticket is. The team for a category comes from a table in a file, `teams.json`, that the code reads.
-- **The team is told through an interface.** Here the sandbox's chat answers it. A setting moves it to Slack.
-
-## Where to go next
-
-- [The desk's own screen](#/agents/examples/workflows/support-follow-up?tab=trace) shows each ticket as a conversation: the ticket read, the judgment, the post, the wait.
-- [Helpdesk](helpdesk.md) answers questions in the same chat from a handbook.
-- [Examples](index.md) is the list of every example, with what each one shows.
+**[Find out who enforces a refund deadline](refund-desk.md)** · [All examples](index.md)

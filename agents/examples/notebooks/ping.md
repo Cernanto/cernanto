@@ -1,29 +1,31 @@
-# Ping: a job runs a command-line tool
+# Ping · What if every packet is lost?
 
-An agent can run a real program on the machine it runs on. This one runs the system's `ping`. It needs no model and no account, and its first call reaches a public host on the internet.
+Send five pings to a public host and compare them with five sent to a reserved address. What should the average time be if nothing answers?
 
-Press `Shift Enter` to go down the page: each press runs the command it reaches.
+This runs the system’s ping command against a public host. No model or account is needed. Press **Shift+Enter** to step through.
 
-## 1. Install it
+## 1. Start Ping
 
 ```
 $ cernanto deploy examples/basics/ping
 ```
 
-## 2. Read its source
-
-Its kind is `job`, and one sentence names the tool: "Ping with the system's ping command". Nobody wrote how to start it or how to read what it prints.
-
-```
-$ cernanto source examples/basics/ping
-```
-
-## 3. Ping a host that answers
+## 2. Ping a host that answers
 
 It pings the host five times. Look for the average round trip in milliseconds and the number of lost replies. Some networks block ping, even for a reachable site.
 
 ```
 $ cernanto call examples/basics/ping ping hostName=one.one.one.one
+```
+
+---
+
+## 3. Which program ran?
+
+The agent is a `job`. Its source says "Ping with the system's ping command". The compiler worked out how to start the command and interpret its output.
+
+```
+$ cernanto source examples/basics/ping
 ```
 
 ## 4. Ping a host that never answers
@@ -35,15 +37,18 @@ $ cernanto call examples/basics/ping ping hostName=192.0.2.1
 {"averageMs":null,"lost":5}
 ```
 
-Did the job finish? Five lost replies are a result the tool measured. If the process died halfway through, there would be no complete measurement. A job makes one live attempt, so a caller has to decide whether to try again. [What each agent records](https://cernanto.com/docs/agent-types#what-each-journal-keeps-and-for-how-long)
+Did the job finish? The tool can finish and report five lost replies. If the process dies halfway through, it can’t report a complete measurement. A job makes one live attempt, so a caller has to decide whether to try again. [What each agent records](https://cernanto.com/docs/agent-types#what-each-journal-keeps-and-for-how-long)
 
-## What this shows
+The job can finish successfully even when every packet is lost.
 
-- **A job makes one live attempt.** It runs the tool once and answers what the tool said.
-- **A retry is a new measurement.** A second ping can take a different time.
-- **The tool is the machine's own.** The same sentence runs a backup script, a converter or a company's own command.
+```ts
+if (result.replies === 0) return { averageMs: null, lost: 5 };
+```
 
-## Where to go next
+[See the surrounding TypeScript](#/agents/examples/basics/ping?tab=code&file=code/index.ts&line=45)
 
-- [The ping's own screen](#/agents/examples/basics/ping?tab=trace) keeps both calls, each with the command it ran.
-- [Examples](index.md) is the list of every example, with what each one shows.
+> A job gets one live attempt. Five lost replies are a complete measurement. An interruption midway can leave the result unknown. Running it again makes a new measurement.
+
+---
+
+**[Compare a job with a worker](clock.md)** · [All examples](index.md)

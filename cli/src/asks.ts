@@ -17,14 +17,12 @@ import type { ConnectIo } from './terminal.js';
 // fields, the instructions, the url to open), so the screen is the same
 // for every provider.
 
-/** The account an ask names, as the operator types it after
- * `auth login`: the agent, a space, the name. */
+/** Format the agent ID and account name for `cernanto auth login`. */
 export function askWords(ask: { agent: string; name: string }): string {
   return `${ask.agent} ${ask.name}`;
 }
 
-/** The agent and the name out of the words, when a caller hands the
- * words back (the deploy's log names an ask by them). */
+/** Recover the agent ID and optional account name for `auth login` from the deploy log. */
 export function accountOfWords(words: string): { agent: string; name?: string } {
   const [agent = '', name] = words.trim().split(/\s+/);
   return name === undefined || name === '' ? { agent } : { agent, name };
@@ -42,7 +40,7 @@ export async function pendingAsks(plane: Plane, agent?: string): Promise<AgentAs
   ).asks;
 }
 
-/** Whether an ask left the pending list: answered, or gone. */
+/** A request leaves the list when it is answered or withdrawn. */
 export async function askIsDone(plane: Plane, ask: AgentAsk): Promise<boolean> {
   // An ask is of the namespace of the agent its account is for: it is
   // looked for there, and answered from there.
@@ -81,9 +79,9 @@ export function renderDisplayContent(content: string): string {
   return content;
 }
 
-/** The words that open every ask's screen. */
+/** Identify the agent, account and provider before prompting. */
 function askHeader(ask: AgentAsk): string {
-  return `${ask.agent} needs its account "${ask.name}" (${ask.provider})`;
+  return `${ask.agent} needs access to "${ask.name}" (${ask.provider})`;
 }
 
 async function answerFieldsAsk(
@@ -94,7 +92,7 @@ async function answerFieldsAsk(
 ): Promise<void> {
   io.write(`${askHeader(ask)}\n`);
   if (ask.refused !== undefined && ask.refused !== '') {
-    io.write(`the provider refused the last one: ${ask.refused}\n`);
+    io.write(`The provider rejected the previous credentials. ${ask.refused}\n`);
   }
   // The page first, then the steps: the steps say "the page above".
   if (ask.helpUrl !== undefined) {
@@ -113,23 +111,23 @@ async function answerFieldsAsk(
     if (given !== undefined) {
       throw new CernantoError({
         kind: 'terminal',
-        message: `the file answers no "${field.name}" for ${askWords(ask)}; its fields are: ${(ask.fields ?? []).map((one) => one.name).join(', ')}`,
+        message: `The file is missing "${field.name}" for ${askWords(ask)}. Expected fields: ${(ask.fields ?? []).map((one) => one.name).join(', ')}`,
       });
     }
     filled[field.name] = await askField(io, field.label, field.secret === true);
   }
   await answerAsk(plane, ask, filled);
-  io.write(`sent; ${ask.agent} is resuming\n`);
+  io.write(`Credentials sent. ${ask.agent} is resuming.\n`);
 }
 
-/** One field's answer. An empty one is asked for once more: Enter
- * pressed over an empty prompt would store an account that reads as
- * logged in and works for nothing, with no ask left to answer. The
- * second empty answer stands, for the field a provider takes empty. */
+/**
+ * Confirm an empty value once. A single accidental Enter would save an unusable login and clear
+ * the request. Some providers allow blank fields, so accept the second Enter.
+ */
 async function askField(io: ConnectIo, label: string, secret: boolean): Promise<string> {
   const answer = await io.ask(label, secret);
   if (answer !== '') return answer;
-  io.write(`${label} is empty: type it, or press Enter again to leave it empty\n`);
+  io.write(`${label} is empty. Enter a value or press Enter again to leave it blank.\n`);
   return io.ask(label, secret);
 }
 
@@ -149,9 +147,10 @@ async function waitForAgentSide(
   }
 }
 
-/** One ask answered on its own screen, by its kind: the fields the
- * agent authored, an authorization the browser completes, a pairing
- * the operator reads. */
+/**
+ * Handle one request by prompting for fields, opening a browser or showing pairing
+ * instructions.
+ */
 export async function answerOnScreen(
   plane: Plane,
   io: ConnectIo,
@@ -165,15 +164,15 @@ export async function answerOnScreen(
   if (ask.kind === 'oauth') {
     if (ask.authorizationUrl !== undefined) io.open?.(ask.authorizationUrl);
     io.write(
-      `${askHeader(ask)}: your browser opens the sign-in page (if it did not, open this url yourself)\n\n  ${ask.authorizationUrl ?? ''}\n\n`,
+      `${askHeader(ask)}. If the sign-in page didn't open in your browser, use this link.\n\n  ${ask.authorizationUrl ?? ''}\n\n`,
     );
-    await waitForAgentSide(plane, io, ask, 'approve access in the browser. waiting...');
+    await waitForAgentSide(plane, io, ask, 'Waiting for you to approve access in the browser...');
     return;
   }
   io.write(`${askHeader(ask)}\n`);
   if (ask.instructions !== undefined) io.write(`${ask.instructions}\n`);
   io.write(`${renderDisplayContent(ask.message ?? '')}\n`);
-  await waitForAgentSide(plane, io, ask, 'waiting for the pairing...');
+  await waitForAgentSide(plane, io, ask, 'Waiting for pairing...');
 }
 
 /** What `auth login` names: nothing (the one waiting ask), an agent
@@ -184,17 +183,17 @@ export interface LoginTarget {
 }
 
 export interface LoginOptions {
-  /** How many quiet polls end the loop once something was answered. */
+  /** Stop after this many polls with no new requests following a completed login. */
   quietPolls?: number;
-  /** How long a caller expecting an ask waits for it to land. */
+  /** How long to wait for the first request. */
   waitFirstMs?: number;
-  /** Walk every waiting ask, whoever's. */
+  /** Handle pending requests from all agents. */
   all?: boolean;
-  /** A fields ask's answers, by field name, for a terminal that cannot prompt. */
+  /** Credential values by field name for noninteractive use. */
   given?: Record<string, string>;
 }
 
-/** The lines of a listing of several waiting asks. */
+/** Format pending requests for the account picker. */
 export function waitingLines(asks: AgentAsk[]): string[] {
   const need = (ask: AgentAsk): string =>
     ask.kind === 'fields' ? 'credentials' : ask.kind === 'oauth' ? 'authorization' : 'a pairing';
@@ -235,7 +234,7 @@ export async function loginCommand(
           await io.sleep(500);
           continue;
         }
-        io.write('nothing is waiting to log in\n');
+        io.write('No pending login requests.\n');
         return 0;
       }
       quiet += 1;
@@ -256,7 +255,7 @@ export async function loginCommand(
       if (io.pick === undefined) {
         throw new CernantoError({
           kind: 'terminal',
-          message: `name one: ${pasted('auth login', askWords(waiting[0] as AgentAsk), waiting[0]?.agent)}`,
+          message: `Choose an account, for example ${pasted('auth login', askWords(waiting[0] as AgentAsk), waiting[0]?.agent)}`,
         });
       }
       const index = await io.pick('which one', waiting.length);

@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
+import { fileDatabase } from '../api/connection.js';
 import type { PickedLine, WaitingFile } from '../model/files.js';
 import type { Scope } from '../model/source.js';
 
@@ -15,7 +16,7 @@ import type { Scope } from '../model/source.js';
 // browser keeps nothing for the page, the bytes last as long as the
 // window, and whoever holds them is told so.
 
-const NAME = 'cernanto.files';
+const NAME = fileDatabase;
 const STORE = 'waiting';
 
 /** What is kept of a file: its bytes, its kind, and when it was chosen. */
@@ -39,6 +40,10 @@ function database(): Promise<IDBDatabase | undefined> {
         request.result.createObjectStore(STORE);
       };
       request.onsuccess = () => {
+        request.result.onversionchange = () => {
+          request.result.close();
+          opening = undefined;
+        };
         resolve(request.result);
       };
       request.onerror = () => {
@@ -148,18 +153,10 @@ export async function readBytes(key: string): Promise<Blob | undefined> {
   }
 }
 
-// A KEPT FILE IS LET GO ONLY WHERE NOTHING NAMES IT AT THE MOMENT IT IS
-// DELETED. Whoever lets a file go believes it is theirs to let go: a
-// draft that was discarded, a file that went up, a sweep of what was
-// left behind. Another draft may name the same file, a draft given
-// another id where the browser could not take the old one away, and a
-// draft that is put back names its files again while a sweep that
-// began before it is still on its way. So the belief is not acted on:
-// EVERY DELETING ASKS, IN THE ONE ACT OF THE BROWSER'S DATABASE THAT
-// DELETES, whether a draft names the file now and whether this window
-// offers it back, and deletes only where neither does. The database
-// gives a writing act the store to itself, so nothing is written
-// between the asking and the deleting.
+// Recheck references inside the same database transaction that deletes the file. A draft may
+// have been restored or renamed since cleanup started. Other drafts can still reference the
+// bytes, and this window may offer to restore them. Delete only if neither does. The write
+// transaction prevents another writer from changing the answer before deletion.
 
 /** Who names kept files: each says the keys it names now; nobody until a store says. */
 const readers: (() => ReadonlySet<string>)[] = [];
@@ -183,15 +180,9 @@ export function filesNamedBy(reader: () => ReadonlySet<string>): void {
   readers.push(reader);
 }
 
-// A FILE THAT THIS WINDOW OFFERS BACK IS KEPT BY THE WINDOW ITSELF. A
-// draft that was discarded and can be put back is no draft in the
-// browser's storage: its record is this window's memory alone, so no
-// draft names its files, and any window that opens may let them go. So
-// the window reads their bytes into its own memory before the record
-// goes, and writes them again when the draft is put back: nothing
-// another window does to what the browser keeps, and nothing the
-// browser offers or withholds between its windows, can then leave the
-// draft that comes back naming a file that is gone.
+// Read the bytes into this window's memory before discarding the draft. Other windows can
+// delete unreferenced files because they can't see this window's undo history. Restoring the
+// draft writes those bytes back even if another window has already cleared them.
 
 /** A file this window withholds: its bytes as far as they could be read, and how many offers hold it. */
 interface Withheld {
@@ -262,12 +253,9 @@ export function releaseBytes(keys: readonly string[]): void {
 }
 
 /**
- * Lets kept files go in one act of the database, each asked as it
- * would be deleted whether it may. What the drafts name is read once,
- * inside the act, when the first file is asked. A file's bytes are read
- * only where its age is asked: to delete one, the database is asked
- * whether it is there and nothing more.
- *
+ * Delete files in a single database transaction. Read the draft references once, just before
+ * the first deletion check. Load file contents only for age checks. Deletion alone needs only
+ * an existence check.
  * @param old - Whether what is kept is old enough to go; where it is not handed, every kept file is.
  */
 function letGo(

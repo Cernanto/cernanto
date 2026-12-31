@@ -17,6 +17,7 @@ import type { Journal } from './journal.js';
 import { serviceOfLog } from './log.js';
 import { LEASE_MS, processFacts } from './facts.js';
 import type { HolderFacts } from './facts.js';
+import { closeCallServer } from './call-server.js';
 import { closeListeners } from './listeners.js';
 import { ownEntryKey } from './copy-entry.js';
 import { kernelSay } from '../traces/observe.js';
@@ -127,7 +128,7 @@ export function takeWord(word: Word, why: string): boolean {
   if (listener === undefined) return false;
   if (said.has(word)) return true;
   said.add(word);
-  kernelSay(`${word}: ${why}\n`);
+  kernelSay(`${word}: ${why}\n`, 'info');
   listener(word, why);
   return true;
 }
@@ -176,25 +177,44 @@ export function watchOwnership(
   };
 }
 
+// Stop both kinds of intake immediately. Give a pipe a short chance to
+// deliver the last line, including when its reader stopped answering.
+export async function exitFenced(why: string): Promise<never> {
+  closeListeners();
+  void closeCallServer().catch(() => undefined);
+  await new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, 100);
+    const done = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    try {
+      kernelSay('fenced: ' + why + '; the process exits\n', 'error', done);
+    } catch {
+      done();
+    }
+  });
+  return process.exit(2);
+}
+
 /** Fences the copy: the listeners closed first, the reason said, and
  * the drain given a lease before the process exits regardless, so a
  * fenced copy takes nothing more and whoever runs it has every fact it
  * needs. */
 export function fence(why: string): void {
   const drain = onDrain;
-  closeListeners();
   if (drain === undefined) {
-    kernelSay(`fenced: ${why}; the listeners are closed and the process exits\n`);
-    process.exit(2);
+    void exitFenced(why);
+    return;
   }
+  closeListeners();
   kernelSay(
     `fenced: ${why}; the listeners are closed, the calls in flight finish within a lease and the process exits\n`,
   );
   drain(why, 2);
   const leaseMs = processFacts().holder?.leaseMs ?? LEASE_MS;
   setTimeout(() => {
-    kernelSay(`fenced: a lease passed with calls still in flight; the process exits\n`);
-    process.exit(2);
+    void exitFenced('a lease passed with calls still in flight');
   }, leaseMs).unref();
 }
 

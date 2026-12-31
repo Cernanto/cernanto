@@ -8,6 +8,7 @@
 // refusal means, the rungs of its sign-in, the accounts it told and
 // the labels its records carry.
 
+import { DeclinedAttempt } from './trouble.js';
 import type { CernantoError } from '../language/errors.js';
 import type { OutsideOutcome } from '../language/outside.js';
 import type { LaneOptions } from './record.js';
@@ -73,12 +74,11 @@ export class AcceptedAccounts {
 type Recorded<T> = OutsideOutcome<T> & { accepted?: true };
 
 /** What an operation's attempts take beyond the operation itself. */
-export interface AttemptsHow {
+interface AttemptsHow {
   /** The word the auth agent is owed once the provider answers. */
   acceptance?: Acceptance | undefined;
-  /** The wait the provider asked for before the next attempt, read off
-   * a failure that says again; nothing leaves the lane's own wait. */
-  waitAsked?: ((failure: unknown) => number | undefined) | undefined;
+  mode?: 'read' | 'write';
+  input?: unknown;
 }
 
 /**
@@ -89,7 +89,7 @@ export interface AttemptsHow {
  * watch: what it throws is no answer of the provider's, and leaves the
  * record as it is thrown. The attempt and the wait between attempts
  * run under the record's signal, so an ended attempt ends them with its
- * own reason, unrecorded. A failure that says again is attempted again
+ * own reason, unrecorded. A read that says again is attempted again
  * after the wait the provider asked for, else one that doubles from a
  * second; any other failure, and the last attempt's, is the operation's
  * recorded failure. The record also keeps whether the auth agent is owed the
@@ -101,29 +101,45 @@ export async function recordedAttempts<T>(
   options: LaneOptions | undefined,
   how: AttemptsHow = {},
 ): Promise<OutsideOutcome<T>> {
-  const { acceptance, waitAsked } = how;
-  const outcome = await recordOf(options)(label, async (signal): Promise<Recorded<T>> => {
-    for (let tried = 1; ; tried += 1) {
-      const attempt = round();
-      let settled: OutsideOutcome<T>;
-      try {
-        settled = await attempt(signal);
-      } catch (error) {
-        if (signal.aborted) throw signal.reason;
-        const failure = error as Partial<CernantoError>;
-        if (failure.kind !== 'retryable' || tried >= MAX_ATTEMPTS) {
-          return {
-            failed: { kind: 'terminal' as const, message: failure.message ?? String(error) },
-          };
+  const { acceptance, mode = 'read' } = how;
+  const outcome = await recordOf(options)(
+    label,
+    async (signal): Promise<Recorded<T>> => {
+      for (let tried = 1; ; tried += 1) {
+        const attempt = round();
+        let settled: OutsideOutcome<T>;
+        try {
+          settled = await attempt(signal);
+        } catch (error) {
+          if (signal.aborted) throw signal.reason;
+          const failure = error as Partial<CernantoError>;
+          if (
+            mode === 'write' &&
+            failure.kind === 'retryable' &&
+            !(error instanceof DeclinedAttempt)
+          )
+            return {
+              failed: {
+                kind: 'terminal',
+                message: `the outcome of ${label} is unknown. The write was not repeated`,
+              },
+            };
+          if (failure.kind !== 'retryable' || tried >= MAX_ATTEMPTS) {
+            return {
+              failed: { kind: 'terminal' as const, message: failure.message ?? String(error) },
+            };
+          }
+          await sleepUnder(failure.retryAfterMs ?? 1000 * 2 ** (tried - 1), signal);
+          continue;
         }
-        await sleepUnder(waitAsked?.(error) ?? 1000 * 2 ** (tried - 1), signal);
-        continue;
+        return 'ok' in settled && acceptance?.owed() === true
+          ? { ...settled, accepted: true }
+          : settled;
       }
-      return 'ok' in settled && acceptance?.owed() === true
-        ? { ...settled, accepted: true }
-        : settled;
-    }
-  });
+    },
+    mode,
+    how.input,
+  );
   if ('ok' in outcome && outcome.accepted === true) await acceptance?.tell();
   return outcome;
 }

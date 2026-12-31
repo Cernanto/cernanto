@@ -85,9 +85,9 @@ export function AgentPanel({
               <AgentName agentId={draft.id} className="text-left text-[15px]" />
               <span className="text-xs text-ink-muted">
                 {!planeAgents.read
-                  ? 'Not checked against the plane'
+                  ? 'Not checked against the platform'
                   : planeAgents.occupied(draft.id)
-                    ? 'An agent stands under this id'
+                    ? 'An agent already uses this ID'
                     : 'Not deployed'}
               </span>
               {connections}
@@ -108,12 +108,12 @@ export function AgentPanel({
     return (
       <Quiet className="flex-1">
         {planeAgents.loading
-          ? 'Asking the plane…'
+          ? 'Asking the platform…'
           : !planeAgents.read
-            ? "The plane's agents could not be read."
+            ? "The platform's agents could not be read."
             : planeAgents.occupied(agentId)
-              ? `The plane's listing does not show "${agentId}" yet.`
-              : `${holderWords()} holds no agent "${agentId}".`}
+              ? `The platform's listing does not show "${agentId}" yet.`
+              : `${holderWords()} has no agent named "${agentId}".`}
       </Quiet>
     );
   }

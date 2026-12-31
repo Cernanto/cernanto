@@ -6,6 +6,7 @@ import { accessSync, constants, mkdirSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
 
 import { CHILD_ENVIRONMENT_NAMES, defaultPath, setUnder } from '../../kernel/child-environment.js';
+import { commandLabelOf, type McpCommand } from './command.js';
 import { currentExecution, outsideExecution } from '../../kernel/execution.js';
 import { CHILD_GRACE_MS } from '../../kernel/facts.js';
 import { onProcessEnd, retireProcess, untilAborted } from '../../kernel/lifetime.js';
@@ -22,6 +23,7 @@ import { reader } from '../../kernel/process-readers.js';
 import { spawnProgram } from '../../kernel/programs.js';
 import { CernantoError, errorKindOf } from '../../language/errors.js';
 import type { OutsideOutcome } from '../../language/outside.js';
+import { DeclinedAttempt } from '../trouble.js';
 import { McpRpcError, handshakeOver, listToolsOver, toolCallResultOf } from './protocol.js';
 import type { McpWire } from './protocol.js';
 import { keptMcpToolOf, mcpSchemaHashOf } from './schema.js';
@@ -74,21 +76,6 @@ const ATTEMPT_TAG = 'CERNANTO_PROCESS_GROUP_NONCE';
  * folder, when the home it inherited is not this process's to write. */
 const OWN_HOME = '.mcp-home';
 
-/** A local server's command as the rule reads it: the environment
- * words in front, then the program and its arguments. */
-interface McpCommand {
-  environment: Record<string, string>;
-  program: string;
-  arguments: string[];
-}
-
-interface Word {
-  text: string;
-  /** How much of the word's text was written bare, before its first
-   * quoted or escaped part. */
-  bare: number;
-}
-
 function terminal(message: string): CernantoError {
   return new CernantoError({ kind: 'terminal', message });
 }
@@ -115,117 +102,6 @@ function refusedStart(program: string, error: Error): CernantoError | undefined 
   }
   const code = (error as NodeJS.ErrnoException).code;
   return code === 'EACCES' ? terminal(`${program} cannot be run on this host: ${code}`) : undefined;
-}
-
-/** A command's words, split as a POSIX shell splits a command line: on
- * whitespace; a part between single quotes verbatim; a part between
- * double quotes with `\"` and `\\` as its two escapes; a backslash
- * outside quotes keeping the character after it; a word made of every
- * part written without whitespace between them. */
-function wordsOf(text: string): Word[] {
-  const words: Word[] = [];
-  let current = '';
-  let inWord = false;
-  let bare = -1;
-  let quote: "'" | '"' | undefined;
-  const finish = (): void => {
-    if (!inWord) return;
-    words.push({ text: current, bare: bare < 0 ? current.length : bare });
-    current = '';
-    inWord = false;
-    bare = -1;
-  };
-  for (let index = 0; index < text.length; index += 1) {
-    const char = text.charAt(index);
-    const next = text.charAt(index + 1);
-    if (quote === "'") {
-      if (char === "'") quote = undefined;
-      else current += char;
-      continue;
-    }
-    if (quote === '"') {
-      if (char === '"') quote = undefined;
-      else if (char === '\\' && (next === '"' || next === '\\')) {
-        current += next;
-        index += 1;
-      } else current += char;
-      continue;
-    }
-    if (/\s/.test(char)) {
-      finish();
-      continue;
-    }
-    inWord = true;
-    if (char === "'" || char === '"') {
-      if (bare < 0) bare = current.length;
-      quote = char;
-      continue;
-    }
-    if (char === '\\' && next !== '') {
-      if (bare < 0) bare = current.length;
-      current += next;
-      index += 1;
-      continue;
-    }
-    current += char;
-  }
-  if (quote !== undefined) {
-    throw terminal(
-      'an mcp command leaves a quote open: close it, or write the quote after a backslash',
-    );
-  }
-  finish();
-  return words;
-}
-
-const ENVIRONMENT_WORD = /^([A-Za-z_][A-Za-z0-9_]*)=/;
-
-/**
- * Reads a local server's command: its leading words of the form
- * `NAME=value` (the name written bare, a letter or `_` first, and the
- * `=` the first of the word) are its environment, a later word of a
- * name replacing an earlier one; the first other word is its program
- * and the rest, in order, its arguments.
- *
- * @throws When the command leaves a quote open, or names no program
- *   after its environment words.
- * @example
- * parseMcpCommand('TG_APP_ID=1 npx -y @chaindead/telegram-mcp');
- * // => { environment: { TG_APP_ID: '1' }, program: 'npx', arguments: ['-y', '@chaindead/telegram-mcp'] }
- */
-export function parseMcpCommand(text: string): McpCommand {
-  const words = wordsOf(text);
-  const environment: Record<string, string> = {};
-  let index = 0;
-  for (; index < words.length; index += 1) {
-    const word = words[index];
-    const match = word === undefined ? null : ENVIRONMENT_WORD.exec(word.text);
-    if (word === undefined || match === null || match[0].length > word.bare) break;
-    environment[match[1] ?? ''] = word.text.slice(match[0].length);
-  }
-  const program = words[index]?.text;
-  if (program === undefined || program === '') {
-    const names = Object.keys(environment);
-    throw terminal(
-      names.length === 0
-        ? 'an mcp command names no program'
-        : `an mcp command names no program after its environment words (${names.join(', ')})`,
-    );
-  }
-  return {
-    environment,
-    program,
-    arguments: words.slice(index + 1).map((word) => word.text),
-  };
-}
-
-/** A command by its program and arguments alone: what the failures and
- * the trace name a server by, its environment's values kept to the
- * child's environment. */
-export function commandLabelOf(command: McpCommand): string {
-  return [command.program, ...command.arguments]
-    .map((word) => (word === '' || /[\s'"\\]/.test(word) ? JSON.stringify(word) : word))
-    .join(' ');
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -408,11 +284,6 @@ class LocalServer implements McpWire {
     return this.gone === undefined && !this.asked;
   }
 
-  /** Resolves once the child left. */
-  leaving(): Promise<void> {
-    return this.left;
-  }
-
   /** Resolves once the server is ended: the child left, and a stop
    * said that nothing it owned is left. An end that could not say so
    * leaves this waiting, for a later end to settle. */
@@ -433,11 +304,6 @@ class LocalServer implements McpWire {
       this.listing = listing;
     }
     return this.listing;
-  }
-
-  /** The child's pid, while it lives. */
-  pid(): number | undefined {
-    return this.gone === undefined ? this.child.pid : undefined;
   }
 
   /** Waits for the child to have started; a program that is not there
@@ -860,9 +726,9 @@ export class LocalMcpKeeper {
         await (signal === undefined ? held.resumed : untilAborted(held.resumed, signal));
         continue;
       }
-      const kept = this.servers.get(lane.command);
+      const kept = this.servers.get(lane.command.key);
       if (kept === undefined) {
-        const before = this.unended(lane.command);
+        const before = this.unended(lane.command.key);
         if (before.length > 0) {
           const ended = this.endBefore(before);
           await (signal === undefined ? ended : untilAborted(ended, signal));
@@ -871,9 +737,10 @@ export class LocalMcpKeeper {
         if (this.leaving !== undefined)
           throw retryable(`${this.leaving}; this process leaves, and starts no server`);
         const starting = this.start(lane);
-        this.servers.set(lane.command, starting);
+        this.servers.set(lane.command.key, starting);
         starting.catch(() => {
-          if (this.servers.get(lane.command) === starting) this.servers.delete(lane.command);
+          if (this.servers.get(lane.command.key) === starting)
+            this.servers.delete(lane.command.key);
         });
         continue;
       }
@@ -889,7 +756,7 @@ export class LocalMcpKeeper {
       }
       if (this.held !== undefined) continue;
       if (server.serves()) return server;
-      if (this.servers.get(lane.command) === kept) this.servers.delete(lane.command);
+      if (this.servers.get(lane.command.key) === kept) this.servers.delete(lane.command.key);
     }
   }
 
@@ -964,7 +831,7 @@ export class LocalMcpKeeper {
   }
 
   private async start(lane: LocalMcpLane): Promise<LocalServer> {
-    const command = parseMcpCommand(lane.command);
+    const command = lane.command;
     this.hook();
     const environment = localServerEnvironment(command);
     const say = this.options.say ?? sayOnStderr;
@@ -994,7 +861,7 @@ export class LocalMcpKeeper {
     // Kept from its spawn until it is ended, so a pause or an end that
     // comes during its start ends it too, and no other of its command
     // is started while it is not.
-    this.living.set(server, lane.command);
+    this.living.set(server, lane.command.key);
     void server.finished().then(() => {
       this.living.delete(server);
     });
@@ -1032,7 +899,7 @@ export class LocalMcpKeeper {
 }
 
 /** The local servers this process keeps for its generated modules. */
-export const localMcpServers: LocalMcpKeeper = new LocalMcpKeeper();
+const localMcpServers: LocalMcpKeeper = new LocalMcpKeeper();
 
 /**
  * One attempt at a tool call of a local server, as the ladder's record
@@ -1050,8 +917,10 @@ export async function attemptLocalMcpCall(
   keeper: LocalMcpKeeper = localMcpServers,
   signal?: AbortSignal,
 ): Promise<OutsideOutcome<McpCallResult>> {
+  let dispatched = false;
   try {
     const server = await keeper.session(lane, signal);
+    dispatched = true;
     const answer = await server.request('tools/call', { name: tool, arguments: args }, signal);
     return { ok: toolCallResultOf(answer) };
   } catch (error) {
@@ -1060,6 +929,7 @@ export async function attemptLocalMcpCall(
     if (error instanceof McpRpcError || errorKindOf(error) === 'terminal') {
       return { failed: { kind: 'terminal', message: words } };
     }
+    if (!dispatched) throw new DeclinedAttempt(words);
     throw retryable(words);
   }
 }

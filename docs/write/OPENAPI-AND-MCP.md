@@ -2,7 +2,7 @@
 
 [Documentation](../README.md) · [Project README](../../README.md)
 
-Picture a developer at a climbing gym whose members live in a CRM. When someone signs the waiver on the gym's site, the signer's contact has to be synced: found by email, updated or created, then read back as the CRM stored it. The CRM's OpenAPI document is large and nested, so her agent never sees it; someone wrote an MCP server over the API, and its tools are what the agent's model chooses among. On every signup the model works the job out again, one turn at a time: which tool to call and with what arguments, and which id from the last answer goes into the next call.
+A climbing gym keeps its membership records in a CRM. When someone signs the waiver on the gym's site, the developer needs to look up the contact by email, update or create it, then check what the CRM saved. The CRM's OpenAPI document is large and deeply nested. The gym uses an MCP server that wraps the API, so her agent never sees the document. The model chooses from the tools that server provides. On every signup the model works the job out again, one turn at a time: which tool to call and with what arguments, and which id from the last answer goes into the next call.
 
 A strict tool schema can hold those calls to each tool's fields, but no schema says which id is the right one. Say the model gets it right 999 times in 1,000. The thousandth time it carries another member's id into the update, a valid id of the wrong person, and the CRM overwrites that member's name and phone with the signer's, with no error anywhere.
 
@@ -73,7 +73,7 @@ return readContact(created.id, acct);
 
 `findByEmail` is the search, `postCrmV3ObjectsObjectTypeSearchDoSearch`, and `readContact` the read, `getCrmV3ObjectsObjectTypeObjectIdGetById`: three calls a run, of four operations across the two branches, combined once into the function that guidance asks for. Each call is held to its operation's types, down to the fields the document marks required: the search's body carries `after: ''` and `sorts: []`, the create's `associations: []`. Every other operation stays a function of the module for the next sentence you write.
 
-The package's provenance names the model that made those decisions, `claude-sonnet-5-5` at `medium` effort through Claude Code. A second session that never sees the code wrote tests from the source and the contract, and they ran against the real HubSpot on `example.com` contacts removed at the end. Part of them, from the package's `tests/examples-connections-hubspot.test.ts`:
+A second session wrote tests from the source and contract without seeing the implementation. The tests use temporary contacts and remove them afterwards. The following excerpt comes from `tests/examples-connections-hubspot.test.ts` in the package.
 
 ```ts
 const c1 = await upsertContact(email, 'Ada', 'Lovelace', '555-0100', 'Analytical');
@@ -85,7 +85,7 @@ assert.equal(c2.phone, '555-0100', `phone kept: ${JSON.stringify(c2)}`);
 assert.equal(c2.company, 'Analytical', `company kept: ${JSON.stringify(c2)}`);
 ```
 
-The second call gives the same email with no phone or company, so it takes the update branch and must keep both the contact and what the first call stored. These tests passed live on 2026-12-01. A failing test goes to a triage, which sends the fix to the code or to the tests, and the round runs again, as a compile of the DeepWiki example recorded ([Testing, and when it is wrong](../HOW-IT-WORKS.md#testing-and-when-it-is-wrong)). Once the tests pass, the decisions are locked in the package's code, a later compile changes only what moved ([Changing a deployed agent](../WRITING-AGENTS.md#changing-a-deployed-agent)), and every run takes the same path for the same input, where a loop's model decides again on every run.
+The second call supplies the same email without a phone or company. It must update the existing contact while keeping the fields the first call stored. A failing test goes to [triage](../HOW-IT-WORKS.md#testing-and-when-it-is-wrong). [Changing a deployed agent](../WRITING-AGENTS.md#changing-a-deployed-agent) explains when the code is updated.
 
 ## A server's tools, typed the same way
 
@@ -100,7 +100,7 @@ export interface AskWikiQuestionInput {
 }
 ```
 
-So a misspelled field is refused before anything runs. Recorded on 2026-12-04: a file with two calls written wrong on purpose, `forecast_day: 2` for Open-Meteo and `repo: 'facebook/react'` for DeepWiki, was type-checked against the two generated modules under the compile's own tsconfig, with TypeScript 5.9.3 (wrapped; the ellipses are TypeScript's):
+For example, try misspelling `forecast_days` as `forecast_day` or passing `repo` instead of `repoName`. Here are abbreviated TypeScript diagnostics for those mistakes.
 
 ```text
 src/index.ts:6: error TS2561: Object literal may only specify known properties, but
@@ -115,11 +115,11 @@ src/index.ts:12: error TS2353: Object literal may only specify known properties,
 
 In a compile, that report goes back to the coding assistant's session, and nothing ships until the check passes.
 
-The types hold a field's name and type, and a document's enumerations: an item of Open-Meteo's `daily` must be one of its 22 names, of `hourly` one of 355. They lose a number's bounds, so `forecast_days: 20` passes though the document bounds it from 0 to 16, and the server may refuse it. A map lets any key through: HubSpot's `properties` is a map of strings, so a misspelled property name inside it passes, and the live tests are what meet it.
+The generated types check parameter names and the choices listed in the document. For example, Open-Meteo defines the fields available in `daily` and `hourly`. Some constraints still require runtime validation. Test the values your application actually sends.
 
 ## Where each value comes from
 
-The document settles a call's fields. The values are the other half, and a loop's model fills them from whatever its context holds: a day read in a customer's message, a number found in records pasted beside it. For the other side we wrote a source for this guide, compiled and called it on the dev plane in a namespace of its own, then deleted it. It grants Open-Meteo's document, `cernanto/llm` and `houses.json`, each house's latitude, longitude and time zone, and opens:
+The document defines the fields. The agent supplies the values. The following example reads a guest's arrival date from a message, then looks up the location in a file. It grants Open-Meteo's document, `cernanto/llm` and `houses.json`. The source begins with these lines.
 
 ```md
 Given a guest's message, the day the message was sent and the name of
@@ -149,13 +149,13 @@ const forecast = await getV1Forecast({
 
 The judgment is handed three fields and nothing else: the message, the day it was sent and that day's weekday, which the code worked out. Its answer is checked in code for a date that doesn't parse, and a judgment that can't answer makes the function answer `null`. The house comes from `houses.json`, read by code and checked with zod, with no model. Open-Meteo's document declares `latitude` as text, the generated type is `latitude: string`, and the type-check held the code to writing the records' numbers as text.
 
-The source compiled in one attempt, and its two tests, written by the second session without the code, passed live (`verified live 1m06s`). Then we sent it a guest's message, "Hi, we are driving down on Tuesday and should reach the house by four. Anything we need to bring?", sent 2026-12-05, for Shore House. Its recorded trace from the judgment on, the prompt and the call's id cut short:
+Suppose a guest at Shore House sends “Hi, we are driving down on Tuesday and should reach the house by four. Anything we need to bring?” on `2026-12-05`. The example trace below shows how the date reaches the forecast request.
 
 ```text
 03:32:36  → LLM
             Llm date
             Prompt: On which calendar day does the guest arrive, per the message? ...
-03:32:43  ← LLM  6.7s · $0.01 · claude-sonnet-5-5  ...
+         ← LLM
             2026-12-08
 
 03:32:43  · openapi raw/getV1Forecast  224ms
@@ -189,7 +189,7 @@ Uses: openapi:<url>   the grant (or mcp:<url>, or mcp:<command>)
   run time            each operation one record of the journal
 ```
 
-The compile hashes a document's text as it was served and keeps the document as two-space JSON under its host and the hash's first four characters, so Open-Meteo's `.yml` is pinned as `openapi/raw.githubusercontent.com-19cf.json`; a tool listing is pinned by its hash, as `mcp/deepwiki.listing.json`. The generator, the compiler's lanes module ([`cernanto/compile/lanes.cern.md`](../../cernanto/compile/lanes.cern.md)), asks no model; the types come from `@hey-api/openapi-ts` (0.99.0 here).
+The compiler hashes the original document and stores a JSON copy. Its filename includes the host and a short hash prefix. A pinned MCP listing appears under `mcp/`, for example `mcp/deepwiki.listing.json`. The [compiler's generator](../../cernanto/compile/lanes.cern.md) derives the types from the document or tool listing.
 
 Open-Meteo's operation has no `operationId`, so its function is named from its method and path, `getV1Forecast`, and its module after the host serving the document, `raw`. The function's doc comment is the operation's summary, else its description, else a stock sentence, the first line alone with any `*/` escaped, and each parameter's description rides its field. A list goes on the wire as one query pair per value, whatever the document says of `explode`: Open-Meteo's says `false` for `daily`, and each name still goes as a `daily` pair of its own. A tool's function hands back the server's result through an `as` cast that checks nothing.
 
@@ -197,11 +197,13 @@ A remote tool's function and a secured operation's take an optional `account`, f
 
 The session's folder holds the agent's own code, the previous compile's when it amends, and declarations alone for everything the agent uses. Each generated module's twin (DeepWiki's is `src/mcp/deepwiki.d.ts` in the compile's workspace) comes from TypeScript's declaration emit, keeping the doc comments and dropping the module's head comment, the lane's summary and the server's instructions ([`cernanto/compile/workspace.cern.md`](../../cernanto/compile/workspace.cern.md), step 8). A granted API's url written into a string is the determinism scan's finding CE236, a way around the module, unjournaled ([`cernanto/compile/gates.cern.md`](../../cernanto/compile/gates.cern.md)).
 
-In a task, a service or a worker, each operation is one record of the agent's journal, of at most 8 MiB, which a replay reads instead of asking the provider again; a job keeps no journal ([Guarantees and limits](../RUNTIME-AND-GUARANTEES.md#guarantees-and-limits)). A local server, granted by its command (`mcp:TG_API_HASH=abcd npx -y @chaindead/telegram-mcp`), runs as a child of the agent's own process and must be on every machine of the plane ([What an agent works with](../WRITING-AGENTS.md#what-an-agent-works-with)). A deploy of a current package fetches nothing, so a moved document waits for the agent's next compile ([Changing a deployed agent](../WRITING-AGENTS.md#changing-a-deployed-agent)).
+In a task, service or worker, the runtime journals the result of a generated operation. The result limit is 8 MiB. A write also records intent before dispatch. If recovery finds an intent without a conclusive result, it reports an unknown outcome. Check the provider before resubmitting. A job records incoming requests and their answers while its body runs live. See [Reaching the outside world](../WRITING-AGENTS.md#reaching-the-outside-world) for retry rules.
+
+A local MCP server runs as a child of the agent. For `mcp:LOG_LEVEL=info my-mcp-server`, install the actual command on every eligible host. Command values remain in the source and package, so keep secrets out of them. A deploy of a current package uses the pinned document until the next compile.
 
 ## The limit: a document is one server
 
-Every operation is called at the document's server: the first in its own list of servers, or, for a document like Open-Meteo's that names none at its top level, the first server its paths name. A document whose operations name different servers is refused at its compile, so no operation carries the account's credential to another host:
+Every operation uses the first server in the document’s top-level list. If the document has no top-level servers, as in Open-Meteo’s document, the compiler uses the first server listed in its paths. If the operations name different servers, the compiler rejects the document. This keeps an operation from sending the account’s credential to another host.
 
 ```text
 the document <document url> calls <the operation's function name> at <its base url> and its other operations at <the document's base url>: one document is one server and one account; grant each server's document apart
@@ -226,11 +228,11 @@ cernanto compiled examples/connections/.cern/hubspot.cern
 cernanto tests examples/connections/.cern/hubspot.cern
 ```
 
-The OpenAPI half of the type-check works in a repository of yours too, since the types come from `@hey-api/openapi-ts`. For a service of yours, `cernanto search openapi <service>` or `cernanto search mcp <service>` prints the entry for `Uses:`; write a sentence of the work beside it, and with Claude Code, Codex, Antigravity or Grok Build signed in ([Coding assistants, model access and local services](../RUNTIME-AND-GUARANTEES.md#coding-assistants-model-access-and-local-services)), `cernanto deploy <your agent's id>` compiles it.
+The OpenAPI half of the type-check works in a repository of yours too, since the types come from `@hey-api/openapi-ts`. For a service of yours, `cernanto search openapi <service>` or `cernanto search mcp <service>` prints the entry for `Uses:`; write a sentence of the work beside it, and with a coding assistant configured ([Coding assistants, model access and local services](../RUNTIME-AND-GUARANTEES.md#coding-assistants-model-access-and-local-services)), `cernanto deploy <your agent's id>` compiles it.
 
 ## Where to go next
 
-- Accounts and sign-ins, and [HubSpot's example](../../agents/examples/connections/hubspot/README.md#connect) for a secured document's first ask.
+- Accounts and sign-ins, and [HubSpot's example](../../agents/examples/notebooks/hubspot.md#4-check-access) for a secured document's first ask.
 - Serving an API, where an `Implements:` line makes an agent a document's server ([Implementing an OpenAPI document](../WRITING-AGENTS.md#implementing-an-openapi-document)).
 - The journal and snapshots ([Reaching the outside world](../WRITING-AGENTS.md#reaching-the-outside-world)).
 - Search and the registry, for finding a grant.

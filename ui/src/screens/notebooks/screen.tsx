@@ -12,7 +12,7 @@ import {
   notebookPlace,
   notebookToOpen,
 } from '../../model/notebook.js';
-import { useNotebookDrafts, useNotebooks } from '../../state/notebooks.js';
+import { useNotebookDrafts, useNotebookListHidden, useNotebooks } from '../../state/notebooks.js';
 import { usePref } from '../../state/prefs.js';
 import { NotebookList } from './list.js';
 import { NotebookView } from './notebook.js';
@@ -31,10 +31,20 @@ function useChosen(): ReturnType<typeof notebookOfPlace> {
 /** The Notebooks screen: the list, and beside it the notebook that is open. */
 export function NotebooksLayout(): ReactNode {
   const chosen = useChosen();
+  const [collapsed, collapse] = useNotebookListHidden();
   return (
     <div className="flex h-full min-w-0 flex-1">
-      <aside aria-label="The notebooks" className="w-[300px] shrink-0 border-r">
-        <NotebookList chosen={chosen} />
+      <aside
+        aria-label="The notebooks"
+        hidden={collapsed && !!chosen}
+        className="w-[300px] max-w-full shrink-0 border-r"
+      >
+        <NotebookList
+          chosen={chosen}
+          onHide={() => {
+            collapse(true);
+          }}
+        />
       </aside>
       <section className="flex min-w-0 flex-1">
         <Outlet />
@@ -52,8 +62,8 @@ export function NoNotebook(): ReactNode {
   if (open === undefined) {
     return (
       <Quiet className="flex-1">
-        A notebook is a walkthrough that runs: text, and commands with a mark that runs each. Add
-        one with the plus at the top of the list or import Markdown from a file or URL.
+        A notebook combines Markdown and commands you can run one cell at a time. Use the plus
+        button above the list to create one or import Markdown from a file or URL.
       </Quiet>
     );
   }
@@ -72,7 +82,7 @@ export function OpenNotebook(): ReactNode {
     if (place !== undefined) setLast(place);
   }, [place, setLast]);
   if (chosen === undefined || place === undefined) {
-    return <Quiet className="flex-1">This address names no notebook.</Quiet>;
+    return <Quiet className="flex-1">This URL doesn't specify a notebook.</Quiet>;
   }
   // Whether a copy stands in an original's place is the list's to say, which is asked for with the notebook itself.
   const edited = (drafts[place] ?? null) !== null;

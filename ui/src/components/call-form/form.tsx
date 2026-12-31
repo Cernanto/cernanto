@@ -47,10 +47,12 @@ function FunctionMenu({
   cards,
   chosen,
   choose,
+  split,
 }: {
   cards: FunctionCard[];
   chosen: string;
   choose: (name: string) => void;
+  split: boolean;
 }): ReactNode {
   return (
     <DropdownMenu.Root>
@@ -58,7 +60,13 @@ function FunctionMenu({
         <button
           type="button"
           aria-label="Choose a function"
-          className="flex h-8 w-7 shrink-0 items-center justify-center rounded-r-md border-l border-on-accent/25 bg-accent text-on-accent hover:brightness-105"
+          title={split ? undefined : 'Choose a function'}
+          className={cx(
+            'flex shrink-0 items-center justify-center',
+            split
+              ? 'h-8 w-7 rounded-r-md border-l border-on-accent/25 bg-accent text-on-accent hover:brightness-105'
+              : 'size-6 rounded-md text-ink-muted hover:bg-hover hover:text-ink',
+          )}
         >
           <ChevronDown size={14} />
         </button>
@@ -97,7 +105,6 @@ function FunctionMenu({
 }
 
 function InsideSelect({ inside }: { inside: Inside }): ReactNode {
-  if (!inside.agents.length) return null;
   return (
     <label className="flex min-w-0 items-center gap-1.5 text-[13px] text-ink-secondary">
       In
@@ -129,6 +136,7 @@ export function CallForm({
   line,
   recorded,
   commandHeader,
+  compact = false,
   card,
   cards,
   inside,
@@ -148,11 +156,13 @@ export function CallForm({
   recorded?: RecordedInput | undefined;
   /** Only a notebook cell supplies a command editor. */
   commandHeader?: ReactNode;
+  compact?: boolean;
   card: FunctionCard | undefined;
   cards: FunctionCard[];
   inside?: Inside | undefined;
   edit: (line: string, evidence?: RecordedInput) => void;
-  run: () => void;
+  /** Trace sends directly. The notebook runs the selected cell from its toolbar or keyboard. */
+  run?: () => void;
   upload: (file: File) => Promise<string>;
   beginAttachment?: () => () => void;
   paths?: readonly string[] | undefined;
@@ -164,7 +174,8 @@ export function CallForm({
   notice?: ReactNode;
 }): ReactNode {
   const [plane] = usePlane();
-  const [expanded, setExpanded] = useState(true);
+  const [open, setExpanded] = useState<boolean>();
+  const expanded = open ?? !compact;
   const [json, setJson] = useState(false);
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -294,6 +305,7 @@ export function CallForm({
     <Markdown text={card.summary} className="!text-[13px] !leading-normal !text-ink-secondary" />
   ) : undefined;
   const menu = cards.length > 1 || !!choose || (!card && cards.length > 0);
+  const target = inside?.agents.length ? inside : undefined;
   const blocked =
     disabled ||
     busy ||
@@ -320,8 +332,11 @@ export function CallForm({
         <button
           type="button"
           aria-expanded={expanded}
-          aria-label={expanded ? 'Collapse call form' : 'Expand call form'}
-          className="flex size-7 shrink-0 items-center justify-center rounded-md text-ink-secondary hover:bg-hover hover:text-ink"
+          aria-label={compact ? undefined : expanded ? 'Collapse call form' : 'Expand call form'}
+          className={cx(
+            'flex h-7 shrink-0 items-center justify-center rounded-md text-ink-secondary hover:bg-hover hover:text-ink',
+            compact ? 'pr-1 text-xs' : 'w-7',
+          )}
           onClick={() => {
             setExpanded(!expanded);
           }}
@@ -330,6 +345,7 @@ export function CallForm({
             size={16}
             className={cx('motion-safe:transition-transform', expanded && 'rotate-90')}
           />
+          {compact && (expanded ? 'Hide inputs' : 'Inputs')}
         </button>
         {commandHeader ??
           (expanded && description ? (
@@ -356,7 +372,7 @@ export function CallForm({
               >
                 <div className="min-w-0 flex-1">
                   <GrowingText
-                    label="The arguments as JSON"
+                    label="Arguments as JSON"
                     value={typed?.line === line ? typed.text : jsonText}
                     mono
                     placeholder="Arguments as JSON"
@@ -386,12 +402,14 @@ export function CallForm({
                   )}
                 {!asJson && !hasDocument && !card && !files.length && (
                   <span className="text-xs text-ink-muted">
-                    Edit the call in the command or as JSON.
+                    {run
+                      ? 'Edit the call in the command or as JSON.'
+                      : 'Edit the call in the command above.'}
                   </span>
                 )}
               </>
             ) : card.fields.length === 0 ? (
-              <p className="text-xs text-ink-muted">This function takes nothing.</p>
+              <p className="text-xs text-ink-muted">This function takes no arguments.</p>
             ) : (
               <FieldRows
                 editor={{
@@ -407,69 +425,78 @@ export function CallForm({
               />
             )}
           </div>
-          <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 px-1.5 pt-1">
-            <span className="min-w-0 flex-1 truncate text-xs text-ink-muted">
-              {!isPlayground(plane) && `${planeLabel(plane, PLANE_ADDRESS)} · `}
-              {navigator.userAgent.includes('Mac') ? '⌘' : 'Ctrl'} Enter
-            </span>
-            <Tip label={asJson ? 'Back to the form' : 'The arguments as one JSON text'} side="top">
-              <button
-                type="button"
-                aria-pressed={asJson}
-                aria-label="The arguments as one JSON text"
-                onClick={() => {
-                  if (asJson && !inputs) {
-                    setError('Correct the arguments before returning to the form.');
-                    return;
-                  }
-                  if (
-                    commandHeader !== undefined &&
-                    !asJson &&
-                    problem &&
-                    base === undefined &&
-                    !raw
-                  ) {
-                    setError('Edit these arguments in the command.');
-                    return;
-                  }
-                  setError(undefined);
-                  setJson(!asJson);
-                }}
-                className={cx(
-                  'flex size-8 shrink-0 items-center justify-center rounded-md hover:bg-hover hover:text-ink',
-                  asJson ? 'bg-chosen text-ink' : 'text-ink-muted',
-                )}
-              >
-                <Braces size={15} />
-              </button>
-            </Tip>
-            {inside && <InsideSelect inside={inside} />}
-            <div className="flex min-w-0 items-stretch">
-              <button
-                type="button"
-                disabled={blocked}
-                onClick={run}
-                className={cx(
-                  'flex h-8 min-w-0 items-center gap-1.5 bg-accent px-3 text-[13px] font-semibold text-on-accent hover:brightness-105 disabled:opacity-50',
-                  menu ? 'rounded-l-md' : 'rounded-md',
-                )}
-              >
-                <span className="truncate">{card?.spoken ?? 'Run'}</span>
-                <PlaneMark />
-              </button>
-              {menu && (
-                <FunctionMenu
-                  cards={cards}
-                  chosen={card?.name ?? ''}
-                  choose={(name) => {
-                    if (choose) choose(name);
-                    else if (name !== card?.name)
-                      change(editCall(line, { fn: name, inputs: [], files: [] }));
-                  }}
-                />
+          {(run || menu || target) && (
+            <div
+              className={cx(
+                'flex shrink-0 flex-wrap items-center justify-end gap-2 px-1.5',
+                run && 'pt-1',
+              )}
+            >
+              {run && (
+                <>
+                  <span className="min-w-0 flex-1 truncate text-xs text-ink-muted">
+                    {!isPlayground(plane) && `${planeLabel(plane, PLANE_ADDRESS)} · `}
+                    {navigator.userAgent.includes('Mac') ? '⌘' : 'Ctrl'} Enter
+                  </span>
+                  <Tip
+                    label={asJson ? 'Back to the form' : 'Arguments as a single JSON value'}
+                    side="top"
+                  >
+                    <button
+                      type="button"
+                      aria-pressed={asJson}
+                      aria-label="Arguments as a single JSON value"
+                      onClick={() => {
+                        if (asJson && !inputs) {
+                          setError('Correct the arguments before returning to the form.');
+                          return;
+                        }
+                        setError(undefined);
+                        setJson(!asJson);
+                      }}
+                      className={cx(
+                        'flex size-8 shrink-0 items-center justify-center rounded-md hover:bg-hover hover:text-ink',
+                        asJson ? 'bg-chosen text-ink' : 'text-ink-muted',
+                      )}
+                    >
+                      <Braces size={15} />
+                    </button>
+                  </Tip>
+                </>
+              )}
+              {target && <InsideSelect inside={target} />}
+              {(run || menu) && (
+                <div className="flex min-w-0 items-stretch">
+                  {run && (
+                    <button
+                      type="button"
+                      disabled={blocked}
+                      onClick={run}
+                      className={cx(
+                        'flex h-8 min-w-0 items-center gap-1.5 bg-accent px-3 text-[13px] font-semibold text-on-accent hover:brightness-105 disabled:opacity-50',
+                        menu ? 'rounded-l-md' : 'rounded-md',
+                      )}
+                    >
+                      <span className="truncate">{card?.spoken ?? 'Run'}</span>
+                      <PlaneMark />
+                    </button>
+                  )}
+                  {menu && (
+                    <FunctionMenu
+                      split={run !== undefined}
+                      cards={cards}
+                      chosen={card?.name ?? ''}
+                      choose={(name) => {
+                        if (choose) choose(name);
+                        else if (name !== card?.name)
+                          change(editCall(line, { fn: name, inputs: [], files: [] }));
+                      }}
+                    />
+                  )}
+                </div>
               )}
             </div>
-          </div>
+          )}
         </>
       )}
       {inside?.read && inside.left && (

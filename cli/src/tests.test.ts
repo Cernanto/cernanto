@@ -29,9 +29,9 @@ test('tests prints the tests the compile wrote, each under its path in the packa
 
 test('a package without tests says why: the agents that implement an interface carry its tests, and a worker carries none', async () => {
   const cases: [AgentType, string][] = [
-    ['interface', 'ops/greeter is an interface: the agents that implement it carry the tests\n'],
-    ['worker', 'ops/greeter is a worker, and a worker carries no tests\n'],
-    ['task', 'no tests in the package of ops/greeter\n'],
+    ['interface', 'ops/greeter is an interface. Look for tests in the agents that implement it.\n'],
+    ['worker', 'ops/greeter is a worker. Workers have no packaged tests.\n'],
+    ['task', 'The package for ops/greeter contains no tests.\n'],
   ];
   for (const [type, words] of cases) {
     const { file } = treeWith(packageBytes({ type, tests: {} }));

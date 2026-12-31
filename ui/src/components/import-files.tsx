@@ -292,7 +292,7 @@ export function ImportFiles({
               Use a public file or GitHub link.{' '}
               {agent
                 ? 'Sources support HTTP and HTTPS. Compiled packages require HTTPS.'
-                : 'Import one Markdown file over HTTP or HTTPS. Linked files stay where they are.'}
+                : 'Import a Markdown file over HTTP or HTTPS. Linked files are not imported.'}
             </p>
           </Tabs.Content>
         </Tabs.Root>

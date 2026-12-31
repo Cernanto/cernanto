@@ -389,7 +389,7 @@ export type CompileIssue = {
 export type CompileProgressResponse = {
     compileId: string;
     /**
-     * The compile's own call id: the id its trace is filed under, which a cancellation takes. For a waiting compile, the id the query named, which names no version yet.
+     * The compile's own call id: the id its trace is filed under, which a cancellation takes. For a waiting compile, the id the query named, with the version that accepted the call.
      */
     callId: string;
     /**
@@ -445,16 +445,16 @@ export type CompileStepRecord = {
  */
 export type CallStarted = {
     /**
-     * The started call's id, which a cancellation takes. It names no version: a process takes the call afterwards.
+     * The started call's id, which a cancellation takes. The runtime assigns it on acceptance.
      */
     callId: string;
 };
 
 /**
- * The call was asked to end.
+ * Whether the runtime confirmed cancellation.
  */
 export type CancelResponse = {
-    ok: true;
+    ok: boolean;
 };
 
 /**
@@ -614,14 +614,112 @@ export type AuthLoggedOut = {
 };
 
 /**
- * One agent, whole: its entry as shipped with its live facts and the contract it runs.
+ * Agent identity for package and trace lookups.
  */
 export type DescribeResult = {
-    agent: AgentEntry;
+    agent: {
+        namespace: string;
+        agentId: string;
+        digest: string;
+        type: string;
+        description?: string;
+        form?: string;
+    };
+};
+
+export type AgentContract = {
+    namespace: string;
+    agentId: string;
+    type: string;
+    description?: string;
+    form?: string;
     /**
-     * The contract text as the entry recorded it; absent when the entry carries none.
+     * The function names the deployed entry serves.
+     */
+    functions: Array<string>;
+    /**
+     * Exact TypeScript declarations. Absent only when the entry has no contract.
      */
     contract?: string;
+};
+
+export type AgentMapResult = {
+    namespace: string;
+    /**
+     * Present only for a single-agent focus.
+     */
+    agent?: string;
+    /**
+     * Distinct requested prefixes, in request order.
+     */
+    prefixes: Array<string>;
+    agents: Array<MapAgent>;
+    edges: Array<MapEdge>;
+};
+
+/**
+ * One selected node. On a focused map, the other nodes describe only the
+ * connections to the center. Only the center includes external grants and tests.
+ * For full and prefix maps every selected node includes all its direct connections.
+ *
+ */
+export type MapAgent = {
+    namespace: string;
+    agentId: string;
+    /**
+     * The agent type, including loop for a task that uses cernanto/loop.
+     */
+    type: string;
+    digest: string;
+    description?: string;
+    /**
+     * Direct non-module IDs and external npm, mcp, openapi and file grants as written, including ranges.
+     */
+    uses: Array<string>;
+    /**
+     * Directly linked module IDs.
+     */
+    links: Array<string>;
+    /**
+     * Direct users, including agents that link this module. Exclude test-only uses.
+     */
+    usedBy: Array<string>;
+    /**
+     * Implemented interface IDs and openapi documents.
+     */
+    implements: Array<string>;
+    /**
+     * Agents that implement this interface.
+     */
+    implementedBy: Array<string>;
+    /**
+     * Hosts whose newest deployed version contains this module, including indirect hosts.
+     */
+    composedInto: Array<string>;
+    /**
+     * Present only for an explicit Tests section. Its grants and mocks are separate from runtime dependencies.
+     */
+    tests?: {
+        uses: Array<string>;
+        mocks: Array<string>;
+    };
+};
+
+/**
+ * A direct connection between agents. The user points to what it uses or links.
+ * An implementor points to its interface. Tests point from their owner to a test
+ * dependency. External resources appear on the node only. No edge between two
+ * unselected nodes is returned.
+ *
+ */
+export type MapEdge = {
+    from: string;
+    to: string;
+    kind: 'uses' | 'links' | 'implements' | 'tests';
+    /**
+     * Which endpoint is outside the selected nodes. Omit for internal edges.
+     */
+    outside?: 'from' | 'to';
 };
 
 /**
@@ -1589,15 +1687,11 @@ export type AgentCallRequest = {
      */
     args?: unknown;
     /**
-     * Names the call when given: the call's id is made of the agent's whole id and this key, `<whole id>::k-<key>`, so it is known before any copy took the call. A key does not stop a second call: a request under a key whose call is over is a new one.
-     */
-    idempotencyKey?: string;
-    /**
      * For a module's function: the agent to run it inside, its id as the request's namespace writes it, one of the agents that link the module. The call is that agent's own, with the module's memory in the copy that takes it. Absent, the call runs the module by itself, in its standalone agent, which the call starts when the module is not started by itself.
      */
     in?: string;
     /**
-     * The contract the arguments were read against: the sha256 hex of its text, as `describe` answered it. Given, the call is refused when the agent's contract is of any other text now, and, for an interface, when the implementor it is called through implements it under another contract, so arguments shaped for one contract never reach another. Absent, the call is made as it is.
+     * The contract the arguments were read against: the sha256 hex of its text, as `agentContract` answered it. Given, the call is refused when the agent's contract is of any other text now, and, for an interface, when the implementor it is called through implements it under another contract, so arguments shaped for one contract never reach another. Absent, the call is made as it is.
      */
     contractHash?: string;
 };
@@ -1608,7 +1702,7 @@ export type AgentCallResponse = {
      */
     result: unknown;
     /**
-     * The id of the call's request, under which its records are kept: the call's handle with the request's own part after one more colon.
+     * The unique call id assigned by the runtime. Use this same id for cancellation and tracing.
      */
     callId: string;
     /**
@@ -1618,12 +1712,18 @@ export type AgentCallResponse = {
 };
 
 /**
- * One event of a call that answers as a stream: `accepted` once a copy took the call, naming the id its traces are filed under; then a `record` as the copy makes each (with its `lines` under a view), or `traces` alone where the agent keeps none; then the call's `result`, or its `error`, which ends the stream.
+ * A Git act or an earlyId stream starts with the assigned id. All call streams say `accepted` once a copy took the call, naming the id its traces are filed under; then a `record` as the copy makes each (with its `lines` under a view), or `traces` alone where the agent keeps none; then the call's `result`, or its `error`, which ends the stream.
  */
 export type AgentCallStreamEvent = {
+    /**
+     * The runtime chose this id. The call may still be waiting for a copy.
+     */
+    assigned?: {
+        callId: string;
+    };
     accepted?: {
         /**
-         * The id of the call's request, under which its records are kept: the call's handle with the request's own part after one more colon.
+         * The unique call id assigned by the runtime. Use this same id for cancellation and tracing.
          */
         callId: string;
         /**
@@ -2137,6 +2237,13 @@ export type CallSummary = {
     durationMs: number;
     status: 'ok' | 'error' | 'running';
     error?: string;
+    /**
+     * The copy that most recently ran the call.
+     */
+    copy?: {
+        version: number;
+        copy: number;
+    };
     parentCallId?: string;
     callerAgentId?: string;
 };
@@ -2363,11 +2470,6 @@ export type LiveRecord = {
 export type TraceRecord = FunctionRecord | AgentCallRecord | StepRecord | SleepRecord | BeginRecord | LogRecord;
 
 /**
- * Names the act's call when given: the call's id is made of this key, so it is known before any copy took the call, and a key does not stop a second call once the first is over. A client draws one key for one act, and sends it again with a request that it makes again.
- */
-export type GitIdempotencyKey = string;
-
-/**
  * How a namespace is kept in sync with its branch, each member set where it is named.
  */
 export type GitSyncSettings = {
@@ -2412,7 +2514,6 @@ export type GitRemoteLoginBody = {
      * True when a person is there to answer the login's ask: the act then waits for the answer. Absent or false, nobody is asked, and the act ends with the words that say how the login is given.
      */
     attended?: boolean;
-    idempotencyKey?: GitIdempotencyKey;
 };
 
 /**
@@ -2431,7 +2532,6 @@ export type GitLsRemoteBody = {
      * True when a person is there to answer a login's ask: the act then asks for the login that the repository asks for, and waits for it. Absent, nothing is asked, and a repository that asks for a login is answered with `asksLogin`.
      */
     attended?: boolean;
-    idempotencyKey?: GitIdempotencyKey;
 };
 
 /**
@@ -2489,7 +2589,6 @@ export type GitCloneBody = {
      * True when a person is there to answer a login's ask, as `gitRemoteLogin` takes it.
      */
     attended?: boolean;
-    idempotencyKey?: GitIdempotencyKey;
 };
 
 /**
@@ -2504,7 +2603,6 @@ export type GitPullBody = {
      * The ids of the agents whose removal was allowed. A removal of the plan that is not among them is left, and its agent goes on running.
      */
     removals?: Array<string>;
-    idempotencyKey?: GitIdempotencyKey;
 };
 
 /**
@@ -2515,7 +2613,6 @@ export type GitSyncBody = {
      * The id of the plan that the caller was shown, as `gitPull` takes it. A sync asks for no removal to be allowed: what left the repository is removed.
      */
     plan?: string;
-    idempotencyKey?: GitIdempotencyKey;
 };
 
 /**
@@ -2534,7 +2631,6 @@ export type GitSwitchBody = {
      * The ids of the agents whose removal was allowed, as `gitPull` takes them.
      */
     removals?: Array<string>;
-    idempotencyKey?: GitIdempotencyKey;
 };
 
 /**
@@ -2561,7 +2657,6 @@ export type GitCommitBody = {
      * The paths, from the repository's root, at which an agent's file may take the place of one that the repository already holds with other content, each a file's path or a folder's with all that lies under it. A commit otherwise refuses such a file, `<path> stands here with other content, and <agentId> would write over it`.
      */
     replace?: Array<string>;
-    idempotencyKey?: GitIdempotencyKey;
 };
 
 /**
@@ -2598,7 +2693,6 @@ export type GitMergeBody = {
      * True to drop the merge that waits, in the place of making one.
      */
     abort?: boolean;
-    idempotencyKey?: GitIdempotencyKey;
 };
 
 /**
@@ -2617,7 +2711,6 @@ export type GitRestoreBody = {
      * For `source`, the commit whose version is deployed: a branch, a tag or a commit's id. For `ours` and `theirs`, the repository's commit that was shown with the word, whole or shortened.
      */
     commit?: string;
-    idempotencyKey?: GitIdempotencyKey;
 };
 
 /**
@@ -2659,7 +2752,6 @@ export type GitDeployBody = {
      * The id of a deploy from source whose end is no longer waited for. With it nothing is begun, and `request` is not read.
      */
     forget?: string;
-    idempotencyKey?: GitIdempotencyKey;
 };
 
 /**
@@ -3613,7 +3705,7 @@ export type GitDeployResult = {
      */
     namespace?: string;
     /**
-     * The request's id.
+     * The runtime-assigned call id.
      */
     deploy?: string;
     /**
@@ -3820,6 +3912,11 @@ export type NameRequiredQ = string;
 export type AskId = string;
 
 /**
+ * Select this ID and its descendants. Repeat for additional prefixes.
+ */
+export type AgentPrefix = Array<string>;
+
+/**
  * One agent's id, as the request's namespace writes it: keeps its lines, its calls or its history only. An empty value is no agent: the listing answers as it does with none.
  */
 export type AgentQ = string;
@@ -3891,11 +3988,6 @@ export type ErrorDescription = string;
  * The id of the connection that the caller was shown, as `gitRemote` answered it.
  */
 export type GitConnection = string;
-
-/**
- * Names the act's call when given: the call's id is made of this key, so it is known before any copy took the call. A key does not stop a second call: a request under a key whose call is over is a new one.
- */
-export type GitIdempotencyKey2 = string;
 
 /**
  * One agent's id, as the request's namespace writes it, which is its path in the repository: the answer is of that agent alone.
@@ -4199,6 +4291,10 @@ export type LsData = {
          */
         agent?: string;
         /**
+         * Select this ID and its descendants. Repeat for additional prefixes.
+         */
+        prefix?: Array<string>;
+        /**
          * The namespace the request acts in: one name, lowercase letters and digits, with single hyphens inside, 63 characters at most. `default` when absent. A request whose `namespace` is not such a name, the empty text and a text with a slash among them, is refused before its operation runs, 400: a name of several segments would name another namespace's agent. The plane's namespaces are the ones `namespaces` answers; `default` and `cernanto` stand on every plane. An operation that reads or changes the agents of a namespace, or their logins, refuses a namespace the plane does not list, 400, a terminal failure, `no namespace "<namespace>" on this plane: cernanto namespace create <namespace>`, a read as a write. A setting is kept under its agent's id whatever namespace the request names, a call of an agent in a namespace the plane does not list finds no agent, and a listing of its calls is empty.
          */
         namespace?: string;
@@ -4212,9 +4308,17 @@ export type LsData = {
 
 export type LsErrors = {
     /**
+     * Invalid namespace or prefix, agent and prefix together, or a selector with allNamespaces.
+     */
+    400: ErrorResponse;
+    /**
      * The plane's router let the request in as no operator: `unauthorized: the bearer credential is missing or not admitted`, or `unauthorized: the operator token "<name>" was revoked`. A request made at the plane's own machine needs no token.
      */
     401: ErrorResponse;
+    /**
+     * An exact agent or at least one requested prefix has no match.
+     */
+    404: ErrorResponse;
     /**
      * A route that failed unexpectedly, the same shape.
      */
@@ -4277,6 +4381,111 @@ export type AgentsResponses = {
 };
 
 export type AgentsResponse = AgentsResponses[keyof AgentsResponses];
+
+export type AgentContractData = {
+    body?: never;
+    path: {
+        /**
+         * The agent's id as its namespace writes it, url-encoded (its slashes as %2F); the request's `namespace` says which namespace. An id that begins `cernanto/` is a platform agent's, whatever namespace is named.
+         */
+        agentId: string;
+    };
+    query?: {
+        /**
+         * The namespace the request acts in: one name, lowercase letters and digits, with single hyphens inside, 63 characters at most. `default` when absent. A request whose `namespace` is not such a name, the empty text and a text with a slash among them, is refused before its operation runs, 400: a name of several segments would name another namespace's agent. The plane's namespaces are the ones `namespaces` answers; `default` and `cernanto` stand on every plane. An operation that reads or changes the agents of a namespace, or their logins, refuses a namespace the plane does not list, 400, a terminal failure, `no namespace "<namespace>" on this plane: cernanto namespace create <namespace>`, a read as a write. A setting is kept under its agent's id whatever namespace the request names, a call of an agent in a namespace the plane does not list finds no agent, and a listing of its calls is empty.
+         */
+        namespace?: string;
+    };
+    url: '/v1/agents/{agentId}/contract';
+};
+
+export type AgentContractErrors = {
+    /**
+     * A terminal or contract-violation failure.
+     */
+    400: ErrorResponse;
+    /**
+     * The plane's router let the request in as no operator: `unauthorized: the bearer credential is missing or not admitted`, or `unauthorized: the operator token "<name>" was revoked`. A request made at the plane's own machine needs no token.
+     */
+    401: ErrorResponse;
+    /**
+     * No deployed agent with this ID. The message is exactly `no agent "<agentId>"`.
+     */
+    404: ErrorResponse;
+    /**
+     * A route that failed unexpectedly, the same shape.
+     */
+    500: ErrorResponse;
+    /**
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
+     */
+    503: ErrorResponse;
+};
+
+export type AgentContractError = AgentContractErrors[keyof AgentContractErrors];
+
+export type AgentContractResponses = {
+    /**
+     * The public contract.
+     */
+    200: AgentContract;
+};
+
+export type AgentContractResponse = AgentContractResponses[keyof AgentContractResponses];
+
+export type AgentMapData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * The namespace the request acts in: one name, lowercase letters and digits, with single hyphens inside, 63 characters at most. `default` when absent. A request whose `namespace` is not such a name, the empty text and a text with a slash among them, is refused before its operation runs, 400: a name of several segments would name another namespace's agent. The plane's namespaces are the ones `namespaces` answers; `default` and `cernanto` stand on every plane. An operation that reads or changes the agents of a namespace, or their logins, refuses a namespace the plane does not list, 400, a terminal failure, `no namespace "<namespace>" on this plane: cernanto namespace create <namespace>`, a read as a write. A setting is kept under its agent's id whatever namespace the request names, a call of an agent in a namespace the plane does not list finds no agent, and a listing of its calls is empty.
+         */
+        namespace?: string;
+        /**
+         * One exact agent ID. Omit prefix when using agent.
+         */
+        agent?: string;
+        /**
+         * Select this ID and its descendants. Repeat for additional prefixes.
+         */
+        prefix?: Array<string>;
+    };
+    url: '/v1/map';
+};
+
+export type AgentMapErrors = {
+    /**
+     * Invalid namespace or selector. Combining agent and prefix returns `Choose an agent or one or more prefixes.`
+     */
+    400: ErrorResponse;
+    /**
+     * The plane's router let the request in as no operator: `unauthorized: the bearer credential is missing or not admitted`, or `unauthorized: the operator token "<name>" was revoked`. A request made at the plane's own machine needs no token.
+     */
+    401: ErrorResponse;
+    /**
+     * The agent does not exist (`no agent "<agentId>"`) or a requested prefix matches nothing (`no agents under "<prefix>"`).
+     */
+    404: ErrorResponse;
+    /**
+     * A route that failed unexpectedly, the same shape.
+     */
+    500: ErrorResponse;
+    /**
+     * A retryable or target-unavailable failure: the platform agent behind the operation did not answer (a controller restart, a store hiccup), the same shape; retry.
+     */
+    503: ErrorResponse;
+};
+
+export type AgentMapError = AgentMapErrors[keyof AgentMapErrors];
+
+export type AgentMapResponses = {
+    /**
+     * The selected agents and their connections.
+     */
+    200: AgentMapResult;
+};
+
+export type AgentMapResponse = AgentMapResponses[keyof AgentMapResponses];
 
 export type AgentDeleteData = {
     body?: never;
@@ -4464,6 +4673,10 @@ export type CallAgentStreamData = {
         function: string;
     };
     query?: {
+        /**
+         * Send the assigned call id before waiting for acceptance.
+         */
+        earlyId?: 'true';
         /**
          * Renders each record as the trace view reads one record of an agent's live stream: every data event becomes a LiveRecord, the record with its lines.
          */
@@ -5026,7 +5239,7 @@ export type CancelError = CancelErrors[keyof CancelErrors];
 
 export type CancelResponses = {
     /**
-     * Always {ok: true}, whether the call was reached or had ended already.
+     * The ok field is true only when the process holding the call confirmed cancellation.
      */
     200: CancelResponse;
 };
@@ -6614,10 +6827,6 @@ export type GitRemoteRemoveData = {
          * The namespace the request acts in: one name, lowercase letters and digits, with single hyphens inside, 63 characters at most. `default` when absent. A request whose `namespace` is not such a name, the empty text and a text with a slash among them, is refused before its operation runs, 400: a name of several segments would name another namespace's agent. The plane's namespaces are the ones `namespaces` answers; `default` and `cernanto` stand on every plane. An operation that reads or changes the agents of a namespace, or their logins, refuses a namespace the plane does not list, 400, a terminal failure, `no namespace "<namespace>" on this plane: cernanto namespace create <namespace>`, a read as a write. A setting is kept under its agent's id whatever namespace the request names, a call of an agent in a namespace the plane does not list finds no agent, and a listing of its calls is empty.
          */
         namespace?: string;
-        /**
-         * Names the act's call when given: the call's id is made of this key, so it is known before any copy took the call. A key does not stop a second call: a request under a key whose call is over is a new one.
-         */
-        idempotencyKey?: string;
     };
     url: '/v1/git/remote';
 };

@@ -33,17 +33,9 @@ import {
   UpdateCommand,
 } from '@aws-sdk/lib-dynamodb';
 
-import { wallElapsedMs } from '../../clock.js';
+import { wallElapsedMs, wallNowMs } from '../../clock.js';
 import { lifeKey } from '../../store.js';
-import type {
-  FactRow,
-  LifePart,
-  PointerRow,
-  SaveAnswer,
-  SaveStep,
-  TraceRow,
-  Traces,
-} from '../../store.js';
+import type { FactRow, LifePart, SaveAnswer, SaveStep, TraceRow, Traces } from '../../store.js';
 import { conditionFailed, recordPartition, ttlOf } from './table.js';
 import type { PlaneTable } from './table.js';
 
@@ -99,15 +91,6 @@ function recordSortKey(row: Pick<TraceRow, 'story' | 'run' | 'place'>): string {
 /** The sort key of a fact in its life's partition. */
 function factSortKey(row: Pick<FactRow, 'began' | 'story' | 'fact' | 'attempt' | 'run'>): string {
   return `${row.began}#${row.story}#${row.fact}#${row.attempt}#${row.run}`;
-}
-
-/** The call's id a story's links are kept with: the parent's. */
-function callOfParent(pointer: PointerRow): string {
-  const mark = pointer.parent.indexOf('~');
-  const head = mark === -1 ? pointer.parent : pointer.parent.slice(0, mark);
-  const tail = mark === -1 ? '' : pointer.parent.slice(mark);
-  const parts = head.split(':');
-  return `${parts.length === 4 ? parts.slice(0, 3).join(':') : head}${tail}`;
 }
 
 /** Whether a writer's totals item already counts a save: its save number,
@@ -293,7 +276,7 @@ export class DynamoTraces implements Traces {
       }
     }
     for (const row of part.pointers) {
-      const call = callOfParent(row);
+      const call = row.parent;
       calls.add(call);
       items.push({
         pk: callPartition(part.life, call),
@@ -425,7 +408,7 @@ export class DynamoTraces implements Traces {
   async remove(life: string, budgetMs = REMOVAL_BUDGET_MS): Promise<boolean> {
     const deadline = wallElapsedMs() + budgetMs;
     if (!(await this.emptyPartition(totalsPartition(life), deadline))) return false;
-    if (Date.now() - (await this.removalBegan(life)) < SECOND_SWEEP_MS) return false;
+    if (wallNowMs() - (await this.removalBegan(life)) < SECOND_SWEEP_MS) return false;
     const emptied: { pk: string; sk: string }[] = [];
     for await (const page of this.partition(callsIndexPartition(life))) {
       for (const entry of page) {
@@ -447,7 +430,7 @@ export class DynamoTraces implements Traces {
    * gone, kept in the life's list, so the asks of any process read one
    * moment. */
   private async removalBegan(life: string): Promise<number> {
-    const now = Date.now();
+    const now = wallNowMs();
     const marked = await this.table.documents.send(
       new UpdateCommand({
         TableName: this.table.table,

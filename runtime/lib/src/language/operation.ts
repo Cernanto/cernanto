@@ -1,18 +1,11 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
 
-import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { durableBackend, liveAttempt } from '../kernel/durable-backend.js';
 import type { OperationAttempt, OperationMode } from '../kernel/durable-backend.js';
-import {
-  currentExecution,
-  liveActive,
-  runWithExecution,
-  sameShapeOrEnd,
-} from '../kernel/execution.js';
-import { RECORDING_SHAPE } from '../kernel/facts.js';
-import { encodeJson } from '../kernel/json.js';
+import { currentExecution, liveActive, runWithExecution } from '../kernel/execution.js';
+import { operationLabel } from '../kernel/json.js';
 import { CernantoError } from './errors.js';
 
 export type OperationValue =
@@ -66,15 +59,10 @@ export async function operation<I, T extends OperationValue | void>(
       kind: 'terminal',
       message: `${linked.name} uses a machine-local file. Use a live job for file transfers.`,
     });
-  sameShapeOrEnd('a linked operation', RECORDING_SHAPE);
   // Snapshot before the first await. Give each attempt its own copy, so
   // neither the caller nor a failed attempt can change a later dispatch.
   const snapshot = structuredClone(input);
-  const digest = createHash('sha256')
-    .update(mode)
-    .update(encodeJson([snapshot]))
-    .digest('hex');
-  const label = `${context.agentId}/${linked.name}#${digest}`;
+  const label = operationLabel(`${context.agentId}/${linked.name}`, mode, snapshot);
   // Calls made by the provider (such as configuration lookups) and its
   // timers execute live. Only the outer operation belongs to this WAL.
   return backend.lane(

@@ -1,7 +1,9 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
-import { describeSource, isPlatformAgent, parsePackageRef } from '@cernanto/package-format/browser';
+import { describeSource, isPlatformAgent } from '@cernanto/package-format/browser';
 
+import { idOfEntry, kindOfEntry } from '../../shared/agents.js';
+export { idOfEntry, kindOfEntry };
 import type { AgentEntry, LsLine } from '../../gateway/types.gen.js';
 import type { Draft, TakenEntry } from '../../state/drafts.js';
 import { shownTypeOf } from '../agent.js';
@@ -150,6 +152,8 @@ export interface Picture {
 
 /** What a picture is read from. */
 export interface PictureInput {
+  /** When supplied, the API graph owns the deployed relationships. */
+  grants?: ReadonlyMap<string, Granted> | undefined;
   /** The page's agents as the screens read them. */
   agents: readonly Pick<PlaneAgent, 'id' | 'ls' | 'entry' | 'platform' | 'pair' | 'standaloneOf'>[];
   /** The source each agent runs, for the agents whose source was read. */
@@ -159,20 +163,6 @@ export interface PictureInput {
   /** Whether the page stands in the platform's own namespace, where the
    * platform's agents are the page's own. */
   platformPage: boolean;
-}
-
-/** The id an entry names: an entry may ask for a version after an `@`. */
-export function idOfEntry(entry: string): string {
-  return parsePackageRef(entry)?.name ?? entry;
-}
-
-/** The kind an entry says it is: an entry with no kind before it names an agent. */
-export function kindOfEntry(entry: string): Exclude<ThingKind, 'platform'> {
-  if (entry.startsWith('mcp:')) return 'mcp';
-  if (entry.startsWith('openapi:')) return 'openapi';
-  if (entry.startsWith('npm:')) return 'npm';
-  if (entry.startsWith('file:')) return 'file';
-  return 'agent';
 }
 
 /** The id a line between two agents goes by. */
@@ -282,7 +272,7 @@ export function showsTests(
 }
 
 /** What one source grants, as the Map reads it. */
-interface Granted {
+export interface Granted {
   /** Whether a source said it; an entry of the plane says the agents alone. */
   read: boolean;
   type: string | undefined;
@@ -309,7 +299,7 @@ function grantedByEntry(entry: AgentEntry | undefined): Granted {
   return {
     read: false,
     type: undefined,
-    uses: entry?.uses ?? [],
+    uses: [...(entry?.uses ?? []), ...(entry?.links ?? [])],
     implements: (entry?.implements ?? []).map((one) => one.id),
     testsUses: [],
     testsMocks: [],
@@ -548,19 +538,17 @@ export function pictureOf(input: PictureInput): Picture {
         mock: undefined,
       });
     }
-    const documents: MapThing[] = shown.read
-      ? shown.implements
-          .filter((entry) => entry.startsWith('openapi:'))
-          .map((entry) => ({
-            id: thingId(id, 'serves', entry),
-            owner: id,
-            part: 'serves' as const,
-            entry,
-            kind: 'openapi' as const,
-            fresh: ran?.read === true && !ran.implements.includes(entry),
-            mock: undefined,
-          }))
-      : [];
+    const documents: MapThing[] = shown.implements
+      .filter((entry) => entry.startsWith('openapi:'))
+      .map((entry) => ({
+        id: thingId(id, 'serves', entry),
+        owner: id,
+        part: 'serves' as const,
+        entry,
+        kind: 'openapi' as const,
+        fresh: ran?.read === true && !ran.implements.includes(entry),
+        mock: undefined,
+      }));
     // A mock of an agent the agent does not use has no connection to be told on.
     const strayMocks = [...mocked].filter((named) => !told.has(named)).sort();
     return { things, testsThings, documents, strayMocks, needs: [...needs].sort() };
@@ -578,12 +566,19 @@ export function pictureOf(input: PictureInput): Picture {
         ? draft.baseText
         : undefined);
     const ran =
-      ranText === undefined ? grantedByEntry(agent.entry) : grantedBy(scanSource(ranText));
+      ranText !== undefined
+        ? grantedBy(scanSource(ranText))
+        : input.grants
+          ? (input.grants.get(agent.id) ?? grantedByEntry(undefined))
+          : grantedByEntry(agent.entry);
     const shown = draft === undefined ? ran : grantedBy(scanSource(draft.text));
     const laid = lay(agent.id, shown, ran, false);
     agents.push({
       id: agent.id,
-      type: draft === undefined ? shownTypeOf(agent) : (shown.type ?? shownTypeOf(agent)),
+      type:
+        draft === undefined
+          ? (input.grants?.get(agent.id)?.type ?? shownTypeOf(agent))
+          : (shown.type ?? shownTypeOf(agent)),
       ls: agent.ls,
       entry: agent.entry,
       says:
@@ -650,29 +645,4 @@ function takenLine(taken: TakenEntry, discarded: string): MapLine | undefined {
     entry: { scope: taken.scope, label: taken.label, text: taken.entry, place: taken.place },
     mock: undefined,
   };
-}
-
-/** How many agents a namespace may hold and still be drawn in full. */
-export const FULL_UP_TO = 12;
-
-/**
- * Whether a namespace is drawn in full: with what each agent does on
- * its block, its tests at its left and under it everything it uses
- * that is no agent. A small namespace is, WHILE ITS FULL PICTURE FITS
- * THE SCREEN AT A SIZE THAT IS READ: a few agents that use many things
- * make a picture several screens wide, of which a reader would see a
- * part. Every other namespace is drawn compact, the agents and their
- * lines alone, and the reader's own choice stands over both.
- *
- * @param agents - How many agents the Map draws.
- * @param chosen - What the reader chose for the namespace; null before they chose.
- * @param fits - Whether the full picture fits the screen at the smallest size the Map opens at.
- */
-export function drawnInFull(
-  agents: number,
-  chosen: 'full' | 'compact' | null,
-  fits = true,
-): boolean {
-  if (chosen !== null) return chosen === 'full';
-  return agents <= FULL_UP_TO && fits;
 }

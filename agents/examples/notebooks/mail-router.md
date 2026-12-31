@@ -1,15 +1,15 @@
-# Mail router: the shared mailbox, sorted
+# Mail router · Which email belongs in billing?
 
-Every company has an `office@` address that somebody has to read. A worker follows the mailbox and hands each mail to the router. Two rules come first: a reply to a mail that another agent sent is left to that agent, and a mail with a PDF is a vendor's invoice and is forwarded to billing. Everything else gets one judgment. It runs on the sandbox, so it needs no account. It asks a model, so it needs a coding assistant connected in [Settings](#/settings/assistant).
+An order question, a PDF invoice and a speaking invitation arrive at the same address. Predict which message gets forwarded before a model reads it.
 
-Press `Shift Enter` to go down the page: each press runs the command it reaches.
+Use a fresh sandbox with simulated mail and chat. Installing the worker starts it. The router can use your [connected assistant](#/settings/assistant). Press **Shift+Enter** to step through.
 
-## 1. Install it
+## 1. Start Mail router
 
-Installing the worker brings the router, its three handlers and the sandbox's mailboxes, shop and chat, and starts the worker on the company's mailbox.
+The worker starts listening immediately. It can also read mail from the past day. Use an empty practice mailbox for this experiment.
 
 ```
-$ cernanto deploy examples/workflows/mail-router/desk
+$ cernanto deploy examples/sandbox/inbox examples/sandbox/chat examples/workflows/mail-router/desk
 ```
 
 ## 2. Read the two sources
@@ -21,37 +21,40 @@ $ cernanto source examples/workflows/mail-router
 $ cernanto source examples/workflows/mail-router/desk
 ```
 
-## 3. Three mails arrive
+A matching invoice can go straight to billing before any classification.
 
-A customer asks about an order. A vendor sends [an invoice](data/NP-2026-0417.pdf) as a PDF. Someone invites the company to speak at a meetup.
+```ts
+if (await forwardToBilling(mail, billingAddress, account)) return 'forwarded';
+```
+
+[See the surrounding TypeScript](#/agents/examples/workflows/mail-router?tab=code&file=code/index.ts&line=267)
+
+---
+
+## 3. Deliver three messages
+
+Open [Lena’s question](data/where-order.json), [the invoice email](data/forward-invoice.json) with its [PDF](data/NP-2026-0417.pdf), and [the speaking invitation](data/invite.json). Which message would you forward before reading its text?
 
 ```
-$ cernanto call examples/sandbox/inbox deliverMail address=office@acmeledgers.example mail:='{"from":{"address":"lena.fischer@example.com","name":"Lena Fischer"},"subject":"Where is my order?","text":"Hi, could you tell me where order A-1003 is? Thanks, Lena"}'
-$ cernanto call examples/sandbox/inbox deliverMail address=office@acmeledgers.example mail:='{"from":{"address":"invoices@nordwind-paper.example","name":"Nordwind Paper GmbH"},"subject":"Invoice NP-2026-0417","text":"Please find attached our invoice NP-2026-0417."}' --file mail.attachments.0=notebooks/data/NP-2026-0417.pdf
-$ cernanto call examples/sandbox/inbox deliverMail address=office@acmeledgers.example mail:='{"from":{"address":"sam.ortiz@example.org","name":"Sam Ortiz"},"subject":"Speaking opportunity","text":"Would someone from Acme Ledgers speak at our bookkeeping meetup in November?"}'
+$ cernanto call examples/sandbox/inbox deliverMail --from notebooks/data/where-order.json
+$ cernanto call examples/sandbox/inbox deliverMail --from notebooks/data/forward-invoice.json --file mail.attachments.0=notebooks/data/NP-2026-0417.pdf
+$ cernanto call examples/sandbox/inbox deliverMail --from notebooks/data/invite.json
 ```
 
 ## 4. See where each went
 
-Give the desk about a minute. The first cell shows the company's mailbox: among the sent mails, the reply to Lena with her order's status. The second shows the billing mailbox: the forwarded invoice, with its PDF. The third shows the triage channel: the invitation, for a person.
+The first cell waits up to a minute for the invitation to appear in the triage channel. Check the company mailbox for the reply to Lena and the billing mailbox for the forwarded PDF. If the worker needs more time, repeat only the cells that read the mailboxes.
 
 ```
+$ cernanto call examples/sandbox/chat transcript chat="#triage" minMessages:=1
 $ cernanto call examples/sandbox/inbox listMails
 $ cernanto call examples/sandbox/inbox listMails account=billing
-$ cernanto call examples/sandbox/chat read chat="#triage"
 ```
 
 Open [Calls](#/agents/examples/workflows/mail-router?tab=calls) and compare the invoice with the meetup invitation. Which trace contains a classification? The PDF alone satisfied the forwarding rule. For the invitation the code needed a judgment about the words. [How a decision picks a branch](https://cernanto.com/docs/how-it-works#decision-models-jev-and-llms)
 
-## What this shows
+> Try a fourth message with a different subject. In [Calls](#/agents/examples/workflows/mail-router?tab=calls), see whether the router needed a model. Check the recipient as well as the decision.
 
-- **Rules before judgments.** The invoice was forwarded with no model asked: a rule decided it.
-- **A file travels as it arrived.** The PDF in the billing mailbox is the vendor's file, byte for byte.
-- **Agents share a mailbox without colliding.** A reply to a mail that another agent sent is left for that agent.
-- **The handlers know no channel.** The same three sit behind the chat router.
+---
 
-## Where to go next
-
-- [The router's own screen](#/agents/examples/workflows/mail-router?tab=calls) lists every mail it routed.
-- [Invoice approval](invoice-approval.md) is the desk that picks up the forwarded invoice.
-- [Examples](index.md) is the list of every example, with what each one shows.
+**[Process the invoice in billing](invoice-approval.md)** · [All examples](index.md)

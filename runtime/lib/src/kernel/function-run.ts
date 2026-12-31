@@ -79,13 +79,8 @@ export function recordedInput(input: unknown, credentials: string[] | undefined)
 
 /** The run's records: the begin as the records open (when asked), the
  * end by whichever closer the road calls. */
-export interface FunctionRecords {
-  /** The begin's sequence, shared by the end. */
-  seq: number;
-  /** The moment the run began, on the monotonic clock. */
-  startedAt: number;
-  /** The end record with the output; the duration given, else measured now. */
-  ended(output: unknown, durationMs?: number): void;
+interface FunctionRecords {
+  ended(output: unknown): void;
   /** The end record with the failure's words and stack, or its kind
    * alone when it came out of a secret call. */
   failed(error: unknown): void;
@@ -149,10 +144,8 @@ export function openFunctionRecords(
     ...(story?.copy === undefined ? {} : { copy: story.copy }),
   });
   return {
-    seq,
-    startedAt,
-    ended(output, durationMs) {
-      const spent = prior + (durationMs ?? wallElapsedMs() - startedAt);
+    ended(output) {
+      const spent = prior + wallElapsedMs() - startedAt;
       emitTrace({
         ...identity,
         ...stamped(),

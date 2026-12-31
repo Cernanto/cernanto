@@ -98,15 +98,18 @@ test('a word that sets nothing beside others, a name that is empty or carries a 
   assert.throws(() => readConfigWords(['proof/agent', 'mode', 'plan']), form);
   assert.throws(() => readConfigWords(['proof/agent', 'mode=plan', 'extra']), form);
   assert.throws(() => readConfigWords(['proof/agent', 'mode', '=', 'plan']), /one word/);
-  assert.throws(() => readConfigWords(['proof/agent', '=60']), /name is not empty/);
-  assert.throws(() => readConfigWords(['mode=plan']), /the agent comes first/);
+  assert.throws(() => readConfigWords(['proof/agent', '=60']), /A setting name cannot be empty/);
+  assert.throws(() => readConfigWords(['mode=plan']), /Enter the agent ID first/);
   // The verb joins its words into the key and the plane splits a key
   // at its last slash: a name with a slash is another agent's setting.
   assert.throws(
     () => readConfigWords(['cernanto/assistant', 'codex/api-key=k']),
-    /the setting "api-key" of the agent cernanto\/assistant\/codex/,
+    /To access "api-key" on cernanto\/assistant\/codex/,
   );
-  assert.throws(() => readConfigWords(['cernanto/assistant', 'codex/api-key']), /carries no slash/);
+  assert.throws(
+    () => readConfigWords(['cernanto/assistant', 'codex/api-key']),
+    /Setting names cannot contain a slash/,
+  );
 });
 
 test('a name prints its value as json, and names an unset key plainly', async () => {

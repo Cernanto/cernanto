@@ -12,33 +12,55 @@ Uses:
 - solutions/campaign-optimization/pause
 - solutions/campaign-optimization/budget-edit
 
-Send one decided pause or budget change to the advertising account, after checking again every fact it rests on.
+Recheck an approved pause or budget change before sending it to the advertising account.
 
-Only solutions/campaign-optimization/desk may hand over a case. The simulated company, principal lantern-simulation of account LANTERN-EU with no pinned policy digest, takes it from any caller.
+Reject an empty case ID. Only solutions/campaign-optimization/desk may hand over a case, with one exception. For other callers, reject any account except LANTERN-EU before reading permissions. There, require principal lantern-simulation and no policy digest on the permission. Read the history, then return blocked for bids and audits.
 
 ### A change that was already sent
 
-Look for it first, also when the case's permission has ended. Return a settled one as it stands. For one still open read the account: when it shows the requested state settle it as observed_unattributed, and otherwise as unknown.
+Before checking expiry, find the latest attempt that spent its permission or left the prepared state. Include cancelled attempts. Never send any of these again.
+
+Return confirmed, refused, observed_unattributed, operator_applied or operator_refused as recorded. For any other sent attempt, read the account. A match alone can't tell us who made the change. Settle it as observed_unattributed if the account shows the requested state, or unknown otherwise. Keep the attempt's reference.
 
 ### Check again
 
-A change needs an admitted case and a current permission in execute mode with no freeze, the case's unchanged mapping, and the linked policy's digest where the permission pins one. A real account always pins it.
+For a new change, refuse a case that isn't admitted under this ID. Open its record and check again for a send that happened in the meantime.
 
-Read the tickets by the case's occurrence ID, and the campaign: enabled, in an enabled account, with no experiment. On Google it is a Search campaign. On Meta it can only be paused. The tickets are in public sale, in their window, with none held or in a basket.
+The admission and permission must both be current, authorized and in execute mode, with no freeze. Match the admission ID, plan and proposal revision, including the approval thread's revision if present. Match every pinned digest to the one linked under solutions/campaign-optimization/policy. A pin on either permission or admission suffices. Only account LANTERN-EU with principal lantern-simulation can omit both, even when the desk calls.
 
-A pause needs the case recorded as verified, its final signed close, and tickets with none available. Check a notice's own words once more, reading them as a stop of the case's performance with the event ID as the quote. A signed closure stands on its own authority.
+Read the tickets by occurrence ID, the campaign, and for a budget change the budget and review pool. Then read the case again. Check that it's still admitted and that the mapping revision, account, campaign, budget, occurrence and closure haven't changed. Use the current case details.
 
-A budget change needs tickets on sale and the amount that the stored review selected for this campaign. The budget belongs to this campaign alone, is daily and in EUR, and still shows the amount the review started from, so a person's edit stands with the reason setting_changed. Read the campaign's certified days again, three of them ending on the pool's closed-through date: their manifest is the pool's snapshot, in its currency and time zone. Review this one campaign with the policy, with its live amount and its own hold as the whole limit, and require the selected amount again. An amount that needs approval has every approver's signature on this revision.
+Close on any refusal in a ticket or campaign reading. Require tickets for this occurrence or event, known availability, public sale in progress and no holds or baskets. Match the campaign and account IDs. Both must be enabled, with no experiment on the campaign. Provider `google` allows only Search campaigns, regardless of the capitalization of Search. Provider `meta` allows pauses only.
 
-When a check fails, close what the case has not sent and answer closed with that reason. A reading that only grew too old leaves the change for the next call, and the answer is held.
+Now check the time of each reading, including any budget reading. Return held if a timestamp is unreadable or at least 60 seconds old. Only the timestamps determine freshness.
+
+For a pause, require a verified case or its already prepared pause, a final signed close with a close ID and no tickets available. Recheck a notice's original words against the policy with intent `stop_listing`. Use the event ID as both candidate and quote for this performance. A signed closure stands on its own authority.
+
+For a budget change, close on a budget reading with a refusal. Require tickets on sale and a daily EUR budget that belongs to this campaign alone. Match the account, plan, budget ID and the campaign's budget ID if present. Require a stored selection for this exact budget. Only keep returns no_change. Close any selection other than keep, raise or lower with its own reason.
+
+For a raise or cut, compare the live amount in micros as written with the exact decimal text of the starting amount in micros. Any difference, even extra leading zeros, closes the proposal with setting_changed. Leave the person's edit in place.
+
+Find the campaign in the pool. Read the three certified days ending on the pool's closed-through date, rejecting an invalid date with an error. Match the snapshot, currency and time zone. Give the policy only days in that window and let it judge completeness. Review just this campaign, using the live amount plus its own hold as the entire limit and no other holds. Require a complete result and the same target for this budget ID. If either review needs approval, check this revision for every listed approver's signature. An empty list requires none.
 
 ### Send and settle
 
-A pause is one change for its account, campaign and close. A budget change is one for its allocation, budget and reporting window. The evaluation holds every observation and ends at the earliest of the permission's deadline, 60 seconds after an observation, and the next midnight in the account's time zone.
+Identify a pause by `pause:<account>:<campaign>:<close>` and a budget change by `budget:<allocation>:<budget>:<minimumClosedDay>:<closedThrough>`. Keep the close ID and ticket observation ID separated by a colon as the pause manifest. For a budget use the pool snapshot.
 
-Hand the matching setter the account, the resource, the amount in micros and the attempt's ID. The setter spends the permission to send.
+Record each observation's ID and time, with values in the forms `available=<value>`, `enabled=<value>;status=<status>` and, for a budget, `amountMicros=<amount>`. The evaluation ends at the earliest of the two permission and admission deadlines, 60 seconds after the oldest observation, or the next midnight from now in the account's time zone. Hold stale readings or an expired attempt for another call with status held. For other failed checks close the unsent proposal and return closed with the reason.
 
-Then read the account again, also when the setter's answer was lost. The change is confirmed when the setter acknowledged it and the account shows it, refused when the setter refused it and the account shows the state before, observed_unattributed when only the account shows it, and unknown otherwise. Settle it so with the setter's reference and return the state, its reason and the attempt.
+Recheck expiry before beginning an attempt. Close an expired admission or permission. Hold if only the observations or midnight deadline have expired. If the returned attempt already spent its permission or left prepared, settle it as above.
+
+Match the prepared key, action, account, resource, amount, policy digest, admission, mapping revision and plan to the new evaluation. On a mismatch, close the proposal with the reason `the prepared attempt no longer matches` and return the existing attempt's details. If the prepared attempt has expired or either set of readings is stale, hold it and return those details too.
+
+Send the prepared account, resource and attempt ID to the matching setter. A budget also requires the target in micros. Only the setter spends the permission to send.
+
+Read the account again even if the setter's answer was lost. Let a read error reach the caller. For both new and earlier attempts, read by account and resource ID. A reading with a refusal or mismatched IDs proves neither state. Only a setter reply for these IDs can confirm or refuse a change.
+
+If the requested state is visible, report confirmed with an acknowledgment, even without a reference, or observed_unattributed without an acknowledgment. Report refused only when the setter refused and the previous state is still visible. Otherwise report unknown.
+
+Keep the setter's reason and reference on settlement even if its IDs didn't match. If the setter's reply was lost, use the reason `the setter's answer was lost` with no reference. Log the action, case and result after a send.
+
+Return the status, reason and linked policy digest. Include the attempt ID, resource ID and any target in micros only when reconciling a sent attempt or after beginning an attempt, even if that attempt mismatches or expires. Omit all three for blocked cases and checks that stop before that point. Take the delivery ID from the case history, using the updated history after settlement or closure.
 
 ## Tests
 

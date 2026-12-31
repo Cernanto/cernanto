@@ -26,11 +26,25 @@ export interface SeamFacts {
   loop: { module: string };
 }
 
+// A platform package can ask where it runs. Only data needed by
+// platform code belongs here. Machine credentials and privileged paths stay private.
+export interface PlatformMachine {
+  host: string;
+  root: string;
+  plane: string;
+  node: string;
+  release: { folder: string; version: string };
+  settings: Record<string, unknown>;
+  everyHost?: boolean;
+  leaseMs?: number;
+}
+
 /** The facts of the process this runtime runs in: its identity and
  * its reach, read wherever the runtime needs them. How a process
  * serves (its sinks, its working folder) is the serve call's
  * own options. */
 export interface ProcessFacts {
+  machine?: PlatformMachine;
   /** The store implementor this process speaks: the laptop's files
    * and SQLite, or the cloud's stores. Absent in a process the plane
    * does not run (a test, a tool), where a call outside any call
@@ -86,7 +100,7 @@ export interface ProcessFacts {
    * interface requires the same pin or a compatible rollout.
    * Absent in a process `cernanto-agent` did not start, which checks
    * nothing. */
-  implements?: readonly InterfaceStamp[] | undefined;
+  implements?: Readonly<Record<string, InterfaceStamp>> | undefined;
   /** SHA256 of this copy's materialized contract, independent of later deploys. */
   contractHash?: string | undefined;
   /** The version's package digest, `sha256:<hex>`: the process's own
@@ -99,9 +113,6 @@ export interface ProcessFacts {
   /** The version's own identity: the plane-wide port every journal,
    * service program and worker run of it is keyed by. */
   versionPort?: number | undefined;
-  /** The function calls held in flight at once; absent or zero
-   * is unbounded. */
-  slots?: number | undefined;
   /** This process among the copies of its version: the number the
    * plane gave it and gives it again when it comes back. A journal is
    * owned by the copy that accepted its call, and only that copy
@@ -141,7 +152,7 @@ export interface ProcessFacts {
    * life: a linked call's totals and listing are kept under the
    * module's. Asked at boot for a module the launch names none for. */
   lives?: Record<string, string> | undefined;
-  /** The release's own agents, the ids of the release's packages: a
+  /** The release's own agents in this process's composition: a
    * call made by one of them passes on the agent it was called to
    * charge, and the traces of one of them are off where the launch
    * names no setting for it. Handed by `cernanto-agent` at every launch. */
@@ -173,8 +184,6 @@ export interface HolderFacts {
   /** The record's key: `<version>/<copy>`. */
   slot: string;
   leaseMs: number;
-  /** Whether this copy is the host job itself. */
-  beats?: boolean | undefined;
 }
 
 /** The plane's seam: the agents the runtime reaches, the same on every
@@ -242,39 +251,8 @@ export const CHILD_GRACE_MS = 5_000;
  * paged or stored elsewhere and referred to. */
 export const RECORD_BYTES_CAP = 8 * 1024 * 1024;
 
-/** The shape in which the runtime's own code records what it does
- * inside a body: every take names it, and a body taken under another
- * is not replayed by the code whose records changed. Whoever changes
- * what the runtime records inside a body raises it, and asks it where
- * the changed code begins, by the shape its own change began with.
- * Shape 4: an answer of the road stands in the caller's log under a
- * final kind, the kind the code reads beside it. Every record written
- * before reads as it was written, so the shape is asked nowhere new.
- * Shapes 5 and 6 were development builds with incompatible timer
- * and observation layouts. Shape 7 gives all inputs a common order. */
-// Shape 9 orders incoming cancellations and records prompt requests.
-// Shape 10 records call identity, durable acceptance and cancellation across owners.
-// Shape 11 adds segment-local answers. Shape 10 has the same command order.
-// Shape 12 includes the recovery policy in a module operation's identity.
-export const RECORDING_SHAPE = 12;
-
-/** Module operations and named bindings keep their actual answers. */
-export const RECORDED_OPERATIONS_SHAPE = 8;
-
-/** First format with one ordinal for each clock sample, draw, module
- * entry, timer and asynchronous command in a call. */
-export const ORDERED_INPUTS_SHAPE = 7;
-
-/** The shape from which the auth agent is asked between a secured
- * operation's recorded steps: a body taken under an earlier one is
- * ended at such an operation. */
-export const SECURED_STEPS_SHAPE = 2;
-
-/** The shape from which a timer's and a draw's code site is named by
- * its place in the agent's own folder: a body taken under an earlier
- * one names it by the file's whole path, as its records were written,
- * and is read so. */
-export const SITES_BY_PLACE_SHAPE = 3;
+/** The same call id can cross a version handoff after the old delivery closes. */
+export const RECORDING_SHAPE = 14;
 
 /** The shape of a take that names none: the first. */
 export const FIRST_RECORDING_SHAPE = 1;

@@ -57,3 +57,14 @@ export function usePlane(): [Plane, (next: PlaneSaid) => void] {
   );
   return [plane, say];
 }
+
+interface OtherPlane {
+  name: string;
+  address: string;
+}
+const NO_PLANES: OtherPlane[] = [];
+
+/** The top bar and Other platforms share one list of platform links on this origin. */
+export function useOtherPlanes() {
+  return usePref<OtherPlane[]>('planes', NO_PLANES);
+}

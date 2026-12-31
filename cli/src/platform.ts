@@ -19,20 +19,14 @@ import type { PlatformReleaseBody, PlatformReleasePackage } from '@cernanto/pack
 
 import type { RegistryClient } from './registry.js';
 
-// The platform's install. npmjs carries the runtime and nothing of the
-// platform's packages: the runtime package carries THE PLATFORM RELEASE
-// of its own version, the record that names every platform package by
-// id and digest, and the packages themselves are the registry's, like
-// any agent's. Installing a release is the runtime from npm and then
-// this: the packages of the record THAT FIT THIS MACHINE pulled from
-// the registry by their digests and held to the record, and the lot
-// laid as THE PLATFORM FOLDER beside the runtime, in the layout a pack
-// of a release writes, under a record that names what the folder holds.
-// A machine leaves out the implementors of another store, which the
-// runtime it has just installed names, so its plane holds one
-// implementor of each and binds it with nothing configured.
-// The pull is part of installing a release and never of starting one:
-// a folder once laid is read from the disk alone.
+// npm distributes the runtime and its platform release record. The record lists agent IDs and
+// digests. During installation, fetch the matching packages from the registry, verify them
+// against the record and write the platform folder beside the runtime using the same layout
+// as a packed release.
+//
+// The installed runtime tells us which store implementations to omit. That leaves one
+// implementation per store interface without extra configuration. Startup reads the installed
+// files from disk and doesn't contact the registry.
 
 /** How many packages are pulled at once. */
 const PULLS_AT_ONCE = 8;
@@ -173,6 +167,7 @@ export async function installPlatform(
   registry: RegistryClient,
   say: (line: string) => void,
   leftOut: readonly string[] = [],
+  onVerified?: (completed: number, total: number) => void,
 ): Promise<string> {
   const platform = platformOfMachine(whole, leftOut);
   const { version, packages } = platform.body;
@@ -180,6 +175,7 @@ export async function installPlatform(
     `pulling the platform release ${version}, ${String(packages.length)} packages, from ${registry.indexHost}`,
   );
   const pulled: { id: string; bytes: Buffer }[] = [];
+  onVerified?.(0, packages.length);
   let next = 0;
   const pull = async (): Promise<void> => {
     for (;;) {
@@ -187,6 +183,7 @@ export async function installPlatform(
       if (one === undefined) return;
       next += 1;
       pulled.push({ id: one.id, bytes: await pullPackage(registry, one) });
+      onVerified?.(pulled.length, packages.length);
     }
   };
   await Promise.all(Array.from({ length: Math.min(PULLS_AT_ONCE, packages.length) }, pull));

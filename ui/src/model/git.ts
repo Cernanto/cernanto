@@ -246,9 +246,9 @@ export function fetchedAt(status: GitStatus): string | undefined {
 /** How often the plane looks, as a person says it. */
 export function intervalWords(seconds: number): string {
   if (seconds === 0) return 'no timer';
-  if (seconds % 3600 === 0) return `a look every ${String(seconds / 3600)} h`;
-  if (seconds % 60 === 0) return `a look every ${String(seconds / 60)} min`;
-  return `a look every ${String(seconds)} s`;
+  if (seconds % 3600 === 0) return `check every ${String(seconds / 3600)} h`;
+  if (seconds % 60 === 0) return `check every ${String(seconds / 60)} min`;
+  return `check every ${String(seconds)} s`;
 }
 
 /** What a plan would do, counted in words. */
@@ -330,20 +330,9 @@ export function addressCarriesLogin(address: string): boolean {
   }
 }
 
-/**
- * The call an id is of, whatever stands after it: a request's id
- * carries its own part last, and an ask that was raised inside a linked
- * call carries that call's mark after a `~`. An ask is an act's own
- * where the two have the same root.
- * @param id - The id of a call, of a request of it, or of a call linked inside it.
- * @returns The id of the call itself.
- * @example callRoot('cernanto/git:20746:k-0e6c:4d8c~6cc9:4'); // 'cernanto/git:20746:k-0e6c'
- */
+/** A linked function's prompt belongs to the enclosing call. */
 export function callRoot(id: string): string {
-  const mark = id.indexOf('~');
-  const head = mark === -1 ? id : id.slice(0, mark);
-  const parts = head.split(':');
-  return parts.length === 4 ? parts.slice(0, 3).join(':') : head;
+  return id.split('~', 1)[0] ?? id;
 }
 
 /** The words of the login a clone may be given with, by the address:
@@ -774,8 +763,8 @@ export function commitBody(
 /** What the Changes view says of a namespace with nothing in its four
  * groups. */
 export function calmWords(status: GitStatus): string {
-  if (status.level === undefined) return 'The repository holds no commit yet.';
-  return `Level with ${shortCommit(status.level.commit)}: nothing is changed here, and nothing waits to be pulled.`;
+  if (status.level === undefined) return 'This repository has no commits yet.';
+  return `Up to date at ${shortCommit(status.level.commit)}. No local or incoming changes.`;
 }
 
 /** What the four groups hold, counted in words: what the Changes view

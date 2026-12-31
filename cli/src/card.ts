@@ -5,24 +5,23 @@ import { dirname, join, resolve } from 'node:path';
 
 import {
   agentAddresses,
+  agentMap,
   agentWrittenIn,
   isLoopTarget,
   readCernPackage,
   usesLoopModule,
 } from '@cernanto/package-format';
-import type { CernPackage, PackageManifest } from '@cernanto/package-format';
+import type { CernPackage, PackageManifest, AgentMap, MapEntry } from '@cernanto/package-format';
 
 import { readCompiledBy } from './compiled-view.js';
 import { WORKSPACE_MARKER, treePackages } from './deploy/landing.js';
 import type { CardInput, CommandShell } from './card-view.js';
 import type { AuthListResult, ShipEntryWire } from './gateway/types.gen.js';
-import { composedIntoOf, isTesterAgent } from './listing.js';
 import { commandShell } from './output.js';
 import { pasted } from './namespace.js';
 
 // The card's facts, gathered once for every road that prints a card:
-// the deploy's ending, `contract <agent-id>`, `contract <file>.cern`
-// and the compile's ending. A deployed agent is read off the plane:
+// the deploy's ending and the compile's ending. A deployed agent is read off the plane:
 // its entry, the plane's relations, the versions' compositions, the
 // history's start and the auth agent's accounts. A package is read off its
 // own manifest and the manifests of the packages beside it in the
@@ -46,7 +45,7 @@ export interface CardPlane {
   entries(): Promise<ShipEntryWire[]>;
   /** One agent as the plane describes it: its entry and the contract its
    * card renders. */
-  describe?(agentId: string): Promise<{ agent?: ShipEntryWire; contract?: string }>;
+  agentContract?(agentId: string): Promise<{ contract?: string }>;
   /** The plane's versions with their compositions. */
   versions?(): Promise<CardVersion[]>;
   /** The agent's versions with their starts, newest first. */
@@ -63,19 +62,13 @@ export interface KnownAgent {
 
 /** How the card of a deployed agent is read. */
 export interface PlaneCardOptions {
-  /** The entry as the caller holds it (a deploy's shipped entry, the
-   * `contract` verb's answer), with the contract when it read it: the
-   * plane is asked to describe the agent only for what is missing. */
+  /** Read the agent description only when the caller lacks a contract. */
   known?: KnownAgent;
   /** The plane's agents as already read, so the card reads them once. */
   entries?: ShipEntryWire[];
   /** The versions as already read. */
   versions?: CardVersion[];
-  /** True for the card a deploy ends on: the head says `deployed`
-   * without the start the history would give (the deploy is the
-   * start), the auth agent is not read for the accounts (the deploy handled
-   * its asks), and the compiled-by and memory lines stay the `contract`
-   * verb's (the log names the coding assistant; the memory is the operator's fact). */
+  /** A deploy already handled account requests and printed the compiler details. */
   afterDeploy?: boolean;
   /** The shell the `call it` line is pasted into; this machine's
    * when absent. */
@@ -118,6 +111,18 @@ function accountLines(listing: AuthListResult | undefined): string[] {
   ];
 }
 
+/** A deployment can report the module hosts. An offline package cannot. */
+function cardRelations(relations: AgentMap, composition: boolean): Partial<AgentMap> {
+  return {
+    ...(relations.implements.length ? { implements: relations.implements } : {}),
+    ...(relations.type === 'interface' ? { implementedBy: relations.implementedBy } : {}),
+    ...(composition && relations.type === 'module' ? { composedInto: relations.composedInto } : {}),
+    ...(relations.uses.length ? { uses: relations.uses } : {}),
+    ...(relations.links.length ? { links: relations.links } : {}),
+    ...(relations.usedBy.length ? { usedBy: relations.usedBy } : {}),
+  };
+}
+
 /**
  * The card of a deployed agent, read off the plane. The entry is the one
  * the caller holds or the one the plane describes; the relations come
@@ -139,45 +144,21 @@ export async function cardOnPlane(
   agentId: string,
   options: PlaneCardOptions = {},
 ): Promise<CardInput | undefined> {
-  let entry = options.known?.entry;
-  let contract = options.known?.contract ?? entry?.contract;
-  if (plane.describe !== undefined && (entry === undefined || contract === undefined)) {
-    const described = await quietly(() => plane.describe?.(agentId));
-    if (described !== undefined) {
-      entry ??= described.agent;
-      contract ??= described.contract ?? described.agent?.contract;
-    }
-  }
-  if (entry === undefined || contract === undefined) return undefined;
   const entries = options.entries ?? (await quietly(() => plane.entries())) ?? [];
-  // The relations: used by inverts the plane's grants, wire and linked
-  // alike (the agent's own tester left out), in the order a package's
-  // card lists them; links are the direct modules the source granted,
-  // out of the entry's carried closure.
-  const usedBy = entries
-    .filter(
-      (agent) =>
-        !isTesterAgent(agent.agentId) &&
-        (agent.uses.includes(agentId) || (agent.links ?? []).includes(agentId)),
-    )
-    .map((agent) => agent.agentId)
-    .sort();
-  const links = entry.links ?? [];
-  const implemented = (entry.implements ?? []).map((entry) => entry.id);
-  const implementedBy =
-    entry.type === 'interface'
-      ? entries
-          .filter((agent) => (agent.implements ?? []).some((entry) => entry.id === agentId))
-          .map((agent) => agent.agentId)
-          .sort()
-      : undefined;
+  const entry = options.known?.entry ?? entries.find((one) => one.agentId === agentId);
+  const contract =
+    options.known?.contract ??
+    (options.known?.entry ? entry?.contract : undefined) ??
+    (await quietly(() => plane.agentContract?.(agentId)))?.contract ??
+    entry?.contract;
+  if (entry === undefined || contract === undefined) return undefined;
   // A module's card names the agents whose newest version composes
   // it; versions that cannot be read leave the line off.
   const versions =
     entry.type === 'module'
       ? (options.versions ?? (await quietly(() => plane.versions?.())))
       : undefined;
-  const composedInto = versions === undefined ? undefined : composedIntoOf(versions, agentId);
+  const relations = agentMap(entry, entries, versions);
   const deployedAt =
     options.afterDeploy === true
       ? undefined
@@ -209,12 +190,7 @@ export async function cardOnPlane(
     shell: options.shell ?? commandShell(),
     ...(addresses === undefined ? {} : { addresses }),
     ...(entry.type === undefined ? {} : { type: entry.type }),
-    ...(implemented.length === 0 ? {} : { implements: implemented }),
-    ...(implementedBy === undefined ? {} : { implementedBy }),
-    ...(composedInto === undefined ? {} : { composedInto }),
-    ...(entry.uses.length === 0 ? {} : { uses: entry.uses }),
-    ...(links.length === 0 ? {} : { links }),
-    ...(usedBy.length === 0 ? {} : { usedBy }),
+    ...cardRelations(relations, versions !== undefined),
     ...(entry.verified === undefined ? {} : { verified: entry.verified }),
     ...(usesLoopModule(entry.uses) ? { loop: true } : {}),
     ...(installed === undefined ? {} : { installed }),
@@ -270,6 +246,20 @@ function manifestsBeside(agentsRoot: string, agentId: string): PackageManifest[]
   return manifests;
 }
 
+/** Local packages carry dependency IDs. Resolve their kinds against the
+ * workspace, where a module can be distinguished from a remote call. */
+export function packageMap(pkg: CernPackage, agentsRoot?: string): AgentMap {
+  const { manifest } = pkg;
+  const beside = agentsRoot ? manifestsBeside(agentsRoot, manifest.name) : [];
+  const entry = (item: PackageManifest): MapEntry => ({
+    agentId: item.name,
+    type: isLoopTarget(item.target) ? 'loop' : item.type,
+    uses: Object.keys(item.uses),
+    implements: item.implements ?? [],
+  });
+  return agentMap(entry(manifest), beside.map(entry), [], pkg.source);
+}
+
 /**
  * The card of a package, read off its own manifest and the packages
  * beside it: what it uses and implements, what compiled it, what it
@@ -286,21 +276,7 @@ function manifestsBeside(agentsRoot: string, agentId: string): PackageManifest[]
 export function cardOfPackage(pkg: CernPackage, options: PackageCardOptions = {}): CardInput {
   const { manifest } = pkg;
   const agentId = manifest.name;
-  const uses = Object.keys(manifest.uses);
-  const implemented = (manifest.implements ?? []).map((entry) => entry.id);
-  const beside =
-    options.agentsRoot === undefined ? [] : manifestsBeside(options.agentsRoot, agentId);
-  const usedBy = beside
-    .filter((other) => other.uses[agentId] !== undefined)
-    .map((other) => other.name)
-    .sort();
-  const implementedBy =
-    manifest.type === 'interface'
-      ? beside
-          .filter((other) => (other.implements ?? []).some((entry) => entry.id === agentId))
-          .map((other) => other.name)
-          .sort()
-      : undefined;
+  const relations = packageMap(pkg, options.agentsRoot);
   const { provenance } = manifest;
   const compiled = readCompiledBy({
     ...(provenance.assistant === undefined ? {} : { assistant: provenance.assistant }),
@@ -314,10 +290,7 @@ export function cardOfPackage(pkg: CernPackage, options: PackageCardOptions = {}
     type: manifest.type,
     functions: manifest.functions,
     shell: options.shell ?? commandShell(),
-    ...(implemented.length === 0 ? {} : { implements: implemented }),
-    ...(implementedBy === undefined ? {} : { implementedBy }),
-    ...(uses.length === 0 ? {} : { uses }),
-    ...(usedBy.length === 0 ? {} : { usedBy }),
+    ...cardRelations(relations, false),
     ...(provenance.verified === undefined ? {} : { verified: { at: provenance.verified.at } }),
     ...(isLoopTarget(manifest.target) ? { loop: true } : {}),
     ...(compiled === undefined ? {} : { compiled }),

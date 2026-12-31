@@ -1,22 +1,18 @@
-# Settings, files and where each thing goes: a new row in a table takes a deploy that writes no code
+<a id="settings-files-and-where-each-thing-goes-a-new-row-in-a-table-takes-a-deploy-that-writes-no-code"></a>
+
+# What belongs in the source, a file or a setting?
 
 [Documentation](../README.md) · [Project README](../../README.md)
 
-`const teams = teamsSchema.parse(JSON.parse(readFileSync(teamsJson, 'utf8')));` is how the support follow-up reads its table of teams: from a file its source names, checked at every call, never from a prompt. Here's the other way, at a company that rents out holiday houses. Its agent reads a guest's "we arrive Friday" and answers the chance of rain at the house that day. Its prompt says how to read the arrival day and which forecast tool to call, and lists every house with its coordinates and time zone; the model's name and its API key sit in the code around it. Then the company takes on a lakeside cabin. That's one line of the table, but the table sits in the same text as the rules, and the model reads that text on every message. Nothing in the rules changed, yet what the model reads did, so you run your saved messages through again and read every answer. One day a cabin guest asks about Friday, the model reads the line above the cabin's, and the guest hears it'll be dry at a lake where it rains all day.
+Suppose the team that handles billing moves to a new chat channel. A month later the support desk adds a category for shipping. Who should get a reminder, and how long should the desk wait?
 
-A prompt is a quick place for a table while you're still finding out what the agent should do, and the model reads it with no parsing code. Once the table settles, though, it's data, and a model shouldn't read what code can look up.
+Those changes belong in different places. Edit the team table when a channel changes. Edit the source to add a category. Set the response window on the plane to change how long the desk waits. Only the first two changes require a deploy.
 
-Cernanto, a new programming language whose sources are plain English, gives each of those things a place of its own. The rules are sentences of the source. A table is a file the source grants, packed into the agent's package and read by code. A value the operator picks for the plane your agents run on is a setting, and a key your agent signs in with is an account the auth agent keeps. The compiler uses a model too, the coding assistant, and it decides once, at the compile: it writes the code that reads the file and the setting, a second session writes tests from the source without seeing that code, and the tester on the plane runs them live before the package ships. After that, a new row reaches every new call with no model deciding how the table is read. We added a lake cabin to the table of the guest agent from [OpenAPI and MCP as typed functions](OPENAPI-AND-MCP.md#where-each-value-comes-from), `arrival-weather`, and deployed it again. Here's the recorded log's line for its code:
+<a id="one-agent-three-places"></a>
 
-```text
-12:24:36  arrival-weather  write code   machine-checked change: assets: ~1, +0, -0; re-gating the previous compile
-```
+## The rule, the team file and the response window
 
-No session wrote code or tests, and the deploy, live tests included, took 21 seconds.
-
-## One agent, three places
-
-Cernanto's support follow-up example puts a rule, a table and a setting each in its own place. It tells the team that handles a new support ticket, and reminds that team once when nobody responds in time ([`support-follow-up.cern.md`](../../agents/examples/workflows/support-follow-up.cern.md)):
+The support agent notifies the team responsible for a new ticket. If nobody replies in time, it sends one reminder ([`support-follow-up.cern.md`](../../agents/examples/workflows/support-follow-up.cern.md)):
 
 ```md
 Uses:
@@ -41,28 +37,25 @@ Its prose says "The teams by category and their channels are in the teams file",
 }
 ```
 
-The package's `code/index.ts` (`agents/examples/workflows/.cern/support-follow-up.cern`) reads it like this, with the lines between cut, the ticket's read and the judgment among them:
+In `code/index.ts` inside [the support package](../../agents/examples/workflows/.cern/support-follow-up.cern), the team schema requires all three categories and a triage channel.
 
 ```ts
-import { setting } from './agents/cernanto-config.js';
-import { teamsJson } from './assets.js';
-...
 const teamSchema = z.object({ name: z.string(), channel: z.string() });
 const teamsSchema = z.object({
-  teams: z.object({
-    billing: teamSchema,
-    technical: teamSchema,
-    'account access': teamSchema,
-  }),
+  teams: z.object({ billing: teamSchema, technical: teamSchema, 'account access': teamSchema }),
   triage: teamSchema,
 });
-...
-const teams = teamsSchema.parse(JSON.parse(readFileSync(teamsJson, 'utf8')));
-...
-const team = teams.teams[category];
 ```
 
-The file is read and checked with zod at every call, and the team is looked up by the category. The model is asked one question, which category the ticket's subject and body fit, if any, and the table never reaches it.
+For a known ticket, `followUp` reads the file, validates it and asks the model to classify the subject and body.
+
+```ts
+const { teams, triage } = teamsSchema.parse(JSON.parse(await readFile(teamsJson, 'utf8')));
+const message = `Subject: ${ticket.subject}\n\n${ticket.body}`;
+const category = await classify(ticket.subject, ticket.body);
+```
+
+An inconclusive classification goes to triage. Otherwise `const team = teams[category];` selects the team from the file.
 
 The window is the setting, and its rule is a sentence of the source:
 
@@ -72,25 +65,27 @@ given with the request, else the minutes the configuration names under
 `response-window-minutes`, else two days.
 ```
 
-The code, once the team has been told:
+After notifying the team, the agent returns immediately if the ticket already has a response. Otherwise it calls `windowMinutes`.
 
 ```ts
-if (ticket.responses.length > 0) return { ...base, outcome: 'response' };
-
-let minutes = given;
-if (minutes === undefined) {
+async function windowMinutes(requested: number | undefined): Promise<number> {
+  if (requested !== undefined) return requested;
   const { value } = await setting('response-window-minutes');
-  const parsed = typeof value === 'string' ? Number(value) : value;
-  minutes =
-    typeof parsed === 'number' && Number.isFinite(parsed) && parsed > 0 ? parsed : TWO_DAYS_MINUTES;
+  debug('configured response window: %s', inspect(value, { depth: null }));
+  if (value === null || value === undefined) return twoDaysInMinutes;
+  return z.coerce.number().nonnegative().parse(value);
 }
 ```
 
-`given` is the window the request brought. The request's minutes win, then the operator's, then the source's two days, and the code falls back to the two days for a value that isn't a positive number too. The setting is read only when a call gets this far: a ticket sent to triage has already returned, and so has one already answered, on the line above.
+The request takes precedence. When it omits the window, a missing or null setting gives two days. The agent converts a configured value to a number and requires it to be nonnegative. **Zero is valid.** It skips the timed wait and can lead straight to a reminder if there is still no response. Negative numbers and nonnumeric text fail validation.
 
-## Where a fact goes
+<a id="where-a-fact-goes"></a>
 
-Ask what a change of it should change. Say Finance moves to another channel. That's one entry of the table: you edit `teams.json` and deploy, and the code that reads it stays as it was. Say the company adds a fourth kind of ticket, shipping. That's a change of the rule. The source names the three categories, the judgment chooses among the same three or none, and the schema above carries them as the table's keys, so a `shipping` entry added to `teams.json` alone is dropped when the file is parsed, and a key renamed there fails every call. A new category is a change of the source, and the compile that reads it amends the code.
+## Where should you make the change?
+
+If Finance moves to another channel, update the entry in `teams.json` and deploy. The code that reads the table stays the same.
+
+Adding a fourth kind of ticket changes the rule. The source lists three categories, the model can choose one of those three or none, and the schema expects those categories as keys. Add `shipping` to `teams.json` alone and the parser drops it. Rename a required key and every call fails. To add a category, change the English source so the compiler can update the code.
 
 The rule of thumb, with the examples' facts:
 
@@ -100,7 +95,7 @@ The rule of thumb, with the examples' facts:
 - **A credential your agent signs in with** is an account, kept by the auth agent, `cernanto/auth`.
 - **What the work writes, or what must outlive a version,** belongs to an agent that owns storage ([Versions side by side](../inside/VERSIONS-SIDE-BY-SIDE.md#where-it-stops)).
 
-Moving the desk's posts to Slack shows where the lines fall ([The real form](../../agents/examples/workflows/support-follow-up/README.md#the-real-form)). Which provider the desk posts on is the interface's own setting, `default`, so `cernanto config interfaces/chat default=examples/connections/slack` moves it with nothing recompiled. The Slack app's bot token and signing secret are an account, which the next call asks for. The channels in `teams.json` become Slack's channel ids, edited and deployed like Finance's move, and the app is invited to each of those channels in Slack.
+Moving the desk's posts to Slack shows where the lines fall ([Provider settings](../../agents/examples/workflows/PROVIDERS.md#support-follow-up)). Which provider the desk posts on is the interface's own setting, `default`, so `cernanto config interfaces/chat default=examples/connections/slack` moves it with nothing recompiled. The Slack app's bot token and signing secret are an account, which the next call asks for. The channels in `teams.json` become Slack's channel ids, edited and deployed like Finance's move, and the app is invited to each of those channels in Slack.
 
 ## How a file reaches the code
 
@@ -110,7 +105,7 @@ A granted file goes from the tree to the line that reads it:
 support-follow-up/teams.json         in the workspace, beside the source
         |  the compile packs it
 files/teams.json                     in the package, its hash in the manifest
-        |  the plane lays the version's folder out from the package
+        |  the plane prepares this copy's folder from the package
 assets/teams.json, dist/assets.js    in that folder: the file, and a module that exports its path as teamsJson
         |  the version's copies boot from that folder
 readFileSync(teamsJson, 'utf8')      the code reads the file and checks it at every call
@@ -120,15 +115,15 @@ A path on `Uses:` is read from the source's folder, or from the workspace root w
 
 ## How a setting reaches the code
 
-A setting takes a shorter road. The operator writes it under **Config** in the agent's **Settings** tab of the web UI ([An agent's tabs](../UI.md#an-agents-tabs)), or from the cli, and the same command without `=60` reads it back:
+You can change a setting directly. In the web UI, open the agent's **Settings** tab and choose **Config** ([An agent's tabs](../UI.md#an-agents-tabs)), or use the CLI command below. Omit `=60` to read the current value.
 
 ```sh
 cernanto config examples/workflows/support-follow-up response-window-minutes=60
 ```
 
-The value is JSON when it parses as JSON, so `60` is a number and `C01` is the text `C01`, and `response-window-minutes=null` removes it. `cernanto/config` keeps it under the agent that reads it, in that agent's namespace, so staging and production can run one package with two windows ([Run staging beside production with namespaces](../NAMESPACES.md#what-each-copy-keeps)). The agent grants `cernanto/config` and reads its own settings by their bare names, `setting` for one and `settings` for several. A setting nobody set reads as `null`, and that's when the follow-up takes its two days. The agent writes none, and a name with a slash or a dot is refused with "a setting is one word under your agent; another agent's value comes through its function". Every ask carries the secret mark, so a trace shows that the agent asked and how the ask ended, and never the name or the value ([`config.cern.md`](../../cernanto/config.cern.md)).
+Cernanto parses valid JSON values. It treats `60` as a number and `C01` as the text `C01`. Use `response-window-minutes=null` to remove the setting. `cernanto/config` keeps it under the agent that reads it, in that agent's namespace, so staging and production can run one package with two windows ([Run staging beside production with namespaces](../NAMESPACES.md#what-each-copy-keeps)). The agent grants `cernanto/config` and reads its own settings by their bare names, `setting` for one and `settings` for several. An unset value returns `null`. In that case the follow-up waits two days. An agent can read its own settings but can’t write them. If a name contains a slash or dot, the error says "a setting is one word under your agent; another agent's value comes through its function". Each request is marked secret. The trace shows that the agent requested a setting and how the request ended, but omits the name and value ([`config.cern.md`](../../cernanto/config.cern.md)).
 
-A write compiles nothing and starts nothing again, so a new value reaches the code the next time it reads. The language-model agent's code reads its `model` and `effort` settings on every call. The follow-up reads its window when a call gets as far as the wait, and a call already waiting keeps the minutes it read, which the code handed to the wait. The helpdesk's bot, a worker, reads its two channels once, before its loop (`code/index.ts` in `agents/examples/workflows/helpdesk/.cern/bot.cern`), so a new channel reaches it when its program runs again: `cernanto restart examples/workflows/helpdesk/bot`.
+Changing a setting requires no compile or restart. The code sees the new value the next time it reads that setting. The language-model agent's code reads its `model` and `effort` settings on every call. The follow-up reads its response window just before it starts waiting. Changing the setting won't shorten or extend a wait already in progress. The helpdesk's bot, a worker, reads its two channels once, before its loop (`code/index.ts` in `agents/examples/workflows/helpdesk/.cern/bot.cern`), so a new channel reaches it when its program runs again: `cernanto restart examples/workflows/helpdesk/bot`.
 
 The follow-up's tests need no setting of their own: its Tests section has them give a minute with each request, which wins over the operator's window. A fact the tests need and the source must not carry, such as the Jira project they create tickets in, is a setting at the tester's place, the agent's id followed by `/tests`. The Jira example's Tests section grants `cernanto/config` on its own `Uses:` line and says "The project is the one the tests read from the configuration under `project`" ([`jira.cern.md`](../../agents/examples/connections/jira.cern.md)). The tests the second session wrote read it by its bare name before any case runs, through the same `setting` the agent's code imports (`tests/examples-connections-jira.test.ts` in `agents/examples/connections/.cern/jira.cern`, its checks of the value cut):
 
@@ -139,7 +134,7 @@ before(async () => {
 });
 ```
 
-The operator sets it once per plane, at the key `examples/connections/jira/tests/project`, as the example's [README](../../agents/examples/connections/jira/README.md#verify-it) does:
+The operator sets it once per plane, at the key `examples/connections/jira/tests/project`, as the example's [notebook](../../agents/examples/notebooks/jira.md#before-you-run) does:
 
 ```sh
 cernanto config examples/connections/jira/tests project=SUP
@@ -151,41 +146,21 @@ An account your agent signs in with is the auth agent's, asked for by the first 
 
 ## Recorded: a new house in the table
 
-On 2026-12-05 we landed the guest agent's package as it stood in a namespace of its own on the dev plane, `docs-demo`, and deleted it after. Its compiled code takes each house's coordinates and time zone from `houses.json` and checks them with zod. We added one house to the file,
+The [guest example](OPENAPI-AND-MCP.md#where-each-value-comes-from) reads each house's coordinates and time zone from `houses.json`. The example change adds a house to the table.
 
 ```json
 { "name": "Lake Cabin", "latitude": 46.5, "longitude": 6.6, "timeZone": "Europe/Zurich" }
 ```
 
-and deployed again. Here's the log, cut to the agent's steps and the summary. The cut lines are the namespace line and the compile's header, the plan and the prepare, the round's deploy, the verify step's other lines (the pair it deployed, the tester's two calls of the agent, and the agent's two calls of the language-model agent), the store, the compile's closing line, and the trace's handle at the end of the last line with what follows it:
+The CLI compares the file with the hash recorded in the package. When only the [granted file changes](../../cernanto/compile/change.cern.md), the compiler can recheck the existing code, reuse the tests and run them against the new data. The resulting package includes the changed file. The model still interprets the arrival date at runtime.
 
-```text
-arrival-weather: the granted file houses.json moved since the package was compiled; compiling it
-12:24:36  arrival-weather  write code   machine-checked change: assets: ~1, +0, -0; re-gating the previous compile
-12:24:36  arrival-weather  check code   ok entry, tsc, determinism, type-verify (resumed code)  1s
-12:24:36  arrival-weather  write tests  reusing the deployed tests (1 file): the contract was kept and the Tests section is unchanged
-12:24:37  arrival-weather  check tests  ok entry, tsc, determinism, type-verify  1s
-12:24:46  arrival-weather  verify       tester  ✔ answers the day after tomorrow named by its weekday, with a chance from 0 to 100  6.7s
-12:24:53  arrival-weather  verify       tester  ✔ answers null when the message names no arrival day  6.9s
-12:24:53  arrival-weather  verify       ok 2 tests passed  14s
-12:24:53  arrival-weather  done         verified live  18s
-
-AGENT            WRITE CODE  WRITE TESTS  RUN TESTS  RESULT         TIME
-arrival-weather  -           reused       2 ok       verified live  18s
-done   1 agent verified live   21s
-```
-
-The cli found that the file no longer matched the hash the package records. The change record held that file alone, and a moved file alone asks for no judgment ([`change.cern.md`](../../cernanto/compile/change.cern.md)), so `WRITE CODE` reads `-`. The previous code passed the gates again in a second, and since the contract was kept and the Tests section hadn't moved, the deployed tests ran live and passed; the compile then wrote the package again beside the source, the new file in it. Each test's call asked the language-model agent for an arrival day: the agent still asks its model that at run time. Then we asked about the cabin:
+In this example, pass today's date as the date the guest wrote the message. On macOS or Linux, the shell can supply it.
 
 ```sh
-cernanto call -n docs-demo arrival-weather arrivalWeather 'message=We arrive tomorrow' sentOn=2026-12-05 'house=Lake Cabin'
+cernanto call arrival-weather arrivalWeather 'message=We arrive tomorrow' sentOn="$(date +%Y-%m-%d)" 'house=Lake Cabin'
 ```
 
-```text
-{"arrivalDay":"2026-12-06","rainChancePercent":0}
-```
-
-A 0 percent chance doesn't show which coordinates the forecast was asked for, but the code does. [OpenAPI and MCP as typed functions](OPENAPI-AND-MCP.md#where-each-value-comes-from) quotes the agent's forecast call from its compiled code, filled from the house's entry:
+Look for tomorrow's date in `arrivalDay` and the forecast in `rainChancePercent`. To check which coordinates were used, inspect the [forecast call](OPENAPI-AND-MCP.md#where-each-value-comes-from) in the code.
 
 ```ts
 const forecast = await getV1Forecast({
@@ -202,24 +177,26 @@ const forecast = await getV1Forecast({
 
 So the cabin's coordinates and time zone came from the entry we added, read by code. The arrival day is still the model's answer, and what a wrong day can do is what the code lets it: ask for the wrong day's forecast at the right house.
 
-A sentence costs more only where it moves the rule, as two recorded edits of `late-fee`'s source in [Inside a compile](../inside/INSIDE-A-COMPILE.md#three-more-deploys-and-what-each-one-kept) show, and a setting takes no deploy at all:
+[Inside a compile](../inside/INSIDE-A-COMPILE.md#three-more-deploys-and-what-each-one-kept) shows how the compiler handles two edits to a late-fee rule.
 
-| What moved                                 | What follows                                                                               | As recorded                                                                |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
-| A sentence, reworded with its meaning kept | One judgment, then the package refreshed with no code edited                               | `late-fee`: done in 5s                                                     |
-| A sentence of the rule, a policy edit      | A judgment plans the change, a session amends the code, the tests are updated and run live | `late-fee`'s cap, 10 to 15 percent: two lines in 11s, verified live in 43s |
-| A granted file                             | The previous code gated again, the deployed tests run live                                 | `arrival-weather`'s houses: verified live in 18s, the whole deploy 21s     |
-| A setting                                  | No deploy: the code reads it the next time it asks                                         | nothing to deploy                                                          |
+| Change                                         | What happens                                                                            |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Reword a sentence without changing its meaning | The compiler can refresh the source in the package and keep the code.                   |
+| Change a rule                                  | The compiler plans the change, amends the code and updates and runs the relevant tests. |
+| Edit a granted file                            | The compiler rechecks the code and reruns the tests with the new file.                  |
+| Change a setting                               | The next read sees the new value without a deploy.                                      |
 
 ## The model decided once
 
-The coding assistant that wrote the follow-up's code, `claude-sonnet-5-5` at `medium` through Claude Code as its package's `provenance` records, had the teams file in its workspace, and it decided once how the table and the window are read, down to what a window that isn't a positive number falls back to. A second session that never saw that code wrote four tests from the source and the contract, and the tester on the plane ran them against the sandbox CRM and chat; the package's `verified` stamp records that they passed, on 2026-12-03. Had one failed, a triage would have judged where the fault lay: a fix sent to the code or to the tests, and the round run again, or, where the platform was at fault, the round run again once with no edit ([When a test fails: the triage](../inside/INSIDE-A-COMPILE.md#when-a-test-fails-the-triage)). The package keeps what passed, and a later compile changes only what moved, as the cabin's deploy did.
+The support follow-up's code determines how to read the team table and validate the window. To see what passed, inspect `tests/support-follow-up.test.ts` and the `provenance.verified` field in the package. The tests use the sandbox CRM and chat. [Triage](../inside/INSIDE-A-COMPILE.md#when-a-test-fails-the-triage) distinguishes a code problem from a problem with a test.
 
-So a new channel in `teams.json`, deployed, or a new window in the configuration reaches every new call that reads it, and no model decides again how either is read, where the opening's agent has its model read the table again on every message. A model still answers where the code asks it at run time: the follow-up asks for the category, and the guest agent for the arrival day. That answer is typed and kept to the branches the code allows, a fresh case can read differently on two runs, and the tests prove only the cases they ran ([Judgments](JUDGMENTS.md#the-model-decided-once)).
+If you change a channel in `teams.json`, deploy the file so new calls can read it. If you change the window in the configuration, new calls see it when they read that setting. The compiled code already knows how to read both values. The agent in the opening example asks a model to read the table again for each message.
+
+A model still answers the questions the code asks at run time. The follow-up asks for the category, and the guest agent asks for the arrival day. The answer has a type, and the code limits which branches it can take. Two runs can still interpret a new case differently. The tests cover only the cases they ran ([Judgments](JUDGMENTS.md#the-model-decided-once)).
 
 ## Where it stops
 
-A granted file is packed into the package, so a version runs with the file it was deployed with, and a change of it reaches the agent by a deploy. A task's call already in flight finishes under the version it began on, with that version's file ([Versions side by side](../inside/VERSIONS-SIDE-BY-SIDE.md)). Data that changes between deploys belongs in a setting when the operator chooses it, or in an agent that owns storage when the work writes it.
+Each version runs with the file in its package. Deploy again to give the agent a changed file. A task's call already in flight finishes under the version it began on, with that version's file ([Versions side by side](../inside/VERSIONS-SIDE-BY-SIDE.md)). Data that changes between deploys belongs in a setting when the operator chooses it, or in an agent that owns storage when the work writes it.
 
 A setting is kept under its namespace's name. One left under that name after the namespace is removed stays in the store, and a namespace made later under the same name reads it again ([Namespaces](../RUNNING-A-PLANE.md#namespaces) in Running a plane says how a setting is kept under a name the plane doesn't list).
 
@@ -227,14 +204,14 @@ A setting is kept under its namespace's name. One left under that name after the
 
 The [Support follow-up notebook](../../agents/examples/notebooks/support-follow-up.md) lets you inspect a stored reply, read the response window and override it for one ticket.
 
-With no plane at all, from the `agents/` folder of a clone, with the cli installed:
+Run these commands from the `agents/` folder in your checkout. You only need the CLI.
 
 ```sh
 cernanto contract examples/workflows/.cern/support-follow-up.cern
 cernanto compiled examples/workflows/.cern/support-follow-up.cern
 ```
 
-The first prints the follow-up's card, whose `files` line names `teams.json`, the file its package carries; in the second, find `teamsJson` and `setting(`. With `cernanto dev` running and Claude Code, Codex, Antigravity or Grok Build signed in for the call's one judgment ([Quickstart](../../README.md#quickstart)), set the window to a minute and call a seeded ticket, giving no window:
+The first prints the follow-up's card, whose `files` line names `teams.json`, the file its package carries; in the second, find `teamsJson` and `setting(`. With `cernanto dev` running and a coding assistant configured for the call's one judgment ([Quickstart](../../README.md#quickstart)), set the window to a minute and call a seeded ticket, giving no window:
 
 ```sh
 cernanto deploy examples/workflows/support-follow-up
@@ -249,7 +226,7 @@ cernanto deploy examples/workflows/support-follow-up
 cernanto call examples/workflows/support-follow-up followUp ticketId=T-7005 responseWindowMinutes:=1
 ```
 
-Look for `machine-checked change` on the deploy's `write code` line, and compare the answer's `channel` with your entry. The desk's [Make it yours](../../agents/examples/workflows/support-follow-up/README.md#6-make-it-yours) changes a sentence of its rule too.
+Look for `machine-checked change` on the deploy's `write code` line, and compare the answer's `channel` with your entry. The desk's [Make it yours](../../agents/examples/notebooks/support-follow-up.md#make-it-yours) changes a sentence of its rule too.
 
 The split helps wherever your agent runs: move the table out of your prompt into a file your code reads and checks, and ask the model only the question the table can't answer.
 
@@ -261,7 +238,7 @@ The split helps wherever your agent runs: move the table out of your prompt into
 - [Run staging beside production with namespaces](../NAMESPACES.md#what-each-copy-keeps), for the settings each copy keeps.
 - [The store](../inside/THE-STORE.md#what-is-kept-where), for what the plane keeps where.
 - [Traces: on, debug or off](../WRITING-AGENTS.md#traces-on-debug-or-off), the Settings tab's third part, whose change starts an agent again as a new version.
-- [The cli's commands](../run/CLI.md#cernanto-config), for every option of `cernanto config`.
+- [CLI reference](../run/CLI.md#cernanto-config), for every option of `cernanto config`.
 
 ---
 

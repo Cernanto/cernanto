@@ -86,13 +86,13 @@ verification pair entry (form test or tester) carries them`. An entry
    one of them a standalone entry: `<agentId> is shipped twice, as
    <target> started by itself and as an agent of its own`.
    The pair rules below are not a standalone entry's. An entry
-   whose `form` is `test` or `tester` is a VERIFICATION PAIR ENTRY. Its `owner` is a
-   handle: an agent's id as it is (letters, digits, underscores,
-   hyphens and slashes, at least one of them), a colon, digits or
-   nothing, a colon, then at least one character; otherwise refuse
+   whose `form` is `test` or `tester` is a VERIFICATION PAIR ENTRY. Its `owner` is the
+   compile call id, `<service>:c-<uuid>`, the whole agent id (letters,
+   digits, underscores, hyphens and slashes, at least one) followed
+   by a colon, c- and a hexadecimal UUID in groups 8-4-4-4-12. No
+   version or link suffix. Otherwise refuse
    `<agentId> is a verification <form> entry whose owner is <absent, or
-   the owner in double quotes>, not a handle
-   <service>:<version>:<key>`. It carries no `package`; otherwise
+   the owner in double quotes>, not a call id <service>:c-<uuid>`. It carries no `package`; otherwise
    refuse `<agentId> is a verification <form> entry, never a permanent
    package installation; it carries no package`. A test form's id is
    `<target>-under-test-<compile>-r<round>` (the compile without a

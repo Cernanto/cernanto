@@ -114,10 +114,9 @@ failure of it fails the turn in its words, terminal, and one of its
 own kind `retryable` (its command was stopped with the call) fails the
 turn retryable in the same words. `cernanto-agent` answers
 THE TOOLBOX below: `cernanto-agent` is the program
-`<release>/runtime/process/dist/agent/bin.js`, `<release>` the folder
-`cernanto-agent`'s mark names (`machine.release.folder` of the file
-`materialized.json` in this copy's working folder, read with the file
-system's own read), run with the node of that release, its own
+`<release>/runtime/materialize/dist/agent/bin.js`, `<release>` the folder
+`machine().release.folder` from the synchronous `machine()` of
+`./os.js`, run with the node of that release, its own
 `<release>/bin/node` when that file exists and otherwise the program
 `node` in the folder cernanto/machine answers; the program is named
 `node` on every system. This agent goes by what the two answer and
@@ -230,7 +229,14 @@ failure, is nothing of the turn's. A run that ended by itself within
 that time is closed as it always was.
 
 A one-shot answers from the prompt alone; with the web asked, exactly
-web search and fetch are on. THE TOOLS OF A ONE-SHOT are decided by
+web search and fetch are on. THE TOOLS A ONE-SHOT HOLDS are named to
+the coding assistant in the SDK's `tools` option, on every ask of a
+one-shot: `WebSearch` and `WebFetch` when the web was asked, an empty
+list otherwise. The coding assistant then holds those two whole, or no
+tool of its own; left with its own set it keeps the web search behind
+`ToolSearch` and fetches a page through a sub-agent, which a one-shot
+denies, and every prompt carries the whole set's descriptions.
+THE TOOLS OF A ONE-SHOT are decided by
 name, wherever the coding assistant asks: `WebSearch` and `WebFetch` are allowed
 when the web was asked; `StructuredOutput` is allowed whenever a
 schema was asked, since the coding assistant's structured-output mechanism hands
@@ -721,8 +727,8 @@ sandbox denies the `var` and the `etc` of `/opt/homebrew` and
 personal or system configuration (`GIT_CONFIG_GLOBAL` `/dev/null`,
 `GIT_CONFIG_NOSYSTEM` `1`). Keep the same protections on credentials,
 home directories, the plane and other workspaces as for a session.
-Claude Code allows reads by default. Include both `machine.root` and
-`machine.plane` from `materialized.json` in the sandbox's denied
+Claude Code allows reads by default. Include both `machine().root` and
+`machine().plane` from `./os.js` in the sandbox's denied
 reads, even on a plane outside the operator's home. For a workspace
 inside those directories allow the turn folder and its tools alone.
 On a machine without the sandbox the turn keeps a session's restricted

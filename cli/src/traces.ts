@@ -9,16 +9,12 @@ import { fail, outputOf, render } from './output.js';
 import type { OutputOptions } from './output.js';
 import { ServerClient } from './server-client.js';
 
-// `cernanto traces`: what each agent's traces stand at, and the write
-// that sets one. `on` stores each call with its details and the
-// console's lines, `debug` the same with the agent's debug lines, `off`
-// nothing; the call totals and the active calls of `cernanto ls` are
-// counted under every value. A change starts the agent again as a new
-// version, since a process reads its debug section when it starts, and
-// a module's change starts the agents that link it. The plane judges
-// every write, and its refusal is printed as it is.
+// `cernanto traces` starts a new version because processes read the trace level at startup. For a
+// module, restart the agents that link it. `on` saves calls and console output, `debug` also
+// saves debug messages and `off` stores neither. All levels still count total and active calls
+// for `cernanto ls`. Pass through the plane's validation errors.
 
-/** What an agent's traces stand at. */
+/** The agent's current trace setting. */
 export type Traces = 'on' | 'debug' | 'off';
 
 const VALUES: readonly Traces[] = ['on', 'debug', 'off'];
@@ -145,7 +141,7 @@ export async function tracesOfAgent(
   if (line.traces === undefined) {
     return line.type === 'interface'
       ? `${agentId} is an interface: it runs no code and keeps no traces\n`
-      : `${agentId}: this plane does not say what its traces stand at\n`;
+      : `${agentId}: this plane does not report the trace setting\n`;
   }
   return `${agentId}: traces ${line.traces}\n`;
 }
@@ -263,12 +259,15 @@ export async function traces(
 export function registerTraces(program: Command): void {
   program
     .command('traces')
-    .argument('[agent-id]', "an agent: what its traces stand at; none: every agent's")
-    .argument('[setting]', 'on, debug or off: sets it, and the agent starts again as a new version')
+    .argument('[agent-id]', "show this agent's trace setting. Omit the ID to list all agents")
+    .argument(
+      '[setting]',
+      'choose on, debug or off. Changing this setting restarts the agent as a new version',
+    )
     .option('-o, --output <format>', 'table or json')
     .option('--no-headers', 'omit the header row')
     .description(
-      "what an agent's traces stand at, and the write that sets it: on stores its calls, debug adds its debug lines, off stores nothing",
+      'view or change trace settings. Use on to record calls, debug to include debug output or off to store nothing',
     )
     .action(
       async (

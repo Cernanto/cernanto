@@ -1,40 +1,60 @@
-# Shortlist: choose from a list, best first
+# Shortlist · Which article will help?
 
-A decision does not have to write anything. Shortlist is handed a question and some help articles, and answers which articles answer the question, best first. It asks a model, so it needs a coding assistant connected in [Settings](#/settings/assistant).
+A customer forgot their password. Two of four articles could help. Which one should you send first? Then ask about a topic none of them covers.
 
-Press `Shift Enter` to go down the page: each press runs the command it reaches.
+A [connected assistant](#/settings/assistant) ranks the articles you supply. Press **Shift+Enter** to step through.
 
-## 1. Install it
+## 1. Start Shortlist
+
+The program uses `cernanto/decision` to select from a list. Its last sentence gives you a useful test.
+
+> When no article answers it, answer an empty shortlist and no article.
 
 ```
 $ cernanto deploy examples/basics/shortlist
 ```
 
-## 2. Read its source
+## 2. Rank the four articles
 
-It asks for two things over one list: "the articles that answer the question, best first and at most three", and "the one article the answer should come from".
+Open [the question and articles](data/reset.json). Two titles mention passwords. Would you choose the sign-in instructions or the email guide?
+
+```
+$ cernanto call examples/basics/shortlist shortlist --from notebooks/data/reset.json
+```
+
+> **Compare Shortlist with Article.** Expect a password article first. The model decides which titles fit and in what order. The first match becomes the suggested reply. If **Article** says “same as above”, open **Raw** and compare `article.title` with `shortlist[0].title`.
+
+---
+
+## 3. Try a question the articles can’t answer
+
+[The second input](data/cancel.json) changes only the question to “How do I cancel my subscription?”
+
+```
+$ cernanto call examples/basics/shortlist shortlist --from notebooks/data/cancel.json
+```
+
+> **Look for Shortlist [] and Article null.** If an article comes back, check its text. Did the model choose something irrelevant?
+
+## 4. Where does the recommendation come from?
+
+The English says “best first and at most three”. The compiler uses `decideFilter` to rank and limit the matches.
 
 ```
 $ cernanto source examples/basics/shortlist
 ```
 
-## 3. Hand it a question and four articles
+One decision ranks the matching articles. Code selects the first, if any.
 
-Two articles describe password resets. Which one would you use to answer the question?
-
+```ts
+const first = found[0];
+return { shortlist: found, article: first ?? null };
 ```
-$ cernanto call examples/basics/shortlist shortlist question="How do I reset my password?" articles:='[{"title":"Resetting your password from the sign-in page","text":"Click Forgot password under the sign-in form and follow the mail."},{"title":"Changing your billing address","text":"Open Billing, then Address, and save."},{"title":"Password reset by email link, step by step","text":"We mail a link that opens a page where you type a new password twice."},{"title":"Shipping times by region","text":"Two days in the EU, five elsewhere."}]'
-```
 
-Now change only `question` to “How do I cancel my subscription?” and run the cell again. None of the four articles covers cancellation. Look for an empty shortlist and `article: null`. [How decisions over a list work](https://cernanto.com/docs/judgments#what-a-model-can-be-asked)
+[See the surrounding TypeScript](#/agents/examples/basics/shortlist?tab=code&file=code/index.ts&line=50)
 
-## What this shows
+> Compare the result with the titles in the input. Every selected article came from your list. Try replacing a title in a personal copy and see whether it changes the ranking.
 
-- **Nothing is written.** The answer is the caller's own articles, chosen and put in order.
-- **One filter supplies both answers.** `decideFilter` returns the matching articles best first. The code takes the first item when there is one.
-- **The answer keeps the list's own shape.** What comes back is the articles as they were handed over, so the caller needs no parsing.
+---
 
-## Where to go next
-
-- [The compiled code](#/agents/examples/basics/shortlist?tab=code) shows where the list is limited to three articles.
-- [Examples](index.md) is the list of every example, with what each one shows.
+**[Read the articles from files](team-notes.md)** · [All examples](index.md)

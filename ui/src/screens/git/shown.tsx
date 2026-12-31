@@ -240,7 +240,7 @@ function Block({
                 <p className="px-3 py-2 text-[13px] text-ink-muted">
                   {block.notebook === true
                     ? 'The Markdown is unchanged.'
-                    : 'Its source is the same: what changed is among the files it names.'}
+                    : 'The source is unchanged. One or more files it uses have changed.'}
                 </p>
               )}
               <FilesNamed files={part.files} notebook={block.notebook === true} />
@@ -252,7 +252,7 @@ function Block({
                 ? '…'
                 : block.notebook === true
                   ? 'Nothing to show of its text.'
-                  : 'Its source is the same: another package of it is what changed.'}
+                  : 'The source is unchanged. The package has changed.'}
             </p>
           )}
         </div>

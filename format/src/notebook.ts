@@ -9,6 +9,8 @@
 // one rule each, here, so that the cli, the web UI and the plane's
 // keeper of notebooks say the same of the same file.
 
+import { agentSelection } from './agent-selection.js';
+import type { AgentSelection } from './agent-selection.js';
 import type { ParameterReading } from './card-reader.js';
 import { callFileSteps, givenFile } from './call-arguments.js';
 import type { GivenFile } from './call-arguments.js';
@@ -20,6 +22,8 @@ import {
   NAMESPACE_PATTERN,
   PLATFORM_NAMESPACE,
 } from './naming.js';
+import { addInlineOption, inlineFlag, inlineSource } from './inline-source.js';
+import type { InlineOptions, InlineSource } from './inline-source.js';
 import { readWalkthrough } from './walkthrough.js';
 import type { WalkthroughStep } from './walkthrough.js';
 
@@ -39,7 +43,7 @@ export const NOTEBOOK_NAME_FORM =
  *
  * @param name - The notebook's name.
  * @returns The path.
- * @example notebookPath('solutions/returns'); // => 'notebooks/solutions/returns.md'
+ * @example notebookPath('team/returns'); // => 'notebooks/team/returns.md'
  */
 export function notebookPath(name: string): string {
   return `${NOTEBOOKS_FOLDER}/${name}.md`;
@@ -72,7 +76,7 @@ export function notebookNameTrouble(name: string): string | undefined {
  *
  * @param path - A path from a workspace's root.
  * @returns The notebook's name, or undefined.
- * @example notebookOfPath('notebooks/solutions/returns.md'); // => 'solutions/returns'
+ * @example notebookOfPath('notebooks/team/returns.md'); // => 'team/returns'
  * @example notebookOfPath('notebooks/sandbox.files/notes.md'); // => undefined
  */
 export function notebookOfPath(path: string): string | undefined {
@@ -220,6 +224,28 @@ export function wordsOfLine(line: string, values?: Readonly<Record<string, strin
     }
     if (c === '#' && now.word === null) break;
     if (now.word === null) now.start = i;
+    // A multi-line Markdown argument stays on one command line. Read the
+    // literal escapes we write in shell dollar-single-quotes, never evaluate it.
+    if (c === '$' && line.charAt(i + 1) === "'") {
+      i += 2;
+      put('');
+      while (i < line.length && line.charAt(i) !== "'") {
+        const letter = line.charAt(i++);
+        if (letter !== '\\') {
+          put(letter);
+          continue;
+        }
+        const escaped = line.charAt(i++);
+        if (escaped === 'n') put('\n');
+        else if (escaped === 't') put('\t');
+        else if (escaped === 'r') put('\r');
+        else if (escaped === "'" || escaped === '\\') put(escaped);
+        else return { trouble: 'unsupported escape inside a dollar-quoted string' };
+      }
+      if (i >= line.length) return { trouble: 'a dollar-quoted string is not closed' };
+      i += 1;
+      continue;
+    }
     if (c === "'") {
       const end = line.indexOf("'", i + 1);
       if (end < 0) return { trouble: 'a single quote is not closed' };
@@ -484,11 +510,14 @@ export function isNotebookCell(command: string): boolean {
 /** The commands of the cli that a notebook's page runs. */
 export const NOTEBOOK_COMMANDS: readonly string[] = [
   'deploy',
+  'compile',
   'call',
   'crash',
   'trace',
   'source',
   'contract',
+  'map',
+  'ls',
   'compiled',
   'tests',
   'config',
@@ -499,11 +528,14 @@ export const NOTEBOOK_COMMANDS: readonly string[] = [
  * terminal prints, and a cell draws its result its own way. */
 const DRAWING_OPTIONS: Readonly<Record<string, readonly string[]>> = {
   deploy: ['-q', '--quiet', '--utc', '-o', '--output'],
+  compile: ['-q', '--quiet', '--utc', '-o', '--output'],
   call: ['-q', '--quiet', '-d', '--details', '--debug', '-o', '--output'],
   crash: [],
   trace: ['-d', '--details', '--debug', '-o', '--output'],
   source: ['-o', '--output'],
   contract: ['-o', '--output'],
+  map: ['-o', '--output'],
+  ls: ['-o', '--output', '--no-headers', '-w', '--watch'],
   compiled: ['-o', '--output'],
   tests: ['-o', '--output'],
   config: [],
@@ -519,15 +551,20 @@ const OF_A_TERMINAL = new Set([
   'skill',
   'completion',
   'ui',
-  'compile',
   'registry publish',
   'registry get',
   'registry login',
 ]);
 
+/** A notebook compiles a single source. It cannot read a terminal workspace. */
+export interface NotebookSource extends InlineSource {
+  switches?: { recompile?: boolean; newContract?: boolean; noVerify?: boolean; failFast?: boolean };
+}
+
 /** What a cell asks of the plane, read off its command. */
 export type NotebookCommand =
-  | { kind: 'deploy'; targets: string[]; namespace?: string }
+  | { kind: 'deploy'; targets: string[]; inline?: NotebookSource; namespace?: string }
+  | { kind: 'compile'; targets: string[]; inline: NotebookSource; namespace?: string }
   | { kind: 'crash'; agent: string; namespace?: string }
   | {
       kind: 'call';
@@ -547,7 +584,13 @@ export type NotebookCommand =
       subject: string;
       namespace?: string;
     }
-  | { kind: 'source' | 'contract' | 'compiled' | 'tests'; agent: string; namespace?: string }
+  | ({ kind: 'map'; namespace?: string } & AgentSelection)
+  | ({ kind: 'ls'; namespace?: string } & AgentSelection)
+  | {
+      kind: 'source' | 'contract' | 'compiled' | 'tests';
+      agent: string;
+      namespace?: string;
+    }
   | {
       kind: 'config';
       agent: string;
@@ -707,12 +750,37 @@ export function commandOfLine(
   let namespace: string | undefined;
   const call: { args?: string; from?: string; in?: string; files: GivenFile[] } = { files: [] };
   const clone: { branch?: string; follow: boolean } = { follow: false };
+  const fields: InlineOptions = {};
+  const switches: NonNullable<NotebookSource['switches']> = {};
   for (const [flag, given] of read.options) {
     if (flag === '-n' || flag === '--namespace') {
       namespace = given ?? '';
       continue;
     }
     if (DRAWING_OPTIONS[verb]?.includes(flag) === true) continue;
+    if (verb === 'deploy' || verb === 'compile') {
+      const key = inlineFlag(flag);
+      if (key && given !== undefined) {
+        addInlineOption(fields, key, given);
+        continue;
+      }
+      if (flag === '--recompile') {
+        switches.recompile = true;
+        continue;
+      }
+      if (flag === '--new-contract') {
+        switches.newContract = true;
+        continue;
+      }
+      if (flag === '--no-verify') {
+        switches.noVerify = true;
+        continue;
+      }
+      if (flag === '--fail-fast') {
+        switches.failFast = true;
+        continue;
+      }
+    }
     if (verb === 'git clone') {
       if (flag === '--branch' && given !== undefined) {
         clone.branch = given;
@@ -755,7 +823,22 @@ export function commandOfLine(
   const named = namespace === undefined ? {} : { namespace };
   const [first, second, ...more] = read.positional;
   switch (verb) {
+    case 'compile':
     case 'deploy': {
+      try {
+        const source = inlineSource(read.positional, fields, true);
+        if (source) {
+          const inline = Object.keys(switches).length ? { ...source, switches } : source;
+          return { kind: verb, targets: read.positional, inline, ...named };
+        }
+      } catch (error) {
+        return refused(error instanceof Error ? error.message : String(error));
+      }
+      if (verb === 'compile' || Object.keys(switches).length) {
+        return refused(
+          'To compile in a notebook, give one agent ID and add --instructions or --source.',
+        );
+      }
       if (read.positional.length === 0) {
         return refused(
           'A deploy that names no agent deploys a whole folder, which a terminal does: a cell names its agents.',
@@ -813,6 +896,19 @@ export function commandOfLine(
         follow: clone.follow,
         ...named,
       };
+    }
+    case 'ls':
+    case 'map': {
+      try {
+        const selection = agentSelection(read.positional);
+        if (selection.agent !== undefined) {
+          const trouble = agentTrouble(selection.agent);
+          if (trouble) return refused(trouble);
+        }
+        return { kind: verb, ...selection, ...named };
+      } catch (error) {
+        return refused(error instanceof Error ? error.message : String(error));
+      }
     }
     case 'crash':
     case 'source':
@@ -892,10 +988,14 @@ export function configValueOfWord(word: string): unknown {
  */
 export function agentsOfCommand(command: NotebookCommand): string[] {
   switch (command.kind) {
+    case 'compile':
     case 'deploy':
       return command.targets;
     case 'call':
       return command.in === undefined ? [command.agent] : [command.agent, command.in];
+    case 'ls':
+    case 'map':
+      return command.agent === undefined ? [] : [command.agent];
     case 'trace':
       return AGENT_PATH_PATTERN.test(command.subject) ? [command.subject] : [];
     case 'clone':
@@ -946,6 +1046,8 @@ export function onlyReads(command: NotebookCommand): boolean {
     command.kind === 'trace' ||
     command.kind === 'source' ||
     command.kind === 'contract' ||
+    command.kind === 'map' ||
+    command.kind === 'ls' ||
     command.kind === 'compiled' ||
     command.kind === 'tests'
   );

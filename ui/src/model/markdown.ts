@@ -121,19 +121,13 @@ export function said(text: string): string {
 }
 
 /**
- * Whether a source says what its agent does: what its own text says
- * under its title holds a word. A SOURCE THAT SAYS NOTHING IS NOT SENT
- * TO BE COMPILED: a title, a heading, a `Type:` line and the other
- * labels name an agent and say nothing of its work, so a new draft,
- * whose text is its title alone, has nothing to deploy yet. The
- * question is asked of the text as Markdown reads it, in whatever form
- * it says something (a sentence, a list, a fenced example, a line that
- * begins with a `#` and is no heading), and what says it is a word, a
- * letter or a digit. The marks of Markdown hold none, whichever they
- * are and however they are nested: a fence with nothing in it, a rule,
- * the mark of a list or of a checked item with nothing after it.
+ * Require at least one letter or digit in the source body before enabling a compile. Ignore
+ * the title, headings and labels such as `Type:`. Use the Markdown parse so lists, code
+ * examples and text beginning with a literal `#` count, while empty fences, rules and empty
+ * checklist items do not.
+ *
  * @param text - The source's text.
- * @returns Whether a deploy and a plan of it may be asked.
+ * @returns Whether the source describes work the agent should do.
  * @example saysWhatItDoes('# Greeter\n'); // false
  * @example saysWhatItDoes('# Greeter\n\nGreets a visitor by name.\n'); // true
  * @example saysWhatItDoes('# Watch\n\n#alerts is the one channel watched.\n'); // true

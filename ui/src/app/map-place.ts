@@ -10,12 +10,9 @@ import type { Chosen } from '../model/map/spotlight.js';
 import { patched } from './search.js';
 import type { AgentSearch, MapSearch, Patch } from './search.js';
 
-// WHERE AN AGENT'S PARTS STAND ON THE MAP. The Map hosts a few of the
-// parts an agent's own page is made of, the page its source is written
-// on and a call's conversation, and each of them says what is open in
-// the words of that page: an agent, a call. The Map's address holds
-// what is chosen on the picture, and this is the one place that reads
-// one as the other, so no part reads an address of its own.
+// The source editor and call view also run inside the Map. Translate between the Map selection
+// and the agent page's URL here so those components can use the same navigation on both
+// screens.
 //
 // The Map holds no tab: what an agent's page shows on its tabs is that
 // page's, and the Map's column is where an agent is written. A call
@@ -81,10 +78,8 @@ export function onMap(
 }
 
 /**
- * The Map's address once a part lays a change over what is open. What
- * is chosen stays, so a call opened over a connection closes back onto
- * the connection; of what a part may change, the Map holds the call.
- *
+ * Keep the Map selection while a panel opens a call. Closing the call should reveal the same
+ * connection.
  * @param previous - The Map's address as it stands.
  * @param change - The change, in the agents' page's words.
  */
@@ -132,17 +127,10 @@ export function chosenOnMap(previous: MapSearch, chosen: Choice | undefined): Ma
 }
 
 /**
- * THE MAP'S ADDRESS, AS ANOTHER NAMESPACE'S PAGE WRITES IT. A Map's
- * address may name an agent of another namespace than its page's, and
- * it is then opened in that agent's own namespace. A PAGE WRITES AN
- * AGENT IN ITS OWN WORDS: the platform's page names an agent of another
- * namespace by its whole id, and that agent's own page by its id there,
- * so every agent the address names is written again for the page it
- * opens in, and an address carried over as it stood would name nobody.
- * What is no agent, an entry of what an agent or its tests use, is the
- * same text on every page. The prefixes are of the namespace that was
- * left, and stay behind.
- *
+ * Open a cross-namespace agent in its own Map. Rewrite every agent ID for the destination page.
+ * The platform page uses full IDs, while an agent's own namespace uses local IDs. Leave grant
+ * entries that refer to files and other resources unchanged. Drop the previous namespace's
+ * prefix filters.
  * @param search - The Map's address as the page it stands on reads it.
  * @param from - The page it stands on.
  * @param to - The namespace it is opened in.

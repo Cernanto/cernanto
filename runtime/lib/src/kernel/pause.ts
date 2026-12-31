@@ -6,7 +6,7 @@
 // prepare, the process stops taking calls, lets every append settle,
 // ships its traces, lets go of its store and of its watches, then
 // writes the mark with the open state into its log and says what it
-// holds (the mark's position, its idle verdict); asked to prepare
+// holds (the mark's position); asked to prepare
 // again while prepared, it says the same again. Asked to resume, on
 // this machine or on another it was brought to, it opens its store
 // anew, reads its record and takes the identity it now runs under (the
@@ -24,17 +24,16 @@
 // knows a pause.
 
 import { noteIdleChange } from './idle-signal.js';
-import { wallElapsedMs } from './clock.js';
+import { wallElapsedMs, wallNowMs } from './clock.js';
 import { freshBytes, refreshEntropy } from './entropy.js';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { processFacts, setProcessFacts } from './facts.js';
 import { reseedLibraryRandom } from './globals.js';
-import { idleReport } from './idle.js';
-import type { IdleReport } from './idle.js';
+import { ADDRESS_FILE, copyFile } from './control.js';
 import { askingAgain } from './lifetime.js';
-import { closeListeners } from './listeners.js';
+import { exitFenced } from './fence.js';
 import type { Served } from './served.js';
 import { cutFromRecord, resetSnapshotAsking } from './snapshot.js';
 import { kernelSay } from '../traces/observe.js';
@@ -45,13 +44,8 @@ const PREPARE_SIGNAL = 'SIGUSR2';
  * where it was, or where it was brought. */
 const RESUME_SIGNAL = 'SIGCONT';
 /** The file the process writes once it is prepared: the journals it
- * holds, the position each stands at and its idle verdict. */
+ * holds and the position each stands at. */
 const PREPARED_FILE = 'prepared';
-/** The word `cernanto-agent` writes when it prepares a restore on a host: the
- * address this host's copies bind, which a tree restored from a snapshot
- * taken elsewhere takes at its resume, before its call server opens
- * anew. */
-export const ADDRESS_FILE = 'address';
 /** The file the process writes once it resumed. */
 const RESUMED_FILE = 'resumed';
 /** The file a resuming process keeps its current step in. */
@@ -67,18 +61,13 @@ const PREPARED_PATIENCE_MS = 300_000;
 interface Prepared {
   at: number;
   journals: { subject: string; position: number }[];
-  /** The verdict at the barrier: the intake closed, the acceptances in
-   * flight settled. */
-  idle: IdleReport;
 }
 
 /** What a resume found: the records the journals gained past the
- * pause, the due waits armed again, and how far each stood from its
- * moment in ms, past when negative. */
+ * pause and the number of waits rearmed. */
 interface Resumed {
   records: number;
   waits: number;
-  dueIn: number[];
 }
 
 /** What the runtime keeps beside the journal and lets go of for a
@@ -103,8 +92,6 @@ export function onPause(hooks: PauseHooks): () => void {
 }
 
 let underWay: Promise<unknown> = Promise.resolve();
-/** The served process the pause is installed on. */
-let installed: Served | undefined;
 /** Whether a prepare began and no resume ended it yet. */
 let prepared = false;
 /** What the standing prepare answered: a second prepare while prepared
@@ -171,8 +158,7 @@ export function snapshotUnderWay(): boolean {
  * error stream is named, and no copy reads another's. */
 function wordFile(served: Served, name: string): string | undefined {
   if (served.controlDir === undefined) return undefined;
-  const copy = processFacts().copy ?? 0;
-  return join(served.controlDir, copy > 0 ? `${name}-c${String(copy)}` : name);
+  return join(served.controlDir, copyFile(name, processFacts().copy));
 }
 
 function forget(path: string | undefined): void {
@@ -203,9 +189,7 @@ export function drainRandomness(): void {
  * process already prepared answers the same again, its word said anew,
  * and lets go of nothing twice: a second signal while the first
  * prepare's appends still wait behind the held store would
- * otherwise hold the resume for good. The verdict it carries is read at
- * the barrier: the intake closed, every append settled, so an idle
- * report here counts no acceptance in flight. */
+ * otherwise hold the resume for good. */
 export function prepare(
   served: Served,
   patienceMs: number = PREPARED_PATIENCE_MS,
@@ -227,12 +211,9 @@ export function prepare(
     // and the ones at the store land, so the positions said below are
     // exact and nothing is in flight when the store is let go; the
     // resume opens the gates.
-    const journals = served.unit.openJournals();
-    for (const journal of journals) journal.holdWrites();
-    await Promise.all(journals.map((journal) => journal.quiet()));
-    // The mark: the open state of the copy's own log at this settled
-    // moment, written through the gate before the store is let go.
     const own = served.unit.journal;
+    own?.holdWrites();
+    await own?.quiet();
     const mark = own === undefined ? undefined : await own.mark();
     // The traces leave while their answers can still arrive: what the
     // runtime keeps beside the journal (the reply server among it, a
@@ -240,13 +221,11 @@ export function prepare(
     // after them, before the snapshot is taken.
     await served.flushTraces().catch(() => undefined);
     for (const hooks of pauseHooks) await hooks.prepare().catch(() => undefined);
-    const idle = idleReport(served.unit);
     await served.suspendStore();
     const answer: Prepared = {
-      at: Date.now(),
+      at: wallNowMs(),
       journals:
         own === undefined || mark === undefined ? [] : [{ subject: own.log, position: mark }],
-      idle,
     };
     forget(wordFile(served, RESUMED_FILE));
     lastPrepared = answer;
@@ -292,10 +271,11 @@ function resumedAttempt(
  * - A record that moved on to another attempt ends it. */
 async function takeIdentity(served: Served): Promise<void> {
   const placed = processFacts().holder !== undefined;
-  const holding = await askingAgain(`the holding of ${served.unit.service}`, () =>
+  const holding = await askingAgain(`the holding of ${served.unit.agentId}`, () =>
     served.holding(),
   );
-  const here = served.hostNow?.();
+  const machine = served.machineNow?.();
+  const here = machine?.host;
   const taken =
     placed && holding === undefined
       ? { fenced: "the copy's record was removed: its place on the plane is gone" }
@@ -304,11 +284,8 @@ async function takeIdentity(served: Served): Promise<void> {
             fenced: `the copy's record is held by ${holding.holder.host}, not by this host (${here})`,
           }
         : resumedAttempt(processFacts().attempt, holding?.process);
-  if ('fenced' in taken) {
-    closeListeners();
-    kernelSay(`fenced: ${taken.fenced}; the process exits\n`);
-    process.exit(2);
-  }
+  if ('fenced' in taken) return exitFenced(taken.fenced);
+  if (machine) setProcessFacts({ ...processFacts(), machine });
   served.identityChanged(holding?.holder, taken.attempt, taken.launch ?? processFacts().launch);
 }
 
@@ -329,7 +306,7 @@ function takeAddress(served: Served): void {
  * word is written. */
 export function resume(served: Served): Promise<Resumed> {
   return next(async () => {
-    const nothing: Resumed = { records: 0, waits: 0, dueIn: [] };
+    const nothing: Resumed = { records: 0, waits: 0 };
     if (!prepared) return nothing;
     forget(wordFile(served, PREPARED_FILE));
     // A resume is rare and its steps reach the world: each is said as
@@ -344,7 +321,6 @@ export function resume(served: Served): Promise<Resumed> {
     };
     let records = 0;
     let waits = 0;
-    let dueIn: number[] = [];
     // Two lives of one snapshot would draw the same randomness: what the
     // snapshot holds of it is dropped before anything draws.
     drainRandomness();
@@ -371,7 +347,7 @@ export function resume(served: Served): Promise<Resumed> {
       // Behind the barrier: the own log owned under the new grant when
       // the life changed, the rows gained past the freeze taken in,
       // before any reach is released.
-      records = await askingAgain(`the resuming of ${served.unit.service}`, () =>
+      records = await askingAgain(`the resuming of ${served.unit.agentId}`, () =>
         served.resumeJournals(handles, attemptChanged),
       );
       served.releaseStore();
@@ -382,7 +358,7 @@ export function resume(served: Served): Promise<Resumed> {
     }
     // The gates the prepare raised open: the appends that waited land
     // now, in their order.
-    for (const journal of served.unit.openJournals()) journal.releaseWrites();
+    served.unit.journal?.releaseWrites();
     // The done is written behind the snapshot the record names: a copy
     // that never heard its host job's answer writes it here, and one that
     // did writes nothing more.
@@ -392,15 +368,13 @@ export function resume(served: Served): Promise<Resumed> {
         `the journals were not cut behind the snapshot: ${error instanceof Error ? error.message : String(error)}\n`,
       );
     });
-    const now = Date.now();
-    dueIn = served.dueWaitMoments().map((due) => due - now);
     waits = served.rearmDueWaits();
     // The requests the log took and never answered are met again: a
     // service's program takes its own back from its log's tail.
     step('the waits armed and the unfinished requests met');
     if (served.unit.program === undefined) await served.resumeUnfinished().catch(() => undefined);
     step('the listeners announced');
-    await askingAgain(`the listeners of ${served.unit.service}`, () => served.announceListeners());
+    await askingAgain(`the listeners of ${served.unit.agentId}`, () => served.announceListeners());
     releaseLoop();
     // What the prepare let go of comes back before the copy says it
     // serves: the call server among it, bound anew at this host's
@@ -410,7 +384,7 @@ export function resume(served: Served): Promise<Resumed> {
     step('the copy ready');
     served.markReady();
     prepared = false;
-    const answer: Resumed = { records, waits, dueIn };
+    const answer: Resumed = { records, waits };
     forget(wordFile(served, RESUMING_FILE));
     sayWord(wordFile(served, RESUMED_FILE), `${JSON.stringify(answer)}\n`);
     return answer;
@@ -419,7 +393,6 @@ export function resume(served: Served): Promise<Resumed> {
 
 /** Listens for the two words as signals; answers what stops listening. */
 export function installPause(served: Served): () => void {
-  installed = served;
   // A failure is said in the control folder: the process's own stderr
   // is the trace capture's, which a prepared process cannot ship.
   const failed = (step: string, error: unknown): void => {
@@ -434,13 +407,13 @@ export function installPause(served: Served): () => void {
   const onPrepare = (): void => {
     forget(wordFile(served, FAILED_FILE));
     void prepare(served).catch((error: unknown) => {
-      failed(`preparing a pause of ${served.unit.service}`, error);
+      failed(`preparing a pause of ${served.unit.agentId}`, error);
     });
   };
   const onResume = (): void => {
     forget(wordFile(served, FAILED_FILE));
     void resume(served).catch((error: unknown) => {
-      failed(`resuming ${served.unit.service} after a pause`, error);
+      failed(`resuming ${served.unit.agentId} after a pause`, error);
     });
   };
   process.on(PREPARE_SIGNAL, onPrepare);
@@ -448,6 +421,5 @@ export function installPause(served: Served): () => void {
   return () => {
     process.off(PREPARE_SIGNAL, onPrepare);
     process.off(RESUME_SIGNAL, onResume);
-    if (installed === served) installed = undefined;
   };
 }

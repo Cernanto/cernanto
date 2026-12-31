@@ -443,7 +443,7 @@ export function Changes({
     if (plan.commit !== status.fetched?.commit) {
       // The plan asked the repository, so the status holds its new answer.
       void client.invalidateQueries({ queryKey: keys.git });
-      act.refuse('The repository moved since this list was shown: it is shown anew.');
+      act.refuse('The repository changed while you were viewing it. The list has been refreshed.');
       return;
     }
     if (synced) {
@@ -577,12 +577,13 @@ export function Changes({
             )}
             {made.notWhole.map((one) => (
               <p key={one.agentId}>
-                Not whole yet: {one.agentId} is not fit to land: {one.why}
+                {one.agentId} was committed but isn't ready to deploy. {one.why}
               </p>
             ))}
             {made.kept.map((one) => (
               <p key={one.path}>
-                Kept <span className="mono">{one.path}</span>, no longer named by {one.agentId}.
+                Kept <span className="mono">{one.path}</span> even though {one.agentId} no longer
+                uses it.
               </p>
             ))}
           </div>
@@ -591,11 +592,11 @@ export function Changes({
         {merging !== undefined && (
           <div className="px-3 py-2 text-[13px] text-ink-secondary">
             <p>
-              A merge of <span className="mono text-xs text-ink">{merging.branch}</span> (
-              {shortCommit(merging.commit)}) is being made.{' '}
+              Merging <span className="mono text-xs text-ink">{merging.branch}</span> (
+              {shortCommit(merging.commit)}).{' '}
               {merging.unsettled.length > 0
-                ? `${String(merging.unsettled.length)} to settle below, each with Ours or Theirs.`
-                : 'Every agent is settled: a commit ends it.'}
+                ? `Resolve the remaining conflicts (${String(merging.unsettled.length)}) below by choosing Ours or Theirs.`
+                : 'All conflicts are resolved. Commit to finish the merge.'}
             </p>
             <Button
               small
@@ -603,10 +604,10 @@ export function Changes({
               className="mt-1 -ml-2"
               disabled={busy}
               onClick={() => {
-                void act.run('Dropping the merge', 'merge', { abort: true });
+                void act.run('Aborting the merge', 'merge', { abort: true });
               }}
             >
-              Drop the merge
+              Abort merge
             </Button>
           </div>
         )}
@@ -625,7 +626,7 @@ export function Changes({
                   <LineTick
                     checked={ticked.length === notCommitted.length}
                     some={ticked.length > 0}
-                    label="Take every agent that is not committed into the commit"
+                    label="Include all uncommitted agents"
                     onChange={(next) => {
                       setUnticked(
                         next ? new Set() : new Set(notCommitted.map((one) => one.agentId)),
@@ -650,7 +651,7 @@ export function Changes({
                     writes && merging === undefined
                       ? {
                           checked: !unticked.has(one.agentId),
-                          label: `Take ${one.agentId} into the commit`,
+                          label: `Include ${one.agentId} in this commit`,
                           onChange: (next) => {
                             const now = new Set(unticked);
                             if (next) now.delete(one.agentId);
@@ -723,7 +724,7 @@ export function Changes({
                     one.change === 'removed' && !synced
                       ? {
                           checked: removals.has(one.agentId),
-                          label: `Remove ${one.agentId} at the pull`,
+                          label: `Remove ${one.agentId} when pulling`,
                           word: 'remove',
                           onChange: (next) => {
                             const now = new Set(removals);
@@ -752,12 +753,12 @@ export function Changes({
             {mergedFiles !== undefined && inBoth.includes(mergedFiles.agentId) && (
               <div className="flex flex-col gap-1.5 px-3 pb-2 text-xs text-ink-secondary">
                 <p>
-                  The merged source of <span className="mono text-ink">{mergedFiles.agentId}</span>{' '}
-                  is a draft now. {mergedFiles.paths.length === 1 ? 'A file' : 'Files'} of its own
-                  came out of the merge otherwise than the agent carries{' '}
-                  {mergedFiles.paths.length === 1 ? 'it' : 'them'}, and a draft holds a source
-                  alone: <span className="mono text-ink">{mergedFiles.paths.join(', ')}</span>. To
-                  deploy the merged files too, lay them in a folder and deploy from it:
+                  The draft for <span className="mono text-ink">{mergedFiles.agentId}</span>{' '}
+                  contains only the merged source.{' '}
+                  {mergedFiles.paths.length === 1 ? 'One file differs' : 'Other files differ'} from
+                  the deployed package. To include {mergedFiles.paths.length === 1 ? 'it' : 'them'}{' '}
+                  in the deployment, save the merge to a folder and deploy from there. Affected
+                  files: <span className="mono text-ink">{mergedFiles.paths.join(', ')}</span>.
                 </p>
                 <p className="mono text-[11px] break-all text-ink">
                   {cliCommand('git restore', `${mergedFiles.agentId} --merge --to FOLDER`)}
@@ -794,10 +795,10 @@ export function Changes({
                     }}
                     under={
                       !now
-                        ? 'A pull leaves it as it runs. Then say which stands.'
+                        ? 'Pull first. The deployed version will keep running until you resolve the conflict.'
                         : offered === undefined
                           ? undefined
-                          : `Ours and Theirs name the repository's ${shortCommit(offered)}`
+                          : `Ours keeps the deployed version. Theirs takes the version at ${shortCommit(offered)}.`
                     }
                     beside={
                       !now ? undefined : follows ? (
@@ -842,7 +843,7 @@ export function Changes({
                                 void restore(agentId, 'ours', offered);
                               }}
                             >
-                              Ours: what runs here stands
+                              Ours: keep the deployed version
                             </MenuItem>
                             <MenuItem
                               onSelect={() => {
@@ -850,7 +851,7 @@ export function Changes({
                                 setTaking(agentId);
                               }}
                             >
-                              Theirs: take the repository's
+                              Theirs: use the repository version
                             </MenuItem>
                           </Menu>
                         </span>
@@ -892,8 +893,8 @@ export function Changes({
                     className="flex items-center gap-2 py-1 pr-3 pl-7 text-xs text-ink-muted"
                   >
                     <span className="min-w-0 flex-1">
-                      A deploy from source began <Moment at={one.began} /> and has not ended here:
-                      its compiles may still land.
+                      A deployment from source started <Moment at={one.began} /> and hasn't reported
+                      a result. It may still deploy agents here.
                     </span>
                     <Button
                       small
@@ -926,7 +927,8 @@ export function Changes({
                     </div>
                   ) : (
                     <p className="pt-0.5 pr-3 pl-7 text-xs text-ink-muted">
-                      A pull leaves these as they are. Deploy compiles them then.
+                      Pull keeps the current versions. After pulling, choose Deploy to compile these
+                      agents from source.
                     </p>
                   ))}
               </div>
@@ -1151,7 +1153,7 @@ export function Changes({
                     void commit(true);
                   }}
                 >
-                  Commit, and remove the files that no agent names any more
+                  Commit and remove files no agent uses anymore
                 </MenuItem>
               </Menu>
             </div>
@@ -1164,7 +1166,7 @@ export function Changes({
         open={naming}
         onOpenChange={setNaming}
         title="Commit to a new branch"
-        description="The namespace goes to the new branch, and the commit is pushed there."
+        description="Switch the namespace to the new branch and push this commit to it."
         width={440}
       >
         <form
@@ -1197,9 +1199,9 @@ export function Changes({
               }}
             />
           </label>
-          {message.trim() === '' && <ErrorLine>The commit needs its message first.</ErrorLine>}
+          {message.trim() === '' && <ErrorLine>Enter a commit message.</ErrorLine>}
           {message.trim() !== '' && unsignedYet && (
-            <ErrorLine>The commit needs the name and the email that it carries first.</ErrorLine>
+            <ErrorLine>Set the author name and email before committing.</ErrorLine>
           )}
           <div className="flex justify-end gap-2">
             <Button
@@ -1226,8 +1228,8 @@ export function Changes({
         onOpenChange={() => {
           setDiscarding(undefined);
         }}
-        title={`Discard the change of ${discarding ?? ''}?`}
-        description={`On ${planeWhere(standing, PLANE_ADDRESS)}, in the namespace ${NAMESPACE}. Its change is in no commit: the version of the commit the namespace is level with is deployed over it.`}
+        title={`Discard changes to ${discarding ?? ''}?`}
+        description={`This will replace the uncommitted version in ${NAMESPACE} on ${planeWhere(standing, PLANE_ADDRESS)} with the version from the current commit.`}
         width={480}
       >
         <div className="flex flex-col gap-3">
@@ -1266,8 +1268,8 @@ export function Changes({
         onOpenChange={() => {
           setDiscardingBook(undefined);
         }}
-        title={`Discard the change to ${discardingBook ?? ''}?`}
-        description={`In the namespace ${NAMESPACE}. What was saved here of it is in no commit: restore the version from the current commit.`}
+        title={`Discard changes to ${discardingBook ?? ''}?`}
+        description={`Restore the notebook from the current commit in ${NAMESPACE}. This discards any uncommitted edits saved there.`}
         width={480}
       >
         <DialogButtons
@@ -1289,8 +1291,8 @@ export function Changes({
         onOpenChange={() => {
           setTaking(undefined);
         }}
-        title={`Take the repository's ${taking ?? ''}?`}
-        description={`On ${planeWhere(standing, PLANE_ADDRESS)}, in the namespace ${NAMESPACE}. What runs here of it is in no commit: the repository's version takes its place.`}
+        title={`Replace ${taking ?? ''} with the repository version?`}
+        description={`This will overwrite the uncommitted version running in ${NAMESPACE} on ${planeWhere(standing, PLANE_ADDRESS)} with the version from the repository.`}
         width={480}
       >
         <div className="flex flex-col gap-3">
@@ -1330,7 +1332,7 @@ export function Changes({
         open={deployAsked}
         onOpenChange={setDeployAsked}
         title="Deploy from source"
-        description="The plane compiles these agents from the source the namespace's commit holds, proves them live and deploys them. A compile takes minutes for each agent, and its tests may ask for settings and logins."
+        description="The platform will compile these agents from the current commit, run their live tests and deploy them. Each agent can take several minutes. Tests may ask you to sign in or supply settings."
         width={500}
       >
         <div className="flex flex-col gap-3">

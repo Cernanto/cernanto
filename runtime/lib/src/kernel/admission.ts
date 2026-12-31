@@ -1,14 +1,8 @@
 // Copyright (c) 2026 Cernanto. All rights reserved.
 // SPDX-License-Identifier: BUSL-1.1
 
-// Admission and the drain: a process holds at most its slots of function
-// calls at work (none named = unbounded), and once it is
-// draining it takes none new. A SLOT IS A CALL THAT WORKS: a call that
-// only waits for another agent's answer gives its slot back for the
-// wait and is still in flight, so the drain waits for it and the idle
-// clock counts it. A copy that keeps every call that waits among its
-// slots takes nothing once they are full, the answer its waiting calls
-// wait for among what it does not take, and nothing ends by itself.
+// Track calls for the drain and the CPU meter. An outstanding call
+// stays in flight even while every one of its operations is waiting.
 // SIGTERM is a drain: the intake stops,
 // every call the process holds finishes under the code that started it
 // and records, the trace sinks flush, then the process exits. The
@@ -18,13 +12,10 @@
 // journaled.
 
 import { CernantoError } from '../language/errors.js';
-import { CLOSE_MS, processFacts } from './facts.js';
+import { CLOSE_MS } from './facts.js';
 import { noteIdleChange, onIdleChange } from './idle-signal.js';
 import { abortCalls, retirementPending } from './lifetime.js';
 
-function slotCap(): number {
-  return processFacts().slots ?? 0;
-}
 let inFlightCalls = 0;
 /** The calls in flight that only wait for another agent's answer. */
 let waitingCalls = 0;
@@ -38,37 +29,17 @@ function wakeDrainWhenEmpty(): void {
     for (const wake of drainWaiters.splice(0)) wake();
   }
 }
-const slotWaiters: (() => void)[] = [];
-/** Told whenever a slot comes back, a call's end or its wait. */
-const roomListeners: (() => void)[] = [];
-
-/** Hears every slot that comes back: the lanes that wait for room. */
-export function onRoom(listener: () => void): void {
-  roomListeners.push(listener);
-}
-
-/** A slot came back: whoever waits for one may look again. */
-function roomMade(): void {
-  for (const wake of slotWaiters.splice(0)) wake();
-  for (const listener of roomListeners) listener();
-}
-
-/** The process's admission state, for tests, the shutdown and the
- * copy's count of what it holds: the calls in flight, how many of them
- * only wait, the holds on the drain, and the slots. */
 export function admissionState(): {
   inFlight: number;
   waiting: number;
   holds: number;
   draining: boolean;
-  slots: number;
 } {
   return {
     inFlight: inFlightCalls,
     waiting: waitingCalls,
     holds: drainHolds,
     draining,
-    slots: slotCap(),
   };
 }
 
@@ -96,25 +67,8 @@ function workBegan(): void {
   if (atWork() === 1) workListener?.();
 }
 
-/** One admitted call's place among the slots. `waits` says the call
- * waits for another agent's answer from now until the function it
- * answers is called: the slot is given back for as long as any wait of
- * the call is open, however many it opened at once, and the call works
- * again when the last one closes. `rests` says the call pauses by
- * itself, with nothing of it at work: its slot goes back as for a
- * wait, and `back` ends the rest once there is room for the call to
- * work again, as a call that arrives waits for its slot, where `over`
- * ends the rest at once, for a call that is ending, and whoever waits
- * on `back` then is answered. `over` ends the place with the call,
- * whatever waits it left open. */
-export interface CallSlot {
-  waits(): () => void;
-  rests(): { back(): Promise<void>; over(): void };
-  over(): void;
-}
-
-/** The place of a call just admitted. */
-export function callSlot(): CallSlot {
+// Count a body as waiting once, even with several parallel waits.
+export function trackCall(): { waits(): () => void; over(): void } {
   let open = 0;
   let ended = false;
   const waits = (): (() => void) => {
@@ -122,7 +76,6 @@ export function callSlot(): CallSlot {
     open += 1;
     if (open === 1) {
       waitingCalls += 1;
-      roomMade();
     }
     let closed = false;
     return () => {
@@ -137,34 +90,6 @@ export function callSlot(): CallSlot {
   };
   return {
     waits,
-    rests: () => {
-      const close = waits();
-      let done = false;
-      let heard: (() => void) | undefined;
-      const finish = (): void => {
-        done = true;
-        close();
-        heard?.();
-      };
-      return {
-        over: finish,
-        back: async () => {
-          while (!done) {
-            const cap = slotCap();
-            // A rest that ends while another wait of the call is open
-            // puts nothing back to work, and needs no room.
-            if (ended || open > 1 || cap === 0 || atWork() < cap) {
-              finish();
-              return;
-            }
-            await new Promise<void>((wake) => {
-              heard = wake;
-              slotWaiters.push(wake);
-            });
-          }
-        },
-      };
-    },
     over: () => {
       if (ended) return;
       ended = true;
@@ -211,14 +136,9 @@ export function setClosedFor(why: string | undefined): void {
   closedWhy = why;
 }
 
-/** Admits one function call, which its caller found a slot for;
- * `release` returns the slot. WHAT A PROCESS ACKNOWLEDGED, IT STARTS: a
- * drain stops the taking of new requests and never the start of one
- * already taken, so no request is left acknowledged and not begun by a
- * process that leaves in order. Only a process that retires over a
- * fault of its own starts nothing more: its log is read again by the
- * next one. */
-function admit(functionName: string): void {
+// A drain stops new takes. Every accepted call still starts unless the
+// process has lost the right to run it.
+export function admit(functionName: string): void {
   if (retirementPending()) {
     throw new CernantoError({
       kind: 'retryable',
@@ -230,31 +150,15 @@ function admit(functionName: string): void {
   noteIdleChange();
 }
 
-/** Waits for a free slot, then admits; a process that retires refuses. */
-export async function admitWhenFree(functionName: string): Promise<void> {
-  for (;;) {
-    if (retirementPending()) admit(functionName);
-    const cap = slotCap();
-    if (cap === 0 || atWork() < cap) {
-      admit(functionName);
-      return;
-    }
-    await new Promise<void>((wake) => {
-      slotWaiters.push(wake);
-    });
-  }
-}
-
 export function release(): void {
   inFlightCalls -= 1;
   if (inFlightCalls < 0) inFlightCalls = 0;
-  roomMade();
   wakeDrainWhenEmpty();
   noteIdleChange();
 }
 
 /**
- * Holds the drain for work that is neither a function nor a slot: a
+ * Holds the drain for work that is neither an incoming function nor a wait: a
  * request the gateway is answering (a document read, a call
  * proxied through it). A process that exits with such
  * a request in flight hands its caller a dead socket, and a fetch that
@@ -278,7 +182,7 @@ export function holdDrain(): () => void {
 
 /**
  * Holds one in-flight call for the drain, outside admission's refusals
- * and the slot cap: the caller already owns the work (a program's call
+ * and waiting: the caller already owns the work (a program's call
  * is out of its mailbox before its body starts), but a draining
  * process must still wait for it to finish and to record.
  */
@@ -309,6 +213,37 @@ interface DrainOptions {
   arriving?: () => boolean;
 }
 
+export type Closer = () => void | Promise<void>;
+
+// One budget for the copy. A failed release must not skip later releases.
+// At the deadline the host takes over. Do not start work after it.
+export async function closeInOrder(steps: readonly Closer[], budget = CLOSE_MS): Promise<void> {
+  let expired = false;
+  let timer: NodeJS.Timeout | undefined;
+  const deadline = new Promise<void>((resolve) => {
+    timer = setTimeout(() => {
+      expired = true;
+      resolve();
+    }, budget);
+    timer.unref();
+  });
+  const closing = async (): Promise<void> => {
+    for (const close of steps) {
+      if (expired) break;
+      try {
+        await close();
+      } catch {
+        continue;
+      }
+    }
+  };
+  try {
+    await Promise.race([closing(), deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** Installs the SIGTERM and SIGINT drain: no new calls (the intake
  * stopped), every call in flight finishes and records, the closers run
  * (the trace sinks, the store connection), then the process exits
@@ -318,7 +253,7 @@ interface DrainOptions {
  * process. */
 export function installGracefulShutdown(
   stopIntake: () => void,
-  closers: readonly (() => Promise<void>)[],
+  closers: readonly Closer[],
   options: DrainOptions = {},
 ): (code?: number) => void {
   const exit =
@@ -352,33 +287,15 @@ export function installGracefulShutdown(
         unlisten();
         done();
       };
-      // A request on its way in ends with no slot coming back, so the
+      // A request on its way in ends with no call ending, so the
       // drain also looks whenever the process's books change.
       unlisten = onIdleChange(() => {
         if (!over && quiet()) look();
       });
       look();
     });
-    // The closers run one after another, in the order they were given:
-    // the trace sinks ship what the drained calls recorded last, over a
-    // store connection the last closer then drains. Run side by
-    // side, the connection would drain under the sink's send and a
-    // drained call's end would miss the store (the trace sink writes by
-    // its tick, outside the function's context). The closers get a
-    // budget of their own: a program that outlives the drain (a
-    // worker's run keeps its journal busy, so the connection never
-    // drains) must not hold the process until the host job's kill;
-    // SIGTERM is a drain, and the drain ends.
     void settled
-      .then(async () => {
-        const closing = (async () => {
-          for (const close of closers) await close().catch(() => undefined);
-        })();
-        const closeDeadline = new Promise<void>((done) => {
-          setTimeout(done, closeMs).unref();
-        });
-        await Promise.race([closing, closeDeadline]);
-      })
+      .then(() => closeInOrder(closers, closeMs))
       .finally(() => {
         exit(code);
       });

@@ -10,50 +10,70 @@ Uses:
 - cernanto/config
 - cernanto/decision
 
-Route a chat message to the desk that handles it, and answer where it
-went. A message comes with its conversation: the chat it is in, the
-thread it is under when it has one, who posted it, and, when the
-conversation already follows a handler, which one and when it last
-spoke. The conversation so far is what that person and the account
-posted in that thread, or in that direct message, since it began; read
-it from the chat. A channel message under no thread begins a
-conversation: nothing came before it, and the replies go under it.
+Route a chat message and report who handled it, which desk should
+take the next message and whether the conversation is done.
 
-A conversation that already follows a handler stays with it: hand the
-message, with the conversation so far, to that handler, post its
-answer back under the message, and judge nothing. Otherwise judge
-once what the message asks for. An order's status is answered through
-the order-status handler at once, the words posted back, and opens no
-conversation. A refund, a return or an exchange goes to the refund
-desk with the order found in the shop by the sender's chat handle,
-the one they name or their latest; post the desk's reply back, and
-the conversation follows the refund desk from then on. A question
-the company's handbook might answer, about the company, its products
-or how things are done here, goes to the helpdesk; post its answer
-back, and the conversation follows the helpdesk. Anything else
-goes to a person: post who asked and what they wrote to the triage
-channel, tell the asker a person will follow up, and the conversation
-is done.
+Use the plane's chat provider, falling back to `examples/sandbox/chat`
+when none is bound. Reply in the same thread. If there's no thread,
+start one under the incoming message. An undelivered post is a normal
+result. Continue routing without retrying or raising an error. If a
+call itself throws, let the caller see the error.
 
-A handler that has nothing for the message, the helpdesk answering
-that it cannot answer or the order-status handler answering that its
-words are about no order the shop found, sends the message to be
-judged again with that handler left out, once; with nothing left, it
-goes to a person as above. A message in the conversation
-from someone other than the person it is with and other than the
-account itself, a teammate who stepped in, ends your part: post
-nothing and answer that the conversation is done; the account's own
-posts are its replies, never a teammate's. A conversation whose last message is older than the idle window
-is over: judge the message afresh, as the first of a new conversation.
+Read both settings at the start of each call. Use any nonempty
+`triage-channel` string, defaulting to `#triage`. For `idle-minutes`,
+use 60 if the setting is missing or null. Otherwise convert the value
+to a number and use any finite result, including zero for a blank
+string. Fall back to 60 if the result isn't finite.
 
-Answer where the message went, the handler the conversation follows
-from now on when it follows one, and whether the conversation is done.
+The message identifies the chat, sender, thread if any, and any desk
+already handling the conversation. Recognize only the helpdesk and
+refund desk. If that desk last spoke more than the idle window ago,
+start fresh. Ignore both the old handler and the conversation history.
 
-Post on the plane's chat provider, with the sandbox chat, `examples/sandbox/chat`, as the fallback when the plane binds none. The triage
-channel is `#triage` unless the configuration names another under
-`triage-channel`; the idle window is the minutes the
-configuration names under `idle-minutes`, sixty when it
-names none.
+For an active thread or a conversation that follows a desk, ask the
+provider for one batch of up to 500 messages from the beginning,
+waiting up to one second. Ask for that thread alone when given,
+or the whole chat otherwise. Exclude the incoming message itself.
+A new channel post starts with no history. If anyone besides
+the sender and the account has posted, a teammate has stepped in.
+Post nothing, route to nobody and mark the conversation done.
+
+Give the desk the text alone when there's no history. Otherwise
+start with `Conversation so far:` on its own line. Put each earlier
+message on a line as `<name>: <text>`, using `Assistant` for the
+account. Leave a blank line before `Latest message: <text>`.
+If the conversation already follows a desk, stay with it and post
+its reply without classifying again, even if it couldn't answer.
+
+Otherwise ask `What does the message ask for?` with the latest text
+as `message` and the earlier lines alone as `conversation`. Use the
+following choices in order, with their exact wording. An inconclusive
+judgment is an error and must reach the caller.
+
+`The message asks about the status or whereabouts of an order`
+Send the latest text and the sender's chat handle to order-status.
+Post the answer as is. Leave the conversation open with no handler.
+
+`The message asks for a refund, a return or an exchange`
+Look up the sender's orders by chat handle. In the shop's order,
+take the first ID that appears anywhere in the latest message.
+If none matches, do the same with the whole conversation. Ignore
+case. Otherwise use the first order in the list, their latest.
+Post the refund desk's reply and stay with that desk. If the sender
+has no orders, hand a new request to a person. On an existing refund
+thread, keep the handler and reply `I could not find an order of yours in the shop. A person will follow up.`
+
+`The message is a question the company handbook might answer, about the company, its products or how things are done here`
+Ask the helpdesk, post its answer and stay with that desk.
+
+`Anything else`
+Hand the message to a person. Post `<sender name> asked: <message>`
+in the triage channel. Tell the sender `A person will follow up with you.`
+and mark the conversation done. A finished conversation follows no handler.
+
+If order-status found no order or the helpdesk couldn't answer on
+the first choice, try once more without that handler. Hand anything
+left to a person.
 
 ## Tests
 

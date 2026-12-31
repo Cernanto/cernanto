@@ -15,10 +15,7 @@ test('a plane url needs no scheme: the port and the scheme are inferred, an expl
   assert.equal(planeUrlOf('https://plane.example.com/'), 'https://plane.example.com');
   assert.equal(planeUrlOf(' plane.acme.com '), 'http://plane.acme.com:7434');
   // A plane has one address: a list is refused.
-  assert.throws(
-    () => planeUrlOf('10.0.1.10, 10.0.2.10'),
-    /login takes one url; a plane has one address/,
-  );
+  assert.throws(() => planeUrlOf('10.0.1.10, 10.0.2.10'), /login accepts one plane URL at a time/);
 });
 
 test('a plane url keeps the port as written, and an IPv6 address reads bare or in brackets', () => {
@@ -26,8 +23,8 @@ test('a plane url keeps the port as written, and an IPv6 address reads bare or i
   assert.equal(planeUrlOf('::1'), 'http://[::1]:7434');
   assert.equal(planeUrlOf('fe80::1'), 'http://[fe80::1]:7434');
   assert.equal(planeUrlOf('[::1]:18434'), 'http://[::1]:18434');
-  assert.throws(() => planeUrlOf('plane.acme.com/gateway'), /does not read as a plane's address/);
-  assert.throws(() => planeUrlOf('https://'), /does not read as a url/);
+  assert.throws(() => planeUrlOf('plane.acme.com/gateway'), /Invalid plane address/);
+  assert.throws(() => planeUrlOf('https://'), /is not a valid URL/);
 });
 
 /** A probe that records what it was asked and answers as scripted. */
@@ -65,14 +62,14 @@ test('a login reads the plane once, on the url its requests will use', async () 
 test('a plane that does not answer saves nothing, in words that say what to check', async () => {
   await assert.rejects(
     loginTargetOf('plane.acme.com', scripted({ ok: false, reason: 'ECONNREFUSED' })),
-    /the plane at plane.acme.com:7434 did not answer \(ECONNREFUSED\).*a plane behind TLS is written with its https url/,
+    /the plane at plane.acme.com:7434 did not answer \(ECONNREFUSED\).*If the plane uses TLS, enter its HTTPS URL/,
   );
   await assert.rejects(
     loginTargetOf(
       'https://plane.acme.com',
       scripted({ ok: false, reason: 'DEPTH_ZERO_SELF_SIGNED_CERT' }),
     ),
-    /the plane at plane.acme.com did not answer over https \(DEPTH_ZERO_SELF_SIGNED_CERT\).*its certificate is one this machine trusts/,
+    /the plane at plane.acme.com did not answer over HTTPS \(DEPTH_ZERO_SELF_SIGNED_CERT\).*this machine trusts its certificate/,
   );
 });
 
