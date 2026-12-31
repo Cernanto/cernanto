@@ -1,0 +1,11 @@
+{
+  "address": "office@acmeledgers.example",
+  "mail": {
+    "from": {
+      "address": "invoices@nordwind-paper.example",
+      "name": "Nordwind Paper GmbH"
+    },
+    "subject": "Invoice NP-2026-0417",
+    "text": "Please find attached our invoice NP-2026-0417."
+  }
+}

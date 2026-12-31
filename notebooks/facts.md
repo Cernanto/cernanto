@@ -1,26 +1,25 @@
-# Facts: one agent uses another
+# Facts · When was Everest first climbed?
 
-An agent uses another by naming it on its `Uses:` line. It does not say how to call it: the compile reads the other's contract. Facts picks the claims out of a text and has each one checked by the fact checker. It asks a model and searches the web, so it needs a coding assistant connected in [Settings](#/settings/assistant).
+Three claims about Everest arrive in one paragraph. One has the digits of a year reversed. Can you find it before the checker does?
 
-Press `Shift Enter` to go down the page: each press runs the command it reaches.
+Use a [connected assistant](#/settings/assistant). Each claim can trigger a separate web search. Press **Shift+Enter** to step through.
 
-## 1. Install it
+## 1. Start Facts
 
-Installing it brings the fact checker it uses.
+This program names another agent by ID. The compiler reads that agent’s contract so the program can call it for each claim.
+
+```markdown
+Uses:
+
+- examples/basics/fact-check
+- cernanto/llm
+```
 
 ```
 $ cernanto deploy examples/basics/facts
 ```
 
-## 2. Read its source
-
-`Uses:` names `examples/basics/fact-check`. No sentence says "check each claim with the fact checker", and none repeats what the checker takes or answers.
-
-```
-$ cernanto source examples/basics/facts
-```
-
-## 3. Check a text
+## 2. Check a text
 
 The text makes three claims. Which one will be missing from the answer? This call makes several web searches.
 
@@ -28,16 +27,34 @@ The text makes three claims. Which one will be missing from the answer? This cal
 $ cernanto call examples/basics/facts facts text="Mount Everest is the tallest mountain above sea level. It sits on the border of Nepal and China, and it was first climbed in 1935."
 ```
 
-Find the separate Fact check calls under the result. Look for the one about 1935. The first recorded ascent was in 1953. Compare the checker’s verdict with what Facts returned to you. [How callers use another agent’s contract](https://cernanto.com/docs/how-it-works#typed-contracts-and-composition)
+In the conversation below the cell, find the separate Fact check calls. Look for the one about 1935. The first recorded ascent was in 1953. Compare the checker’s verdict with what Facts returned to you. [How callers use another agent’s contract](https://cernanto.com/docs/how-it-works#typed-contracts-and-composition)
 
-## What this shows
+---
 
-- **Granting is enough.** The source names the agent and says what to answer. How to call it comes from the checker's own contract.
-- **The checks can overlap.** Open the call’s timeline and compare when the checks started.
-- **Each agent keeps its own record.** One call here is three calls of the fact checker, each with its search.
+## 3. Find the second agent
 
-## Where to go next
+Find “at the same time” in the English. Look for the corresponding calls in [Trace](#/agents/examples/basics/facts?tab=trace).
 
-- [The facts' own screen](#/agents/examples/basics/facts?tab=trace) shows the three calls to the fact checker inside this one.
-- [The Map](#/map?agent=examples/basics/facts) draws the two agents and the line between them.
-- [Examples](index.md) is the list of every example, with what each one shows.
+```
+$ cernanto source examples/basics/facts
+```
+
+The English asks for a check on each claim. The caller can run those checks together.
+
+```ts
+const results = await Promise.all(claims.map((claim) => factCheck(claim)));
+```
+
+[See the surrounding TypeScript](#/agents/examples/basics/facts?tab=code&file=code/index.ts&line=34)
+
+Run the Map. You have one connection to **fact-check**. How many times did Facts use it? Compare the Map with the calls in Trace.
+
+```
+$ cernanto map examples/basics/facts
+```
+
+> Change 1935 to 1953 and try again. Only claims the checker marks true return.
+
+---
+
+**[Inspect the evidence behind one verdict](fact-check.md)** · [All examples](index.md)

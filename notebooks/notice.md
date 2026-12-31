@@ -1,10 +1,10 @@
-# Notice: tests that must not do the real thing
+# Notice · Can you test an alert without posting it?
 
-Some things an agent does must not happen while it is tested. Notice announces an incident on a public board, so its tests put a mock in the board's place. This notebook needs no model and no account.
+A test announces “Database down”. You want to check the alert without telling the world. Would the same test catch two identical posts?
 
-Press `Shift Enter` to go down the page: each press runs the command it reaches.
+The tests use a mock. The deployed agent can publish to a real public board. Leave the sample at low severity. No model or account needed. Press **Shift+Enter** to step through.
 
-## 1. Install it
+## 1. Start Notice
 
 Notice announces through another example, `ntfy`, which posts to a public board. Installing notice brings it.
 
@@ -12,15 +12,17 @@ Notice announces through another example, `ntfy`, which posts to a public board.
 $ cernanto deploy examples/basics/notice
 ```
 
-## 2. Read its source
+## 2. Read the English
 
-Two lines matter. `Uses:` grants the agent it announces with. Under `## Tests`, `Mocks:` names that same agent: the tests replace it, and the sentences after it say what to prove.
+Find the agent that sends the alert on the `Uses:` line. Under `## Tests`, the `Mocks:` line replaces that agent during tests. The sentences below it describe what the tests should check.
 
 ```
 $ cernanto source examples/basics/notice
 ```
 
-## 3. Read the tests and the mock
+---
+
+## 3. Would two alerts pass the test?
 
 The source says a high-severity incident should be announced **once**. Would the tests catch two identical posts? Read the test and the mock’s `publish` function. This cell displays both files without running them.
 
@@ -28,24 +30,30 @@ The source says a high-severity incident should be announced **once**. Would the
 $ cernanto tests examples/basics/notice
 ```
 
-The mock checks the topic and the words “Database down” on each post. It keeps no count, and the test checks the returned boolean. Two valid posts could pass. To prove “once”, the test would need to count posts for the incident. [When to replace a dependency with a mock](https://cernanto.com/docs/testing#mocks-when-a-dependency-must-not-act)
+The mock checks the topic and the words “Database down” on each post. The test checks the returned boolean, but the mock never counts the posts. Two identical posts could pass. To prove “once”, the test would need to count posts for the incident. [When to replace a dependency with a mock](https://cernanto.com/docs/testing#mocks-when-a-dependency-must-not-act)
+
+The live code checks severity before reaching the public board.
+
+```ts
+if (incidentSeverity.trim().toLowerCase() !== 'high') {
+  debug('notice decision: %s', inspect({ announced: false }, { depth: null }));
+  return false;
+}
+```
+
+[See the surrounding TypeScript](#/agents/examples/basics/notice?tab=code&file=code/index.ts&line=27)
 
 ## 4. Call it with a low severity
 
-The deployed agent reaches the real board. Leave `severity=low` to get `false` without publishing. Changing it to `high` would post the title publicly on ntfy.sh.
+The deployed agent reaches the real board. Keep `severity=low` to get `false` without publishing. Changing it to `high` would post the title publicly on ntfy.sh.
 
 ```
 $ cernanto call examples/basics/notice notice title="Database down" severity=low
 false
 ```
 
-## What this shows
+> **Expect false.** Open [Tests](#/agents/examples/basics/notice?tab=code&file=tests/) and look for a count of calls to the mock. A check on each post alone would miss duplicates.
 
-- **The tests replace one dependency.** The `Mocks:` line names the public board.
-- **The agent's code does not know.** It calls the board as it always does. Only the copy under test is linked to the mock.
+---
 
-## Where to go next
-
-- [The notice's own screen](#/agents/examples/basics/notice?tab=source) shows its source with the mock on its Tests part.
-- [Severity](severity.md) computes whether an incident should page someone without sending a message.
-- [Examples](index.md) is the list of every example, with what each one shows.
+**[Decide which incident deserves a page](severity.md)** · [All examples](index.md)

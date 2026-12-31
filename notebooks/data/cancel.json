@@ -1,0 +1,21 @@
+{
+  "question": "How do I cancel my subscription?",
+  "articles": [
+    {
+      "title": "Resetting your password from the sign-in page",
+      "text": "Click Forgot password under the sign-in form and follow the mail."
+    },
+    {
+      "title": "Changing your billing address",
+      "text": "Open Billing, then Address, and save."
+    },
+    {
+      "title": "Password reset by email link, step by step",
+      "text": "We mail a link that opens a page where you type a new password twice."
+    },
+    {
+      "title": "Shipping times by region",
+      "text": "Two days in the EU, five elsewhere."
+    }
+  ]
+}

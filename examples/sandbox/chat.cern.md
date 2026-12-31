@@ -25,6 +25,12 @@ Support the same optional files on a person's post as on an agent's
 message or thread reply. Preserve native bytes and attachment metadata
 in conversation history. Check the total size before recording a post.
 
+Also offer a transcript of a conversation as just the message texts,
+oldest first, one string per post including replies. If a minimum number
+of messages is requested, wait for that many or for one minute, whichever
+comes first, then return the transcript so far. With no minimum, answer
+immediately.
+
 ## Tests
 
 The conversation the tests use is a channel of their own naming. The
@@ -33,6 +39,10 @@ tells an agent it is for, and the first post tells none.
 
 Exercise a person's reply with a file and inspect the thread in
 history. Include an empty file. An over-limit post leaves no message.
+
+Check the transcript of an empty conversation and the order of a post
+and its reply. A waiting transcript must wake when the requested number
+of messages arrives, including a message already in the conversation.
 
 ## License
 

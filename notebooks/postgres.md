@@ -1,34 +1,40 @@
-# Postgres: your own database
+# Postgres · What time is it on the database server?
 
-One line of this agent's source names `pg`, the PostgreSQL client on npm. It runs one SQL statement at a time, with the parameters carried apart from the statement, and answers the rows. It needs a PostgreSQL database of your own: a local server, or one at a provider.
+Ask your test database for the time. Then change a greeting without changing a single character of SQL.
 
-Press `Shift Enter` to go down the page: each press runs the command it reaches.
+Use a PostgreSQL test database you control in a separate namespace. Each command runs the SQL you supply. Press **Shift+Enter** to step through.
 
-## 1. Install it
+## 1. Start Postgres
 
 ```
 $ cernanto deploy examples/connections/postgres
 ```
 
-## 2. Read its source
+## 2. Read the English
 
-The line that connects it is `npm:pg@^8`, under `Uses:`. Look for how the account is asked: as separate fields, "never as one url the person must assemble".
+Look for `npm:pg@^8` under `Uses:`. The program asks for the account details in separate fields, "never as one url the person must assemble".
 
 ```
 $ cernanto source examples/connections/postgres
 ```
 
-## 3. Connect your database
+The driver receives SQL and its values separately.
 
-The first call asks for the connection details, field by field, with the steps for AWS, Neon, Supabase and a server of your own. A local server that trusts its own connections needs no password. The ask shows on [the agent's Settings tab](#/agents/examples/connections/postgres?tab=settings). From a terminal:
-
-```text
-cernanto auth login examples/connections/postgres
+```ts
+const raw: unknown = await client.query(sql, params);
 ```
 
-## 4. Use it
+[See the surrounding TypeScript](#/agents/examples/connections/postgres?tab=code&file=code/index.ts&line=105)
 
-The first cell asks the database for its time. The second passes a parameter apart from the statement, which is how a value from outside is kept from becoming part of the SQL.
+---
+
+## 3. Check access
+
+Use a read-only account for the queries below. The first query can pause for sign-in. Enter connection details in [Postgres settings](#/agents/examples/connections/postgres?tab=settings) and let the original query finish.
+
+## 4. Try the test account
+
+The first cell asks the database for the time. The second sends a parameter separately from the SQL statement so the database treats the value as data.
 
 <!-- lab manual: needs a database of your own, connected in step 3 -->
 
@@ -44,13 +50,12 @@ $ cernanto call examples/connections/postgres query statement='select $1::text a
 
 Try replacing `hello` with `hello, Ada` in the parameters field. Leave the SQL unchanged. The driver receives the statement and values separately, so the whole greeting appears in one column. [How the Postgres agent passes parameters](https://cernanto.com/docs/search-and-registry#from-the-line-to-the-code)
 
-## What this shows
+> **Check Rows → Greeting.** You should see one row with the entire phrase. Keep the database user read-only for this experiment.
 
-- **Your own systems are reached the same way.** A package on a `Uses:` line, and the account asked for when it is first needed.
-- **Connection details stay out of the notebook.** The agent requests them through the plane’s auth agent and passes them to the driver.
-- **A named account is a second database.** One agent serves several, each under its name.
+## Verify an edit
 
-## Where to go next
+**Only if you recompile.** The live tests create a temporary test table, insert and read data, then drop that table. Use a disposable database with those permissions. The two sample queries above only read data.
 
-- [Refund desk](refund-desk.md) and [Invoice approval](invoice-approval.md) are workflows whose real forms read their tables through this agent.
-- [Examples](index.md) is the list of every example, with what each one shows.
+---
+
+**[Look up a contact through an API](hubspot.md)** · [All examples](index.md)

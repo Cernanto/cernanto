@@ -1,10 +1,10 @@
 # Why did the uploads fail?
 
-You are on duty at the IT desk. People can open tickets but cannot attach files. Would you change a gateway setting, buy more storage or do neither?
+You’re on duty at the IT desk. People can open tickets but cannot attach files. Would you change a gateway setting, buy more storage or do neither?
 
 **Start with code.** The desk checks the file size against the published limit. When that rule cannot explain a failure, it calls a loop to investigate. Only an engineer sees the findings. Neither agent can change the system or reply to a user.
 
-These are fictional tickets. Use a fresh examples namespace and connect Claude Code in [Settings](#/settings/assistant). Press **Shift+Enter** to run each cell. The investigations in sections 2, 4 and 5 each use a model. The record lookups and the first ticket need no runtime model calls.
+These are fictional tickets. Use a fresh examples namespace and connect a coding assistant that supports loops in [Settings](#/settings/assistant). Run the first case on its own or follow all four. The investigations in sections 2, 4 and 5 each use a model. The record lookups and the first ticket need no runtime model calls.
 
 ## 1. Resolve a routine ticket in code
 
@@ -21,6 +21,14 @@ $ cernanto trace examples/workflows/it-desk
 ```
 
 A 12 MiB recording exceeds the 10 MiB limit. The desk returns `over-limit`. Check the trace. It read the ticket and stopped. Asking a model to compare two numbers would add cost without helping the user.
+
+Only a ticket that survives the file-size check reaches the investigator.
+
+```ts
+const result = await investigate(id);
+```
+
+[See the surrounding TypeScript](#/agents/examples/workflows/it-desk?tab=code&file=code/index.ts&line=62)
 
 ## 2. Investigate an unfamiliar failure
 
@@ -50,6 +58,14 @@ Watch the trace under the running cell. A `said` line is an assistant message. A
 $ cernanto trace examples/workflows/incident-investigation
 ```
 
+---
+
+Which records could the investigator read? Run the Map and compare the connections with the records named in the trace.
+
+```
+$ cernanto map examples/workflows/incident-investigation
+```
+
 ## 3. Check the proposed cause yourself
 
 ```
@@ -65,7 +81,7 @@ Check that the report cites records you can open and proposes a way to verify th
 
 ## 4. Same symptom, different trail
 
-Now call the compiled desk. Its size check passes, so it asks the investigator for a typed result. Compare the two traces. The desk retains control of the procedure. The loop chooses which records to read.
+Now call the compiled desk. The file passes the size check, so the desk asks the investigator for a report with a defined return type. Compare the two traces. Which records did the loop choose to read? What did the desk do with the report?
 
 ```
 $ cernanto call examples/workflows/it-desk triage ticketId=IT-43
@@ -81,6 +97,8 @@ $ cernanto call examples/workflows/incident-records getRecord ticketId=IT-43 rec
 
 This time the upload reached storage. The same file succeeded in another project. Code CAP-7 points to a project quota, and the ledger shows Atlas used every byte. Raising the gateway limit would have done nothing.
 
+---
+
 ## 5. When the evidence runs out
 
 ```
@@ -94,4 +112,8 @@ The logs have expired and the time of the failure is unknown. Expect a null caus
 
 If these two faults recur, add the gateway and quota checks to the compiled desk and test them. Keep the loop for unfamiliar failures. A customer-facing desk can keep a short list of supported topics and send unresolved cases to a person, as [Case answers](case-answers.md) does.
 
-[Compare the cost of an invoice review](invoice-review.md) · [Change a loop into a task](loop-and-compiled.md) · [Examples](index.md)
+> Compare IT-41 with IT-44. Which result can code establish immediately, and which needs more evidence?
+
+---
+
+**[Give a support desk a fixed list of topics](case-answers.md)** · [All examples](index.md)

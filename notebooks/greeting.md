@@ -1,18 +1,18 @@
-# Greeting: one job, several agents that do it
+# Greeting · Does Ada need a ticket?
 
-An interface says what a job answers and holds no code. Other agents implement it, and whoever needs the job uses the interface without naming who does it. Here the job is greeting a visitor. This notebook needs nothing else: no model and no account.
+Greet Ada at the door, then switch greeters. Which one gives her a queue number? Follow that number back to the agent that issued it.
 
-Press `Shift Enter` to go down the page: each press runs the command it reaches.
+No model or account is needed. Press **Shift+Enter** to step through.
 
-## 1. Install the greeters
+## 1. Start the greeters
 
-`welcome` is the top of the chain, so installing it brings the others: the interface `greeting`, its two implementors `formal` and `usher`, and the counter that `usher` uses. The cell lists each one it installed.
+Formal supplies the words. Usher adds a ticket. The small program named `welcome` lets you choose either through the same `greeting` interface.
 
 ```
-$ cernanto deploy examples/basics/welcome
+$ cernanto deploy examples/basics/usher examples/basics/welcome
 ```
 
-## 2. Read the interface
+## 2. What must both greeters return?
 
 Read the sentence, then look for the function `greet` in the contract. What does every greeter have to return?
 
@@ -21,9 +21,11 @@ $ cernanto source examples/basics/greeting
 $ cernanto contract examples/basics/greeting
 ```
 
+---
+
 ## 3. Read the two that implement it
 
-Each says so on its `Implements:` line. `formal` is a module, a line of code linked into whoever uses it. `usher` is an agent of its own, because it calls two others: `formal` for the words and the counter for a queue number.
+Each greeter declares the interface on its `Implements:` line. The `formal` module runs inside the agent that uses it. The `usher` agent calls two others, `formal` for the greeting and the counter for a queue number.
 
 ```
 $ cernanto source examples/basics/formal
@@ -41,9 +43,19 @@ $ cernanto compiled examples/basics/usher
 
 Usher asks for both at once. Formal runs inside Usher’s process. Counter runs in its own process and shares one count across callers. Both look like ordinary function calls in the code. [How the runtime makes those calls](https://cernanto.com/docs/a-call-is-a-function-call#try-it)
 
+The usher asks for the greeting and the queue number together.
+
+```ts
+const [formal, number] = await Promise.all([greetFormally(who), next()]);
+```
+
+[See the surrounding TypeScript](#/agents/examples/basics/usher?tab=code&file=code/index.ts&line=30)
+
+---
+
 ## 5. Choose the greeter when you call
 
-`welcome` uses the interface and names no implementor. The greeter's id arrives as an argument, and the same call greets two ways.
+The `welcome` agent grants the greeting interface. Change only `greeterId` to switch which provider answers.
 
 ```
 $ cernanto call examples/basics/welcome welcome name=Ada greeterId=examples/basics/formal
@@ -51,16 +63,14 @@ $ cernanto call examples/basics/welcome welcome name=Ada greeterId=examples/basi
 $ cernanto call examples/basics/welcome welcome name=Ada greeterId=examples/basics/usher
 ```
 
-Only `greeterId` changed. Which greeting used another queue number? Open [the Map](#/map?agent=examples/basics/welcome) and follow Welcome’s line to Greeting, then the two lines to its providers. [How the caller selects a provider](https://cernanto.com/docs/interfaces#how-a-bind-finds-its-implementor)
+Only `greeterId` changed. Which greeting used another queue number? Follow **welcome** to **greeting**, then find the two agents that implement it. Expand **usher** to find **counter**.
 
-## What this shows
+```
+$ cernanto map examples/basics/greeting
+```
 
-- **An interface is a contract that nothing runs.** Whoever uses it is checked against it, and so is whoever implements it.
-- **The implementor is chosen late.** Here an argument chooses it. More often a setting of the plane does, so a workflow moves from a sandbox mailbox to real mail without a change of its source.
-- **A module runs in its caller.** Here both Usher and Welcome can use Formal.
+> Formal runs in its caller. Counter runs in a separate process and shares its count across callers.
 
-## Where to go next
+---
 
-- [The usher's own screen](#/agents/examples/basics/usher?tab=trace) shows its call to the counter inside each greeting.
-- [Counter](counter.md) shows how the queue survives a crash.
-- [Examples](index.md) is the list of every example, with what each one shows.
+**[Start work without a caller](clock.md)** · [All examples](index.md)

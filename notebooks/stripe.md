@@ -1,42 +1,50 @@
-# Stripe: a service by its npm package
+# Stripe · Have we already refunded this order?
 
-Stripe publishes a client library on npm. One line of this agent's source names that package, and your coding assistant writes the calls from Stripe's own documentation. It refunds a payment once for each order, answers a payment's status, and waits for the next payment event. It needs a Stripe account of your own, in Stripe's test mode.
+Check a test payment, request a refund and compare the receipt on a retry. Which identifier does Stripe use to recognize it?
 
-Press `Shift Enter` to go down the page: each press runs the command it reaches.
+You can inspect the source and contract without credentials. For the last two calls use a Stripe test account in a separate namespace. You’ll refund part of a test payment. Press **Shift+Enter** to step through.
 
-## 1. Install it
+## 1. Start Stripe
 
 ```
 $ cernanto deploy examples/connections/stripe
 ```
 
-## 2. Read its source
+## 2. Read the English
 
-The line that connects it is `npm:stripe@^22`, under `Uses:`. Look for the sentence about refunds: a refund is made once for an order, however often it is asked for.
+Find `npm:stripe@^22` under `Uses:`. Then find the rule that limits each order to one refund, even if the request arrives several times.
 
 ```
 $ cernanto source examples/connections/stripe
 ```
 
-## 3. See its functions
+---
 
-The contract lists what the compile wrote: each function with what it takes and what it answers.
+## 3. Inspect the contract
+
+Read the contract to see what each function takes and what it returns.
 
 ```
 $ cernanto contract examples/connections/stripe
 ```
 
-## 4. Connect your account
+The refund call uses the order as its idempotency key.
 
-Nothing is set up in advance. The first call that needs the key asks for it, and the ask carries the steps for Stripe's dashboard: create a restricted key in test mode, and paste it. The ask shows on [the agent's Settings tab](#/agents/examples/connections/stripe?tab=settings), and the Overview button in the rail counts it. From a terminal:
-
-```text
-cernanto auth login examples/connections/stripe
+```ts
+{ idempotencyKey: order },
 ```
 
-## 5. Use it
+[See the surrounding TypeScript](#/agents/examples/connections/stripe?tab=code&file=code/index.ts&line=121)
 
-Use a disposable test payment in a Stripe sandbox. Replace the `pi_` placeholder in both cells. Try the status lookup first. If it waits, open [Settings](#/agents/examples/connections/stripe?tab=settings) and answer the request there. [Why the call waits for a key](https://cernanto.com/docs/accounts-and-sign-ins#the-call-parks-until-the-operator-answers)
+## 4. Check the test payment
+
+Have a disposable, captured payment from your Stripe sandbox ready. The first lookup asks for a restricted test key. Follow the live prompt in [Stripe settings](#/agents/examples/connections/stripe?tab=settings). Enter the key there and put only the payment ID in the cell.
+
+---
+
+## 5. Try the test account
+
+Replace `pi_YOUR_PAYMENT` in both cells. Confirm the payment succeeded before trying the refund. [Why a call waits for a key](https://cernanto.com/docs/accounts-and-sign-ins#the-call-parks-until-the-operator-answers)
 
 <!-- lab manual: needs a test payment of your own Stripe account -->
 
@@ -44,7 +52,7 @@ Use a disposable test payment in a Stripe sandbox. Replace the `pi_` placeholder
 $ cernanto call examples/connections/stripe paymentStatus id=pi_YOUR_PAYMENT
 ```
 
-The next cell requests a real operation in test mode. It refunds 100 minor units, €1 for a euro payment. Use a fresh order ID for a new test payment. If you repeat the same request within the provider’s retry window, compare the refund IDs and check the payment in the sandbox.
+The next cell requests a real operation in test mode. It refunds 100 minor units, €1 for a euro payment. Use a fresh order ID for a new test payment.
 
 <!-- lab manual: refunds part of a test payment of your own Stripe account -->
 
@@ -52,13 +60,16 @@ The next cell requests a real operation in test mode. It refunds 100 minor units
 $ cernanto call examples/connections/stripe refundPayment paymentId=pi_YOUR_PAYMENT orderId=A-1007 amount:=100
 ```
 
-## What this shows
+> Retry promptly with identical arguments. Compare the two refund IDs in the Stripe test dashboard. Changing the order changes the key. A provider’s duplicate protection has limits.
 
-- **The package is the connection.** Its version is pinned in the agent's own package, and the agent's tests ran against the real Stripe before it shipped.
-- **The key stays out of the notebook.** The agent gets it from the plane’s auth agent to create the Stripe client.
-- **The order ID identifies the request.** The provider can recognize a retry while it keeps that key.
+## Verify an edit
 
-## Where to go next
+**Only if you recompile.** The live tests refund two minor units on a captured test payment and exercise webhook delivery. Use synthetic `order_id` metadata. Before you deploy the edited source, replace `PILOT` with your test namespace and specify the payment.
 
-- [Refund desk](refund-desk.md) is the workflow that this agent serves in its real form.
-- [Examples](index.md) is the list of every example, with what each one shows.
+```text
+cernanto config -n PILOT examples/connections/stripe/tests payment=pi_YOUR_PAYMENT
+```
+
+---
+
+**[Try duplicate refunds with no account](sandbox.md)** · [All examples](index.md)
