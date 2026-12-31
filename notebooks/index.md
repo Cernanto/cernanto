@@ -1,68 +1,43 @@
 # Solutions
 
-Take a turn at one of the desks in simulated companies. Open the original document, give the reader a plausible wrong answer and check what actually changed in the company’s records.
+Pick a decision you make at work and try it with a fictional company. Compare the original request with the record in the system that received it.
 
-## Start with a refund
+**Start with [Would you pay half this invoice?](supplier-invoices.md)** Open the coffee supplier’s PDF and spot an €855 mistake. When the supplier sends the same bill twice, how many bags does the desk record?
 
-[Mira sent back the shoes](solutions/returns.md). The reader picks the jacket. You get to play Mira, answer the desk and make the payment receipt disappear. Can you find the money before anyone pays twice?
+Press **Shift+Enter** to run one cell at a time. Each case has a **Next** link where you can stop. Keep going if you want to inspect the program or try your own model.
 
-Prefer a quick first look? Open [the coffee invoice](solutions/supplier-invoices.md). The reader reports 30 bags twice. Only one bill should post.
+---
 
-## How to play
+## What landed on your desk?
 
-1. **Check the namespace** at the top. Use a fresh copy of the solutions with simulated systems only. The first installation selects the simulated providers. A repeat run keeps the current settings, even if someone changed the payment or mail provider. Keep company accounts in a separate pilot namespace.
-2. Press **Shift Enter** to move through the cells. Use **Run all** for a quick tour, then read the results from the top. The scripted reader makes the same mistake each time you start fresh. No model key or company login is needed.
-3. When you see **&**, the call can stay open while you act. When **Run all** pauses, check the waiting call, then continue to let the next cells answer it. If you open a trace, come back to the notebook to finish the case.
-4. **Check the destination.** A desk can lose a reply after a bank, shop or portal has acted. Compare its answer with the record the other system kept.
+| My work            | The decision I need to make                                                            | Where I’ll check                 |
+| ------------------ | -------------------------------------------------------------------------------------- | -------------------------------- |
+| Accounts payable   | [Is the half bill legitimate?](supplier-invoices.md)                                   | Goods remaining on the order     |
+| Inside sales       | [Did the buyer order 480 bottles or 960?](sales-orders.md)                             | Stock reservations               |
+| Customer care      | [Mira’s refund says pending. Pay again?](returns.md)                                   | Bank and shop receipts           |
+| Site operations    | [Which crew earned the extra $3,000?](contractor-acceptance.md)                        | Signed shifts and active tickets |
+| Receivables        | [How much of a $12,000 deduction can I credit?](customer-deductions.md)                | Two promotion balances           |
+| Loan servicing     | [Did we reverse the right repayment?](loan-notices.md)                                 | The four linked entries          |
+| Corporate actions  | [Did the bank cancel our instruction?](corporate-actions.md)                           | Active shares at the bank        |
+| Lease audit        | [Does the tenant owe $12,000 for the roof?](lease-recovery.md)                         | Work order and delivery proof    |
+| Records release    | [Which discharge note did the requester ask for?](medical-record-release.md)           | The recipient’s mailbox          |
+| Network operations | [Will an East clinic correction touch West?](provider-network-corrections.md)          | Individual release receipts      |
+| Paid acquisition   | [Who gets the last €12? Which show should stop advertising?](campaign-optimization.md) | Budget changes and an ad account |
 
-You can run all the solutions in the same fresh namespace. A repeat call sees the records you just changed. To start a story from the beginning, make a fresh copy under a new namespace name. Clearing the page only clears what you see.
+## Before you run
 
-## What is an interface?
+Use a fresh **Solutions** workspace with the supplied simulations. These desks can write to whichever providers are selected. Keep company accounts in a separate pilot. The core cases require no model or business sign-in.
 
-An interface is the name a desk uses to ask for a service. For example, `purchase-evidence` can read an order from the demo company, ERPNext or PostgreSQL. The namespace decides which provider answers. The notebooks call the same interfaces as the desks.
+- **You play both sides.** You can make the simulated reader misread a document or make the bank lose its reply. The desk still follows its policy. Check the receiving system to see what changed.
+- **When a call waits**, leave it open and run the next cell to answer it. If Run all pauses, continue one cell at a time. Open the last reply above **Raw** to see the result.
+- **Trying again?** Clearing the results leaves the records in place. Run each case once in a fresh workspace. To start over, switch to **default → Notebooks → 7 · Choose your next project**. In **Try the solutions**, enter a new name after `-n`. Run that cell again.
 
-**Inside the simulation** marks the first time you act on the company's side. You can deliver a file, make a payment receipt disappear or play a customer. These controls belong to the demo. A real bank or mailbox has its own way to produce those events.
+---
 
-## Pick a decision
+## Try a pilot
 
-| Solution                                                                       | Your challenge                                                                                            |
-| ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
-| [01 · Medical record release](solutions/medical-record-release.md)             | Both visits are authorized. Stop the wrong month and decline an extra document.                           |
-| [02 · Supplier invoices](solutions/supplier-invoices.md)                       | Keep a mistaken half bill off the books, then post a genuine one once.                                    |
-| [03 · Corporate actions](solutions/corporate-actions.md)                       | Change a share instruction while the bank is still cancelling the old one.                                |
-| [04 · Contractor charges](solutions/contractor-acceptance.md)                  | Find the right crew when two genuine approvals are worth $3,000 each.                                     |
-| [05 · Customer deductions](solutions/customer-deductions.md)                   | Split a $12,000 deduction using three invoices and a memo that omits the season.                          |
-| [06 · Returns and warranty](solutions/returns.md)                              | Recover one €20 refund after the provider's duplicate protection expires.                                 |
-| [07 · Loan notices](solutions/loan-notices.md)                                 | Catch the wrong reversal even though the final balance would be right.                                    |
-| [08 · Sales orders](solutions/sales-orders.md)                                 | Stop a valid pack size from doubling a shipment.                                                          |
-| [09 · Provider network corrections](solutions/provider-network-corrections.md) | Change a batch during review and prove a West clinic visit was left alone.                                |
-| [10 · Lease recovery](solutions/lease-recovery.md)                             | Distinguish a repair from a replacement, then prove delivery of one objection.                            |
-| [11 · Advertising campaigns](solutions/campaign-optimization.md)               | Two rules increase 200 settings apiece. Change one cent and follow the allocation into the compiled code. |
+Pick a past decision where you know the outcome. Make a fictional copy of the document, then use **Try your own document** to see how your model reads it. The suggested answer cannot trigger a payment or delivery in that exercise.
 
-## Make one change of your own
+For a technical review, compare **Source** with **Compiled**, then follow a call in **Trace**. The invoice, refund and campaign cases also compare the same policy with a model-driven loop. These optional calls use model quota.
 
-Open [the map](#/map) and pick the agent that made the decision. **Source** shows its English instructions. **Compiled** shows the code Cernanto runs. A `tests` cell displays the tests that came with the agent. A trace shows the calls you just made.
-
-For your first pilot, copy the work into a separate namespace you can edit. Choose one historical case your team already settled. Connect one read-only test system to the interface the notebook names. Keep the agents that send, pay or publish bound to simulations. Compare the same case before and after the switch.
-
-Then change one sentence in a copy of the policy. Connect a [coding assistant](#/settings/assistant), deploy the change and check the tests and the destination again. Keep the old case as a test for the next edit.
-
-Each story names a possible first connection. You’ll find the provider sources in the full checkout. The simulation deliberately leaves them out. Treat a draft as a starting point that still needs credentials and a successful test deployment.
-
-For example, in a pilot with the ERPNext reader already deployed and verified, change just the purchase evidence setting. Leave bill posting simulated. Here is the terminal command for a namespace called `pilot`.
-
-```text
-cernanto config -n pilot solutions/shared/purchase-evidence default=solutions/connections/erpnext
-```
-
-Run the same read you saw in [supplier invoices](solutions/supplier-invoices.md) using the test company's own order reference.
-
-```text
-cernanto call -n pilot solutions/shared/purchase-evidence getOrderEvidence orderId=PO-1043
-```
-
-Check the received quantity against ERPNext. Replaying a notebook never changes the selected provider. To switch back, finish any open work first, then set the default explicitly.
-
-```text
-cernanto config -n pilot solutions/shared/purchase-evidence default=solutions/shared/purchasing
-```
+When you’re ready to connect a system, try a single lookup in a separate test workspace. The interface defines what the desk can ask for. The provider supplies the answer. For example, compare a purchase receipt from a test ERP with the sample in **Supplier invoices**. Keep the posting and email providers simulated. [Check available providers and their status](https://github.com/Cernanto/cernanto/blob/main/agents/solutions/connections/BINDINGS.md).

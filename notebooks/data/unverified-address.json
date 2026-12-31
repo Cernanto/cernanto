@@ -1,0 +1,8 @@
+{
+  "reference": "SPRING-CLAIM",
+  "filing": {
+    "claimAddress": "other@example.test",
+    "authorized": true,
+    "timeoutMs": 1000
+  }
+}

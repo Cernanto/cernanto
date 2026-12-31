@@ -13,30 +13,44 @@ Keep the supplied synthetic submissions in the records mailbox. Show
 each original by reference with its revision, verified intake identity,
 patient, intended destination and the complete form or letter. A sender
 address alone grants no verified identity.
-At opening, expand {previousYear} in each supplied letter into the
-preceding UTC calendar year so every original has its complete date.
+When the mailbox opens, fix {previousYear} to the preceding UTC
+calendar year. Use that same year in the supplied letters and every
+later upload, even if the calendar year changes while the mailbox is open.
 
-In run elm, system requests and record records, take staged submissions
-once. Refuse a conflicting repeat. Wait for the next new submission after
-a position until a deadline, including one already staged. Keep the
-starting examples out of the feed.
+Take only the letter's wording from a visitor's text file. Get the
+mailbox, patient, requester, authorization, verification and recipient
+from the simulated signed-in session for REQ-001. Never trust an
+identity or destination in the text. Refuse blank letters. Expand
+{previousYear} as above and preserve all other wording.
 
-Accept a visitor's text file as a new letter under a fresh request
-reference. Use the simulated signed-in records session of REQ-001
-for its patient, requester, authorization, verification and recipient.
-Only the letter text can come from the file. Keep its wording, expanding
-{previousYear} as on the supplied letters. Record a complete letter,
-never a form. Show it immediately by reference for the ordinary desk.
-Return the reference on an identical repeat, refuse blank letters and
-never replace an existing request or trust an identity in the text.
+If the visitor has already uploaded the same expanded text, return
+its reference immediately without staging it again. For a new letter,
+add one to the current request count and skip any numbers already in
+use. Prefix the number with REQ- and use at least three digits.
+Save revision 1 as a complete letter with no form selections. Never
+replace a request. The desk can read it immediately by reference.
+List all references in order, including uploads after the examples.
 
-Each new uploaded letter wakes the records intake feed once in run
-elm. An identical upload returns the existing reference without a
-second arrival. For intake wait in the records mailbox for an arrival
-after the supplied position, until its deadline. Consume staged
-submissions from elm internally. Expose only the next position and
-reference. Exclude the starting examples, acknowledge each event
-once and retain the arrival for a repeated position.
+In the requested run, stage each submission once under system
+`requests` and record `records`. Use the request reference as the
+`submit` event's reference. The event detail is the complete original
+request itself, with fields such as reference and patient directly
+in the detail. Use this same format for uploads. Refuse conflicting
+repeats. When returning a submission, validate the request in the
+event detail and return it as staged. Wait for the oldest unacknowledged
+submission, including one already staged, until the deadline. Keep the
+starting examples out of the feed unless someone explicitly stages them.
+
+Each new upload wakes the intake feed in run elm once. Serve waits
+one at a time, in order, even if a queued deadline passes. Return the
+next position and reference after the supplied position, starting at
+zero. A repeated position gets the same saved arrival.
+
+If the mailbox hasn't reached that position yet, wait for the next
+unacknowledged event. Pass the original deadline through to the feed.
+Intake needs only the event reference. Acknowledge each event once
+as `arrived` and keep its reference in arrival order. Return nothing
+if the feed has nothing due. Keep uploads and arrivals off the console.
 
 ## Tests
 
